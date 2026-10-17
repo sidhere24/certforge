@@ -29,7 +29,7 @@ REM ---- 2. an archive of the code, content and docs ----
 for /f "delims=" %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd_HHmm"') do set "STAMP=%%i"
 where tar >nul 2>nul
 if errorlevel 1 goto NOTAR
-tar -czf "%DEST%\code-%STAMP%.tar.gz" --exclude=./data --exclude=./backups --exclude=./logs --exclude=./preview -C . .
+tar -czf "%DEST%\code-%STAMP%.tar.gz" --exclude=./data --exclude=./backups --exclude=./logs --exclude=./preview --exclude=./.git -C . .
 if errorlevel 1 echo   [!] The code archive failed.
 goto PRUNE
 
