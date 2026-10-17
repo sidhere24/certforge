@@ -242,6 +242,45 @@ ok('sample questions never claim a visitor answered them', indexable.every((s) =
 ok('every real course page carries a Key facts block', indexable.every((s) => pageHtml.get(s).includes('id="key-facts"')));
 ok('every real course page states that studying is free', indexable.every((s) => pageHtml.get(s).includes('id="access"')));
 
+// The sample block claims the whole bank uses the annotated format ("with every
+// option explained"). That claim is only allowed to appear when it is TRUE, so the
+// rule is restated here straight from the database instead of trusting the renderer,
+// and the page wording is asserted against it. A future knowledge bank that arrives
+// with summary-only explanations must then make the page say less, not lie.
+const notesCoverage = (slug) => {
+  // A dedicated connection: the one used for the early sitemap assertions is closed
+  // by the time the sample blocks have been fetched.
+  const notesDb = new DatabaseSync(DB_PATH, { readOnly: true });
+  const rows = notesDb.prepare(`
+    SELECT q.options, q.option_reasons
+      FROM questions q
+      JOIN lessons l ON l.id = q.lesson_id
+      JOIN modules m ON m.id = l.module_id
+      JOIN courses c ON c.id = m.course_id
+     WHERE c.slug = ?`).all(slug);
+  let annotated = 0;
+  for (const r of rows) {
+    let options = [];
+    let reasons = [];
+    try { options = JSON.parse(r.options || '[]'); } catch { options = []; }
+    try { reasons = JSON.parse(r.option_reasons || '[]'); } catch { reasons = []; }
+    if (options.length && reasons.length === options.length
+        && reasons.every((x) => String(x || '').trim())) annotated++;
+  }
+  notesDb.close();
+  return { total: rows.length, annotated, complete: rows.length > 0 && annotated === rows.length };
+};
+const claimsEveryOption = (html) => /real questions from this course,\s*with every option explained/.test(html || '');
+const claimMismatch = indexable.filter((s) => claimsEveryOption(pageHtml.get(s)) !== notesCoverage(s).complete);
+ok('the "every option explained" claim matches the question bank on every page',
+  claimMismatch.length === 0, claimMismatch.slice(0, 3).join(', '));
+
+// ...and that claim is not vacuous: where it is made, every sample really shows a note.
+const claimWithoutNotes = indexable.filter((s) => claimsEveryOption(pageHtml.get(s))
+  && sampleItems(pageHtml.get(s)).some((item) => !item.includes('option-why')));
+ok('every option in a claimed-annotated sample carries its own note',
+  claimWithoutNotes.length === 0, claimWithoutNotes.slice(0, 3).join(', '));
+
 ok('placeholder courses publish no sample questions',
   noindex.every((s) => countSamples(pageHtml.get(s)) === 0),
   noindex.filter((s) => countSamples(pageHtml.get(s)) !== 0).slice(0, 3).join(', '));

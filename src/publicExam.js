@@ -89,10 +89,17 @@ function skillsMeasured(domains) {
 
 // --- Sample questions -------------------------------------------------------
 
-function sampleQuestionBlock(course, samples) {
+function sampleQuestionBlock(course, samples, notesComplete) {
   if (!samples.length) return '';
 
   const label = course.exam_code ? `${course.exam_code} practice questions` : 'Practice questions';
+
+  // The claim is derived from the data, never hard-coded. `notesComplete` comes from
+  // courseOptionNoteCoverage(), so when a bank carries only summary explanations the
+  // page promises correspondingly less.
+  const claim = notesComplete
+    ? `with every option explained. All ${escapeHtml(label)} follow this format.`
+    : 'with the answer explained.';
 
   const items = samples.map((q, i) => `
     <li class="review-item">
@@ -112,7 +119,7 @@ function sampleQuestionBlock(course, samples) {
 
   return `<section class="panel" id="sample-questions">
     <h2>Sample questions</h2>
-    <p class="muted small">${samples.length} real questions from this course, with every option explained. All ${escapeHtml(label)} follow this format.</p>
+    <p class="muted small">${samples.length} real questions from this course, ${claim}</p>
     <ol class="review-list">
 ${items}
     </ol>
@@ -139,10 +146,10 @@ export function publicAccessNote() {
 // The sections that sit between the course description and the curriculum.
 // `indexable` gates the sample questions; `signedIn` suppresses them for a learner
 // who is already inside the app and can reach the real quiz from any lesson.
-export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn }) {
+export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn, notesComplete = false }) {
   return [
     keyFacts(course, spread, tree),
     skillsMeasured(domains),
-    indexable && !signedIn ? sampleQuestionBlock(course, samples) : '',
+    indexable && !signedIn ? sampleQuestionBlock(course, samples, notesComplete) : '',
   ].filter(Boolean).join('\n');
 }

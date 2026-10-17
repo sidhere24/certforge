@@ -2,7 +2,7 @@
 
 import { countUsers, currentUser } from '../auth.js';
 import {
-  courseAnswerSpread, courseIsIndexable, courseProgress, courseTree, enroll,
+  courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll,
   examDomains, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
@@ -84,6 +84,9 @@ export function registerCatalogRoutes(router) {
     const spread = courseAnswerSpread(course.id);
     const domains = examDomains(course.exam_id);
     const samples = indexable && !user ? sampleQuestions(course.id) : [];
+    // Measured, not assumed: the sample block only claims "every option explained"
+    // when every question in the bank really carries per-option notes.
+    const notesComplete = indexable && !user ? courseOptionNoteCoverage(course.id).complete : false;
 
     const modulesHtml = tree.map((m) => `
       <section class="module">
@@ -116,7 +119,7 @@ export function registerCatalogRoutes(router) {
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
-      ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user })}
+      ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete })}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
       ${publicAccessNote()}`;
 

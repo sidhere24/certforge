@@ -1183,6 +1183,38 @@ export function sampleQuestions(courseId, limit = 6) {
   return picked;
 }
 
+// How many of a course's questions carry a complete set of per-option notes.
+//
+// The public sample block claims "every option explained", so that claim has to be
+// measured rather than assumed. Content arrives from more than one pipeline (the
+// hand-authored courses, and the AI knowledge bank still to be imported), so a
+// published course can legitimately carry only a summary explanation. When it does,
+// the page must say less - never claim a format the bank does not actually use.
+export function courseOptionNoteCoverage(courseId) {
+  const rows = all(
+    `SELECT q.options, q.option_reasons
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?`,
+    courseId,
+  );
+  let annotated = 0;
+  for (const r of rows) {
+    const options = jsonArray(r.options);
+    const reasons = jsonArray(r.option_reasons);
+    if (options.length && reasons.length === options.length
+        && reasons.every((x) => String(x || '').trim())) {
+      annotated++;
+    }
+  }
+  return {
+    total: rows.length,
+    annotated,
+    complete: rows.length > 0 && annotated === rows.length,
+  };
+}
+
 // Exam domains with their published weights. Only a handful of exams carry this
 // data today, so callers must handle an empty array.
 export function examDomains(examId) {
