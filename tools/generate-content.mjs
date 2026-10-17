@@ -440,8 +440,23 @@ async function main() {
   log('all requested exams finished.');
   if (doImport) {
     log('importing into the database (additive; learner progress untouched)');
-    const res = spawnSync(process.execPath, [path.join(ROOT, 'seed', 'build-seed.js')], { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
-    log(res.status === 0 ? 'import finished.' : `import failed with status ${res.status}.`);
+    const seed = spawnSync(process.execPath, [path.join(ROOT, 'seed', 'build-seed.js')], { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
+    let failed = seed.status !== 0;
+    log(seed.status === 0 ? 'new courses: imported.' : `new courses: build-seed exited with status ${seed.status}.`);
+
+    // build-seed.js only inserts a course whose slug is NEW, so every exam that
+    // was already in the database - which is all 12 in the default order - had
+    // its freshly generated lessons merged into the seed file and then skipped
+    // here. The append path is what actually puts them in the database.
+    for (const code of exams) {
+      const rel = path.join('seed', 'courses', `${code.toLowerCase()}.json`);
+      if (!fs.existsSync(path.join(ROOT, rel))) continue;
+      const res = spawnSync(process.execPath,
+        [path.join(ROOT, 'tools', 'apply-course-file.mjs'), `--file=${rel}`, '--write', '--db'],
+        { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
+      if (res.status !== 0) { failed = true; log(`${code}: apply-course-file exited with status ${res.status}`); }
+    }
+    log(failed ? 'import finished with errors.' : 'import finished.');
   } else {
     log('nothing was imported. To import: node seed/build-seed.js');
   }
