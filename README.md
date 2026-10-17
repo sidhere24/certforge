@@ -127,7 +127,8 @@ node seed/build-seed.js            # add anything new without touching progress 
 node seed/build-seed.js --check    # show row counts
 node seed/build-seed.js --force    # re-import all content (clears per-user progress)
 node seed/build-seed.js --force --reset   # wipe everything, including accounts, and re-seed
-node tools/smoke.mjs               # 97-check end-to-end HTTP test incl. onboarding (server must be running)
+node tools/smoke.mjs               # 105-check end-to-end HTTP test incl. onboarding (server must be running)
+node tools/check-prompts.mjs        # every prompt document still fills in (no stray {{placeholders}})
 node tools/security.mjs            # CSRF, rate-limit, headers and approval-queue checks
 node tools/first-run.mjs           # first-signup-is-admin check (needs an empty database)
 node tools/backup.mjs              # write a consistent copy of the database to backups/
@@ -315,6 +316,7 @@ research/                 one research record per exam: outline, topic frequency
 docs/
   CONTENT_FORMAT.md       the import contract + what the validator enforces
   AI_CONTENT_PROMPT.md    the copy-paste prompt for one exam (generate, repair)
+  EXAM_AFTER_EXAM_PROMPT.md  the chat campaign: exam after exam, one word per turn
   KNOWLEDGE_BANK_PROMPT.md  the campaign prompt for every exam, Gemini + generic
   VENDOR_CONTENT_PROMPT.md  the same job for AWS, Google Cloud, Cisco, CompTIA
   STUDY_GUIDE_PROMPT.md   teaching text from zero, screenshots, interview, scenarios
@@ -326,7 +328,7 @@ docs/
   SEO_AND_CONTENT_PROTECTION.md  indexing rules and keeping content out of AI crawlers
   DESIGN_RESEARCH.md      the UI/UX research the current design came from
   DEPLOY.md               hosting it publicly (Oracle Always Free + Cloudflare Tunnel)
-tools/                    extract · smoke · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content · init-content-queue · content-queue-status · exam-codes · apply-course-file · remove-template-courses · seo-check · make-icons · make-diagrams
+tools/                    extract · smoke · check-prompts · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content · init-content-queue · content-queue-status · exam-codes · apply-course-file · remove-template-courses · seo-check · make-icons · make-diagrams
 data/lms.db               created at runtime (git-ignored)
 ```
 

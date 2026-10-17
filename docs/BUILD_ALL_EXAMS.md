@@ -136,3 +136,7 @@ Useful flags:
   silent for hours, check whether the last line says it is waiting until a stated time.
 - "Parked" is not "abandoned": those exams are retried next round. If an exam is parked
   every round, its `lastError` in the status output says why.
+- **No API key?** Then this file cannot help you — the runner needs one. Use
+  `EXAM_AFTER_EXAM_PROMPT.md` instead: it is the same rules and the same running order, in a
+  prompt you paste into a chat, one word per turn. It is slower by design (one lesson per
+  reply, ~20 replies per exam) and you have to collect the JSON yourself.

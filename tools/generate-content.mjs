@@ -159,7 +159,9 @@ function loadPrompt() {
   if (typeof wanted === 'string') {
     const hit = found.find((b) => b.name.toLowerCase() === wanted.toLowerCase());
     if (!hit) throw new Error(`no block named "${wanted}" in ${rel}. Found: ${found.map((b) => b.name).join(', ')}`);
-    if (!/gemini/i.test(hit.name) && provider === 'gemini') {
+    if (!/gemini|all models/i.test(hit.name) && provider === 'gemini') {
+      // "all models" blocks name no provider on purpose - they branch inside the prompt
+      // on whether the model can browse - so they are not a mismatch worth warning about.
       log(`note: block "${hit.name}" is not the Gemini variant, but --provider is gemini`);
     }
     return hit.text;

@@ -112,11 +112,11 @@ Target:          {{QUESTIONS_PER_EXAM}} questions for the whole exam
 Looks:           {{SCOPE}}
 
 === BEFORE ANYTHING ELSE: IS THE HEADER FILLED IN? ===
-If the header above still literally contains {{EXAM_CODE}}, {{EXAM_NAME}} or {{VENDOR}}, the
-template was pasted with the fields left as placeholders. You cannot know which exam to build,
+If the header above still shows a placeholder instead of a real exam code, certification name
+and vendor, the file was pasted without being filled in. You cannot know which exam to build,
 and you must not guess one. In that case: write no content, ask no question, and do not begin
 STEP 0. Reply with exactly these two lines and stop.
-  ERROR: template not filled - the header still holds {{EXAM_CODE}} / {{EXAM_NAME}} / {{VENDOR}}.
+  ERROR: template not filled - the header still holds a placeholder instead of a real exam.
   Fix: get the filled file: double-click Print-Prompt.bat and choose 3, or run
        node tools/generate-content.mjs --prompt=docs/EXAM_AFTER_EXAM_PROMPT.md --print-prompt --out=<file>
 
