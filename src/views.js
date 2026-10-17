@@ -1,7 +1,50 @@
 // Server-rendered HTML. One layout + small building blocks, no template engine.
 
 import { escapeHtml } from './util.js';
-import { avatarHtml, normalizeAccent, normalizeTheme } from './appearance.js';
+import { avatarHtml, normalizeAccent, normalizeTheme, themeColor } from './appearance.js';
+
+// --- icons ------------------------------------------------------------------
+// Inline lucide-style paths, no icon font and no CDN. One stroke weight (1.7)
+// so the rail reads as one set.
+const ICON = {
+  today: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  library: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  vendors: '<path d="M3 21h18"/><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M15 9h4a2 2 0 0 1 2 2v10"/><path d="M9 7h2M9 11h2M9 15h2"/>',
+  recall: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m6.08 10.5-3.5 1.6a1 1 0 0 0 0 1.81l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9a1 1 0 0 0 0-1.83l-3.5-1.59"/><path d="m6.08 15.5-3.5 1.6a1 1 0 0 0 0 1.81l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9a1 1 0 0 0 0-1.83l-3.5-1.59"/>',
+  exam: '<path d="M10 2h4"/><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+  insights: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16v-5M12 16V8M17 16v-3"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  console: '<path d="M10 5H3M21 5h-7M10 19H3M21 19h-7"/><circle cx="12" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M14 12H3M21 12h-3"/><circle cx="17" cy="12" r="2"/>',
+  security: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  cap: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>',
+};
+
+export function icon(name, size = 18) {
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] || ''}</svg>`;
+}
+
+// --- navigation -------------------------------------------------------------
+// Nine destinations read as five decisions once they are grouped and labelled.
+// The label is a heading for the links under it, not a link itself.
+const NAV_GROUPS = [
+  { label: '', items: [['/', 'Today', 'today', 'today']] },
+  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors']] },
+  { label: 'Practice', items: [['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
+  { label: 'Progress', items: [['/progress', 'Insights', 'insights', 'insights']] },
+  { label: 'Account', items: [['/settings', 'Settings', 'settings', 'settings']] },
+];
+const ADMIN_GROUP = { label: 'Admin', items: [['/admin', 'Console', 'admin', 'console'], ['/admin/security', 'Security log', 'security', 'security']] };
+
+export function sidebarNav(role, active) {
+  const groups = role === 'admin' ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS;
+  return groups.map((g) => {
+    const label = g.label ? `<div class="nav-group-label">${escapeHtml(g.label)}</div>` : '';
+    const links = g.items.map(([href, text, key, ic]) =>
+      `<a class="nav-item${active === key ? ' is-active' : ''}" href="${href}"${active === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${escapeHtml(text)}</span></a>`,
+    ).join('\n      ');
+    return `${label}\n      ${links}`;
+  }).join('\n      ');
+}
 
 // --- SEO head ---------------------------------------------------------------
 
@@ -51,9 +94,6 @@ function seoHead(title, meta) {
 }
 
 export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {} }) {
-  const navLink = (href, label, key) =>
-    `<a class="nav-link${active === key ? ' is-active' : ''}" href="${href}" aria-label="${escapeHtml(label)}">${escapeHtml(label)}</a>`;
-
   const theme = normalizeTheme(user?.theme);
   const accent = normalizeAccent(user?.accent);
 
@@ -72,20 +112,12 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   <aside class="sidebar" role="navigation" aria-label="Primary">
     <div class="sidebar-brand">
       <a class="brand" href="/">
-        <span class="brand-mark">CF</span>
-        <span class="brand-text">CertForge<span class="brand-sub">LMS</span></span>
+        <span class="brand-mark">${icon('cap', 17)}</span>
+        <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
       </a>
     </div>
     <nav class="sidebar-nav">
-      ${navLink('/', 'Today', 'today')}
-      ${navLink('/catalog', 'Library', 'library')}
-      ${navLink('/vendors', 'Vendors', 'vendors')}
-      ${navLink('/progress', 'Insights', 'insights')}
-      ${navLink('/flashcards', 'Recall', 'recall')}
-      ${navLink('/exam', 'Exam Sim', 'examsim')}
-      ${navLink('/settings', 'Settings', 'settings')}
-      ${user.role === 'admin' ? navLink('/admin', 'Console', 'admin') : ''}
-      ${user.role === 'admin' ? navLink('/admin/security', 'Security log', 'security') : ''}
+      ${sidebarNav(user.role, active)}
     </nav>
     <div class="sidebar-user">
       <a class="nav-account-link" href="/settings" title="Settings">
@@ -122,7 +154,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   </nav>` : '';
 
   return `<!DOCTYPE html>
-<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}" data-theme-source="${user && user.theme ? 'user' : 'default'}">
+<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -130,7 +162,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
 ${seoHead(title, meta)}
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="manifest" href="/assets/manifest.json">
-<meta name="theme-color" content="#00ddff">
+<meta name="theme-color" content="${escapeHtml(themeColor(theme))}">
 <link rel="icon" href="/assets/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
 </head>
@@ -141,8 +173,8 @@ ${seoHead(title, meta)}
   <div class="app-main">
     <header class="topbar">
       <a class="brand" href="/" aria-label="CertForge LMS home">
-        <span class="brand-mark">CF</span>
-        <span class="brand-text">CertForge<span class="brand-sub">LMS</span></span>
+        <span class="brand-mark">${icon('cap', 17)}</span>
+        <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
       </a>
       ${breadcrumbs}
       ${account}

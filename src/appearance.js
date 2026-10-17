@@ -14,7 +14,7 @@ const readJson = (name, fallback) => {
 };
 
 export const THEMES = readJson('THEME_PRESETS', [
-  { id: 'firefox-dark', name: 'Obsidian Slate', badge: 'Default', desc: '', swatches: ['#1c1b22', '#2b2a33', '#00ddff', '#fbfbfe'] },
+  { id: 'studio-light', name: 'Studio', badge: 'Default Light', desc: '', swatches: ['#f8f7f4', '#ffffff', '#4338ca', '#1b1d1a'] },
 ]);
 export const ACCENTS = readJson('ACCENT_PRESETS', [
   { id: 'default', label: 'Theme Default', color: 'var(--accent)' },
@@ -27,16 +27,26 @@ export const THEME_IDS = new Set(THEMES.map((t) => t.id));
 export const ACCENT_IDS = new Set(ACCENTS.map((a) => a.id));
 export const AVATAR_IDS = new Set(AVATARS.map((a) => a.id));
 
-export const DEFAULT_THEME = 'firefox-dark';
+export const DEFAULT_THEME = 'studio-light';
 export const DEFAULT_ACCENT = 'default';
 export const DEFAULT_AVATAR = 'initials';
 
-// Circadian theme: light from 7:00–19:00 local time, dark otherwise.
-// Reduces eye strain during long study sessions; respected only when the user
-// has not chosen a fixed theme (server renders default, client upgrades).
-export function circadianTheme() {
-  const hour = new Date().getHours();
-  return hour >= 7 && hour < 19 ? 'firefox-light' : 'firefox-dark';
+// The browser chrome colour for each theme, so the address bar matches the page
+// instead of flashing the wrong colour. Only a plain hex is allowed here — the
+// value goes into a meta tag, not a stylesheet.
+const THEME_COLORS = {
+  'studio-light': '#f8f7f4',
+  'studio-dark': '#16181a',
+  'firefox-light': '#f0f0f4',
+  'firefox-dark': '#1c1b22',
+  'firefox-alpenglow': '#161124',
+  'ms-learn-slate': '#0f0f0f',
+  'linear-carbon': '#090a0c',
+  'nordic-paper': '#e9e5dc',
+};
+
+export function themeColor(id) {
+  return THEME_COLORS[normalizeTheme(id)] || '#f8f7f4';
 }
 
 // Tailwind palette names used by the avatar presets → hex, so we never ship Tailwind.
