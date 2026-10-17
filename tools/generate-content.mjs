@@ -21,6 +21,20 @@
 //      node tools/generate-content.mjs --exams sc-300,sc-200 --max-batches 80
 //      node tools/generate-content.mjs --exams sc-300 --resume
 //
+//  Prompt documents:
+//      --prompt=<file>            default docs/KNOWLEDGE_BANK_PROMPT.md
+//      --prompt-block=<name>      pick a named block when the file holds several
+//      --print-prompt             show what would be sent, spend no API call
+//      --out=<file>               with --print-prompt, write it to a file to copy from
+//      --questions=<n>            fills {{QUESTIONS_PER_EXAM}}   (default 300)
+//      --scope=<text>             fills {{SCOPE}}  (default "knowledge base + question bank")
+//
+//  A prompt document may carry {{EXAM_CODE}}, {{EXAM_NAME}}, {{VENDOR}},
+//  {{QUESTIONS_PER_EXAM}} and {{SCOPE}}. They are filled in here from the exam code on
+//  the command line. A template sent with those still in it wastes the whole turn,
+//  because the model cannot know which exam to build and must not guess - so if any
+//  {{...}} survives substitution, the run stops with an error naming it.
+//
 //  Providers:
 //      --provider gemini   (default)  needs GEMINI_API_KEY
 //      --provider openai               needs OPENAI_API_KEY and OPENAI_BASE_URL
