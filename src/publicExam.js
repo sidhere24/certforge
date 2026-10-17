@@ -1,0 +1,148 @@
+// The public, crawlable part of an exam page.
+//
+// This is the site's SEO surface: real content, present in the HTML that an anonymous
+// visitor - and therefore a crawler - receives. Everything here is derived from data
+// the LMS already holds. Nothing is invented, because a page that overstates what an
+// exam covers is worse than a thin page: the visitor who arrives and immediately
+// leaves teaches the search engine that the page did not answer the query.
+//
+// Two deliberate limits:
+//
+//   1. Sample questions are shown only when the course has a genuine question bank
+//      (courseIsIndexable in queries.js) and only to signed-out visitors. The vendor
+//      template courses clone the same questions with the vendor name swapped, so
+//      publishing those as "samples" would be both dishonest and duplicate content.
+//
+//   2. No percentages in the skills list. exam_domains.weight is null for every row
+//      in the database, so drawing weight bars would mean inventing numbers a
+//      candidate might plan their revision around.
+
+import { escapeHtml } from './util.js';
+import { reviewOptions } from './views.js';
+
+// The 1-5 scale the content pipeline uses for question difficulty.
+const DIFFICULTY_LABELS = {
+  1: 'recall',
+  2: 'understanding',
+  3: 'application',
+  4: 'analysis',
+  5: 'expert judgement',
+};
+
+function difficultyRange(min, max) {
+  const lo = DIFFICULTY_LABELS[min];
+  const hi = DIFFICULTY_LABELS[max];
+  if (!lo || !hi) return '';
+  return lo === hi ? lo : `${lo} to ${hi}`;
+}
+
+function factRow(label, value) {
+  return `<div class="panel-row"><span class="muted">${escapeHtml(label)}</span><span class="mono">${escapeHtml(value)}</span></div>`;
+}
+
+// --- Key facts --------------------------------------------------------------
+
+function keyFacts(course, spread, tree) {
+  const lessons = tree.reduce((n, m) => n + m.lessons.length, 0);
+  const rows = [];
+
+  if (course.exam_code) rows.push(factRow('Exam code', String(course.exam_code)));
+  if (tree.length) rows.push(factRow('Modules', String(tree.length)));
+  if (lessons) rows.push(factRow('Lessons', String(lessons)));
+  if (spread.n) rows.push(factRow('Practice questions', String(spread.n)));
+
+  const range = difficultyRange(spread.minDifficulty, spread.maxDifficulty);
+  if (range) rows.push(factRow('Question difficulty', range));
+  if (course.workload_hours) rows.push(factRow('Vendor study estimate', `${course.workload_hours} hours`));
+  if (course.passing_score) rows.push(factRow('Passing score', String(course.passing_score)));
+
+  if (!rows.length) return '';
+
+  // Only shown where a score is actually printed. Vendors genuinely use different
+  // scales (Microsoft scores out of 1000; several Google and Cisco exams do not), so
+  // a bare number with no caveat would mislead a candidate.
+  const caveat = course.passing_score
+    ? '<p class="muted small">Passing scores are published by the exam vendor, and the scale differs between vendors.</p>'
+    : '';
+
+  return `<section class="panel" id="key-facts">
+    <h2>Key facts</h2>
+    ${rows.join('\n')}
+    ${caveat}
+  </section>`;
+}
+
+// --- Skills measured --------------------------------------------------------
+
+// The vendor's own domain names for this exam. Only a handful of exams carry this
+// data today, so an empty list simply renders nothing.
+function skillsMeasured(domains) {
+  if (!domains.length) return '';
+  return `<section class="panel prose" id="skills-measured">
+    <h2>Skills measured</h2>
+    <p class="muted small">The domains this exam covers, using the vendor's own names.</p>
+    <ul>
+      ${domains.map((d) => `<li>${escapeHtml(d.label)}</li>`).join('\n')}
+    </ul>
+  </section>`;
+}
+
+// --- Sample questions -------------------------------------------------------
+
+function sampleQuestionBlock(course, samples) {
+  if (!samples.length) return '';
+
+  const label = course.exam_code ? `${course.exam_code} practice questions` : 'Practice questions';
+
+  const items = samples.map((q, i) => `
+    <li class="review-item">
+      <div class="review-head">
+        <span class="q-index">Q${i + 1}</span>
+        <span class="muted small">${escapeHtml(q.lesson_title)}</span>
+      </div>
+      <p class="review-prompt">${escapeHtml(q.prompt)}</p>
+      ${reviewOptions({
+        options: q.options,
+        correct: q.correct_index,
+        chosen: -1,
+        optionReasons: q.option_reasons,
+        explanation: q.explanation,
+      })}
+    </li>`).join('\n');
+
+  return `<section class="panel" id="sample-questions">
+    <h2>Sample questions</h2>
+    <p class="muted small">${samples.length} real questions from this course, with every option explained. All ${escapeHtml(label)} follow this format.</p>
+    <ol class="review-list">
+${items}
+    </ol>
+  </section>`;
+}
+
+// --- Access -----------------------------------------------------------------
+
+// What the learner gets, stated as a fact about the course.
+//
+// NOTE: while studying is free, this paragraph deliberately makes no claim about paid
+// exam simulations, because payment does not exist in the app yet. When payments
+// ship, add the one-time-unlock line here - not before, so the page never advertises
+// something a visitor cannot actually buy.
+export function publicAccessNote() {
+  return `<section class="panel" id="access">
+    <h2>Free to study</h2>
+    <p>Every lesson, lab, question and explanation in this course is free. Create an account to work through the full question bank, keep your progress and see which exam domains you are weakest in.</p>
+  </section>`;
+}
+
+// --- Assembly ---------------------------------------------------------------
+
+// The sections that sit between the course description and the curriculum.
+// `indexable` gates the sample questions; `signedIn` suppresses them for a learner
+// who is already inside the app and can reach the real quiz from any lesson.
+export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn }) {
+  return [
+    keyFacts(course, spread, tree),
+    skillsMeasured(domains),
+    indexable && !signedIn ? sampleQuestionBlock(course, samples) : '',
+  ].filter(Boolean).join('\n');
+}

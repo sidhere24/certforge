@@ -177,37 +177,78 @@ Google does penalise it.
 
 ---
 
-## 4. Phase 2 — dressing the 53 exam pages
+## 4. Phase 2 — dressing the exam pages *(built)*
 
-**Size: medium. This is where the actual ranking comes from.**
+**This is where the actual ranking comes from.** Phase 1 made the pages *readable* to
+search engines; Phase 2 made them *worth ranking*.
 
-Phase 1 makes the pages *readable* to search engines. Phase 2 makes them *worth ranking*.
+### What shipped
 
-Each `/courses/:slug` page gains, above the existing sign-in prompt:
+Every `/courses/:slug` page now carries, above the sign-in prompt:
 
-1. **A real overview paragraph** — what the certification is, who it is for, what the
-   exam measures. Unique per exam, written from the exam's own description.
-2. **The skills-measured breakdown** — you already hold this in `exam_domains`
-   (the `d1s1`-style sections). A visible table of domains and their weights. This is
-   exactly what people search for, and it is unique content nobody else can copy
-   verbatim.
-3. **A small sample of real questions** — 5 to 8 per exam, with the explanations and
-   per-option reasons you already write.
-4. **A genuine FAQ** — 4 to 6 questions ("How hard is AZ-900?", "How long should I
-   study?", "What score do I need to pass?"). These are the actual search queries.
-5. **The free/paid boundary stated openly** — "Practice free. The near-exam simulations
-   are a one-time unlock."
+1. **Key facts** — exam code, module and lesson counts, the number of explained practice
+   questions, the question difficulty range, the vendor's study estimate and the passing
+   score. Every value is read from the database, so it cannot drift out of date.
+2. **Skills measured** — the vendor's own domain names, for the exams where
+   `exam_domains` holds them.
+3. **Six real sample questions** — the correct answer marked, the per-option notes where
+   the content carries them, and the "Why:" line. They are rendered by `reviewOptions()`
+   from `src/views.js`, so a public sample looks exactly like a graded quiz answer.
+4. **A free-to-study statement** — what a visitor actually gets, as a fact about the course.
 
-### The tradeoff you must decide
+Two items from the original plan that did **not** ship, and why:
 
-Publishing sample questions exposes them to scraping. Publishing **nothing** gives Google
-nothing to rank and you get no traffic.
+- **The skills table has no percentages.** `exam_domains.weight` is `null` for all 20 rows
+  in the database. A weight column would have been invented numbers that a candidate might
+  plan their revision around. The vendor's real weights are already visible in the AWS
+  module titles (`Cloud Concepts (24%)`), which is honest because it is quoted, not derived.
+- **No FAQ section.** Google restricted FAQ rich results in 2023 to government and health
+  sites, so the markup now earns nothing; and an FAQ assembled from the same fields as the
+  key-facts table would be filler rather than an answer. The real queries —
+  `AZ-900 skills measured`, `AZ-900 practice questions with answers`, `AZ-900 passing
+  score` — are answered by the sections above. A hand-written FAQ is still worth doing
+  later, if traffic justifies the writing.
 
-The line I recommend: **publish the sample, protect the bank.**
+### The finding that changed the plan
 
-- 5–8 questions per exam become permanently public and should be treated as marketing
-  spend, not inventory.
-- The remaining ~1,500 stay behind the login.
+Before publishing anything, I measured what would actually be published. **40 of the 53
+public course pages carry cloned placeholder content**: the same questions with only the
+vendor name swapped, and every answer in option 2.
+
+```
+[CCNA]    "In the Network fundamentals domain, which is a recommended best practice?"
+[GCP-ACE] "In the Setting up a cloud solution environment domain, which is a ...?"
+          identical options, identical explanation, identical option reasons
+```
+
+These are the vendor template courses already deferred pending the knowledge bank.
+Publishing them next to the real courses would put 38 near-duplicate pages in front of
+Google — precisely the pattern a duplicate-content penalty exists for, and a risk to the
+whole domain rather than to those pages alone.
+
+**So indexing is now earned by content, not assumed.** The rule (`courseIsIndexable()` in
+`src/queries.js`) is: at least 6 questions, and no single option slot holding 85% or more
+of the correct answers. Measured today:
+
+| Content | Courses | Indexing |
+|---|---|---|
+| A real question bank | 13 | `index,follow` |
+| Cloned vendor templates | 40 | `noindex,follow` |
+
+The sitemap lists the 13 plus `/`, `/catalog` and `/vendors` — 16 URLs. A `noindex` URL in
+a sitemap is a contradiction and Search Console reports it as an error, so the sitemap and
+the page tags are generated from the same rule and cannot disagree.
+
+This is **self-correcting**: when the knowledge bank lands and a template's questions
+become real, its page starts being indexed on the next request with no code change.
+
+### The tradeoff — decided
+
+**Six questions per exam are permanently public, and are marketing spend rather than
+inventory.** The rest of the bank stays behind the login.
+
+- The public samples carry no ad and no price — they earn the visitor.
+- The remaining questions stay behind the login.
 - The paid simulations are never in the HTML at all unless the learner is entitled —
   not hidden with CSS, **not sent**.
 
@@ -285,19 +326,20 @@ The weak link is publication, not my memory. Rule 1 and rule 2 are the whole def
 
 Each phase is useful on its own, and the later ones depend on the earlier ones.
 
-| Order | Work | Size | Depends on |
+| Order | Work | Size | Status |
 |---|---|---|---|
-| 1 | `robots.txt` + `sitemap.xml` | small | a public domain |
-| 2 | Meta tags in `layout()` | small | — |
-| 3 | JSON-LD on public pages | small | 2 |
-| 4 | Exam overview + skills-measured tables | medium | 2 |
-| 5 | Public sample questions + FAQ | medium | 4 |
-| 6 | Cloudflare + scrape rate limits | small | public hosting |
-| 7 | `/terms` page + footer copyright | small | — |
+| 1 | `robots.txt` + `sitemap.xml` | small | **done** — Phase 1 |
+| 2 | Meta tags in `layout()` | small | **done** — Phase 1 |
+| 3 | JSON-LD on public pages | small | **done** — Phase 1 |
+| 4 | Key facts, skills measured, content-earned indexing | medium | **done** — Phase 2 |
+| 5 | Six public sample questions per real course | medium | **done** — Phase 2 |
+| 6 | Cloudflare + scrape rate limits | small | needs public hosting |
+| 7 | `/terms` page + footer copyright | small | not started |
+| 8 | A hand-written FAQ per exam | large | optional, only if traffic justifies it |
 
-Phases 1–3 are pure upside with no design decisions. They can be built now.
-
-Phase 4–5 needs one decision from you: **how many questions become permanently public.**
+The one decision Phase 2 needed — **how many questions become permanently public** — is
+settled at **six per exam**. Items 7 and 8 are the only SEO work left that does not depend
+on hosting.
 
 ---
 
@@ -321,15 +363,23 @@ than most.
 
 ---
 
-## 9. Decisions I need from you
+## 9. Decisions
 
-1. **How many questions per exam become permanently public?** My recommendation is 5–8.
-   Zero means no traffic; all of them means no business.
-2. **What is the public domain?** `robots.txt` and `sitemap.xml` need absolute URLs.
-   Nothing else can be finalised first.
-3. **Do you want an FAQ section on the exam pages?** It is the strongest single SEO move
-   and it is honest to mark up — but it is real writing per exam, and with 53 exams that
-   is the largest single piece of work in this document.
+**Settled:**
+
+1. ~~How many questions per exam become permanently public?~~ **Six.** Zero means no
+   traffic; all of them means no business.
+2. ~~Do you want an FAQ section on the exam pages?~~ **No, for now.** Google restricted
+   FAQ rich results to government and health sites in 2023, so the markup earns nothing,
+   and the queries that matter are already answered above. Revisit only if traffic shows
+   FAQ-style queries arriving unanswered. This also removes the largest single piece of
+   writing from the plan.
+
+**Still open:**
+
+3. **What is the public domain?** `robots.txt` and `sitemap.xml` already emit absolute
+   URLs, and they switch to the real domain the moment `LMS_PUBLIC_URL` is set — so
+   nothing is blocked, and nothing needs rebuilding when you choose one.
 
 ---
 

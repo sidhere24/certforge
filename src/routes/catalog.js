@@ -1,10 +1,14 @@
 // Catalog: browse courses, view a course, enroll.
 
 import { countUsers, currentUser } from '../auth.js';
-import { courseProgress, courseTree, enroll, getCourseBySlug, isEnrolled, listCourses } from '../queries.js';
+import {
+  courseAnswerSpread, courseIsIndexable, courseProgress, courseTree, enroll,
+  examDomains, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
+} from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { badge, emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
 import { courseThumb } from '../components.js';
+import { publicAccessNote, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
 export function registerCatalogRoutes(router) {
@@ -73,6 +77,14 @@ export function registerCatalogRoutes(router) {
     const tree = courseTree(course.id, user?.id);
     const prog = user ? courseProgress(user.id, course.id) : null;
 
+    // The public-facing blocks. `indexable` decides the robots meta below as well as
+    // the sample questions, so what the page shows and how it asks to be indexed can
+    // never disagree. Samples are only fetched when they will actually be rendered.
+    const indexable = courseIsIndexable(course.id);
+    const spread = courseAnswerSpread(course.id);
+    const domains = examDomains(course.exam_id);
+    const samples = indexable && !user ? sampleQuestions(course.id) : [];
+
     const modulesHtml = tree.map((m) => `
       <section class="module">
         <header class="module-head">
@@ -104,7 +116,9 @@ export function registerCatalogRoutes(router) {
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
-      <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>`;
+      ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user })}
+      <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
+      ${publicAccessNote()}`;
 
     // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.
     const seoDescription = courseDescription(course);
@@ -114,6 +128,9 @@ export function registerCatalogRoutes(router) {
       meta: pageMeta(req, {
         path: `/courses/${encodeURIComponent(course.slug)}`,
         description: seoDescription,
+        // A page carrying cloned placeholder questions stays out of the index; see
+        // courseIsIndexable() in queries.js for the rule and the reasoning behind it.
+        robots: indexable ? 'index,follow' : 'noindex,follow',
         jsonLd: [courseJsonLd(req, course), breadcrumbJsonLd(req, course)],
       }),
     }));

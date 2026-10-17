@@ -16,7 +16,7 @@
 // not, and never will. The real protection is that the valuable content requires a
 // login and is never written into the HTML for an anonymous visitor.
 
-import { listCourses } from '../queries.js';
+import { indexableCourseSlugs } from '../queries.js';
 
 // --- base URL ---------------------------------------------------------------
 
@@ -178,16 +178,16 @@ function xmlEscape(value) {
 function sitemapXml(base) {
   const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`];
 
-  let courses = [];
+  // Only pages we actually allow to be indexed. Listing a `noindex` URL in the
+  // sitemap is a contradiction, and Search Console reports it as an error.
+  let slugs = [];
   try {
-    courses = listCourses();
+    slugs = indexableCourseSlugs();
   } catch {
     // An unseeded or locked database must not turn a crawler request into a 500.
-    courses = [];
+    slugs = [];
   }
-  for (const c of courses) {
-    if (c.slug) urls.push(`${base}/courses/${encodeURIComponent(c.slug)}`);
-  }
+  for (const slug of slugs) urls.push(`${base}/courses/${encodeURIComponent(slug)}`);
 
   // Deliberately no <changefreq>, <priority> or <lastmod>. Google ignores the first
   // two, and a <lastmod> that is not genuinely accurate is worse than omitting it.

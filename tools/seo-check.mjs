@@ -2,9 +2,12 @@
 // Usage: node tools/seo-check.mjs [baseUrl]
 //
 // Checks the things that actually decide whether search engines can use the site:
-// robots.txt is correct and does NOT block Googlebot, the sitemap lists every
-// published course with absolute URLs, public pages opt in to indexing with unique
-// descriptions, private pages stay noindex, and every JSON-LD block is valid JSON.
+// robots.txt is correct and does NOT block Googlebot; the sitemap lists exactly the
+// pages allowed to be indexed and never a noindex one; the pages carrying a real
+// question bank opt in to indexing with unique descriptions while pages carrying
+// cloned placeholder questions stay out of the index; sample questions are published
+// only for real courses and are byte-identical on every visit; private pages stay
+// noindex; and every JSON-LD block is valid JSON.
 
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
@@ -71,19 +74,52 @@ ok('every URL is absolute', locs.length > 0 && locs.every((u) => u.startsWith('h
 ok('every URL is XML-escaped', !/[<>]/.test(sm.text.replace(/<[^>]*>/g, '')));
 
 const db = new DatabaseSync(DB_PATH, { readOnly: true });
-const slugs = db.prepare('SELECT slug FROM courses WHERE published = 1').all().map((r) => r.slug);
+const slugs = db.prepare('SELECT slug FROM courses WHERE published = 1 ORDER BY position, id').all().map((r) => r.slug);
+const spreadRows = db.prepare(`
+  SELECT c.slug,
+         COUNT(*) AS n,
+         SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
+         SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
+         SUM(CASE WHEN q.correct_index = 2 THEN 1 ELSE 0 END) AS s2,
+         SUM(CASE WHEN q.correct_index = 3 THEN 1 ELSE 0 END) AS s3
+    FROM courses c
+    JOIN modules m ON m.course_id = c.id
+    JOIN lessons l ON l.module_id = m.id
+    JOIN questions q ON q.lesson_id = l.id
+   WHERE c.published = 1
+   GROUP BY c.id
+   ORDER BY c.position, c.id`).all();
 db.close();
 
+// The same rule the app applies in src/queries.js, restated here on purpose: a test
+// that imports the rule it is testing cannot catch the rule drifting.
+const MIN_QUESTIONS = 6;
+const MAX_SLOT_SHARE = 0.85;
+const indexable = spreadRows.filter((r) => {
+  const n = Number(r.n) || 0;
+  if (n < MIN_QUESTIONS) return false;
+  const max = Math.max(Number(r.s0) || 0, Number(r.s1) || 0, Number(r.s2) || 0, Number(r.s3) || 0);
+  return max / n < MAX_SLOT_SHARE;
+}).map((r) => r.slug);
+const noindex = slugs.filter((s) => !indexable.includes(s));
+
+ok(`courses with a real question bank: ${indexable.length} of ${slugs.length}`,
+  indexable.length > 0 && noindex.length > 0,
+  `${indexable.length} indexable, ${noindex.length} not`);
+
 const listed = new Set(locs.map((u) => decodeURIComponent(u.replace(BASE, ''))));
-const missing = slugs.filter((s) => !listed.has(`/courses/${s}`));
-ok(`lists all ${slugs.length} published courses`, missing.length === 0, `${missing.length} missing, e.g. ${missing.slice(0, 3).join(', ')}`);
+const missing = indexable.filter((s) => !listed.has(`/courses/${s}`));
+const leaked = noindex.filter((s) => listed.has(`/courses/${s}`));
+ok(`sitemap lists all ${indexable.length} indexable courses`, missing.length === 0, `${missing.length} missing, e.g. ${missing.slice(0, 3).join(', ')}`);
+ok('sitemap lists no page that is marked noindex', leaked.length === 0, `${leaked.length} leaked, e.g. ${leaked.slice(0, 3).join(', ')}`);
 ok('lists the landing page', listed.has('/'));
 ok('lists the catalog', listed.has('/catalog'));
 ok('lists the vendors page', listed.has('/vendors'));
+ok(`sitemap total is ${indexable.length + 3} URLs`, listed.size === indexable.length + 3, `${listed.size}`);
 
 // --- public pages: indexable, described, canonical, valid JSON-LD ------------
 console.log('\npublic pages');
-const sample = slugs.find((s) => s.startsWith('az-900')) || slugs[0];
+const sample = indexable.find((s) => s.startsWith('az-900')) || indexable[0];
 const publicPages = [
   ['/', '/'],
   ['/catalog', '/catalog'],
@@ -128,6 +164,8 @@ const mangled = [];
 const tooLong = [];
 const danglingPunctuation = [];
 const midWordCut = [];
+// Kept so the indexing and sample-question checks below do not re-fetch 53 pages.
+const pageHtml = new Map();
 let scanned = 0;
 
 for (let i = 0; i < slugs.length; i += 8) {
@@ -136,6 +174,7 @@ for (let i = 0; i < slugs.length; i += 8) {
   pages.forEach((page, j) => {
     const slug = group[j];
     scanned++;
+    pageHtml.set(slug, page.text);
     if (page.status !== 200) { duplicates.push(`${slug} -> HTTP ${page.status}`); return; }
     if (page.text.includes('\uFFFD')) mangled.push(slug);
 
@@ -162,6 +201,68 @@ ok('no page has UTF-8 decoding damage', mangled.length === 0, mangled.slice(0, 3
 ok('every description fits in 160 chars', tooLong.length === 0, tooLong.slice(0, 3).join(', '));
 ok('truncated descriptions end on a whole word', midWordCut.length === 0, midWordCut.slice(0, 3).join('; '));
 ok('truncated descriptions do not dangle punctuation', danglingPunctuation.length === 0, danglingPunctuation.slice(0, 3).join('; '));
+
+// --- indexing follows the real-content rule ---------------------------------
+console.log('\nindexing policy on every course page');
+const robotsBySlug = new Map();
+for (const s of slugs) robotsBySlug.set(s, meta(pageHtml.get(s) || '', 'robots') || '');
+
+const wrongIndex = indexable.filter((s) => robotsBySlug.get(s) !== 'index,follow');
+const wrongNoindex = noindex.filter((s) => !(robotsBySlug.get(s) || '').startsWith('noindex'));
+ok(`all ${indexable.length} real courses are index,follow`, wrongIndex.length === 0,
+  wrongIndex.slice(0, 3).map((s) => `${s}="${robotsBySlug.get(s)}"`).join(', '));
+ok(`all ${noindex.length} placeholder courses are noindex`, wrongNoindex.length === 0,
+  wrongNoindex.slice(0, 3).map((s) => `${s}="${robotsBySlug.get(s)}"`).join(', '));
+
+// --- the public sample questions --------------------------------------------
+console.log('\npublic sample questions');
+const countSamples = (html) => (html.match(/<li class="review-item">/g) || []).length;
+const sampleSection = (html) => {
+  const m = /<section class="panel" id="sample-questions">[\s\S]*?<\/section>/.exec(html || '');
+  return m ? m[0] : '';
+};
+const skillsSection = (html) => {
+  const m = /<section class="panel prose" id="skills-measured">[\s\S]*?<\/section>/.exec(html || '');
+  return m ? m[0] : '';
+};
+
+const withSamples = indexable.filter((s) => countSamples(pageHtml.get(s)) > 0);
+ok(`all ${indexable.length} real courses publish sample questions`, withSamples.length === indexable.length,
+  `${withSamples.length} of ${indexable.length}`);
+ok('sample questions show which option is correct', indexable.every((s) => pageHtml.get(s).includes('opt-tag-answer')));
+// The quality bar is that every published question explains why the answer is right.
+// Per-option notes are the stronger form (each distractor annotated); where a course
+// does not carry them yet the single "Why:" line is used instead. A question with
+// neither must never be published.
+const sampleItems = (html) => sampleSection(html).split('<li class="review-item">').slice(1);
+const unexplained = indexable.filter((s) => sampleItems(pageHtml.get(s))
+  .some((item) => !item.includes('option-why') && !item.includes('class="explanation"')));
+ok('every published sample question explains itself', unexplained.length === 0, unexplained.slice(0, 3).join(', '));
+ok('sample questions never claim a visitor answered them', indexable.every((s) => !pageHtml.get(s).includes('opt-tag-chosen')));
+ok('every real course page carries a Key facts block', indexable.every((s) => pageHtml.get(s).includes('id="key-facts"')));
+ok('every real course page states that studying is free', indexable.every((s) => pageHtml.get(s).includes('id="access"')));
+
+ok('placeholder courses publish no sample questions',
+  noindex.every((s) => countSamples(pageHtml.get(s)) === 0),
+  noindex.filter((s) => countSamples(pageHtml.get(s)) !== 0).slice(0, 3).join(', '));
+
+// Guards against a raw object or missing field being printed into a public page.
+const brokenValues = indexable.filter((s) => /\[object Object\]|>undefined<|>null</.test(pageHtml.get(s)));
+ok('no page renders a broken value', brokenValues.length === 0, brokenValues.slice(0, 3).join(', '));
+
+// A crawler must see the same content on every visit, or what gets indexed is not
+// what people read.
+const againPage = await get(`/courses/${encodeURIComponent(sample)}`);
+const sectionsAgree = sampleSection(againPage.text) === sampleSection(pageHtml.get(sample));
+ok('sample questions are byte-identical on a second visit',
+  sectionsAgree && sampleSection(againPage.text).length > 500,
+  sectionsAgree ? 'section too short' : 'content changed between visits');
+
+// exam_domains.weight is null for every row, so any percentage on the page would be
+// invented. Module titles do carry real vendor weights, which is why this check is
+// scoped to the skills block rather than the whole page.
+const skillsWithPct = indexable.concat(noindex).filter((s) => /\d\s*%/.test(skillsSection(pageHtml.get(s))));
+ok('no invented skill weights in the skills block', skillsWithPct.length === 0, skillsWithPct.slice(0, 3).join(', '));
 
 // --- structured data --------------------------------------------------------
 console.log('\nstructured data');
