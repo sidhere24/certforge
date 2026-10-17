@@ -25,6 +25,7 @@ import { registerExamRoutes } from './src/routes/exam.js';
 import { registerPracticeRoutes } from './src/routes/practice.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
 import { registerStudyRoutes } from './src/routes/study.js';
+import { registerSeoRoutes } from './src/routes/seo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -32,6 +33,7 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
 
 const router = new Router();
+registerSeoRoutes(router);
 registerAuthRoutes(router);
 registerDashboardRoutes(router);
 registerCatalogRoutes(router);

@@ -3,7 +3,54 @@
 import { escapeHtml } from './util.js';
 import { avatarHtml, normalizeAccent, normalizeTheme } from './appearance.js';
 
-export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '' }) {
+// --- SEO head ---------------------------------------------------------------
+
+// Serialise structured data in exactly one place. `<` is escaped so that a content
+// string can never terminate the script element early.
+function renderJsonLd(data) {
+  if (!data) return '';
+  const payload = Array.isArray(data) ? { '@context': 'https://schema.org', '@graph': data } : data;
+  const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+// The tags that make a page findable and shareable.
+//
+// Indexing is opt-in: the default is `noindex,nofollow`, and the public pages say
+// so explicitly by passing `meta.robots = 'index,follow'`. Everything private in
+// this app already renders behind a login, so the safe default costs nothing and
+// means a page added later cannot be indexed by accident.
+//
+// A page with no description gets no description tag, rather than a generated or
+// repeated one — duplicated meta descriptions across pages are worse than absent.
+function seoHead(title, meta) {
+  const siteName = 'CertForge LMS';
+  const pageTitle = `${title} · ${siteName}`;
+  const description = String(meta.description || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const canonical = String(meta.canonical || '').trim();
+  const robots = String(meta.robots || 'noindex,nofollow').trim();
+  const ogImage = String(meta.ogImage || '').trim();
+
+  const tags = [
+    `<title>${escapeHtml(pageTitle)}</title>`,
+    description ? `<meta name="description" content="${escapeHtml(description)}">` : '',
+    `<meta name="robots" content="${escapeHtml(robots)}">`,
+    canonical ? `<link rel="canonical" href="${escapeHtml(canonical)}">` : '',
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escapeHtml(siteName)}">`,
+    `<meta property="og:title" content="${escapeHtml(pageTitle)}">`,
+    description ? `<meta property="og:description" content="${escapeHtml(description)}">` : '',
+    canonical ? `<meta property="og:url" content="${escapeHtml(canonical)}">` : '',
+    ogImage ? `<meta property="og:image" content="${escapeHtml(ogImage)}">` : '',
+    `<meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${escapeHtml(pageTitle)}">`,
+    description ? `<meta name="twitter:description" content="${escapeHtml(description)}">` : '',
+    renderJsonLd(meta.jsonLd),
+  ];
+  return tags.filter(Boolean).join('\n');
+}
+
+export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {} }) {
   const navLink = (href, label, key) =>
     `<a class="nav-link${active === key ? ' is-active' : ''}" href="${href}" aria-label="${escapeHtml(label)}">${escapeHtml(label)}</a>`;
 
@@ -80,7 +127,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{csrf}}">
-<title>${escapeHtml(title)} · CertForge LMS</title>
+${seoHead(title, meta)}
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="manifest" href="/assets/manifest.json">
 <meta name="theme-color" content="#00ddff">

@@ -2,9 +2,10 @@
 
 import { countUsers, currentUser } from '../auth.js';
 import { courseProgress, courseTree, enroll, getCourseBySlug, isEnrolled, listCourses } from '../queries.js';
-import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
+import { escapeHtml, redirect, safeNext, sendHtml, truncate } from '../util.js';
 import { badge, emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
 import { courseThumb } from '../components.js';
+import { breadcrumbJsonLd, courseJsonLd, pageMeta } from './seo.js';
 
 export function registerCatalogRoutes(router) {
   router.get('/catalog', (req, res) => {
@@ -53,7 +54,13 @@ export function registerCatalogRoutes(router) {
       </div>
       <script src="/assets/app.js" defer></script>`;
 
-    sendHtml(res, layout({ title: 'Catalog', user, active: 'library', content }));
+    sendHtml(res, layout({
+      title: 'Catalog', user, active: 'library', content,
+      meta: pageMeta(req, {
+        path: '/catalog',
+        description: 'Every certification track in one library — Microsoft, AWS, Cisco and Google Cloud: structured lessons, hands-on labs and exam-style questions with explanations.',
+      }),
+    }));
   });
 
   router.get('/courses/:slug', (req, res, { params }) => {
@@ -99,7 +106,21 @@ export function registerCatalogRoutes(router) {
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>`;
 
-    sendHtml(res, layout({ title: course.title, user, active: 'library', content }));
+    // Unique per exam: the exam code is prefixed so two courses with boilerplate
+    // copy can never emit the same meta description.
+    const seoDescription = truncate(
+      `${course.exam_code ? `${course.exam_code} — ` : ''}${course.exam_description || course.description || course.summary || `${course.title} certification study track`}`,
+      158,
+    );
+
+    sendHtml(res, layout({
+      title: course.title, user, active: 'library', content,
+      meta: pageMeta(req, {
+        path: `/courses/${encodeURIComponent(course.slug)}`,
+        description: seoDescription,
+        jsonLd: [courseJsonLd(req, course), breadcrumbJsonLd(req, course)],
+      }),
+    }));
   });
 
   // Separate vendor section away from the Microsoft catalog. Groups courses by
@@ -136,7 +157,7 @@ export function registerCatalogRoutes(router) {
           </div>
           ${prog ? `<div class="course-card-progress">${progressBar(prog.pct, `${prog.done}/${prog.total} lessons`)}</div>` : ''}
         </a>`;
-      }).join('\\n');
+      }).join('\n');
       return `<section class="vendor-group" style="margin-bottom:1.6rem">
         <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length===1?'':'s'}</span></h2>
         <div class="grid-cards">${cards || emptyState('No courses yet', 'Add authorised AWS/Cisco/Google courses to seed/courses.')}</div>
@@ -151,7 +172,13 @@ export function registerCatalogRoutes(router) {
       ${renderGroup('Cisco', groups.Cisco, '')}
       ${renderGroup('Google Cloud', groups.Google, '')}
       <script src="/assets/app.js" defer></script>`;
-    sendHtml(res, layout({ title: 'Cloud vendors', user, active: 'vendors', content }));
+    sendHtml(res, layout({
+      title: 'Cloud vendors', user, active: 'vendors', content,
+      meta: pageMeta(req, {
+        path: '/vendors',
+        description: 'AWS, Cisco and Google Cloud certification tracks — kept separate from the Microsoft catalog, with lessons, labs and exam-style questions.',
+      }),
+    }));
   });
 
   router.post('/courses/:id/enroll', (req, res, { params, body }) => {

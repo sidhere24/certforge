@@ -14,6 +14,7 @@ import {
   readinessRing, scoreSparkline, sessionCountdown, streakChart,
 } from '../components.js';
 import { badge, emptyState, layout, pageHeader, progressBar, statCard } from '../views.js';
+import { pageMeta, siteJsonLd } from './seo.js';
 
 const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
 
@@ -69,7 +70,14 @@ function renderLanding(req, res) {
       </div>
     </section>
     <div class="grid-cards">${cards}</div>`;
-  sendHtml(res, layout({ title: 'Home', user: null, active: 'today', content }));
+  sendHtml(res, layout({
+    title: 'Home', user: null, active: 'today', content,
+    meta: pageMeta(req, {
+      path: '/',
+      description: 'Free certification preparation that tracks real readiness — structured lessons, hands-on labs, exam-style questions with explanations, spaced-repetition recall and domain-level progress for Microsoft, AWS, Cisco and Google exams.',
+      jsonLd: siteJsonLd(req),
+    }),
+  }));
 }
 
 function renderToday(req, res, user) {
