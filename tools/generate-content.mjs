@@ -46,6 +46,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { vendorFor, vendorCode, primaryCode } from './exam-codes.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATE_PATH = path.join(ROOT, 'data', 'generate-state.json');
@@ -81,10 +82,31 @@ const maxBatches = Number(arg('max-batches', 120));
 const resume = Boolean(arg('resume', false));
 const doImport = Boolean(arg('import', false));
 const dryRun = Boolean(arg('dry-run', false));
-const append = Boolean(arg('append', false));
+// Whether an existing course file is extended rather than skipped. In the endless
+// queue this is decided per exam (see runQueue), because an exam that was half-built
+// yesterday must be extended today.
+let append = Boolean(arg('append', false));
 const temperature = Number(arg('temperature', 0.6));
 const maxOutputTokens = Number(arg('max-tokens', 32000));
 const maxRetries = Number(arg('retries', 6));
+
+// --- the endless queue ------------------------------------------------------
+//
+// "Build every exam, one after another, and do not stop when the tokens run out."
+// --until-done turns the run into that: it works through data/content-queue.json,
+// waits out rate limits for as long as they last, moves past an exam that keeps
+// failing instead of dying on it, and sleeps between rounds until everything is built.
+const untilDone = Boolean(arg('until-done', false)) || Boolean(arg('all', false));
+const queueArg = String(arg('queue', path.join('data', 'content-queue.json')));
+const queuePath = path.isAbsolute(queueArg) ? queueArg : path.join(ROOT, queueArg);
+const doneAt = Number(arg('done-at', 150));
+const maxWaitSec = Number(arg('max-wait', 900));
+const maxWaitDailySec = Number(arg('max-wait-daily', 90000));
+const paceSec = Number(arg('pace', 0));
+const roundWaitMin = Number(arg('round-wait', 20));
+const attemptsPerExam = Number(arg('attempts-per-exam', 5));
+const maxRounds = Number(arg('rounds', 0));
+const rebuildSet = new Set(String(arg('rebuild', '')).toUpperCase().split(',').map((s) => s.trim()).filter(Boolean));
 
 const examsArg = String(arg('exams', '')).trim();
 const exams = (examsArg ? examsArg.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_ORDER).map((c) => c.toUpperCase());
@@ -152,24 +174,17 @@ function readCatalogue() {
   return Array.isArray(raw) ? raw : Object.values(raw);
 }
 
-// The catalogue has no vendor column, so the vendor is read off the exam code. New
-// prefixes must be added here or the prompt will say "other" and the model will be
-// told the wrong vendor.
-function vendorFor(code) {
-  if (/^(SC|AZ|MS|MD|MB|AI|DP|PL|DA|AB)-/.test(code)) return 'Microsoft';
-  if (/^GCP/.test(code)) return 'Google Cloud';
-  if (/^(CCNA|CCNP|CCIE|CCST|CCDE)/.test(code)) return 'Cisco';
-  if (/^(CLF|SAA|DVA|SOA|DEA|MLA|SAP|DOP|SCS|ANS|AIF)/.test(code)) return 'AWS';
-  return 'other';
-}
-
+// The catalogue has no vendor column, so the vendor is read off the exam code, and the
+// codes our own seed files use (AWS-CCP) are translated to the vendor's (CLF-C02).
+// Both live in tools/exam-codes.mjs so this file and the queue builder cannot disagree.
 function fillPrompt(text, code) {
+  const wanted = vendorCode(code);
   const entry = readCatalogue().find((e) => String(e.code || '')
-    .split('/').map((s) => s.trim()).includes(code)) || {};
+    .split('/').map((s) => primaryCode(s)).includes(wanted)) || {};
   const values = {
-    EXAM_CODE: code,
+    EXAM_CODE: wanted,
     EXAM_NAME: entry.name || code,
-    VENDOR: vendorFor(code),
+    VENDOR: vendorFor(wanted),
     QUESTIONS_PER_EXAM: String(arg('questions', 300)),
     SCOPE: String(arg('scope', 'knowledge base + question bank')),
     SOURCE_TAG: String(arg('source', provider === 'gemini' ? 'ai-gemini' : `ai-${provider}`)),
@@ -178,7 +193,7 @@ function fillPrompt(text, code) {
   let out = text;
   // The lowercase form is used to build the slug, so it must be replaced before the
   // plain form or "{{EXAM_CODE}}" would match inside it.
-  out = out.replaceAll('{{EXAM_CODE lowercased}}', code.toLowerCase());
+  out = out.replaceAll('{{EXAM_CODE lowercased}}', wanted.toLowerCase());
   for (const [k, v] of Object.entries(values)) out = out.replaceAll(`{{${k}}}`, v);
   const left = out.match(/\{\{[^}]+\}\}/g);
   if (left) {
@@ -249,18 +264,82 @@ class HttpError extends Error {
 
 const callModel = provider === 'gemini' ? callGemini : callOpenAI;
 
+// --- waiting for tokens to come back ---------------------------------------
+
+// Google says how long to wait, in the error body:
+//   {"error":{"status":"RESOURCE_EXHAUSTED","details":[
+//      {"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"31s"}]}}
+// Using its number is the difference between knocking again when the window has
+// actually reopened and being refused over and over while it has not.
+function retryDelayMs(body) {
+  const m = /"retryDelay"\s*:\s*"?(\d+(?:\.\d+)?)s"?/.exec(body);
+  return m ? Math.round(Number(m[1]) * 1000) : 0;
+}
+
+// A per-day quota does not reopen in a minute, and no amount of backoff will find it.
+// Google's daily quotas reset at midnight Pacific Time, so that is when to come back.
+function isDailyQuota(body) {
+  return /quota/i.test(body) && /(per ?day|perday|daily|resource_exhausted)/i.test(body);
+}
+
+function msUntilPacificMidnight(now = Date.now()) {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const p = Object.fromEntries(fmt.formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const secsIntoDay = Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second);
+  // Five minutes past the reset, so the new day's quota is definitely open when we
+  // knock. The floor also stops a clock quirk producing a zero-length wait.
+  return Math.max(86400 - secsIntoDay, 300) * 1000;
+}
+
+function humanWait(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 90) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 90) return `${m} min`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+let lastCallAt = 0;
+
 async function callWithBackoff(history, label) {
   let wait = 5000;
-  for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
+  // In the endless queue a rate limit is not a failure, it is a delay, so there is no
+  // attempt ceiling. Everywhere else the old bounded behaviour is kept, so a single
+  // manual run cannot hang forever on a bad key.
+  const attempts = untilDone ? Infinity : maxRetries;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    // --pace spreads calls out so a small free quota lasts all day instead of being
+    // spent in the first ten minutes.
+    if (paceSec > 0 && lastCallAt) {
+      const gap = paceSec * 1000 - (Date.now() - lastCallAt);
+      if (gap > 0) await sleep(gap);
+    }
+    lastCallAt = Date.now();
     try {
       return await callModel(history);
     } catch (err) {
-      const rateLimited = err instanceof HttpError && (err.status === 429 || err.status >= 500);
-      if (!rateLimited || attempt === maxRetries) throw err;
-      const jitter = Math.floor(Math.random() * 2000);
-      log(`  ${label}: ${err.message.slice(0, 90)} - waiting ${Math.round((wait + jitter) / 1000)}s (attempt ${attempt}/${maxRetries})`);
-      await sleep(wait + jitter);
-      wait = Math.min(wait * 2, 5 * 60 * 1000);
+      const status = err instanceof HttpError ? err.status : 0;
+      const body = err instanceof HttpError ? err.message : String(err.message);
+      // A bad key, a bad request or a content filter is not something waiting fixes.
+      // A refused connection or a dropped socket is, so status 0 is retryable.
+      const retryable = status === 429 || status >= 500 || status === 0;
+      if (!retryable || attempt === attempts) throw err;
+
+      const daily = isDailyQuota(body);
+      let next = Math.max(retryDelayMs(body), wait);
+      if (daily) next = Math.max(next, msUntilPacificMidnight());
+      next = Math.min(next, (daily ? maxWaitDailySec : maxWaitSec) * 1000);
+      const jitter = Math.floor(Math.random() * 5000);
+      const until = new Date(Date.now() + next + jitter);
+      log(`  ${label}: ${String(err.message).slice(0, 80)}`);
+      log(`  ${label}: waiting ${humanWait(next + jitter)} - next try at ${until.toLocaleString()}`
+        + `${daily ? ' (daily quota; resets at midnight Pacific)' : ''}`
+        + ` [attempt ${attempt}${untilDone ? ', will keep trying' : `/${attempts}`}]`);
+      await sleep(next + jitter);
+      wait = Math.min(wait * 2, maxWaitSec * 1000);
     }
   }
   throw new Error('unreachable');
@@ -407,14 +486,20 @@ function saveState(state) {
 
 // --- the loop --------------------------------------------------------------
 
-async function buildExam(code, state) {
-  const file = path.join(COURSES, `${code.toLowerCase()}.json`);
+async function buildExam(code, state, opts = {}) {
+  const slug = opts.slug || code.toLowerCase();
+  const file = path.join(COURSES, `${slug}.json`);
+  const checkpoint = opts.checkpoint || ((data) => saveState(data));
   const history = state?.history?.length
     ? state.history
     : [{ role: 'user', content: `${fillPrompt(loadPrompt(), code)}\n\nEXAM TO BUILD NOW: ${code}\nBuild only this exam. Do not switch to another one until it is complete.\nBegin now.` }];
 
   let course = null;
-  if (fs.existsSync(file)) {
+  // opts.replace means the file on disk is placeholder content that must go. It is
+  // only ever set for a first batch (opts.append is false), so a half-built exam is
+  // never thrown away. The old file is copied to seed/superseded/ before this run
+  // overwrites it, so nothing is destroyed without a copy.
+  if (fs.existsSync(file) && !opts.replace) {
     if (!append) {
       log(`  ${code}: ${path.relative(ROOT, file)} already exists - skipping (pass --append to extend it)`);
       return { skipped: true };
@@ -434,8 +519,8 @@ async function buildExam(code, state) {
       reply = await callWithBackoff(history, label);
     } catch (err) {
       log(`  ${label}: giving up - ${err.message.slice(0, 200)}`);
-      saveState({ code, history, batches });
-      return { failed: true };
+      checkpoint({ code, history, batches, lastError: String(err.message).slice(0, 300) });
+      return { failed: true, reason: String(err.message).slice(0, 200) };
     }
 
     const plan = planLine(reply);
@@ -456,13 +541,17 @@ async function buildExam(code, state) {
       log(`  ${label}: no JSON in the reply (${emptyReplies} in a row)`);
       if (emptyReplies >= 3) {
         log(`  ${label}: three replies without JSON and no completion marker - stopping this exam`);
-        saveState({ code, history, batches });
-        return { failed: true };
+        checkpoint({ code, history, batches, lastError: 'three replies with no JSON' });
+        return { failed: true, reason: 'three replies with no JSON' };
       }
       history.push({ role: 'user', content: 'That reply had no JSON. Do not ask anything - output the next lesson JSON object now.' });
       continue;
     }
     emptyReplies = 0;
+
+    // mergeCourse mutates the course it is given, so the only way to honour the
+    // "reverting this batch" promise below is to keep a copy of the file as it was.
+    const snapshot = course ? JSON.parse(JSON.stringify(course)) : null;
 
     const merged = mergeCourse(course, incoming, code);
     course = merged.course;
@@ -480,7 +569,19 @@ async function buildExam(code, state) {
       if (!check.ok) {
         log(`  ${label}: --strict REJECTED the file, reverting this batch`);
         log(check.out.split('\n').filter((l) => /FAIL|error|Result/.test(l)).slice(0, 12).join('\n'));
-        return { failed: true, rejected: true };
+        // Put the file back exactly as it was. Before this, the invalid content stayed
+        // on disk while the log said it had been reverted.
+        if (snapshot) {
+          writeCourse(file, snapshot);
+          course = snapshot;
+          log(`  ${label}: rejected content removed; the file is unchanged`);
+        } else {
+          fs.rmSync(file, { force: true });
+          course = null;
+          log(`  ${label}: rejected content removed; the file had not existed before`);
+        }
+        checkpoint({ code, history, batches, lastError: 'a batch failed the strict validator' });
+        return { failed: true, rejected: true, reason: 'a batch failed the strict validator' };
       }
       log(`  ${label}: +${merged.addedLessons} lesson(s), file valid`);
     } else {
@@ -488,7 +589,7 @@ async function buildExam(code, state) {
     }
 
     batches += 1;
-    saveState({ code, history, batches });
+    checkpoint({ code, history, batches });
 
     if (examFinished(reply, code)) {
       log(`  ${code}: the model reports the exam is complete after ${batches} batch(es)`);
@@ -501,6 +602,199 @@ async function buildExam(code, state) {
   log(`  ${code}: hit the --max-batches limit (${maxBatches})`);
   return { done: false, batches };
 }
+
+// --- the endless queue -----------------------------------------------------
+
+const QUEUE_STATE_PATH = path.join(ROOT, 'data', 'content-queue-state.json');
+
+function loadQueueSpec() {
+  if (!fs.existsSync(queuePath)) return null;
+  const raw = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
+  const list = Array.isArray(raw) ? raw : raw.queue;
+  if (!Array.isArray(list) || !list.length) return null;
+  return list.map((e) => (typeof e === 'string'
+    ? { code: e.toUpperCase() }
+    : { ...e, code: String(e.code).toUpperCase() }));
+}
+
+function loadQueueState() {
+  if (fs.existsSync(QUEUE_STATE_PATH)) {
+    try { return JSON.parse(fs.readFileSync(QUEUE_STATE_PATH, 'utf8')); } catch { /* rebuild below */ }
+  }
+  return { version: 1, startedAt: new Date().toISOString(), exams: {} };
+}
+
+function saveQueueState(st) {
+  st.updatedAt = new Date().toISOString();
+  const tmp = `${QUEUE_STATE_PATH}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(st, null, 2));
+  fs.renameSync(tmp, QUEUE_STATE_PATH);
+}
+
+// How much real content the exam's file holds. Used only to decide whether an exam has
+// already been built, never to judge quality.
+function questionsIn(slug) {
+  const f = path.join(COURSES, `${slug}.json`);
+  if (!fs.existsSync(f)) return { questions: 0, lessons: 0 };
+  try {
+    const def = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const lessons = (def.modules || []).flatMap((m) => m.lessons || []);
+    return { questions: lessons.reduce((n, l) => n + (l.questions || []).length, 0), lessons: lessons.length };
+  } catch (err) {
+    log(`  ${slug}: the file is not readable JSON (${err.message.slice(0, 80)})`);
+    return { questions: 0, lessons: 0 };
+  }
+}
+
+// Keep a copy of the placeholder file an exam is about to replace, under a name that
+// says what it was, so the old content can always be found again.
+function archiveSuperseded(slug) {
+  const f = path.join(COURSES, `${slug}.json`);
+  if (!fs.existsSync(f)) return '';
+  const dir = path.join(ROOT, 'seed', 'superseded');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const dest = path.join(dir, `${slug}-${stamp}.json`);
+  fs.copyFileSync(f, dest);
+  return path.relative(ROOT, dest);
+}
+
+// Import one finished exam into the database straight away, so content appears in the
+// app as the night goes on instead of all at the end.
+function importExam(slug) {
+  const rel = path.join('seed', 'courses', `${slug}.json`);
+  if (!fs.existsSync(path.join(ROOT, rel))) return;
+  const res = spawnSync(process.execPath,
+    [path.join(ROOT, 'tools', 'apply-course-file.mjs'), `--file=${rel}`, '--write', '--db'],
+    { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
+  if (res.status !== 0) log(`  ${slug}: apply-course-file exited with status ${res.status}`);
+}
+
+async function runQueue() {
+  const entries = loadQueueSpec();
+  if (!entries) {
+    log(`no queue found at ${path.relative(ROOT, queuePath)}.`);
+    log('build one first: node tools/init-content-queue.mjs');
+    process.exit(2);
+  }
+  const st = loadQueueState();
+  if (!st.exams) st.exams = {};
+
+  // First sighting of an exam: mark it built if its file already holds a real bank.
+  // The rule is deliberately blunt - questions >= --done-at - because anything cleverer
+  // would be guessing. --rebuild=CODE overrides it for an exam that should be redone.
+  for (const e of entries) {
+    const slug = e.slug || e.code.toLowerCase();
+    if (!st.exams[e.code]) {
+      const { questions, lessons } = questionsIn(slug);
+      const alreadyBuilt = questions >= doneAt && !rebuildSet.has(e.code);
+      st.exams[e.code] = {
+        status: alreadyBuilt ? 'done' : 'pending',
+        attempts: 0,
+        batches: 0,
+        slug,
+        questionsAtStart: questions,
+        lessonsAtStart: lessons,
+      };
+      if (alreadyBuilt) log(`  ${e.code}: already holds ${questions} question(s) - treating it as built`);
+    }
+  }
+  saveQueueState(st);
+
+  log(`queue: ${entries.length} exam(s) from ${path.relative(ROOT, queuePath)}`);
+  log(`state: ${path.relative(ROOT, QUEUE_STATE_PATH)}`);
+  log(`rules: an exam counts as built at ${doneAt}+ questions; rate limits are waited out; `
+    + `an exam that fails ${attemptsPerExam} times is parked for the next round`);
+
+  let round = 0;
+  for (;;) {
+    round += 1;
+    const todo = entries.filter((e) => st.exams[e.code].status !== 'done');
+    if (!todo.length) {
+      log(`all ${entries.length} exam(s) are built. Nothing left to do.`);
+      log(`log file: ${LOG_PATH}`);
+      saveQueueState(st);
+      return;
+    }
+    log(`=== round ${round}: ${todo.length} of ${entries.length} exam(s) still to build ===`);
+
+    for (const e of todo) {
+      const cur = st.exams[e.code];
+      const slug = cur.slug || e.slug || e.code.toLowerCase();
+      const which = `${entries.indexOf(e) + 1} of ${entries.length}`;
+      const skippedForNow = cur.attempts >= attemptsPerExam;
+      log(`exam ${e.code} (${which}) - attempt ${cur.attempts + 1}, ${cur.questionsAtStart} question(s) when the queue started`);
+      if (skippedForNow) {
+        // Not parked forever: the next round tries again. This is what stops one broken
+        // exam from spending the whole night's quota.
+        log(`  ${e.code}: parked (${cur.attempts} failed attempt(s)). Last reason: ${cur.lastError || 'unknown'}`);
+        log(`  ${e.code}: skipping it this round and moving to the next exam`);
+        continue;
+      }
+
+      // A placeholder file must go before real content is added, otherwise the
+      // placeholder lesson titles stay and the exam ends up with both.
+      const replaceMode = Boolean(e.replace) && cur.batches === 0;
+      if (replaceMode && !cur.archived) {
+        const kept = archiveSuperseded(slug);
+        if (kept) log(`  ${e.code}: the file being replaced was copied to ${kept}`);
+        cur.archived = true;
+      }
+      append = cur.batches > 0;
+      if (replaceMode) log(`  ${e.code}: starting from an empty file (this one held placeholder content)`);
+
+      const result = await buildExam(e.code, cur.history?.length ? { history: cur.history, batches: cur.batches } : null, {
+        slug,
+        replace: replaceMode,
+        checkpoint: (data) => {
+          st.exams[e.code] = { ...st.exams[e.code], ...data, status: 'in-progress', updatedAt: new Date().toISOString() };
+          saveQueueState(st);
+        },
+      });
+
+      const now = questionsIn(slug);
+      if (result.done) {
+        st.exams[e.code] = { ...st.exams[e.code], status: 'done', batches: result.batches, questions: now.questions, lessons: now.lessons, history: undefined, lastError: undefined };
+        delete st.exams[e.code].history;
+        log(`  ${e.code}: DONE - ${now.questions} question(s) in ${now.lessons} lesson(s)`);
+        if (doImport) importExam(slug);
+      } else if (result.skipped) {
+        // File present, append off: nothing to do. Count it built if it holds a bank.
+        if (now.questions >= doneAt) {
+          st.exams[e.code] = { ...st.exams[e.code], status: 'done', questions: now.questions, lessons: now.lessons };
+          log(`  ${e.code}: already built (${now.questions} question(s)) - skipping`);
+        } else {
+          st.exams[e.code].attempts += 1;
+          st.exams[e.code].lastError = 'file exists but holds too little content to count as built';
+          st.exams[e.code].status = 'pending';
+          log(`  ${e.code}: file exists with only ${now.questions} question(s); it was not extended`);
+        }
+      } else {
+        st.exams[e.code].attempts += 1;
+        st.exams[e.code].lastError = result.reason || 'did not finish';
+        st.exams[e.code].batches = result.batches ?? st.exams[e.code].batches ?? 0;
+        st.exams[e.code].questions = now.questions;
+        st.exams[e.code].status = 'pending';
+        log(`  ${e.code}: not finished (${st.exams[e.code].lastError}) - ${now.questions} question(s) kept`);
+      }
+      saveQueueState(st);
+    }
+
+    const left = entries.filter((e) => st.exams[e.code].status !== 'done');
+    if (!left.length) continue;                       // the loop's own check will finish
+    const parked = left.filter((e) => st.exams[e.code].attempts >= attemptsPerExam).length;
+    log(`=== round ${round} over: ${entries.length - left.length}/${entries.length} built, `
+      + `${left.length} left${parked ? ` (${parked} parked)` : ''} ===`);
+    if (maxRounds && round >= maxRounds) {
+      log(`stopping after ${round} round(s) because --rounds=${maxRounds} was given.`);
+      log(`log file: ${LOG_PATH}`);
+      return;
+    }
+    log(`sleeping ${roundWaitMin} min before the next round, so a spent quota has time to come back`);
+    await sleep(roundWaitMin * 60 * 1000);
+  }
+}
+
 
 async function main() {
   log(`generate-content: provider=${provider} model=${model} exams=${exams.join(',')} maxBatches=${maxBatches}${dryRun ? ' DRY RUN' : ''}`);
@@ -539,6 +833,13 @@ async function main() {
   if (provider !== 'gemini' && !process.env.OPENAI_API_KEY && !dryRun) {
     log('OPENAI_API_KEY is not set. Set it and run again.');
     process.exit(2);
+  }
+
+  // The endless queue takes over from here: it has its own list, its own state file and
+  // its own idea of when to stop (never, until every exam is built).
+  if (untilDone) {
+    await runQueue();
+    return;
   }
 
   const saved = loadState();
