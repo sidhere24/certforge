@@ -6,11 +6,11 @@
 //  Re-run it:     safe. It keeps the status of exams already built, and only
 //                 rewrites the order and the notes about each exam.
 //
-//  The order is: by exam level (fundamentals, then associate, then professional
-//  and specialty), and inside a level the exam with the least real content first.
-//  The reason: an exam holding 4 questions is live in the app right now and looks
-//  broken to anyone who opens it, so it is worth fixing before an exam that is
-//  merely thinner than it should be.
+//  The order: exams that are not built yet come first, Microsoft before the other
+//  vendors, and inside that the one holding the least real content first. The reason:
+//  an exam holding 4 questions is live in the app right now and looks broken to anyone
+//  who opens it, so it is worth fixing before an exam that is merely thinner than it
+//  should be. Exams already built sink to the bottom and are skipped automatically.
 //
 //  Two flags per exam matter later:
 //    replace: true   the file holds placeholder content - every answer in the same
@@ -114,7 +114,7 @@ for (const slug of unmatchedSeed) {
 }
 
 const vendorOrder = { Microsoft: 0, AWS: 1, 'Google Cloud': 2, Cisco: 3, other: 4 };
-rows.sort((a, b) => (a.rank - b.rank)
+rows.sort((a, b) => (Number(a.questions >= DONE_AT) - Number(b.questions >= DONE_AT))
   || (vendorOrder[a.vendor] ?? 9) - (vendorOrder[b.vendor] ?? 9)
   || a.questions - b.questions
   || a.code.localeCompare(b.code));
@@ -146,9 +146,9 @@ fs.writeFileSync(`${OUT}.tmp`, `${JSON.stringify(spec, null, 2)}\n`, 'utf8');
 fs.renameSync(`${OUT}.tmp`, OUT);
 
 console.log(`\n${rows.length} exam(s) queued -> ${path.relative(ROOT, OUT)}\n`);
-console.log('  #  code       vendor        lvl  q  lessons  replace  name');
+console.log('  #  code       vendor        q  lessons  replace  name');
 rows.forEach((r, i) => {
-  console.log(`  ${String(i + 1).padStart(2)}  ${r.code.padEnd(10)} ${r.vendor.padEnd(13)} ${String(r.rank).padEnd(4)} `
+  console.log(`  ${String(i + 1).padStart(2)}  ${r.code.padEnd(10)} ${r.vendor.padEnd(13)} `
     + `${String(r.questions).padStart(3)}  ${String(r.lessons).padStart(4)}     ${r.replace ? 'yes' : ' - '}     ${String(r.name).slice(0, 52)}`);
 });
 

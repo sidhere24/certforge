@@ -99,6 +99,10 @@ const maxRetries = Number(arg('retries', 6));
 const untilDone = Boolean(arg('until-done', false)) || Boolean(arg('all', false));
 const queueArg = String(arg('queue', path.join('data', 'content-queue.json')));
 const queuePath = path.isAbsolute(queueArg) ? queueArg : path.join(ROOT, queueArg);
+// Separate from the queue file so two runs with different queues (or a test run) do not
+// tread on each other's progress.
+const queueStateArg = String(arg('state', path.join('data', 'content-queue-state.json')));
+const QUEUE_STATE_PATH = path.isAbsolute(queueStateArg) ? queueStateArg : path.join(ROOT, queueStateArg);
 const doneAt = Number(arg('done-at', 150));
 const maxWaitSec = Number(arg('max-wait', 900));
 const maxWaitDailySec = Number(arg('max-wait-daily', 90000));
@@ -107,6 +111,9 @@ const roundWaitMin = Number(arg('round-wait', 20));
 const attemptsPerExam = Number(arg('attempts-per-exam', 5));
 const maxRounds = Number(arg('rounds', 0));
 const rebuildSet = new Set(String(arg('rebuild', '')).toUpperCase().split(',').map((s) => s.trim()).filter(Boolean));
+// Off by default: grounded Gemini requests are billed separately from the ordinary free
+// allowance, so it is a cost decision the user should make explicitly.
+const grounding = Boolean(arg('grounding', false));
 
 const examsArg = String(arg('exams', '')).trim();
 const exams = (examsArg ? examsArg.split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_ORDER).map((c) => c.toUpperCase());
@@ -223,13 +230,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // --- providers -------------------------------------------------------------
 
 async function callGemini(history) {
-  const key = process.env.GEMINI_API_KEY;
+  // Trimmed because the key is often pasted or read from a file, and a stray trailing
+  // space is a 400 from the API that looks like a bad key.
+  const key = String(process.env.GEMINI_API_KEY || '').trim();
   if (!key) throw new Error('GEMINI_API_KEY is not set');
   const url = `${(process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '')}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
   const body = {
     contents: history.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
     generationConfig: { maxOutputTokens, temperature },
   };
+  // --grounding lets the model search the web while it writes, so it can check a
+  // product name or a limit instead of recalling it. It is off by default: Google bills
+  // grounded requests separately from the ordinary free allowance, so switching it on
+  // is a cost decision, not a quality one.
+  if (grounding) body.tools = [{ google_search: {} }];
   const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new HttpError(res.status, text.slice(0, 400));
@@ -605,8 +619,6 @@ async function buildExam(code, state, opts = {}) {
 
 // --- the endless queue -----------------------------------------------------
 
-const QUEUE_STATE_PATH = path.join(ROOT, 'data', 'content-queue-state.json');
-
 function loadQueueSpec() {
   if (!fs.existsSync(queuePath)) return null;
   const raw = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
@@ -626,6 +638,7 @@ function loadQueueState() {
 
 function saveQueueState(st) {
   st.updatedAt = new Date().toISOString();
+  fs.mkdirSync(path.dirname(QUEUE_STATE_PATH), { recursive: true });
   const tmp = `${QUEUE_STATE_PATH}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(st, null, 2));
   fs.renameSync(tmp, QUEUE_STATE_PATH);

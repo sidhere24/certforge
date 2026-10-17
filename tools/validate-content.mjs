@@ -283,15 +283,35 @@ if (!fs.existsSync(COURSES_DIR)) {
 }
 
 const examCodes = knownExamCodes();
-const files = fs.readdirSync(COURSES_DIR).filter((f) => f.endsWith('.json') && isOnly(f)).sort();
+
+// A positional argument that points at a real file is read from where it points, so a
+// file can be checked before it is moved into place - which is what the content runner
+// does with its own freshly written output. An argument that is only a name still
+// selects a file inside seed/courses. No argument means every course file.
+const explicitPaths = new Map();
+for (const a of process.argv.slice(2)) {
+  if (a.startsWith('--')) continue;
+  try {
+    if (fs.existsSync(a) && fs.statSync(a).isFile()) {
+      explicitPaths.set(path.basename(a).toLowerCase(), path.resolve(a));
+    }
+  } catch { /* an unreadable path just falls back to the name lookup */ }
+}
+
+const files = (explicitPaths.size
+  ? [...explicitPaths.keys()].filter((f) => f.endsWith('.json'))
+  : fs.readdirSync(COURSES_DIR).filter((f) => f.endsWith('.json') && isOnly(f))
+).sort();
 const slugs = new Map();
 const perSource = [];
 
 for (const file of files) {
-  const where = `seed/courses/${file}`;
+  const explicit = explicitPaths.get(file.toLowerCase());
+  const sourcePath = explicit || path.join(COURSES_DIR, file);
+  const where = explicit ? path.relative(ROOT, sourcePath).replace(/\\/g, '/') : `seed/courses/${file}`;
   let def;
   try {
-    def = readJson(path.join(COURSES_DIR, file));
+    def = readJson(sourcePath);
   } catch (e) {
     err(where, `not valid JSON - ${e.message}`);
     continue;
