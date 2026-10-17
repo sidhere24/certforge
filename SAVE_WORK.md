@@ -1,169 +1,164 @@
-# Save your work — the free, one-click plan
+# Save your work — the free, automatic plan
 
-**Short version:** double-click `Save-My-Work.bat` after every session. It copies
-everything to OneDrive *and* uploads it to a private GitHub repository. Nothing else to
-remember.
-
-Read this file once, do Steps 1–3 once, then never think about it again.
+**Short version: you don't have to do anything.** Windows now saves your work every
+5 minutes on its own. When you want to be certain, double-click `Save-My-Work.bat`.
 
 ---
 
-## Why this matters
-
-Your whole project lives in one folder on one laptop:
+## Where your project lives now
 
 ```
-C:\Users\HP\Documents\Default Project
+C:\CertForge
 ```
 
-There is **no copy anywhere else today.** I checked your machine:
+**Not** in `Documents`. That is deliberate — see below.
 
-| Check | Result |
+---
+
+## What happened on 2026-10-17, and what I did about it
+
+While we were setting up the backup, OneDrive's **"Back up your folders"** switched
+itself on. It started moving `C:\Users\HP\Documents` into `C:\Users\HP\OneDrive\Documents`,
+and it caught your project in the middle.
+
+| What I saw | What it meant |
 |---|---|
-| Is `Documents` synced to OneDrive? | **No.** OneDrive is installed and running, but your `Documents` folder is a normal local folder — it is *not* inside the OneDrive folder, so nothing is uploading. |
-| Is this a Git repository? | **No.** There is no version history at all. |
-| Is Git installed? | **No.** |
-| Are there passwords or API keys in the project files? | **No.** There is no `.env` file, and no secrets are written into the code. Safe to upload. |
+| The project folder suddenly held only `.git`, `data`, `logs` | OneDrive had moved 243 files and left behind only the ones your running server had locked open. |
+| The two scheduled tasks stopped working | They still pointed at the old folder, which no longer had the files. The watchdog was failing every 5 minutes. |
+| Windows now calls `OneDrive\Documents` your real Documents folder | The redirection had completed. |
 
-So if the drive dies today, everything is gone. That is the problem this fixes.
+**Nothing was lost.** The files were found at `C:\Users\HP\OneDrive\Documents\Default Project`,
+and a complete archive already existed in the cloud. Here is what I did:
+
+1. Stopped the server, so no file was locked or being written.
+2. Copied everything to `C:\CertForge` — **copied, not moved**, so nothing was
+   destroyed until it was verified.
+3. **Verified the database** before trusting it: 53 exams, 284 lessons, 1569 questions,
+   736 tasks, 1 user. All present.
+4. Verified completeness: 138 of 138 files accounted for, nothing missing either way.
+5. Re-ran the project's own installer, which repointed both scheduled tasks at
+   `C:\CertForge`. The service came back up and `/healthz` returned 200.
+6. Deleted the two stale copies, after confirming the cloud archive was intact.
+
+**An honest correction:** I first told you your Documents folder was *not* synced to
+OneDrive. That was true when I checked — but OneDrive applied the change minutes later.
+My checks were right at the time; my conclusion had a short shelf life. The lesson is
+the reason the project now lives outside OneDrive.
+
+### Why it must stay out of OneDrive
+
+Two things genuinely break inside a sync folder like OneDrive:
+
+| Thing | Why OneDrive damages it |
+|---|---|
+| **A live database** | OneDrive copies files whenever it likes. A database is written continuously, and a copy taken mid-write can be corrupt. OneDrive also creates "conflicted copy" duplicates. |
+| **A `.git` folder** | Git writes many small files very fast. OneDrive syncing during that can corrupt the repository — and the repository is what holds your history. |
+
+So: **the project stays in `C:\CertForge`, and OneDrive holds only snapshots** — clean,
+finished files, which is exactly what it is good at.
 
 ---
 
-## What I already did today
+## The three layers that protect you
 
-1. **Made the first cloud copies** into `C:\Users\HP\OneDrive\CertForge-Backups`:
-   - a consistent snapshot of the database, and
-   - a full archive of the code, content and docs.
-2. **Fixed `.gitignore`.** It excluded `.env.example`, which is the *template* you
-   actually want saved. It now saves the template while still refusing any real
-   `.env` file. That matters — it is the difference between saving your setup guide
-   and uploading your passwords.
-3. **Wrote two files** you can double-click:
-   - `Backup-Now.bat` — works right now, needs no account and no Git.
-   - `Save-My-Work.bat` — runs the backup, then also uploads to GitHub.
-4. **Tested it.** Both scripts ran for real and produced valid files.
-
----
-
-## The plan: two copies, both free
-
-| Copy | What goes in it | Why it is the right place |
+| Layer | What it saves | When it runs |
 |---|---|---|
-| **OneDrive** — free, 5 GB, already installed | your database, plus a full archive of the code | The database changes every few minutes and holds real account data. That does not belong in a code repository. OneDrive just copies it and uploads it quietly. |
-| **GitHub, private** — free, unlimited private repos | code, content JSON, docs, this file | You get real **version history**. When a content pass goes wrong, you can see exactly what changed and undo it. OneDrive cannot do that. |
+| **`CertForgeAutoSave`** (scheduled task) | commits code changes; snapshots the database | **every 5 minutes, but only if something actually changed** |
+| **`Save-My-Work.bat`** | a forced full backup, then uploads to GitHub | when you double-click it |
+| **GitHub** (private repo) | the off-site copy of your code, with full history | on every upload |
 
-The cost of both is **₹0**. GitHub's free plan includes unlimited **private**
-repositories — you do not need to pay, and you should not make it public.
+Set up on your machine right now:
+
+- `CertForgeLMS` — the server (running, `/healthz` 200)
+- `CertForgeLMSWatchdog` — restarts the server if it stops (every 5 minutes)
+- `CertForgeAutoSave` — saves your work (every 5 minutes, change-detecting) ← **new**
+- `C:\Users\HP\OneDrive\CertForge-Backups` — your database snapshots + code archives
+
+### How the auto-save decides
+
+It is deliberately cheap, so it can run often without slowing anything down:
+
+- **Code and content:** saved the moment it changes. This is the irreplaceable,
+  hand-written work, so it gets saved first and always.
+- **Database:** snapshotted when it has changed **and** at most once every 10 minutes.
+  The database changes on every page view, so saving it on every change would do
+  nothing but churn. Only the newest 30 snapshots are kept, and OneDrive keeps its own
+  version history on top.
 
 ---
 
-## Step 1 — Install Git (once, about 3 minutes)
+## How to check it is working
 
-Git is the tool that talks to GitHub. It is free.
-
-### The easy way
-
-Ask me to run this for you — it is one command:
+**See what it did:**
 
 ```
-winget install --id Git.Git -e --source winget
+type C:\CertForge\logs\autosave.log
 ```
 
-You may see a Windows permission box ("Do you want to allow this app to make
-changes?"). Click **Yes**. That is Windows asking, not a virus.
+You will see lines like `code: committed locally | db: snapshot written (1760 KB)`.
+**No line means nothing had changed** — that is correct behaviour, not a failure.
 
-### If you would rather do it yourself
+**See your cloud copies:** open `C:\Users\HP\OneDrive\CertForge-Backups`. You should
+see `lms-<date>.db` snapshots and `code-<date>.tar.gz` archives. Check the cloud icon
+near your clock says *"Up to date"*.
 
-1. Go to <https://git-scm.com/download/win> — the download starts automatically.
-2. Run the downloaded file.
-3. Click **Next** on every screen. Do not change any setting. The defaults are correct.
-4. Click **Install**, then **Finish**.
+**See your history:** run this in a Command Prompt:
 
-Either way: when it is done, the new commands are only available in a *new* window, so
-close and reopen anything you have open.
-
----
-
-## Step 2 — Create your GitHub account and repository (once, about 5 minutes)
-
-Do this in your browser.
-
-1. Go to <https://github.com> and click **Sign up**.
-2. Use your email, pick a password, verify the code they email you. Choose the **Free** plan.
-
-Now create the repository — this is the "folder" online:
-
-3. Click the **+** in the top-right corner, then **New repository**.
-4. **Repository name:** `certforge`
-5. **Visibility:** choose **Private**. 🔒 This is important. Private is free and
-   unlimited. Do not choose Public.
-6. **Leave everything else unticked.** In particular, do **not** tick
-   *"Add a README file"*. It must be created completely empty, or the first upload
-   will be refused.
-7. Click **Create repository**.
-8. On the next page you will see a box with an address ending in `.git`, like
-   `https://github.com/yourname/certforge.git`. **Copy it.** You will paste it in
-   Step 3.
+```
+cd C:\CertForge
+git log --oneline
+```
 
 ---
 
-## Step 3 — The first save
+## The one thing left for you: GitHub
 
-1. Go to your project folder: `C:\Users\HP\Documents\Default Project`
+Everything above protects you against *mistakes*. GitHub protects you against the
+*laptop dying*, because it is a genuinely different machine. It is the last step, and
+only you can do it.
+
+### Step 1 — Create the repository (once, about 5 minutes)
+
+1. Go to <https://github.com> and click **Sign up** if you do not have an account.
+   Verify your email. Choose the **Free** plan.
+2. Click the **+** in the top-right, then **New repository**.
+3. Name it `certforge`.
+4. **Visibility: Private.** 🔒 Free and unlimited. Do not choose Public.
+5. **Leave everything else unticked** — especially *"Add a README file"*. It must be
+   created completely empty or the first upload will be refused.
+6. Click **Create repository**, then copy the address ending in `.git`.
+
+### Step 2 — Connect it (once)
+
+1. Go to `C:\CertForge`.
 2. **Double-click `Save-My-Work.bat`.**
-3. It copies to OneDrive first, then asks for the GitHub address.
-   **Right-click in the black window to paste** (Ctrl+V often does not work in that
-   window), then press Enter.
-4. The first time, a GitHub sign-in window opens in your browser. Sign in and click
-   **Authorize**. This is the one-time handshake; it is never asked again.
-5. You should end with:
+3. Paste the address (**right-click** to paste in that black window), press Enter.
+4. A GitHub sign-in window opens in your browser. Sign in and click **Authorize**.
+   This happens once and never again.
 
-```
-DONE - your work is saved online.
-```
-
-Go back to your repository page in the browser and refresh. **Your files are there.**
-That is the moment it is genuinely safe.
+From then on, the auto-save pushes to GitHub by itself every 5 minutes.
 
 ---
 
-## Step 4 — The habit that protects you
+## Coming back from a dead laptop
 
-> **After every session working on this project, double-click `Save-My-Work.bat`.**
-
-That is the whole discipline. It takes about ten seconds. Do it before you close the
-laptop.
-
-If you forget and the power goes out, you only lose the work since your last save. If
-that worries you, ask me to set up a Windows scheduled task to run it every evening —
-you already have one scheduled task (`CertForgeLMS`) for the server, so the same
-mechanism works.
-
----
-
-## Step 5 — Coming back from a dead laptop
-
-This is the whole point, so here is the recovery, in order.
-
-1. On the new laptop, install **Git** (Step 1) and **Node.js 24** from
-   <https://nodejs.org> (click the big LTS button, then Next-Next-Finish).
-2. Open a Command Prompt and run, one line at a time:
+1. Install **Git** (<https://git-scm.com/download/win>) and **Node.js 24**
+   (<https://nodejs.org>). Accept every default.
+2. In a Command Prompt:
 
 ```
-cd %USERPROFILE%\Documents
-git clone https://github.com/yourname/certforge.git "Default Project"
-cd "Default Project"
+cd C:\
+git clone https://github.com/yourname/certforge.git CertForge
+cd CertForge
 ```
 
-   (Use your real repository address.)
+3. Restore the database: open `C:\Users\HP\OneDrive\CertForge-Backups`, take the newest
+   `lms-....db`, copy it into `C:\CertForge\data\`, and **rename it to `lms.db`**.
+4. Double-click `start-lms.bat`.
 
-3. Restore your database. Open `C:\Users\HP\OneDrive\CertForge-Backups`, find the
-   newest `lms-....db` file, and copy it into the new project's `data` folder.
-   **Rename it to `lms.db`.**
-4. Double-click `start-lms.bat`. Your exams, your account and your progress are back.
-
-If OneDrive is not set up on the new machine yet, sign in to
-<https://onedrive.live.com> in a browser and download the file from there instead.
+Your exams, your account and your progress are back. If OneDrive is not set up yet on
+the new machine, sign in to <https://onedrive.live.com> in a browser and download the
+file from there.
 
 ---
 
@@ -171,26 +166,24 @@ If OneDrive is not set up on the new machine yet, sign in to
 
 | Do | Don't |
 |---|---|
-| Keep the repository **Private**. | Don't make it public — there is no reason to. |
-| Run `Save-My-Work.bat` after each session. | Don't copy the **live project folder** into OneDrive. A database being written while OneDrive copies it can get corrupted. Snapshots only — which is exactly what the script does. |
-| Keep `.env` out of Git. | Don't ever paste real passwords or API keys into a tracked file. If you ever do by accident, tell me — it needs to be changed, not just deleted, because history keeps it. |
-| Read the "DONE" line before closing the window. | Don't assume it worked. If it says the upload failed, run it again. |
+| Keep the project in `C:\CertForge`. | **Don't move it back into Documents** — Documents is now inside OneDrive, and OneDrive damages live databases and `.git` folders. |
+| Keep the repository **Private**. | Don't make it public. There is no reason to. |
+| Let the auto-save run. | Don't fix a "PUSH FAILED" by deleting `.git`. Tell me instead. |
+| Run `Save-My-Work.bat` before closing for the day, if you want certainty. | Don't paste real passwords or API keys into any tracked file. |
 
 ---
 
-## How to tell it worked
+## Good to know
 
-**OneDrive:** look at the cloud icon in the taskbar (bottom-right, near the clock). If
-it says *"Up to date"*, the copies are in the cloud. If it shows a spinning circle,
-wait a minute.
-
-**GitHub:** open your repository page in the browser and refresh. The newest save
-should be there with today's time on it, and the file count should be in the hundreds.
-
-**Honest note:** both copies live on the same laptop until OneDrive actually uploads.
-OneDrive is the safety net for *mistakes*; GitHub is the safety net for the *laptop
-dying*, because it is a genuinely different machine. That is exactly why the plan has
-both.
+- **The server starts when you log in**, not at boot. Windows blocks the boot trigger
+  without administrator rights, so the installer used the logon trigger instead. If you
+  want it to survive a restart without logging in, run this in an **Administrator**
+  PowerShell:
+  `powershell -ExecutionPolicy Bypass -File C:\CertForge\tools\install-service.ps1`
+- **`C:\Users\HP\Documents\Default Project`** may still exist as an **empty** folder.
+  A process was holding it open, so Windows would not delete it. It has no contents —
+  everything inside was removed. It will disappear after a restart, or you can delete
+  it yourself once nothing shows a "file in use" error.
 
 ---
 
@@ -198,9 +191,9 @@ both.
 
 | What you see | What it means |
 |---|---|
-| `'git' is not recognized` | Git is not installed, or the window was open before you installed it. Close the window, open a new one, try again. |
-| The window says *"No GitHub address is set up yet"* | You have not done Step 2 yet, or the paste did not take. Run it again and paste the `.git` address. |
-| The upload is refused, mentioning a README | The repository was created with a README. Easiest fix: delete the repository on GitHub, create it again **empty**, and re-run. |
-| It asks you to sign in every time | The sign-in did not complete. Let the browser window finish and click **Authorize**. |
-| `[!] The database snapshot failed` | The server is not running or `data\lms.db` is missing. Start the LMS, then run it again. |
-| The code archive was skipped | `tar.exe` is missing (rare, only on old Windows). The database snapshot still worked, and GitHub still covers the code. |
+| `type logs\autosave.log` shows nothing | Nothing changed since the last run. Normal. |
+| "committed locally (no GitHub remote set yet)" | Expected until you do the GitHub step above. |
+| "PUSH FAILED" | Usually a sign-in that did not finish. Double-click `Save-My-Work.bat` and complete the browser sign-in. |
+| "git is not installed" | The script looks in the standard install locations, so this should not appear. If it does, Git was not installed properly — re-run `winget install --id Git.Git -e`. |
+| The site is down | Double-click `start-lms.bat`. The watchdog should already have noticed. |
+| `'git' is not recognized` in a window you opened myself | That window was open before Git was installed. Close it and open a new one. |
