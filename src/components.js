@@ -238,27 +238,6 @@ export function sessionCountdown(nextLesson) {
   </div>`;
 }
 
-// ---- FIX 6: Course thumbnail (CSS gradient) ----
-export function courseThumb(examCode, title) {
-  const gradients = {
-    'SC-900': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'SC-200': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-    'SC-300': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'SC-400': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-    'AZ-900': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'AZ-104': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-    'AZ-305': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'AZ-500': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-    'MS-900': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'MS-102': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-    'DP-900': 'linear-gradient(135deg, #0078d4, #00bcf2)',
-    'PL-900': 'linear-gradient(135deg, #0078d4, #50e6ff)',
-  };
-  const bg = gradients[examCode] || 'linear-gradient(135deg, #6366f1, #8b5cf6)';
-  const label = examCode || (title ? title.slice(0, 3).toUpperCase() : 'CF');
-  return `<div class="course-card-thumb" style="background:${bg}" aria-hidden="true">${escapeHtml(label)}</div>`;
-}
-
 // ---- FIX 7: Next lesson preview card ----
 export function nextLessonCard(lesson) {
   if (!lesson) return '';

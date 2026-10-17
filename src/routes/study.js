@@ -66,6 +66,7 @@ export function registerStudyRoutes(router) {
 
         <section class="panel">
           <h2>Theme</h2>
+          <p class="muted small">Studio is the default and is light. Dark is available; your pick is saved to your account and applied on every device.</p>
           <div class="skin-grid">${themeCards}</div>
           <h2 style="margin-top:1rem">Accent</h2>
           <div class="skin-grid">${accentCards}</div>

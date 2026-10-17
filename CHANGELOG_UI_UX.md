@@ -586,3 +586,50 @@ document says so in its own status table. Nothing in the running app changed.
 * The floor is left unnamed on purpose — it must sit above the real gateway fee, and
   the fee schedule has not been confirmed yet.
 * Whether Band C converts at all is unknowable until it runs. Stated as such.
+
+---
+
+## Studio port (design 6) — 2026-10-17
+
+The six design directions built in `preview/styles/` were reviewed and the user chose
+Studio (number 6). This is that design ported into the live app. Nothing in the preview
+folder was touched; the live app is now the source of truth.
+
+### What changed
+
+| Area | Before | After |
+|------|--------|-------|
+| Default theme | `firefox-dark` (dark) | `studio-light` (warm paper). Dark ships as `studio-dark`; both are selectable in Settings and saved to the account. |
+| Automatic theme | circadian swap by clock time | removed. The saved theme is rendered by the server and only an explicit choice changes it. |
+| Sidebar | 9 flat links, no icons | same 9 links, grouped under Study / Practice / Progress / Account / Admin, each with a 1.7-stroke icon, an accent-soft active pill and a 3px left bar. User card pinned at the bottom. |
+| Catalog | grid of cards, every course given an identical gradient banner | a list with real columns (Exam / Course / Progress). The only colour on a row is a 7px vendor dot, and the vendor name is written beside it. A List/Cards toggle keeps the card view. |
+| Vendor filter | 8 chips (All, Azure, Security, M365, Dynamics, Fundamentals, Associate, Expert) that could not filter AWS, Cisco or Google Cloud — 40 of 53 courses | chips generated from the data: All, Microsoft, AWS, Cisco, Google Cloud, each with a live count. "Other" is omitted while empty. |
+| Progress on a row | a bar only | a bar plus text: "Not started", "5 of 13 lessons", "2 lessons to go" within 3 lessons of the end, "Complete". |
+| Catalog search | text match, chips fought the search | one filter function of (query, vendor), so the two controls can never disagree. It now also works on /vendors (it silently did nothing there before). |
+| Headings | Inter fallback, fixed size | `--serif` (Iowan/Georgia) reserved for page titles and the hero, clamped: `clamp(1.7rem, 1.2vw + 1.35rem, 2.2rem)`. |
+| Borders | one border token | two, with stated jobs: `--border` decorative, `--border-strong` the interactive boundary, set so it clears WCAG 1.4.11. |
+| theme-color | hard-coded `#00ddff` | per-theme, from `themeColor()` in `src/appearance.js`. |
+| Dead code | `courseThumb()` gradient banner, exam-modal CSS/JS that never opened | removed. |
+
+### Evidence, not assertion
+
+* Contrast measured for **all 8 themes** against 12 pairs each
+  (body/secondary/metadata text on both surfaces, accent, button label, interactive
+  border on both surfaces, ok/warn/bad): **0 failing pairs**. This pass found and fixed
+  9 real failures, 5 of them in the legacy themes that had never been measured.
+* `tools/seo-check.mjs` **81 passed, 0 failed** — unchanged.
+* `tools/smoke.mjs` **101 passed, 0 failed** — unchanged.
+* `tools/security.mjs` **14 passed, 0 failed** — unchanged.
+* Structural pass over the served HTML: 53 rows, one vendor per row, one chip per
+  non-empty group, no gradient thumbnails, no `undefined`/`null`/`[object Object]`
+  rendered, stylesheet braces balanced, every `var()` declared, no stale class rules.
+
+### Stated limits
+
+* **No screenshot was taken of the live app.** The browser screenshot tool fails in this
+  environment ("Screenshot needs a visible tab", including on `about:blank`). The port is
+  verified structurally, numerically and by the three test suites — not by eye.
+* No usability testing has been done. The layout choices are reasoned from the research in
+  `docs/DESIGN_RESEARCH.md`, not measured on real learners.
+* The 39 starter templates are still listed in the catalogue (with a note) rather than
+  separated into their own section. That grouping is still an open decision.

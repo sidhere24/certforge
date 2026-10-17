@@ -44,12 +44,8 @@ async function postJson(url, payload) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Auto circadian theme: light by day, dark by night — only when the user
-  // hasn't picked an explicit theme. Reduces eye fatigue in long sessions.
-  const html = document.documentElement;
-  if (html.dataset.themeSource === 'default') {
-    html.dataset.theme = circadianTheme();
-  }
+  // No automatic theme switching: the server renders the learner's saved theme,
+  // light by default, and only an explicit choice in Settings changes it.
 
   // Confirm destructive forms.
   for (const form of document.querySelectorAll('form[data-confirm]')) {
@@ -456,66 +452,62 @@ function setupOnboarding() {
   });
 }
 
-// ---- FIX 6: Catalog search & filters ----
+// ---- FIX 6: Catalog search, vendor filter and layout toggle ----
 function setupCatalog() {
   const search = document.getElementById('catalogSearch');
-  const grid = document.getElementById('catalogGrid');
+  // /catalog has one grid; /vendors has several lists inside one view wrapper.
+  const grid = document.getElementById('catalogGrid') || document.getElementById('catalogView');
   if (!search || !grid) return;
-  const cards = grid.querySelectorAll('.course-card');
-  if (!cards.length) return;
+  const rows = Array.from(grid.querySelectorAll('.crow'));
+  if (!rows.length) return;
+
+  const chips = Array.from(document.querySelectorAll('.catalog-tools .chip[data-vendor]'));
+  const viewButtons = Array.from(document.querySelectorAll('.catalog-view button[data-view]'));
+  const view = document.getElementById('catalogView');
+
+  let vendor = 'all';
+  let query = '';
+
+  // Filtering is a pure function of (query, vendor), so the two controls can never
+  // fight each other — the old code let a search result and a chip result disagree.
+  const apply = () => {
+    const q = query.trim().toLowerCase();
+    for (const row of rows) {
+      const matchesVendor = vendor === 'all' || row.dataset.vendor === vendor;
+      const matchesQuery = !q || row.textContent.toLowerCase().includes(q);
+      row.hidden = !(matchesVendor && matchesQuery);
+    }
+  };
 
   let debounceTimer;
   search.addEventListener('input', () => {
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      const query = search.value.toLowerCase();
-      cards.forEach((card) => {
-        const text = card.textContent.toLowerCase();
-        card.style.display = text.includes(query) ? '' : 'none';
-      });
-    }, 200);
+    debounceTimer = setTimeout(() => { query = search.value; apply(); }, 160);
   });
 
-  // Filter chips
-  const chips = document.querySelectorAll('.catalog-filter-chip');
-  chips.forEach((chip) => {
+  for (const chip of chips) {
     chip.addEventListener('click', () => {
-      chips.forEach((c) => { c.classList.remove('is-active'); c.setAttribute('aria-pressed', 'false'); });
-      chip.classList.add('is-active');
-      chip.setAttribute('aria-pressed', 'true');
-      const filter = chip.dataset.filter;
-      cards.forEach((card) => {
-        const text = card.textContent.toLowerCase();
-        if (filter === 'all') {
-          card.style.display = '';
-        } else {
-          card.style.display = text.includes(filter) ? '' : 'none';
-        }
-      });
+      vendor = chip.dataset.vendor || 'all';
+      for (const c of chips) {
+        const on = c === chip;
+        c.classList.toggle('is-active', on);
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      apply();
     });
-  });
+  }
 
-  // Exam modal
-  const modal = document.getElementById('examModal');
-  const modalClose = document.getElementById('examModalClose');
-  const modalTitle = document.getElementById('examModalTitle');
-  const modalBody = document.getElementById('examModalBody');
-  if (!modal || !modalClose) return;
-
-  modalClose.addEventListener('click', () => modal.classList.remove('is-open'));
-  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
-
-  // Course card click to show modal
-  cards.forEach((card) => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.catalog-filter-chip')) return;
-      const title = card.querySelector('h3')?.textContent || '';
-      const meta = card.querySelector('.course-card-meta')?.textContent || '';
-      modalTitle.textContent = title;
-      modalBody.innerHTML = `<p class="muted">${meta}</p><p>Click "Enroll" to get started with this course.</p>`;
-      modal.classList.add('is-open');
+  for (const btn of viewButtons) {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.view === 'cards' ? 'cards' : 'list';
+      if (view) view.dataset.view = mode;
+      for (const b of viewButtons) {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
     });
-  });
+  }
 }
 
 // ---- FIX 7: Lesson notes auto-save ----

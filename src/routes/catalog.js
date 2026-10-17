@@ -6,56 +6,110 @@ import {
   examDomains, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
-import { badge, emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
-import { courseThumb } from '../components.js';
+import { VENDOR_GROUPS, vendorCounts, vendorFamily } from '../vendor.js';
+import { emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
 import { publicAccessNote, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
+
+// One course, one row. The only colour is a 7px vendor dot and the vendor name is
+// written next to it, so the row still reads with no colour vision at all.
+function courseRow(c, prog) {
+  const fam = vendorFamily(c);
+  const bits = [`<i class="fam f-${fam.id}" aria-hidden="true"></i>${escapeHtml(fam.label)}`];
+  if (c.lesson_count) bits.push(`${c.lesson_count} lesson${c.lesson_count === 1 ? '' : 's'}`);
+  if (c.question_count) bits.push(`${c.question_count} questions`);
+  if (c.workload_hours) bits.push(`${c.workload_hours}h`);
+
+  const p = progressState(c, prog);
+  return `<a class="crow" data-vendor="${fam.group}" href="/courses/${encodeURIComponent(c.slug)}">
+        <span class="ccode">${escapeHtml(c.exam_code || 'Track')}</span>
+        <span class="ctext">
+          <span class="ctitle">${escapeHtml(c.title)}</span>
+          <span class="csub">${bits.join('<span class="csep">·</span>')}</span>
+        </span>
+        <span class="cprog${p.cls ? ` ${p.cls}` : ''}">
+          <span class="cbar"><i style="width:${p.pct}%"></i></span>
+          <span class="cpl${p.near ? ' near' : ''}">${escapeHtml(p.label)}</span>
+        </span>
+      </a>`;
+}
+
+// Text, not a bar alone: the row says whether the work is finished, wherever it is
+// when there are only a few lessons left, and never invents a number for a visitor
+// who has not started.
+function progressState(c, prog) {
+  if (!prog || !prog.total) return { cls: 'is-new', pct: 0, label: 'Not started', near: false };
+  const done = prog.done || 0;
+  if (done >= prog.total) return { cls: 'done', pct: 100, label: 'Complete', near: false };
+  const remaining = prog.total - done;
+  const pct = Math.round(prog.pct || 0);
+  if (done === 0) return { cls: 'is-new', pct, label: 'Not started', near: false };
+  if (remaining <= 3) return { cls: '', pct, label: `${remaining} lesson${remaining === 1 ? '' : 's'} to go`, near: true };
+  return { cls: '', pct, label: `${done} of ${prog.total} lessons`, near: false };
+}
+
+const chip = (id, label, count, active) =>
+  `<button class="chip${active ? ' is-active' : ''}" type="button" data-vendor="${id}" aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(label)}<i class="chip-n">${count}</i></button>`;
+
+// The library header. The counts are read from the same rows the page prints, so
+// the headline number and the list can never disagree.
+function libraryHeader(courses) {
+  const totals = courses.reduce((a, c) => ({
+    lessons: a.lessons + (c.lesson_count || 0),
+    questions: a.questions + (c.question_count || 0),
+  }), { lessons: 0, questions: 0 });
+  const withBank = courses.filter((c) => courseIsIndexable(c.id)).length;
+  const line = [
+    `${courses.length} courses`,
+    `${totals.lessons} lessons`,
+    `${totals.questions.toLocaleString('en-US')} questions`,
+    `${withBank} with a full question bank`,
+  ].join(' · ');
+  return `<div class="page-head">
+    <div>
+      <h1>Your library</h1>
+      <p class="muted">Every course is a study path: plain-English lessons, hands-on labs and exam-style questions with the answer explained.</p>
+      <div class="counts">${escapeHtml(line)}</div>
+    </div>
+  </div>`;
+}
+
+function catalogToolbar(courses) {
+  const counts = vendorCounts(courses);
+  const chips = [chip('all', 'All', courses.length, true)]
+    .concat(VENDOR_GROUPS.filter((g) => counts[g.id]).map((g) => chip(g.id, g.label, counts[g.id], false)))
+    .join('');
+  return `<div class="catalog-tools" role="group" aria-label="Filter by vendor">
+        ${chips}
+        <div class="catalog-view" role="group" aria-label="Layout">
+          <button type="button" data-view="list" class="is-active" aria-pressed="true">List</button>
+          <button type="button" data-view="cards" aria-pressed="false">Cards</button>
+        </div>
+      </div>`;
+}
 
 export function registerCatalogRoutes(router) {
   router.get('/catalog', (req, res) => {
     const user = currentUser(req);
     const courses = listCourses();
-    const cards = courses.map((c) => {
-      const prog = user ? courseProgress(user.id, c.id) : null;
-      return `<a class="course-card" href="/courses/${encodeURIComponent(c.slug)}">
-        ${courseThumb(c.exam_code, c.title)}
-        <div class="course-card-top">
-          ${c.exam_code ? badge(c.exam_code, 'exam') : badge('Track', 'neutral')}
-          ${c.workload_hours ? `<span class="muted small">${c.workload_hours}h</span>` : ''}
-        </div>
-        <h3>${escapeHtml(c.title)}</h3>
-        <p class="muted">${escapeHtml(c.summary)}</p>
-        <div class="course-card-meta">
-          <span>${c.module_count} modules</span><span>${c.lesson_count} lessons</span><span>${c.question_count} questions</span>
-        </div>
-        ${prog ? `<div class="course-card-progress">${progressBar(prog.pct, `${prog.done}/${prog.total} lessons`)}</div>` : ''}
-      </a>`;
-    }).join('\n');
+
+    // Progress is per signed-in learner, fetched once per course.
+    const rows = courses
+      .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
+      .join('\n');
 
     const content = `
-      ${pageHeader('Course catalog', 'Pick a track and start working through it.')}
+      ${libraryHeader(courses)}
       ${!user && countUsers() > 0 ? flashBlock('', 'Sign in to enroll and track your progress.') : ''}
       <div class="catalog-search">
         <input type="search" id="catalogSearch" placeholder="Search by exam code, name, or topic…" aria-label="Search courses" autocomplete="off">
       </div>
-      <div class="catalog-filters" role="group" aria-label="Filter courses">
-        <button class="catalog-filter-chip is-active" data-filter="all" aria-pressed="true">All</button>
-        <button class="catalog-filter-chip" data-filter="azure" aria-pressed="false">Azure</button>
-        <button class="catalog-filter-chip" data-filter="security" aria-pressed="false">Security</button>
-        <button class="catalog-filter-chip" data-filter="m365" aria-pressed="false">Microsoft 365</button>
-        <button class="catalog-filter-chip" data-filter="dynamics" aria-pressed="false">Dynamics</button>
-        <button class="catalog-filter-chip" data-filter="fundamentals" aria-pressed="false">Fundamentals</button>
-        <button class="catalog-filter-chip" data-filter="associate" aria-pressed="false">Associate</button>
-        <button class="catalog-filter-chip" data-filter="expert" aria-pressed="false">Expert</button>
+      ${catalogToolbar(courses)}
+      <div id="catalogView" data-view="list">
+        <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Progress</span></div>
+        <div class="catalog-list" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
       </div>
-      <div class="grid-cards" id="catalogGrid">${cards || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
-      <div class="exam-modal-overlay" id="examModal" role="dialog" aria-modal="true" aria-labelledby="examModalTitle">
-        <div class="exam-modal">
-          <button class="exam-modal-close" id="examModalClose" aria-label="Close">&times;</button>
-          <h2 id="examModalTitle"></h2>
-          <div id="examModalBody"></div>
-        </div>
-      </div>
+      <p class="muted small" style="margin-top:1rem">Starter templates for exams without a written question bank are listed too, but they are kept out of search results until their questions are real.</p>
       <script src="/assets/app.js" defer></script>`;
 
     sendHtml(res, layout({
@@ -144,39 +198,18 @@ export function registerCatalogRoutes(router) {
   router.get('/vendors', (req, res) => {
     const user = currentUser(req);
     const courses = listCourses();
-    const vendorOf = (c) => {
-      const code = String(c.exam_code || '').toUpperCase();
-      const id = String(c.exam_id || '').toUpperCase();
-      if (id.startsWith('AWS') || code.startsWith('AWS') || code.startsWith('CLF') || code.startsWith('AIF') || code.startsWith('SAA') || code.startsWith('DVA') || code.startsWith('SOA') || code.startsWith('DEA') || code.startsWith('MLA') || code.startsWith('SAP') || code.startsWith('DOP') || code.startsWith('ANS') || code.startsWith('SCS')) return 'AWS';
-      if (id === 'CCNA' || code === 'CCNA' || code === '200-301') return 'Cisco';
-      if (id === 'GCP-ACE' || code === 'GCP-ACE' || code === 'ACE') return 'Google';
-      return null;
-    };
-    const groups = { AWS: [], Cisco: [], Google: [] };
+    const groups = { aws: [], cisco: [], gcp: [] };
     for (const c of courses) {
-      const v = vendorOf(c);
-      if (v && groups[v]) groups[v].push(c);
+      const fam = vendorFamily(c);
+      if (groups[fam.group]) groups[fam.group].push(c);
     }
-    const renderGroup = (title, items, accent) => {
-      const cards = items.map((c) => {
-        const prog = user ? courseProgress(user.id, c.id) : null;
-        return `<a class="course-card" href="/courses/${encodeURIComponent(c.slug)}">
-          ${courseThumb(c.exam_code, c.title)}
-          <div class="course-card-top">
-            ${c.exam_code ? badge(c.exam_code, 'exam') : badge('Track', 'neutral')}
-            ${c.workload_hours ? `<span class="muted small">${c.workload_hours}h</span>` : ''}
-          </div>
-          <h3>${escapeHtml(c.title)}</h3>
-          <p class="muted">${escapeHtml(c.summary)}</p>
-          <div class="course-card-meta">
-            <span>${c.module_count} modules</span><span>${c.lesson_count} lessons</span><span>${c.question_count} questions</span>
-          </div>
-          ${prog ? `<div class="course-card-progress">${progressBar(prog.pct, `${prog.done}/${prog.total} lessons`)}</div>` : ''}
-        </a>`;
-      }).join('\n');
-      return `<section class="vendor-group" style="margin-bottom:1.6rem">
-        <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length===1?'':'s'}</span></h2>
-        <div class="grid-cards">${cards || emptyState('No courses yet', 'Add authorised AWS/Cisco/Google courses to seed/courses.')}</div>
+    const renderGroup = (title, items) => {
+      const rows = items
+        .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
+        .join('\n');
+      return `<section class="vendor-group">
+        <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length === 1 ? '' : 's'}</span></h2>
+        <div class="catalog-list">${rows || emptyState('No courses yet', 'Add authorised AWS/Cisco/Google courses to seed/courses.')}</div>
       </section>`;
     };
     const content = `
@@ -184,9 +217,11 @@ export function registerCatalogRoutes(router) {
       <div class="catalog-search">
         <input type="search" id="catalogSearch" placeholder="Search vendor courses…" aria-label="Search vendor courses" autocomplete="off">
       </div>
-      ${renderGroup('Amazon Web Services (AWS)', groups.AWS, '')}
-      ${renderGroup('Cisco', groups.Cisco, '')}
-      ${renderGroup('Google Cloud', groups.Google, '')}
+      <div id="catalogView" data-view="list">
+        ${renderGroup('Amazon Web Services (AWS)', groups.aws)}
+        ${renderGroup('Cisco', groups.cisco)}
+        ${renderGroup('Google Cloud', groups.gcp)}
+      </div>
       <script src="/assets/app.js" defer></script>`;
     sendHtml(res, layout({
       title: 'Cloud vendors', user, active: 'vendors', content,
