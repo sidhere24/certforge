@@ -2,9 +2,11 @@
 // Usage: node tools/smoke.mjs [baseUrl]
 
 import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
+const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const DB_PATH = path.resolve('data/lms.db');
 const jar = new Map();
 let csrf = '';
@@ -51,6 +53,47 @@ function check(label, cond, extra = '') {
   else { fail++; console.log(`  FAIL  ${label}${extra ? ' :: ' + extra : ''}`); }
 }
 function db() { return new DatabaseSync(DB_PATH); }
+
+// --- scripts that Windows will not run if written with the wrong line endings ---
+// A .bat with bare LF line endings fails with ". was unexpected at this time." on a line
+// that looks perfectly fine, and a parenthesised block containing an unescaped "(" fails
+// the same way. Both happened to Build-All-Content.bat, so both are checked here.
+{
+  const files = [];
+  for (const dir of [ROOT, path.join(ROOT, 'tools')]) {
+    for (const f of fs.readdirSync(dir)) if (/\.(bat|cmd|ps1)$/i.test(f)) files.push(path.join(dir, f));
+  }
+  const lfOnly = [];
+  const badParen = [];
+  for (const f of files) {
+    const name = path.basename(f);
+    const text = fs.readFileSync(f, 'utf8');
+    const bareLf = text.split('\n').length - 1 - (text.match(/\r\n/g) || []).length;
+    if (bareLf > 0) lfOnly.push(`${name} (${bareLf})`);
+
+    // Depth of parenthesised blocks, counting only brackets outside quotes and ignoring
+    // comments - a REM line full of prose would otherwise wreck the count.
+    let depth = 0;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.replace(/\^\(/g, '').replace(/\^\)/g, '');
+      const trimmed = line.trim();
+      const comment = /^rem\b/i.test(trimmed);
+      if (depth > 0 && !comment && /^echo\b/i.test(trimmed)
+        && /\(/.test(trimmed.replace(/^echo\b/i, ''))) {
+        badParen.push(`${name}: ${trimmed.slice(0, 55)}`);
+      }
+      if (comment) continue;
+      let quoted = false;
+      for (const ch of line) {
+        if (ch === '"') quoted = !quoted;
+        else if (!quoted && ch === '(') depth += 1;
+        else if (!quoted && ch === ')') depth = Math.max(0, depth - 1);
+      }
+    }
+  }
+  check(`script files all have CRLF line endings (${files.length} checked)`, lfOnly.length === 0, lfOnly.join(', '));
+  check('no unescaped "(" in echoed text inside a parenthesised block', badParen.length === 0, badParen.join(' | '));
+}
 
 // Every throwaway account and course this run creates, removed on exit so that
 // repeated runs never leave test logins behind - one of which is promoted to
