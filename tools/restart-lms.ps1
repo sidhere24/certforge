@@ -31,7 +31,13 @@ $before = Get-Identity
 Write-Host "  before : $before"
 
 schtasks /end /tn $task 2>&1 | Out-Null
-& (Join-Path $PSScriptRoot 'clear-port.ps1')
+
+# Do not trust schtasks /end to clean up: it kills the cmd.exe wrapper but leaves
+# node orphaned, and that orphan holds logs\service.log open, which makes the next
+# supervisor silently unable to log or start anything. clear-stale.ps1 removes both
+# the port owner and any leftover server, and it is the same script the supervisor
+# itself runs, so there is only one place that knows how to clean up.
+& (Join-Path $PSScriptRoot 'clear-stale.ps1')
 
 schtasks /run /tn $task 2>&1 | Out-Null
 

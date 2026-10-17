@@ -111,6 +111,51 @@ git log --oneline
 
 ---
 
+## After a code change: reload it safely
+
+The server holds your code in memory. Editing a file does **not** change the running
+site — it has to be restarted. This is the one step that can silently go wrong, so
+there is now a button for it.
+
+**Double-click `Restart-LMS.bat`.** That is the whole procedure. It prints this:
+
+```
+  before : {"ok":true,"started":"2026-10-17T09:35:27.456Z","pid":17712}
+  after  : {"ok":true,"started":"2026-10-17T09:36:39.064Z","pid":17588}
+
+  OK - a new process is serving, so the current code is live.
+```
+
+Two different `pid` numbers means you are genuinely running the new code. If the
+numbers were the same it says so plainly, instead of pretending it worked.
+
+### Why there is a button at all
+
+Restarting by hand with `schtasks /end` looks like it works, and it can be completely
+wrong. Stopping the task kills the `cmd.exe` wrapper but leaves the server **orphaned**,
+and that orphan:
+
+- keeps serving the **old** code,
+- keeps answering `/healthz` — so every check, including the watchdog's, reports the
+  site is perfectly healthy, and
+- holds `logs\service.log` open. Windows then makes the *next* supervisor silently
+  unable to log or even start the server, because a failed `>>` redirect makes cmd
+  skip that whole line.
+
+That last point is why `logs\service.log` had grown to 787 KB of repeated
+`EADDRINUSE: address already in use` errors. The old log is kept in `logs\archive\`
+in case you want it; the current one is clean.
+
+Three fixes are in place so it cannot happen again:
+
+| Fix | What it does |
+|---|---|
+| `tools\clear-stale.ps1` | Kills both the process holding the port **and** any leftover server, before every start. |
+| Clearing leftovers logs to its own file | So it still runs while the orphan is holding the service log. |
+| `/healthz` reports `started` and `pid` | So "did it actually restart?" has a real answer instead of a guess. |
+
+---
+
 ## The one thing left for you: GitHub
 
 Everything above protects you against *mistakes*. GitHub protects you against the
@@ -170,6 +215,7 @@ file from there.
 | Keep the repository **Private**. | Don't make it public. There is no reason to. |
 | Let the auto-save run. | Don't fix a "PUSH FAILED" by deleting `.git`. Tell me instead. |
 | Run `Save-My-Work.bat` before closing for the day, if you want certainty. | Don't paste real passwords or API keys into any tracked file. |
+| After a code change, double-click `Restart-LMS.bat`. | Don't restart with `schtasks /end` on its own — it can leave the old code running while claiming to be healthy. |
 
 ---
 
@@ -196,4 +242,5 @@ file from there.
 | "PUSH FAILED" | Usually a sign-in that did not finish. Double-click `Save-My-Work.bat` and complete the browser sign-in. |
 | "git is not installed" | The script looks in the standard install locations, so this should not appear. If it does, Git was not installed properly — re-run `winget install --id Git.Git -e`. |
 | The site is down | Double-click `start-lms.bat`. The watchdog should already have noticed. |
+| I changed code but the site looks the same | Double-click `Restart-LMS.bat`. It proves whether the new code loaded. |
 | `'git' is not recognized` in a window you opened myself | That window was open before Git was installed. Close it and open a new one. |

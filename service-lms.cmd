@@ -7,9 +7,18 @@ if not exist "logs" mkdir "logs"
 
 REM A previous run can leave node ORPHANED: stopping this task kills the cmd wrapper
 REM but not the node child, and the orphan keeps serving STALE code while still
-REM answering /healthz. Clear the port once before starting, so the newest code
-REM always wins the bind instead of looping on EADDRINUSE forever.
-powershell -NoProfile -ExecutionPolicy Bypass -File "tools\clear-port.ps1" >> "logs\service.log" 2>&1
+REM answering /healthz.
+REM
+REM Worse: node INHERITS this script's stdout/stderr redirect, so the orphan holds
+REM logs\service.log open. cmd's ">>" cannot append to a file another process has
+REM open, so a new supervisor's redirects FAIL - and a failed redirect makes cmd
+REM SKIP that line entirely, including the one that starts node. The supervisor then
+REM sits there silently doing nothing forever.
+REM
+REM That is why clearing leftovers logs to its OWN file: it must run even while the
+REM orphan still holds the service log. Once the orphan is killed the service log
+REM becomes writable again and everything below works normally.
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\clear-stale.ps1" >> "logs\clear-stale.log" 2>&1
 
 :loop
 echo [%date% %time%] starting server >> "logs\service.log"
