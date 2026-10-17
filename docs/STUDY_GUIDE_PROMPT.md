@@ -483,6 +483,7 @@ check, and the prompts are written to hit them:
 | Every Microsoft exam, campaign | `KNOWLEDGE_BANK_PROMPT.md` |
 | A non-Microsoft vendor exam | `VENDOR_CONTENT_PROMPT.md` |
 | **Teaching text, screenshots, interview prep and scenario questions** | **this file** |
+| Making the content current, weighted by what the exam really asks | `RESEARCH_CRAWL_PROMPT.md` |
 | Turning `screenshotPlan` entries into real images | the capture pass in section 5 |
 
 All of them end at the same gate:

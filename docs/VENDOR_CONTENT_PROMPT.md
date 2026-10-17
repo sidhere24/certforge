@@ -454,6 +454,7 @@ These are real and worth knowing before you spend money generating vendor conten
 | Every Microsoft exam, campaign | `KNOWLEDGE_BANK_PROMPT.md` |
 | Any non-Microsoft vendor (AWS, Google, Cisco, CompTIA, …) | **this file** |
 | The teaching text, screenshots, interview prep, scenario questions | `STUDY_GUIDE_PROMPT.md` |
+| Making the content current, weighted by what the exam really asks | `RESEARCH_CRAWL_PROMPT.md` |
 | Fixing questions you already have | the repair block above, or the bottom of `AI_CONTENT_PROMPT.md` |
 
 All of them end at the same gate:

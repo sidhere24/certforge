@@ -362,6 +362,7 @@ Fix anything it marks [FAIL] before continuing.
 | Every exam, one after another, big campaign | Prompt 1 or 2 above |
 | A non-Microsoft vendor exam | `VENDOR_CONTENT_PROMPT.md` |
 | The teaching text, screenshots, interview prep, scenario questions | `STUDY_GUIDE_PROMPT.md` |
+| Making the content current, and weighted by what the exam really asks | `RESEARCH_CRAWL_PROMPT.md` |
 | Fixing questions you already have | the repair prompt at the bottom of `AI_CONTENT_PROMPT.md` |
 
 All three end at the same gate:
