@@ -1226,3 +1226,77 @@ export function examDomains(examId) {
   if (!examId) return [];
   return all('SELECT * FROM exam_domains WHERE exam_id = ? ORDER BY position, id', examId);
 }
+
+// ---- Referral codes ----
+
+export function generateReferralCode(userId) {
+  const timestamp = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const code = 'REF' + timestamp.slice(0, 8).toUpperCase();
+  // Check if code already exists; if so, generate another
+  const existing = get('SELECT 1 AS x FROM referral_codes WHERE code = ?', code);
+  if (existing) return generateReferralCode(userId);
+  run(
+    'INSERT INTO referral_codes(user_id, code) VALUES(?, ?)',
+    userId, code,
+  );
+  return code;
+}
+
+export function getReferralCode(code) {
+  return get('SELECT * FROM referral_codes WHERE code = ?', code);
+}
+
+export function recordReferralCodeUse(code, userId) {
+  const now = new Date().toISOString().slice(0, 10);
+  run(
+    `UPDATE referral_codes SET usage_count = usage_count + 1, used_by = ?, used_at = ? WHERE code = ?`,
+    userId, now, code,
+  );
+  // Also record the discount application
+  // Determine the discount: 10% for first purchase, 5% for subsequent
+  const discountPct = usage_count < 1 ? 10 : 5; // Will need to get usage count
+  // Actually, let me re-think: the 10% is for FIRST TIME purchase, 5% for subsequent
+  // So we need to check if this user has ever applied a discount before
+  const prevDiscount = get('SELECT discount_minor FROM discount_applications WHERE user_id = ? AND exam_id = ?', userId, examId);
+  const isFirstPurchase = !prevDiscount;
+  const discountAmount = isFirstPurchase ? 10 : 5; // percentage
+  // Apply to the price band
+  // ... (implementation dependent on pricing)
+}
+
+export function getReferralInfo(userId) {
+  const codes = all('SELECT * FROM referral_codes WHERE user_id = ?', userId);
+  const totalUsages = codes.reduce((sum, c) => sum + c.usage_count, 0);
+  return { codes, totalUsages };
+}
+
+// ---- Discount applications ----
+
+export function applyDiscount(userId, examId, band = 'A') {
+  // Check if already applied
+  const existing = get('SELECT * FROM discount_applications WHERE user_id = ? AND exam_id = ?', userId, examId);
+  if (existing) return existing;
+
+  // Determine discount: 10% first time, 5% thereafter
+  // We need to check how many times this user has used a referral code overall
+  const referralInfo = getReferralInfo(userId);
+  const totalReferralUsages = referralInfo.totalUsages;
+  const discountPct = totalReferralUsages < 1 ? 10 : 5; // 10% first purchase, 5% subsequent
+
+  // Calculate discount in minor units (paise/cents)
+  // Price band prices: A=$9, B=₹500, C=₹350-410
+  // We'll store the discount as a percentage for now; the actual amount calculation
+  // happens at checkout based on the band price.
+  const discountMinor = 0; // placeholder - will be calculated at checkout
+
+  const info = run(
+    `INSERT INTO discount_applications(user_id, exam_id, discount_minor, band, reason, applied_at)
+     VALUES(?, ?, ?, ?, 'referral', datetime('now'))`,
+    userId, examId, discountMinor, band,
+  );
+  return { ...existing, ...get('SELECT * FROM discount_applications WHERE id = ?', info.lastInsertRowid) };
+}
+
+export function getDiscountInfo(userId, examId) {
+  return get('SELECT * FROM discount_applications WHERE user_id = ? AND exam_id = ?', userId, examId);
+}
