@@ -94,6 +94,24 @@ export function breadcrumbJsonLd(req, course) {
   };
 }
 
+// Meta description for a public exam page.
+//
+// Unique per exam, because the exam's own description is used rather than anything
+// assembled from the page title — repeated descriptions across pages are worse than
+// having none at all. Cut on a word boundary and never left dangling on punctuation.
+export function courseDescription(course, limit = 158) {
+  const raw = String(
+    course.exam_description || course.description || course.summary
+      || `${course.title} certification study track.`,
+  ).replace(/\s+/g, ' ').trim();
+
+  if (raw.length <= limit) return raw;
+  const cut = raw.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(' ');
+  const wordBoundary = lastSpace > 40 ? cut.slice(0, lastSpace) : cut;
+  return `${wordBoundary.replace(/[\s.,;:!?-]+$/, '')}…`;
+}
+
 // Site-wide markup, emitted once on the landing page. `SearchAction` is omitted on
 // purpose: the catalog search is a client-side filter with no URL, and pointing
 // Google at a query endpoint that does not exist is a correctness bug.

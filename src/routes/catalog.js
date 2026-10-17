@@ -2,10 +2,10 @@
 
 import { countUsers, currentUser } from '../auth.js';
 import { courseProgress, courseTree, enroll, getCourseBySlug, isEnrolled, listCourses } from '../queries.js';
-import { escapeHtml, redirect, safeNext, sendHtml, truncate } from '../util.js';
+import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { badge, emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
 import { courseThumb } from '../components.js';
-import { breadcrumbJsonLd, courseJsonLd, pageMeta } from './seo.js';
+import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
 export function registerCatalogRoutes(router) {
   router.get('/catalog', (req, res) => {
@@ -106,12 +106,8 @@ export function registerCatalogRoutes(router) {
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>`;
 
-    // Unique per exam: the exam code is prefixed so two courses with boilerplate
-    // copy can never emit the same meta description.
-    const seoDescription = truncate(
-      `${course.exam_code ? `${course.exam_code} — ` : ''}${course.exam_description || course.description || course.summary || `${course.title} certification study track`}`,
-      158,
-    );
+    // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.
+    const seoDescription = courseDescription(course);
 
     sendHtml(res, layout({
       title: course.title, user, active: 'library', content,
