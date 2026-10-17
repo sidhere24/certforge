@@ -82,13 +82,47 @@ fs.mkdirSync(COURSES, { recursive: true });
 
 // --- the prompt, loaded from its one home ----------------------------------
 
+// --prompt=<file> points the runner at a different prompt document, so the same
+// unattended loop can also drive the research pass in
+// docs/RESEARCH_CRAWL_PROMPT.md. Whatever the file, the prompt must sit inside a
+// "<!-- BEGIN ... --> ... <!-- END ... -->" pair wrapping one fenced code block;
+// the marker names are read from the file rather than hard-coded, so renaming a
+// block cannot silently break the runner.
 function loadPrompt() {
-  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'KNOWLEDGE_BANK_PROMPT.md'), 'utf8');
-  const m = /<!-- BEGIN CAMPAIGN PROMPT \(Gemini\)[^>]*-->([\s\S]*?)<!-- END CAMPAIGN PROMPT \(Gemini\) -->/.exec(doc);
-  if (!m) throw new Error('could not find the campaign prompt block in docs/KNOWLEDGE_BANK_PROMPT.md');
-  const fence = /```[a-z]*\n([\s\S]*?)\n```/.exec(m[1]);
-  if (!fence) throw new Error('the campaign prompt markers do not wrap a fenced code block');
-  return fence[1].trim();
+  const docName = String(arg('prompt', path.join('docs', 'KNOWLEDGE_BANK_PROMPT.md')));
+  const docPath = path.isAbsolute(docName) ? docName : path.join(ROOT, docName);
+  if (!fs.existsSync(docPath)) throw new Error(`prompt file not found: ${docPath}`);
+  const doc = fs.readFileSync(docPath, 'utf8');
+  const rel = path.relative(ROOT, docPath);
+  // BEGIN comments may carry a note after " - " for whoever reads the file (the
+  // campaign block does). The note is not part of the name, so the END marker is
+  // found by searching for the cleaned name rather than with a backreference.
+  const found = [];
+  for (const begin of doc.matchAll(/<!--\s*BEGIN\s+([^>]*?)\s*-->/g)) {
+    const name = begin[1].split(' - ')[0].trim();
+    const endAt = doc.indexOf(`<!-- END ${name} -->`, begin.index);
+    if (endAt === -1) continue;
+    const inner = doc.slice(begin.index + begin[0].length, endAt);
+    const fence = /```[a-z]*\n([\s\S]*?)\n```/.exec(inner);
+    if (fence) found.push({ name, text: fence[1].trim() });
+  }
+  if (!found.length) {
+    throw new Error(`no "<!-- BEGIN ... -->...<!-- END ... -->" block wrapping a fenced code block in ${rel}`);
+  }
+  // A file may hold several blocks (a Gemini one and a model-agnostic one). Pick
+  // by --prompt-block=<name> when asked, otherwise the first that mentions Gemini,
+  // otherwise the first - this runner is the Gemini path.
+  const wanted = arg('prompt-block');
+  if (typeof wanted === 'string') {
+    const hit = found.find((b) => b.name.toLowerCase() === wanted.toLowerCase());
+    if (!hit) throw new Error(`no block named "${wanted}" in ${rel}. Found: ${found.map((b) => b.name).join(', ')}`);
+    if (!/gemini/i.test(hit.name) && provider === 'gemini') {
+      log(`note: block "${hit.name}" is not the Gemini variant, but --provider is gemini`);
+    }
+    return hit.text;
+  }
+  const gemini = found.find((b) => /gemini/i.test(b.name));
+  return (gemini || found[0]).text;
 }
 
 // --- logging ---------------------------------------------------------------
@@ -405,6 +439,16 @@ async function buildExam(code, state) {
 
 async function main() {
   log(`generate-content: provider=${provider} model=${model} exams=${exams.join(',')} maxBatches=${maxBatches}${dryRun ? ' DRY RUN' : ''}`);
+
+  // --print-prompt shows exactly what will be sent, then stops. It exists so the
+  // prompt block can be checked without spending a single API call, and so the
+  // runner can be pointed at a prompt document that is not the default one.
+  if (process.argv.includes('--print-prompt')) {
+    const text = loadPrompt();
+    log(`prompt loaded from ${String(arg('prompt', path.join('docs', 'KNOWLEDGE_BANK_PROMPT.md')))} (${text.length} chars)`);
+    process.stdout.write(`${text}\n`);
+    return;
+  }
 
   if (provider === 'gemini' && !process.env.GEMINI_API_KEY && !dryRun) {
     log('GEMINI_API_KEY is not set. Set it and run again:');

@@ -138,6 +138,7 @@ node tools/backfill-difficulty.mjs # rate questions 1-5 so difficulty-based quiz
 node tools/apply-option-fixes.mjs  # apply a batch of option rewrites from a model (dry run; --write to save)
 node tools/resync-questions.mjs    # push edited questions into an existing DB without wiping progress
 node tools/generate-content.mjs --exams sc-300 --resume   # unattended generation through the model API
+node tools/apply-course-file.mjs --file=seed/courses/sc-300.json   # add lessons/questions to a course that already exists
 node tools/remove-template-courses.mjs   # drop the AWS/GCP/Cisco filler courses (dry run; --write to apply)
 ```
 
@@ -149,6 +150,18 @@ merge, waits out rate limits and resumes from a checkpoint. It needs an API key
 this, because only the API can send the next "continue" after a limit resets. It never
 writes to an existing course file unless you pass `--append`, and it imports nothing
 into the database unless you pass `--import`.
+
+`--prompt=<file>` points it at a different prompt document, so the same loop can run
+the research pass in `docs/RESEARCH_CRAWL_PROMPT.md`; `--prompt-block=<name>` chooses
+between the blocks inside a file, and `--print-prompt` shows what would be sent without
+spending a call.
+
+`apply-course-file.mjs` is the other half of `--import`. `seed/build-seed.js` only ever
+inserts a course whose slug is **new**, so a lesson generated for an exam that is
+already in the database used to be merged into the seed file and then silently
+skipped. This tool adds missing modules, lessons, tasks and questions to an existing
+course - additively, idempotently, and only after `validate-content` accepts the merged
+file. It is a dry run until you pass `--write` (and `--db` to touch the database).
 
 `--strict` turns the quality checks into hard failures: the correct option being the longest,
 absurd distractors, "difficulty" that is only verbosity, and answers bunched in one slot. Use it
@@ -286,12 +299,22 @@ seed/
   raw/                    content extracted from the original LMS
   courses/                hand-authored courses (one JSON file per course)
 reference/original-lms.html
+incoming/                 material produced outside the repo, awaiting conversion
+research/                 one research record per exam: outline, topic frequency, sources
 docs/
   CONTENT_FORMAT.md       the import contract + what the validator enforces
   AI_CONTENT_PROMPT.md    the copy-paste prompt for one exam (generate, repair)
   KNOWLEDGE_BANK_PROMPT.md  the campaign prompt for every exam, Gemini + generic
+  VENDOR_CONTENT_PROMPT.md  the same job for AWS, Google Cloud, Cisco, CompTIA
+  STUDY_GUIDE_PROMPT.md   teaching text from zero, screenshots, interview, scenarios
+  RESEARCH_CRAWL_PROMPT.md  research first: current facts, weighted by what the exam asks
+  CONTENT_REVIEW.md       what is actually in the bank, and what is wrong with it
+  CONTENT_QUALITY_AUDIT.md  the manual pass a script cannot do
+  HOSTING_AND_PAYMENTS.md + .svg  hosting, pricing bands, the discount engine
+  SEO_AND_CONTENT_PROTECTION.md  indexing rules and keeping content out of AI crawlers
+  DESIGN_RESEARCH.md      the UI/UX research the current design came from
   DEPLOY.md               hosting it publicly (Oracle Always Free + Cloudflare Tunnel)
-tools/                    extract · smoke · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content
+tools/                    extract · smoke · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content · apply-course-file · remove-template-courses · seo-check · make-icons · make-diagrams
 data/lms.db               created at runtime (git-ignored)
 ```
 

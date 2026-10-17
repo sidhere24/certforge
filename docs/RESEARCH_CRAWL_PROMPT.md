@@ -658,6 +658,40 @@ Order that works: **research pass (this file) â†’ lesson content (`STUDY_GU
 
 ---
 
+## Running it unattended
+
+A chat cannot continue itself, and a rate limit stops it until you come back. The
+runner that removes you from the loop is `tools/generate-content.mjs`. It now takes
+the prompt document as an argument, so it can drive either prompt:
+
+```
+:: see exactly what would be sent, without spending an API call
+node tools/generate-content.mjs --print-prompt
+node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --print-prompt
+
+:: the campaign prompt, as before (default)
+node tools/generate-content.mjs --exams sc-300
+
+:: the research prompt, Gemini block, one exam
+set GEMINI_API_KEY=...
+node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams sc-300
+
+:: the same file, but the model-agnostic block
+node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --prompt-block="RESEARCH PROMPT (other models)" --provider=openai --exams sc-300
+```
+
+It sends `continue` on its own, waits out rate limits with backoff, checkpoints after
+every batch so a crash resumes where it stopped, merges each lesson into
+`seed/courses/<exam>.json`, runs `--strict` and refuses bad content, and with
+`--import` applies the result to the database - including for exams that were already
+there, which is the part that used to be silently skipped.
+
+For Gemini's own scheduled action, use Prompt A as it is: it is written to be
+resumable by a machine ("stop on this line, resume at this heading") and never ends
+on a question.
+
+---
+
 ## After the model answers
 
 1. Save the research record to `research/<code>.json`. If `couldNotVerify` is empty,
