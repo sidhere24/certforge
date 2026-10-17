@@ -31,6 +31,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
+// Bumped once per process. Reported by /healthz so a restart can be *proved*:
+// stopping the scheduled task can orphan node, which keeps answering health checks
+// with stale code, so "the port replies" is not evidence that new code is running.
+const STARTED_AT = new Date().toISOString();
 
 const router = new Router();
 registerSeoRoutes(router);
@@ -79,7 +83,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/healthz') {
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      // `started` and `pid` are additive: the watchdog and the Docker HEALTHCHECK
+      // only look at the status code, and restart-lms.ps1 compares `started` to
+      // confirm the code that is serving is the code that was just written.
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        started: STARTED_AT,
+        pid: process.pid,
+      }));
       return;
     }
 
