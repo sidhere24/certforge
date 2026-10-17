@@ -1066,3 +1066,126 @@ export function onboardingStudyPlan(userId, examId, examDate, dailyMinutes) {
     lessonsPerDay,
   };
 }
+
+// ---- Public exam page: the read models behind the site's SEO surface ---------
+//
+// Everything here is DETERMINISTIC on purpose. A crawler must see the same sample
+// questions on every visit, so nothing in this section uses ORDER BY RANDOM().
+
+// Correct-answer spread across the four option slots, plus question count and the
+// difficulty range.
+export function courseAnswerSpread(courseId) {
+  const row = get(
+    `SELECT COUNT(*) AS n,
+            SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
+            SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
+            SUM(CASE WHEN q.correct_index = 2 THEN 1 ELSE 0 END) AS s2,
+            SUM(CASE WHEN q.correct_index = 3 THEN 1 ELSE 0 END) AS s3,
+            MIN(q.difficulty) AS dmin,
+            MAX(q.difficulty) AS dmax
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?`,
+    courseId,
+  ) || {};
+  const n = Number(row.n) || 0;
+  const max = Math.max(
+    Number(row.s0) || 0, Number(row.s1) || 0, Number(row.s2) || 0, Number(row.s3) || 0,
+  );
+  return {
+    n,
+    max,
+    share: n ? max / n : 1,
+    minDifficulty: Number(row.dmin) || 0,
+    maxDifficulty: Number(row.dmax) || 0,
+  };
+}
+
+export const MIN_INDEXABLE_QUESTIONS = 6;
+export const MAX_ANSWER_SLOT_SHARE = 0.85;
+
+// The single rule deciding whether a course page may be indexed.
+//
+// The vendor template courses carry the SAME cloned questions with only the vendor
+// name swapped, and every answer sits in one option slot (verified: identical
+// prompts differing only by "[CCNA]" vs "[GCP-ACE]"). Publishing them next to the
+// real courses would put 38 near-duplicate pages in front of Google - which is
+// precisely the pattern a duplicate-content penalty exists for. So: a real number
+// of questions, and answers spread across the slots.
+export function courseIsIndexable(courseId) {
+  const { n, share } = courseAnswerSpread(courseId);
+  return n >= MIN_INDEXABLE_QUESTIONS && share < MAX_ANSWER_SLOT_SHARE;
+}
+
+// Slugs of every indexable course, in catalog order, for sitemap.xml. One query
+// instead of one per course, and the same rule as courseIsIndexable, so the sitemap
+// can never advertise a page that is marked noindex.
+export function indexableCourseSlugs() {
+  return all(
+    `SELECT c.slug,
+            COUNT(*) AS n,
+            SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
+            SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
+            SUM(CASE WHEN q.correct_index = 2 THEN 1 ELSE 0 END) AS s2,
+            SUM(CASE WHEN q.correct_index = 3 THEN 1 ELSE 0 END) AS s3
+       FROM courses c
+       JOIN modules m ON m.course_id = c.id
+       JOIN lessons l ON l.module_id = m.id
+       JOIN questions q ON q.lesson_id = l.id
+      WHERE c.published = 1
+      GROUP BY c.id
+      ORDER BY c.position, c.id`,
+  ).filter((r) => {
+    const n = Number(r.n) || 0;
+    if (n < MIN_INDEXABLE_QUESTIONS) return false;
+    const max = Math.max(
+      Number(r.s0) || 0, Number(r.s1) || 0, Number(r.s2) || 0, Number(r.s3) || 0,
+    );
+    return max / n < MAX_ANSWER_SLOT_SHARE;
+  }).map((r) => r.slug);
+}
+
+// A deterministic sample of real questions for the public page: one per lesson, so
+// the sample spans topics instead of repeating the first topic six times.
+export function sampleQuestions(courseId, limit = 6) {
+  const rows = all(
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.difficulty, q.explanation,
+            q.option_reasons, l.id AS lesson_id, l.title AS lesson_title
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?
+      ORDER BY m.position, m.id, l.position, l.id, q.position, q.id`,
+    courseId,
+  ).map((q) => ({
+    ...q,
+    options: jsonArray(q.options),
+    option_reasons: jsonArray(q.option_reasons),
+  }));
+
+  const seen = new Set();
+  const picked = [];
+  for (const q of rows) {
+    if (seen.has(q.lesson_id)) continue;
+    seen.add(q.lesson_id);
+    picked.push(q);
+    if (picked.length >= limit) break;
+  }
+  // A course with fewer lessons than the limit takes extra questions to fill up.
+  if (picked.length < limit) {
+    for (const q of rows) {
+      if (picked.includes(q)) continue;
+      picked.push(q);
+      if (picked.length >= limit) break;
+    }
+  }
+  return picked;
+}
+
+// Exam domains with their published weights. Only a handful of exams carry this
+// data today, so callers must handle an empty array.
+export function examDomains(examId) {
+  if (!examId) return [];
+  return all('SELECT * FROM exam_domains WHERE exam_id = ? ORDER BY position, id', examId);
+}
