@@ -3,269 +3,329 @@
   "slug": "aws-developer-associate",
   "source": "authored",
   "title": "AWS Certified Developer – Associate",
-  "summary": "Develop and maintain applications on AWS.",
-  "description": "Develop and maintain applications on AWS.",
+  "summary": "Develop, test, deploy, and debug applications running on AWS services.",
+  "description": "DVA-C02 exam preparation organized by the official exam guide: development with AWS services, security, deployment, and troubleshooting and optimization.",
   "modules": [
     {
-      "title": "Development with AWS services (32%)",
-      "summary": "Domain objectives for Development with AWS services at weight 32%.",
+      "title": "Development with AWS Services (32%)",
+      "summary": "Architectural patterns, Lambda development, and data-store access in application code.",
       "lessons": [
         {
-          "title": "Concepts: Development with AWS services",
-          "overview": "Core concepts, services and objectives for Development with AWS services.",
-          "content": "This lesson covers the Development with AWS services domain of AWS Certified Developer – Associate (32%). Focus on official vendor guidance, service limits, security baselines and typical failure modes. Key study points: understand the services involved, their limits and default settings; map each service to the exam objectives; know when to select managed vs self-hosted; review IAM roles and service-to-service trust; validate monitoring and logging coverage. Recommended activities: hands-on labs, practice questions, and reviewing official documentation for edge cases.",
-          "est_minutes": 25,
+          "title": "Develop code for applications hosted on AWS",
+          "overview": "Architectural patterns, stateful vs stateless, coupling, sync vs async, resilient code, API design, messaging, streaming, and event-driven patterns.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/developer-associate-02/developer-associate-02-domain1.md",
+          "doc_label": "AWS docs: DVA-C02 Domain 1 - Development with AWS Services",
+          "est_minutes": 30,
           "tasks": [
-            "Review official exam guide for this domain",
-            "Complete a lab for Development with AWS services",
-            "Document five key services and their limits"
+            "Move a synchronous call chain behind an SQS queue and demonstrate independent failure",
+            "Add exponential backoff with jitter to a throttled SDK call and verify recovery",
+            "Wire one SNS topic to per-consumer SQS queues and confirm each consumer receives every event"
           ],
+          "content": "**What this is and why it matters:** Production AWS applications rarely run as a single happy-path call. Requests must be validated at the edge, work is handed between services with queues and events, calls fail and must be retried safely, and streams of data arrive from thousands of producers. The exam tests whether you can pick the right pattern - and the right AWS service - for each of those situations.\n\n**Decision rules a candidate must hold:**\n- **Patterns:** choreography = services react to published events with no central coordinator; orchestration = one service drives the workflow. Microservices trade one deployable for independent deployment and failure isolation; a monolith is simplest to start and hardest to scale in pieces.\n- **State:** a stateless tier lets any instance serve any request, so instances can be added or removed freely. State that must survive belongs in a managed store (DynamoDB, ElastiCache), not on the server.\n- **Coupling:** a queue between producer and worker is loose coupling - each side fails and scales independently. Direct synchronous calls are tight coupling: fast, but one slow dependency can cascade through the chain.\n- **Sync vs async:** synchronous callers wait for the response; asynchronous callers continue and get the result later (queue, callback, or poll). Ordering and delivery guarantees come from the transport: SQS FIFO orders within a message group, Kinesis orders per partition key, SQS standard and SNS are at-least-once and unordered.\n- **Resilience in code:** retry throttles and timeouts with exponential backoff and jitter; wrap third-party calls in a circuit breaker so a dead dependency fails fast instead of exhausting workers; make handlers idempotent because SQS and SNS deliver at least once.\n- **APIs:** validate at the API layer (API Gateway request validation) so malformed input returns 400 before the backend runs, and use integration responses to map backend output to the status codes clients expect.\n- **Messaging and streaming:** SNS fans out copies, SQS is a work queue with competing consumers, and one SNS topic with one SQS queue per consumer gives independent processing. Kinesis Data Streams keeps ordered, replayable records per partition key for clickstreams.\n- **SDK and tooling:** let the default credential provider chain resolve role credentials - never embed long-term keys; unit-test functions locally with `sam local invoke`; Amazon Q Developer explains and writes code in the IDE.\n- **Event-driven glue:** EventBridge rules match event patterns (source, detail-type) and route to targets such as Lambda, SQS, or Step Functions, so producers never know who consumes their events.\n\n**Worked example:** An order service validates input at API Gateway (400 for bad payloads), publishes OrderCreated to an EventBridge rule that targets a Lambda, and writes the job to SQS. The worker records the message ID before charging the card, so redelivery is a no-op. Calls to the third-party payment API use backoff with jitter and a circuit breaker, so an outage fails fast instead of hanging every request.\n\n**Exam traps:**\n- Confusing choreography (event reactions) with orchestration (a central coordinator).\n- Picking a shared SQS queue when every consumer needs its own copy - fanout means SNS.\n- Retrying immediately on throttling, which amplifies the storm, or assuming synchronous calls are automatically ordered.\n- Choosing an FIFO queue where replay is required: FIFO consumers remove messages, Kinesis retains them.\n- Keeping session state in the container or embedding access keys in code instead of assuming a role.",
           "questions": [
             {
-              "prompt": "[AWS-DVA] Concepts: In the Development with AWS services domain, which is a recommended best practice?",
+              "prompt": "Services in an order-processing system coordinate by reacting to events each one publishes, with no central coordinator. Which architectural pattern is this?",
               "options": [
-                "Skip documentation",
-                "Follow vendor best practices and least privilege",
-                "Hard-code credentials in code",
-                "Disable logging to reduce cost"
+                "Event sourcing",
+                "Orchestration",
+                "Choreography",
+                "Layered architecture"
               ],
-              "correct": 1,
+              "correct": 2,
               "difficulty": 2,
-              "explanation": "Best practices include least privilege, monitoring and vendor guidance.",
+              "explanation": "Choreography lets each service react to published events without a central coordinator; orchestration puts one service in charge of driving the workflow.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: aligns with best practices.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: event sourcing stores state as a sequence of events.",
+                "Wrong: orchestration centralizes the workflow in one coordinator.",
+                "Correct: services react to events with no central coordinator.",
+                "Wrong: layered architecture is a code structure, not coordination."
+              ],
+              "source": "AWS exam guide - DVA-C02 skill 1.1.1"
             },
             {
-              "prompt": "[AWS-DVA] Concepts: For Development with AWS services, the most critical skill is?",
+              "prompt": "A load-balanced web tier stores no per-user session data on its servers, so any instance can serve any request. How is this tier classified?",
               "options": [
-                "Guessing values",
-                "Understanding service limits and quotas",
-                " Avoiding all automation",
-                " Ignoring capacity planning"
+                "Strongly consistent",
+                "Idempotent",
+                "Stateless",
+                "Tightly coupled"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "With no session state held on the server, any request can be handled by any instance - that is the definition of a stateless tier, which is what makes horizontal scaling simple.",
+              "optionReasons": [
+                "Wrong: consistency describes read behavior after a write.",
+                "Wrong: idempotent means repeating an operation gives the same result.",
+                "Correct: no server-side session state, so any instance can serve any request.",
+                "Wrong: coupling describes how components depend on each other."
+              ],
+              "source": "AWS Well-Architected Framework - Reliability Pillar"
+            },
+            {
+              "prompt": "Which statement correctly contrasts synchronous and asynchronous communication between two services?",
+              "options": [
+                "Both patterns guarantee FIFO delivery",
+                "Both patterns use a persistent TCP connection",
+                "Caller continues; result arrives later or via callback",
+                "The caller waits for the receiver's reply before continuing"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A synchronous caller blocks until the response returns; an asynchronous caller continues immediately and receives the result later through a response, queue, or callback.",
+              "optionReasons": [
+                "Wrong: ordering guarantees come from the transport, not the pattern.",
+                "Wrong: a persistent connection is unrelated to the pattern difference.",
+                "Correct: the caller proceeds immediately and gets the result later.",
+                "Wrong: that describes synchronous behavior in both cases."
+              ],
+              "source": "AWS Prescriptive Guidance - integration patterns"
+            },
+            {
+              "prompt": "A producer service writes jobs to an Amazon SQS queue instead of calling the worker service directly. What does the producer primarily gain?",
+              "options": [
+                "Loose coupling",
+                "Strong consistency",
+                "Lower compute cost",
+                "Cross-Region replication"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A queue decouples producer from worker: each can fail, slow down, or scale without taking the other down. That loose coupling is the main architectural reason for the queue.",
+              "optionReasons": [
+                "Correct: producer and worker fail and scale independently.",
+                "Wrong: consistency describes reads, not how components connect.",
+                "Wrong: adding a queue adds cost rather than guaranteeing savings.",
+                "Wrong: replication moves data across Regions, it does not decouple tiers."
+              ],
+              "source": "AWS docs - Amazon SQS Developer Guide"
+            },
+            {
+              "prompt": "Code calls an AWS API with the SDK and receives intermittent throttling errors. Which retry strategy recovers fastest without causing a retry storm?",
+              "options": [
+                "Exponential backoff with full jitter",
+                "Three immediate retries in a row",
+                "Fixed one-second delay between retries",
+                "One retry after a ten-minute wait"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Exponential backoff grows the wait after each failure and full jitter randomizes it, so callers drain the throttle window without retrying in lockstep.",
+              "optionReasons": [
+                "Correct: delays grow and randomize, spreading clients out.",
+                "Wrong: immediate retries hit the throttle limit again at once.",
+                "Wrong: fixed delays keep all clients retrying in lockstep.",
+                "Wrong: one long wait neither spreads the load nor speeds recovery."
+              ],
+              "source": "AWS docs - AWS SDK Developer Guide: retries and error handling"
+            },
+            {
+              "prompt": "Requirement: malformed requests must return HTTP 400 with a validation error body before any backend service runs. Where should validation be enforced?",
+              "options": [
+                "API Gateway request validation",
+                "Inside the IAM authorization policy",
+                "In a CloudFront cache-control policy",
+                "As a check constraint in the backend database"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "API Gateway can validate request parameters and bodies and reject bad requests with a 400 before the integration ever invokes the backend.",
+              "optionReasons": [
+                "Correct: the gateway rejects invalid requests before the integration runs.",
+                "Wrong: IAM policy checks identity, not the shape of the request.",
+                "Wrong: cache policies control caching, not payload validation.",
+                "Wrong: the backend would already have been invoked by then."
+              ],
+              "source": "AWS docs - Validating request parameters with API Gateway"
+            },
+            {
+              "prompt": "Which tool runs a single Lambda function's handler locally with a sample event before anything is deployed?",
+              "options": [
+                "CloudFormation drift status detection",
+                "Amazon CodeArtifact registry",
+                "AWS SAM CLI: sam local invoke",
+                "CloudWatch Logs Insights query"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "sam local invoke packages the function and runs its handler in a local container with a test event, so unit tests run before any deployment.",
+              "optionReasons": [
+                "Wrong: drift detection compares deployed stacks, not code behavior.",
+                "Wrong: CodeArtifact stores packages, it does not execute functions.",
+                "Correct: sam local invoke runs the handler locally with a test event.",
+                "Wrong: Logs Insights queries past logs, it does not run code."
+              ],
+              "source": "AWS docs - sam local invoke (AWS SAM CLI)"
+            },
+            {
+              "prompt": "A worker receives an SQS message and crashes before calling DeleteMessage. What happens to that message?",
+              "options": [
+                "It moves automatically to a dead-letter queue",
+                "It reappears after the visibility timeout",
+                "It remains invisible until an administrator purges it",
+                "It is discarded when the retention period expires"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Operations requires capacity planning, limits awareness and tuning.",
+              "explanation": "A received message is hidden only for the visibility timeout. If it is never deleted, the timeout expires, the message becomes visible again, and another consumer receives it.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: matches operational needs.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: a dead-letter queue requires a redrive policy after maximum receives.",
+                "Correct: an undeleted message becomes visible again and is redelivered.",
+                "Wrong: invisibility lasts minutes, not until a manual purge.",
+                "Wrong: retention only expires after days of the message sitting unread."
+              ],
+              "source": "AWS docs - Amazon SQS visibility timeout"
             },
             {
-              "prompt": "[AWS-DVA] Concepts: Monitoring and troubleshooting in Development with AWS services should rely on...",
+              "prompt": "Every consumer must receive its own copy of each order-created event. Which wiring provides that?",
               "options": [
-                "No monitoring",
-                "Dashboards, metrics and cloud/vendor logs",
-                "Guessing from symptoms",
-                "Manual restarts only"
+                "A single SQS queue shared by all consumers",
+                "A shared S3 object each consumer polls",
+                "Sequential HTTP calls to each consumer service",
+                "One SNS topic, one SQS queue per consumer"
               ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "Dashboards, metrics and logs provide actionable signals.",
-              "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: evidence-driven operations.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            },
-            {
-              "prompt": "[AWS-DVA] Concepts: Security in the Development with AWS services area is strengthened by...",
-              "options": [
-                "Wide-open access for everyone",
-                "Least privilege, MFA/encryption and audit logging",
-                "Disable encryption",
-                "Public endpoints by default"
-              ],
-              "correct": 1,
+              "correct": 3,
               "difficulty": 2,
-              "explanation": "Least privilege and audit/encryption reduce risk.",
+              "explanation": "SNS delivers a copy of each published message to every subscription, so per-consumer SQS queues each get the full stream and process independently.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: applies security controls.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: consumers of a shared queue compete - each message goes once.",
+                "Wrong: polling a shared object does not create per-consumer copies.",
+                "Wrong: direct calls couple the producer to every consumer.",
+                "Correct: SNS sends a copy to every subscription's queue."
+              ],
+              "source": "AWS docs - Message fanout with Amazon SNS and Amazon SQS"
             },
             {
-              "prompt": "[AWS-DVA] Concepts: Hands-on practice for Development with AWS services should include...",
+              "prompt": "A Lambda function calls Amazon SQS with the AWS SDK. How should the SDK obtain credentials?",
               "options": [
-                "Only reading theory",
-                "One lab and document outcomes",
-                "Memorising acronyms only",
-                "Skipping practice exams"
+                "From the default credential provider chain",
+                "From access keys in the deployment package",
+                "From an IAM user created for the function",
+                "From a presigned URL in the event payload"
               ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Hands-on labs consolidate skills; document learnings and gaps.",
-              "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: lab-based learning.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            }
-          ]
-        },
-        {
-          "title": "Scenario practice: Development with AWS services",
-          "overview": "Scenario-based questions and troubleshooting for Development with AWS services.",
-          "content": "Apply Development with AWS services concepts to realistic scenarios: choose correct service combinations, sizing and security settings, detect misconfigurations and troubleshoot outcomes. Compare trade-offs across performance, cost and reliability. Practice exam-style scenarios and justify each answer with documentation.",
-          "est_minutes": 25,
-          "tasks": [
-            "Solve three scenario questions with trade-off explanations",
-            "Write a runbook for a common failure in Development with AWS services"
-          ],
-          "questions": [
-            {
-              "prompt": "[AWS-DVA] Scenario: In the Development with AWS services domain, which is a recommended best practice?",
-              "options": [
-                "Skip documentation",
-                "Troubleshoot with metrics, logs and runbooks",
-                "Avoid all automation",
-                "Ignore service-level agreements"
-              ],
-              "correct": 1,
+              "correct": 0,
               "difficulty": 3,
-              "explanation": "Best practices include least privilege, monitoring and vendor guidance.",
+              "explanation": "The SDK's default credential provider chain resolves the Lambda execution role's temporary credentials automatically - no keys or explicit configuration in the code.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: aligns with best practices.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Correct: the chain resolves the function role's credentials automatically.",
+                "Wrong: bundled keys are long-term secrets and an anti-pattern.",
+                "Wrong: workloads use roles; IAM users are for human principals.",
+                "Wrong: presigned URLs authorize a single request, not SDK calls."
+              ],
+              "source": "AWS docs - Configuring credentials in the AWS SDKs"
             },
             {
-              "prompt": "[AWS-DVA] Scenario: For Development with AWS services, the most critical skill is?",
+              "prompt": "Requirement: keep clickstream records for 24 hours so consumers can reprocess old data, ordered per customer. Which service fits?",
               "options": [
-                "Guess configuration values",
-                "Right-size and optimise within cost and reliability limits",
-                "Avoid all monitoring",
-                "Ignore capacity planning"
+                "Amazon MQ with durable topic subscriptions",
+                "Kinesis Data Streams keyed by customer",
+                "SQS FIFO queue with message group IDs",
+                "EventBridge bus with partner event patterns"
               ],
               "correct": 1,
+              "difficulty": 4,
+              "explanation": "Kinesis Data Streams retains records for 24 hours by default and a partition key keeps each customer's records ordered, so consumers can replay history - FIFO messages are removed once consumed.",
+              "optionReasons": [
+                "Wrong: MQ topics do not retain an ordered, replayable log per key.",
+                "Correct: partition keys order per customer and retention allows replay.",
+                "Wrong: FIFO messages are deleted once consumed, so there is no replay.",
+                "Wrong: EventBridge routes events but keeps no consumer-readable 24-hour log."
+              ],
+              "source": "AWS docs - Amazon Kinesis Data Streams retention and replay"
+            },
+            {
+              "prompt": "A developer highlights an unfamiliar Lambda function and asks Amazon Q Developer in the IDE to describe what it does. Which capability is being used?",
+              "options": [
+                "Automated runtime patching",
+                "Code explanation in the IDE",
+                "Cost anomaly detection",
+                "Infrastructure drift monitoring"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Amazon Q Developer explains and generates code inline in the IDE, which is exactly the assistance the developer asked for.",
+              "optionReasons": [
+                "Wrong: patching is a maintenance feature, not Q Developer.",
+                "Correct: Q Developer explains and writes code in the IDE.",
+                "Wrong: cost anomaly detection belongs to Cost Explorer.",
+                "Wrong: drift monitoring compares deployed infrastructure."
+              ],
+              "source": "AWS docs - Amazon Q Developer in the IDE"
+            },
+            {
+              "prompt": "Partners post custom events to AWS; a Lambda must run only for events with detail-type 'Partner Created'. Which design decouples them?",
+              "options": [
+                "A CloudWatch Logs subscription to partner logs",
+                "An S3 bucket notification to the function",
+                "The partner's service calling the function URL",
+                "EventBridge rule with event pattern to Lambda"
+              ],
+              "correct": 3,
               "difficulty": 3,
-              "explanation": "Operations requires capacity planning, limits awareness and tuning.",
+              "explanation": "An EventBridge rule filters on detail-type in its event pattern and invokes the Lambda only for matching events, so partners publish without knowing any consumers.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: matches operational needs.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: partner logs are not the event channel described here.",
+                "Wrong: S3 notifications fire only for bucket activity.",
+                "Wrong: direct calls couple every partner to your function.",
+                "Correct: the rule filters detail-type and invokes the Lambda."
+              ],
+              "source": "AWS docs - Amazon EventBridge rules and targets"
             },
             {
-              "prompt": "[AWS-DVA] Scenario: Monitoring and troubleshooting in Development with AWS services should rely on...",
+              "prompt": "A third-party payments API has been failing for 30 minutes. Which pattern stops calling it during the outage and resumes probing on its own?",
               "options": [
-                "No monitoring",
-                "Dashboards, metrics and cloud/vendor logs",
-                "Guessing from symptoms",
-                "Manual restarts only"
+                "Fixed-rate limiter",
+                "Circuit breaker",
+                "Response caching",
+                "Exponential backoff"
               ],
               "correct": 1,
-              "difficulty": 3,
-              "explanation": "Dashboards, metrics and logs provide actionable signals.",
+              "difficulty": 5,
+              "explanation": "After repeated failures a circuit breaker opens and calls fail fast locally; a timer then lets a probe request through to test recovery and closes the circuit when the service responds.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: evidence-driven operations.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: a limiter caps the rate but keeps sending into the outage.",
+                "Correct: the breaker opens on failure and probes periodically to recover.",
+                "Wrong: caching serves stored data but does not schedule recovery probes.",
+                "Wrong: backoff still calls the failing service, only slower."
+              ],
+              "source": "AWS exam guide - DVA-C02 skill 1.1.13"
             },
             {
-              "prompt": "[AWS-DVA] Scenario: Security in the Development with AWS services area is strengthened by...",
+              "prompt": "A queue delivers each message at least once and the handler charges a customer card. What makes the charge safe to run again?",
               "options": [
-                "Wide-open access for everyone",
-                "Least privilege, MFA/encryption and audit logging",
-                "Disable encryption",
-                "Public endpoints by default"
+                "Set maximum receives to one on the queue",
+                "Route the charge through an SQS FIFO queue",
+                "Raise the visibility timeout to one hour",
+                "Deduplicate with stored message IDs"
               ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Least privilege and audit/encryption reduce risk.",
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "At-least-once delivery means handlers must be idempotent: persist the message ID (or an idempotency key) and skip anything already processed, so redelivery becomes a no-op.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: applies security controls.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: capping receives discards work without preventing duplicates.",
+                "Wrong: FIFO dedupe covers producer sends within minutes, not redeliveries.",
+                "Wrong: a longer timeout only delays redelivery; charges can still repeat.",
+                "Correct: recorded processed IDs make re-delivery a no-op."
+              ],
+              "source": "AWS docs - Amazon SQS message delivery semantics"
             },
             {
-              "prompt": "[AWS-DVA] Scenario: Hands-on practice for Development with AWS services should include...",
+              "prompt": "A non-proxy API integration returns HTTP 200 with an error marker in the body; clients need HTTP 500 instead. Which feature maps it?",
               "options": [
-                "Only reading theory",
-                "One lab plus written post-mortem",
-                "Memorising only",
-                "Skipping validation"
+                "Request parameter validation rules",
+                "Lambda authorizer rejection",
+                "A custom gateway response for 5XX failures",
+                "API Gateway integration response mapping"
               ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "Hands-on labs consolidate skills; document learnings and gaps.",
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Integration responses match backend output and map it to a different status code before it reaches the client; gateway responses only cover errors generated by the gateway itself.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: lab-based learning.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "title": "Exam strategy and review: AWS-DVA",
-      "summary": "Study plan, domains and final review.",
-      "lessons": [
-        {
-          "title": "Study plan and exam-day strategy for AWS-DVA",
-          "overview": "How to structure preparation and tackle the exam.",
-          "content": "Structure preparation around AWS Certified Developer – Associate domains and weightings. Spend more time on high-weight domains, complete labs, take timed practice exams and review wrong answers. On exam day: read constraints, eliminate options, watch for absolute wording, manage time and revisit flagged items. Track progress with the LMS domain readiness and heatmap.",
-          "est_minutes": 15,
-          "tasks": [
-            "Build a 4-week domain-weighted study plan",
-            "Take one timed mock exam and review errors"
-          ],
-          "questions": [
-            {
-              "prompt": "For AWS-DVA, a high-weight domain should receive...",
-              "options": [
-                "Least study time",
-                "Study time roughly proportional to its weight",
-                "No study time",
-                "Only reading without labs"
+                "Wrong: validation acts on the request, before the integration runs.",
+                "Wrong: authorizers decide access, not response formatting.",
+                "Wrong: gateway responses cover gateway-generated errors, not integration payloads.",
+                "Correct: integration responses map backend output to a new status code."
               ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Allocate time proportional to domain weight while covering all objectives.",
-              "optionReasons": [
-                "Wrong: under-invests in key domains.",
-                "Correct: follows published weightings.",
-                "Wrong: skips high-value content.",
-                "Wrong: no practical skills."
-              ]
-            },
-            {
-              "prompt": "For AWS-DVA, after a practice quiz the best next step is to...",
-              "options": [
-                "Ignore explanations",
-                "Review each missed question and update weak-domain notes",
-                "Only retake the quiz",
-                "Skip hands-on practice"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Reviewing missed questions and reinforcing weak domains improves retention.",
-              "optionReasons": [
-                "Wrong: misses learning opportunity.",
-                "Correct: targeted improvement.",
-                "Wrong: masks gaps.",
-                "Wrong: reduces practical capability."
-              ]
+              "source": "AWS docs - API Gateway integration responses"
             }
           ]
         }
