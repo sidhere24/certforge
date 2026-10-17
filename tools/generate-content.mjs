@@ -212,11 +212,12 @@ function queueOrder() {
   for (const e of (Array.isArray(spec) ? spec : spec.queue || [])) {
     const code = String(e.code || '').toUpperCase();
     if (!code) continue;
-    const slug = String(e.slug || code.toLowerCase());
+    const fileSlug = String(e.slug || code.toLowerCase());
+    const courseSlug = String(e.courseSlug || e.slug || code.toLowerCase());
     // Count the file rather than trust the queue: the two disagree whenever the other
     // content agent has been working, and the file is the thing that ships.
     let now = 0;
-    const f = path.join(COURSES, `${slug}.json`);
+    const f = path.join(COURSES, `${fileSlug}.json`);
     if (fs.existsSync(f)) {
       try {
         const def = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -226,7 +227,7 @@ function queueOrder() {
     }
     if (now >= doneAt) continue;
     rows.push(`  ${String(rows.length + 1).padStart(2)}. ${code} | ${e.vendor || 'other'} | `
-      + `${e.level || 'level not stated'} | ${now} questions in the file now | slug: ${slug} | ${e.name || code}`);
+      + `${e.level || 'level not stated'} | ${now} questions in the file now | slug: ${courseSlug} | ${e.name || code}`);
   }
   queueOrderCache = rows.length
     ? `${rows.length} exams are still to build, in this order. The ones already finished are not\n`

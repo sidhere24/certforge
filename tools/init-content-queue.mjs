@@ -60,6 +60,7 @@ function measure(file) {
   const biggest = questions.length ? Math.max(...slot) / questions.length : 0;
   return {
     slug: file.replace(/\.json$/, ''),
+    courseSlug: def.slug || file.replace(/\.json$/, ''),
     exam: def.exam || '',
     title: def.title || def.slug || file,
     questions: questions.length,
@@ -87,6 +88,7 @@ for (const c of readCatalogue()) {
   rows.push({
     code,
     slug: seed.slug,
+    courseSlug: seed.courseSlug,
     name: c.name || code,
     vendor: vendorFor(code),
     level: c.level || '',
@@ -102,6 +104,7 @@ for (const slug of unmatchedSeed) {
   rows.push({
     code: vendorCode(seed.exam) || slug.toUpperCase(),
     slug,
+    courseSlug: seed.courseSlug,
     name: seed.title,
     vendor: vendorFor(seed.exam),
     level: '',
@@ -132,6 +135,7 @@ const spec = {
   queue: rows.map((r) => ({
     code: r.code,
     slug: r.slug,
+    courseSlug: r.courseSlug,
     name: r.name,
     vendor: r.vendor,
     level: r.level,
