@@ -232,4 +232,29 @@ export function registerStudyRoutes(router) {
     saveWidgetPrefs(user.id, body);
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
   });
+
+  // ---- referral codes ----
+  router.post('/settings/referral', (req, res, { user }) => {
+    if (!user) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
+      return;
+    }
+    const code = generateReferralCode(user.id);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, code }));
+  });
+
+  // ---- discount applications ----
+  router.post('/settings/discount', (req, res, { user }) => {
+    if (!user) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
+      return;
+    }
+    const { examId } = req.body || {};
+    if (!examId) {
+      res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'examId required' }));
+      return;
+    }
+    const info = applyDiscount(user.id, examId);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, ...info }));
+  });
 }
