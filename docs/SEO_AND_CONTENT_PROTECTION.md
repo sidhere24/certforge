@@ -390,6 +390,9 @@ than most.
 - `robots.txt` deters the legitimate training crawlers. It stops nobody else. The only
   real wall is a login.
 - You already have 53 public exam pages. The work is dressing them, not building them.
+- **Only 13 of them currently deserve to be indexed.** The other 40 are cloned vendor
+  templates, and publishing them would risk the whole domain rather than those pages.
+  Their pages stay live for learners but out of the index until their content is real.
 - The single highest-value action in this document is **Search Console + a sitemap** —
   free, immediate, and it tells you what is actually happening.
 - The single most tempting mistake is **any anti-copy JavaScript**. It is theatre, it
