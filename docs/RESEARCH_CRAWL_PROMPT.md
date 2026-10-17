@@ -156,8 +156,17 @@ tripped over:
   exam that was printed as plain chat text survived. This is not a style preference.
 - Replies are kept to one lesson so the tail of a long reply does not degrade.
 
-Copy everything inside the block. Replace the `{{PLACEHOLDERS}}`. Nothing before
-it, nothing after it.
+Copy everything inside the block and replace the five `{{PLACEHOLDERS}}` in the header
+with one real exam. Nothing before it, nothing after it. It is **one exam per run** - a
+run that covers several exams produces a shallow bank for all of them, which is the
+defect this prompt exists to fix.
+
+If you would rather not fill them by hand, let the runner do it: it reads the exam code
+from the command line and substitutes every placeholder before the text is sent, and it
+refuses to run if any `{{...}}` is left. On Windows, `Print-Prompt.bat` in the project
+root is the one-step version: double-click it, type the exam code, and it writes a
+ready-to-paste file and opens it in Notepad. See `tools/generate-content.mjs` and the
+"Running it unattended" section below.
 
 <!-- BEGIN RESEARCH PROMPT (Gemini) -->
 ```
@@ -172,6 +181,15 @@ Vendor:          {{VENDOR}}             (Microsoft / AWS / Google Cloud / Cisco 
 Questions:       {{QUESTIONS_PER_EXAM}} (default 300 for the whole exam)
 Looks:           {{SCOPE}}              (knowledge base + question bank; add "interview"
                                          to also produce interview prep per lesson)
+
+=== BEFORE ANYTHING ELSE: IS THE HEADER FILLED IN? ===
+If the header above still literally contains {{EXAM_CODE}}, {{EXAM_NAME}} or {{VENDOR}},
+the template was pasted with the fields left as placeholders. You cannot know which exam
+to research, and you must not guess one. In that case: do no research, write no content,
+ask no question, and do not begin STEP 0. Reply with exactly these two lines and stop.
+  ERROR: template not filled - the header still holds {{EXAM_CODE}} / {{EXAM_NAME}} / {{VENDOR}}.
+  Fix: replace the five header values with one real exam, or let the runner fill them:
+       node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams <CODE>
 
 You work alone. Never ask me a question. Never end a reply with a request for input,
 a list of options, or "shall I continue?". Resolve what you need yourself: the exam,
@@ -480,6 +498,15 @@ Questions:       {{QUESTIONS_PER_EXAM}} (default 300)
 Output dir:      {{REPO}}        (the study application's repository)
 Scope:           {{SCOPE}}       (knowledge base + question bank [+ interview])
 
+=== BEFORE ANYTHING ELSE: IS THE HEADER FILLED IN? ===
+If the header above still literally contains {{EXAM_CODE}}, {{EXAM_NAME}} or {{VENDOR}},
+the template was pasted with the fields left as placeholders. You cannot know which exam
+to research, and you must not guess one. In that case: do no research, write no content,
+ask no question, and do not begin PHASE 1. Reply with exactly these two lines and stop.
+  ERROR: template not filled - the header still holds {{EXAM_CODE}} / {{EXAM_NAME}} / {{VENDOR}}.
+  Fix: replace the five header values with one real exam, or let the runner fill them:
+       node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams <CODE>
+
 Work unattended. Do not ask me anything. If a tool fails, fall back and say so in your
 notes. Never end a turn with a question.
 
@@ -667,7 +694,10 @@ the prompt document as an argument, so it can drive either prompt:
 ```
 :: see exactly what would be sent, without spending an API call
 node tools/generate-content.mjs --print-prompt
-node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --print-prompt
+node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams sc-300 --print-prompt
+
+:: the same thing, written to a file to copy from (no BOM, no console mangling)
+node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams sc-300 --print-prompt --out=research/READY-SC-300-paste-me.txt
 
 :: the campaign prompt, as before (default)
 node tools/generate-content.mjs --exams sc-300
@@ -679,6 +709,21 @@ node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --exams s
 :: the same file, but the model-agnostic block
 node tools/generate-content.mjs --prompt=docs/RESEARCH_CRAWL_PROMPT.md --prompt-block="RESEARCH PROMPT (other models)" --provider=openai --exams sc-300
 ```
+
+**Placeholders are filled by the runner, not by hand.** The header above holds
+`{{EXAM_CODE}}`, `{{EXAM_NAME}}`, `{{VENDOR}}`, `{{QUESTIONS_PER_EXAM}}` and `{{SCOPE}}`.
+`fillPrompt()` in the runner replaces all five from the exam code on the command line -
+the name comes from `seed/raw/MICROSOFT_EXAM_CATALOG.json`, the vendor from the code
+prefix, `--questions` (default 300) and `--scope` (default *knowledge base + question
+bank*). This is also why `--print-prompt` prints the filled text rather than the raw
+file: what you read is what the model receives. If a prompt document ever grows a
+placeholder the runner does not know, the run **stops with an error naming it** instead
+of sending a template - the failure you get from pasting it unfilled.
+
+If you paste a prompt into a chat by hand, the substitution does not happen, so fill the
+five header values yourself. If you forget, the first instruction in both blocks tells
+the model to reply with one `ERROR: template not filled` line and stop, rather than
+guess an exam.
 
 It sends `continue` on its own, waits out rate limits with backoff, checkpoints after
 every batch so a crash resumes where it stopped, merges each lesson into

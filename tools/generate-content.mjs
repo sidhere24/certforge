@@ -125,6 +125,57 @@ function loadPrompt() {
   return (gemini || found[0]).text;
 }
 
+// --- filling the template --------------------------------------------------
+
+// Some prompt documents carry {{PLACEHOLDERS}} so one file works for every exam.
+// They must be filled before the text is sent: a template that reaches a model with
+// {{EXAM_CODE}} still in it cannot be acted on - the model cannot guess which exam and
+// must not invent one - so the whole turn is wasted. That happened once already.
+function readCatalogue() {
+  const p = path.join(ROOT, 'seed', 'raw', 'MICROSOFT_EXAM_CATALOG.json');
+  if (!fs.existsSync(p)) return [];
+  const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+  return Array.isArray(raw) ? raw : Object.values(raw);
+}
+
+// The catalogue has no vendor column, so the vendor is read off the exam code. New
+// prefixes must be added here or the prompt will say "other" and the model will be
+// told the wrong vendor.
+function vendorFor(code) {
+  if (/^(SC|AZ|MS|MD|MB|AI|DP|PL|DA|AB)-/.test(code)) return 'Microsoft';
+  if (/^GCP/.test(code)) return 'Google Cloud';
+  if (/^(CCNA|CCNP|CCIE|CCST|CCDE)/.test(code)) return 'Cisco';
+  if (/^(CLF|SAA|DVA|SOA|DEA|MLA|SAP|DOP|SCS|ANS|AIF)/.test(code)) return 'AWS';
+  return 'other';
+}
+
+function fillPrompt(text, code) {
+  const entry = readCatalogue().find((e) => String(e.code || '')
+    .split('/').map((s) => s.trim()).includes(code)) || {};
+  const values = {
+    EXAM_CODE: code,
+    EXAM_NAME: entry.name || code,
+    VENDOR: vendorFor(code),
+    QUESTIONS_PER_EXAM: String(arg('questions', 300)),
+    SCOPE: String(arg('scope', 'knowledge base + question bank')),
+    SOURCE_TAG: String(arg('source', provider === 'gemini' ? 'ai-gemini' : `ai-${provider}`)),
+    REPO: ROOT,
+  };
+  let out = text;
+  // The lowercase form is used to build the slug, so it must be replaced before the
+  // plain form or "{{EXAM_CODE}}" would match inside it.
+  out = out.replaceAll('{{EXAM_CODE lowercased}}', code.toLowerCase());
+  for (const [k, v] of Object.entries(values)) out = out.replaceAll(`{{${k}}}`, v);
+  const left = out.match(/\{\{[^}]+\}\}/g);
+  if (left) {
+    // Failing here is the point: a prompt document that grows a placeholder the
+    // runner does not know about must stop the run, not quietly send the template.
+    throw new Error(`unfilled placeholder(s) in the prompt: ${[...new Set(left)].join(', ')}. `
+      + 'Add them to fillPrompt() in this file, or remove them from the prompt document.');
+  }
+  return out;
+}
+
 // --- logging ---------------------------------------------------------------
 
 fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -346,7 +397,7 @@ async function buildExam(code, state) {
   const file = path.join(COURSES, `${code.toLowerCase()}.json`);
   const history = state?.history?.length
     ? state.history
-    : [{ role: 'user', content: `${loadPrompt()}\n\nEXAM TO BUILD NOW: ${code}\nBuild only this exam. Do not switch to another one until it is complete.\nBegin now.` }];
+    : [{ role: 'user', content: `${fillPrompt(loadPrompt(), code)}\n\nEXAM TO BUILD NOW: ${code}\nBuild only this exam. Do not switch to another one until it is complete.\nBegin now.` }];
 
   let course = null;
   if (fs.existsSync(file)) {
@@ -444,8 +495,24 @@ async function main() {
   // prompt block can be checked without spending a single API call, and so the
   // runner can be pointed at a prompt document that is not the default one.
   if (process.argv.includes('--print-prompt')) {
-    const text = loadPrompt();
-    log(`prompt loaded from ${String(arg('prompt', path.join('docs', 'KNOWLEDGE_BANK_PROMPT.md')))} (${text.length} chars)`);
+    // Printed AFTER the placeholders are filled, so what you read is exactly what the
+    // model would receive - including the exam code, name and vendor.
+    const code = exams[0];
+    const text = fillPrompt(loadPrompt(), code);
+    const src = String(arg('prompt', path.join('docs', 'KNOWLEDGE_BANK_PROMPT.md')));
+    log(`prompt loaded from ${src} and filled in for ${code} (${text.length} chars). `
+      + `${examsArg ? '' : 'No --exams given, so it uses the first exam in the default order.'}`);
+    // --out=<file> writes the filled prompt to a file instead of the console. This is the
+    // path for pasting by hand: the file is UTF-8 with no BOM, so copying from it cannot
+    // drag in the stray characters that a PowerShell redirection would add.
+    const out = arg('out');
+    if (out) {
+      const outPath = path.isAbsolute(String(out)) ? String(out) : path.join(ROOT, String(out));
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, `${text}\n`, 'utf8');
+      log(`written to ${outPath} - open it, copy all of it, paste it as one message.`);
+      return;
+    }
     process.stdout.write(`${text}\n`);
     return;
   }
