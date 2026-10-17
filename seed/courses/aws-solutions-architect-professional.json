@@ -5,5 +5,331 @@
   "title": "AWS-SAP: AWS Certified Solutions Architect – Professional",
   "summary": "Advanced AWS architecture: organizational complexity, new solution design, continuous improvement, and workload migration.",
   "description": "For experienced architects preparing for SAP-C02. Covers multi-account strategy, hybrid networking, security controls, resilience and DR, performance, cost, continuous improvement, and migration and modernization, all mapped to the official task statements.",
-  "modules": []
+  "modules": [
+    {
+      "title": "Design Solutions for Organizational Complexity (26%)",
+      "summary": "Domain 1 (26%): network connectivity strategies, security controls, reliable and resilient architectures, multi-account environments, and cost optimization visibility for organizational complexity.",
+      "lessons": [
+        {
+          "title": "Architect network connectivity strategies",
+          "overview": "Evaluating VPC-to-VPC and hybrid connectivity options, service endpoints, Region selection by latency, and traffic-flow troubleshooting tools.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/solutions-architect-professional-02-domain1.html",
+          "doc_label": "AWS docs: SAP-C02 Domain 1 Task 1.1 - Network connectivity strategies",
+          "est_minutes": 30,
+          "tasks": [
+            "Build a Transit Gateway with VPC attachments and verify transitive routing between two spoke VPCs",
+            "Create inbound and outbound Route 53 Resolver endpoints and forward a hybrid DNS zone",
+            "Capture VPC Flow Logs and analyze a blocked flow with VPC Reachability Analyzer"
+          ],
+          "content": "**What this is and why it matters:** Every professional-level design on this exam starts with how traffic moves - between VPCs, accounts, Regions, and on-premises networks. Candidates who can match scale, isolation, and latency requirements to the right connectivity primitive answer most Domain 1 questions quickly and confidently.\\n\\n**Decision rules a candidate must hold:**\\n- **Peering vs Transit Gateway vs PrivateLink:** peering is a non-transitive 1:1 link with non-overlapping CIDRs - fine for a handful of VPCs, wrong when every VPC must reach every other. Transit Gateway is a regional hub providing transitive routing, thousands of attachments, and route tables that isolate environments sharing one gateway. PrivateLink exposes a single service privately across accounts and VPCs - the answer whenever the requirement is service access, not network access, or when CIDRs overlap.\\n- **Hybrid:** Direct Connect is dedicated private bandwidth with resiliency tiers - single connection, high resiliency (LAG at one location), maximum resiliency (connections at two locations plus VPN backup). Site-to-Site VPN rides the internet with quick setup and no bandwidth commitment; DX Gateway lets one Direct Connect reach multiple VPCs; Transit Gateway plus DX Gateway is the hub-and-spoke pattern for many VPCs over one DX.\\n- **DNS:** hybrid resolution uses Route 53 Resolver endpoints - inbound lets on-premises resolve names in VPC private hosted zones; outbound forwards VPC queries to on-premises DNS. VPC peering with DNS support and hostnames enabled passes queries across the pair.\\n- **Service endpoints:** gateway endpoints (S3, DynamoDB) are free and reached by route tables; interface endpoints are per-AZ ENIs with hourly and GB costs plus security-group control; PrivateLink is interface endpoints backed by an endpoint service for cross-account exposure.\\n- **Region selection:** for latency-sensitive hybrid workloads, network latency to the fixed physical site dominates; service availability and pricing are secondary filters.\\n- **Troubleshooting:** VPC Flow Logs record accepted/rejected IP traffic metadata; VPC Reachability Analyzer models reachability hop by hop; Network Access Analyzer checks network configurations against intent. Interface endpoints need a route to the endpoint prefix in EVERY subnet that calls them.\\n\\n**Worked example:** Twelve VPCs across three accounts must each reach an on-premises data center over Direct Connect. Create a Transit Gateway in a network account, attach every VPC, attach a Direct Connect Gateway carrying the DX connection, and add a Site-to-Site VPN as the maximum-resiliency backup. Inbound Resolver endpoints answer on-premises lookups for a private zone; outbound endpoints forward VPC queries to the data center's DNS.\\n\\n**Exam traps:**\\n- Proposing full-mesh peering when the count or transitivity requirement points to Transit Gateway.\\n- Choosing PrivateLink for connectivity between whole networks instead of service access.\\n- Swapping inbound and outbound Resolver endpoints.\\n- Picking interface endpoints for S3/DynamoDB when gateway endpoints are free.\\n- Forgetting the per-subnet route entry for interface endpoints.\\n- Treating a LAG at one DX location as maximum resiliency.",
+          "questions": [
+            {
+              "prompt": "A network of 30 VPCs must all communicate with each other. Which approach avoids configuring a peering connection for every pair?",
+              "options": [
+                "AWS Transit Gateway",
+                "Amazon Route 53 Resolver",
+                "AWS Direct Connect Gateway",
+                "VPC endpoint services"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Transit Gateway is a regional hub: attach each VPC once and transitive routing handles every pair, replacing the n-squared peering mesh.",
+              "optionReasons": [
+                "Correct: the hub provides transitive routing across all attachments.",
+                "Wrong: the Resolver handles DNS, not private IP connectivity.",
+                "Wrong: a DX Gateway connects Direct Connect to VPCs, not VPCs to each other.",
+                "Wrong: endpoint services expose single services, not whole networks."
+              ],
+              "source": "AWS docs - AWS Transit Gateway"
+            },
+            {
+              "prompt": "Which service provides dedicated private network connectivity between an on-premises data center and AWS?",
+              "options": [
+                "AWS Global Accelerator",
+                "AWS Site-to-Site VPN",
+                "AWS Direct Connect",
+                "Amazon CloudFront"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Direct Connect is a dedicated physical connection through a DX location; the other options traverse the internet or edge networks.",
+              "optionReasons": [
+                "Wrong: Global Accelerator accelerates traffic over the AWS backbone, providing no dedicated link.",
+                "Wrong: Site-to-Site VPN tunnels are encrypted but ride the internet.",
+                "Correct: Direct Connect is the dedicated private link to AWS.",
+                "Wrong: CloudFront is a content delivery network, not a data center link."
+              ],
+              "source": "AWS docs - AWS Direct Connect"
+            },
+            {
+              "prompt": "Two VPCs are being peered, but their CIDR ranges overlap. What is the outcome?",
+              "options": [
+                "Only IPv6 routes are affected",
+                "Routing works in one direction only",
+                "DNS resolution stops between the paired VPCs",
+                "The peering request is rejected outright"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "VPC peering requires non-overlapping CIDR blocks; the console and API reject the connection outright when ranges intersect.",
+              "optionReasons": [
+                "Wrong: overlap in IPv4 blocks the peering entirely, not just IPv6.",
+                "Wrong: one-directional routing is not a peering behavior.",
+                "Wrong: DNS is unaffected; the failure happens before any routing exists.",
+                "Correct: overlapping CIDRs are rejected at peering creation."
+              ],
+              "source": "AWS docs - VPC peering limitations"
+            },
+            {
+              "prompt": "On-premises servers must resolve DNS names of private hosted zones in a VPC. What is configured?",
+              "options": [
+                "An outbound Resolver endpoint",
+                "A Route 53 public hosted zone",
+                "VPC peering with DNS support",
+                "An inbound Resolver endpoint"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Inbound Resolver endpoints receive queries from on-premises networks, letting them resolve names served by VPC-associated private hosted zones.",
+              "optionReasons": [
+                "Wrong: outbound endpoints carry VPC-originated queries outward, the reverse direction.",
+                "Wrong: public zones are resolvable from the internet, not the goal here.",
+                "Wrong: peering DNS covers VPC-to-VPC queries, not data center to VPC.",
+                "Correct: inbound endpoints accept queries arriving from on-premises."
+              ],
+              "source": "AWS docs - Route 53 Resolver endpoints"
+            },
+            {
+              "prompt": "An application in a private subnet must call DynamoDB without traversing the internet. Which endpoint type is most cost-effective?",
+              "options": [
+                "A PrivateLink service",
+                "A NAT gateway route",
+                "An interface endpoint",
+                "A gateway endpoint"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Gateway endpoints for S3 and DynamoDB add a route-table entry at no hourly charge; interface endpoints bill per AZ-hour and data processed.",
+              "optionReasons": [
+                "Wrong: PrivateLink is the interface-endpoint model for third-party services, not cheaper for DynamoDB.",
+                "Wrong: a NAT gateway egresses to the public service endpoint and adds data processing charges.",
+                "Wrong: interface endpoints work but add per-AZ hourly cost.",
+                "Correct: gateway endpoints carry no hourly endpoint charges."
+              ],
+              "source": "AWS docs - VPC endpoint types"
+            },
+            {
+              "prompt": "A hub-and-spoke network must connect 12 VPCs across 3 accounts to on-premises via Direct Connect. Which design?",
+              "options": [
+                "Direct Connect hosted connection per account",
+                "Transit Gateway peering attachments per region",
+                "Full mesh VPC peering with a VPN per pair",
+                "Transit Gateway with a DX Gateway attachment"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "One Transit Gateway routes transitively between all VPC attachments, and the DX Gateway attachment brings the single Direct Connect into that hub.",
+              "optionReasons": [
+                "Wrong: hosted connections per account provide no inter-VPC routing at all.",
+                "Wrong: regional TGW peerings address multi-Region, not this hybrid requirement.",
+                "Wrong: a full mesh with per-pair VPNs multiplies cost and operational load.",
+                "Correct: TGW plus DX Gateway is the standard multi-VPC hybrid hub."
+              ],
+              "source": "AWS docs - Transit Gateway with Direct Connect Gateway"
+            },
+            {
+              "prompt": "Users worldwide need the lowest latency to an application, with static IP addresses for allowlisting. Which service?",
+              "options": [
+                "Elastic Load Balancing cross-Region",
+                "Route 53 latency-based routing",
+                "AWS Global Accelerator",
+                "CloudFront with multiple origins"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Global Accelerator routes users over the AWS backbone to the nearest healthy endpoints and presents a fixed pair of anycast IPs suitable for allowlists.",
+              "optionReasons": [
+                "Wrong: cross-Region load balancing lacks the static IP contract for allowlisting.",
+                "Wrong: latency-based routing returns DNS answers that clients cache, and exposes no static IPs.",
+                "Correct: Global Accelerator provides static anycast IPs and backbone routing.",
+                "Wrong: CloudFront serves cached content from edge locations, not arbitrary application endpoints."
+              ],
+              "source": "AWS docs - AWS Global Accelerator"
+            },
+            {
+              "prompt": "A SaaS provider must expose one private application to customers in other AWS accounts without VPC peering. Which?",
+              "options": [
+                "VPC peering with route tables",
+                "A shared transit gateway",
+                "AWS PrivateLink",
+                "An interface endpoint in the provider VPC"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "PrivateLink exposes a single service through an endpoint service; consumers create interface endpoints in their own VPCs with no network-level adjacency.",
+              "optionReasons": [
+                "Wrong: the requirement explicitly rules out peering, and peering exposes whole networks.",
+                "Wrong: a shared transit gateway routes networks, leaking more than one service.",
+                "Correct: PrivateLink is the cross-account private service exposure pattern.",
+                "Wrong: the consumer side creates the endpoint; the provider publishes an endpoint service."
+              ],
+              "source": "AWS docs - AWS PrivateLink"
+            },
+            {
+              "prompt": "An interface endpoint works from us-east-1a, but instances in us-east-1b time out calling it. What is the likely cause?",
+              "options": [
+                "The client security group denies egress 443",
+                "Missing route to the endpoint in 1b",
+                "The endpoint service rejected cross-AZ calls",
+                "NAT gateway routes endpoint traffic instead"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Every subnet calling an interface endpoint needs its own route to the endpoint prefix list; a missing route in 1b reproduces exactly this AZ-specific failure.",
+              "optionReasons": [
+                "Wrong: an egress denial would fail uniformly regardless of AZ.",
+                "Correct: each calling subnet requires a route to the endpoint ENIs.",
+                "Wrong: the endpoint service does not evaluate caller AZs.",
+                "Wrong: NAT would still reach the interface endpoint; it changes cost, not reachability."
+              ],
+              "source": "AWS docs - Interface endpoint routing"
+            },
+            {
+              "prompt": "Maximum resiliency for a Direct Connect deployment requires which topology?",
+              "options": [
+                "A LAG with two ports at one DX location",
+                "Two DX locations plus a VPN backup",
+                "One DX connection with dual BGP sessions",
+                "Redundant VPN tunnels over the internet"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "AWS resiliency recommendations define maximum resiliency as connections at two separate DX locations with a VPN backup path; a LAG stays at one location.",
+              "optionReasons": [
+                "Wrong: a LAG adds bandwidth and device redundancy at one location only.",
+                "Correct: two locations plus VPN backup is the maximum-resiliency tier.",
+                "Wrong: dual BGP sessions add no physical path redundancy.",
+                "Wrong: VPN-only deployments carry no Direct Connect capacity at all."
+              ],
+              "source": "AWS docs - Direct Connect resiliency recommendations"
+            },
+            {
+              "prompt": "One Transit Gateway serves prod and dev VPCs; prod traffic must never reach dev. What enforces the isolation?",
+              "options": [
+                "Separate TGW route tables per environment",
+                "Non-overlapping prod and dev CIDR ranges",
+                "Separate subnets for prod and dev",
+                "Security groups applied on TGW attachments"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Route-table associations and propagations on the gateway decide which attachments can see which routes; one route table per environment keeps prod and dev disjoint.",
+              "optionReasons": [
+                "Correct: separate route tables on the gateway keep the environments disjoint.",
+                "Wrong: distinct CIDRs do not stop routing; routes decide reachability.",
+                "Wrong: subnets segment within a VPC and do not control gateway routing.",
+                "Wrong: attachment security groups filter flows within an allowed route path, not between route tables."
+              ],
+              "source": "AWS docs - Transit Gateway route tables"
+            },
+            {
+              "prompt": "Two VPCs have overlapping CIDRs that cannot be renumbered; each must consume a service in a third VPC. What works?",
+              "options": [
+                "VPC peering after subnet renumbering",
+                "Interface endpoints to an endpoint service",
+                "Site-to-Site VPN between the VPCs",
+                "A transit gateway with isolated route tables"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Transit Gateway routing cannot reconcile overlapping CIDR attachments either; PrivateLink-style endpoint services reach the service by DNS name with no address overlap involved.",
+              "optionReasons": [
+                "Wrong: the scenario forbids renumbering.",
+                "Correct: endpoint services carry no overlapping-CIDR routing requirement.",
+                "Wrong: a VPN still creates routed paths between overlapping address spaces.",
+                "Wrong: a transit gateway rejects or misroutes attachments with intersecting CIDRs."
+              ],
+              "source": "AWS docs - Overlapping CIDR guidance for VPC connectivity"
+            },
+            {
+              "prompt": "Direct Connect is primary with a VPN backup, but during a DX outage apps kept timing out for minutes. What most likely?",
+              "options": [
+                "The VPN used a mismatched pre-shared key",
+                "The BGP hold timer kept stale routes",
+                "The DX Gateway route table missed a prefix",
+                "Security groups denied VPN traffic"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "Traffic follows BGP's view: when DX fails, its routes persist until the hold timer expires and withdrawals propagate, delaying failover to the VPN path.",
+              "optionReasons": [
+                "Wrong: mismatched keys prevent the tunnel from establishing at all.",
+                "Correct: stale BGP routes survive until hold-timer expiry, delaying failover.",
+                "Wrong: a missing DX Gateway prefix fails specific destinations continuously.",
+                "Wrong: security-group denial would fail from the start, not only during outages."
+              ],
+              "source": "AWS docs - Direct Connect BGP failover behavior"
+            },
+            {
+              "prompt": "VPCs in 4 Regions must share one service VPC and reach on-premises. Which multi-Region design?",
+              "options": [
+                "A single global transit gateway instance",
+                "Full mesh VPC peerings across every region",
+                "TGWs joined by peering attachments",
+                "One Direct Connect Gateway per VPC"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Transit Gateways are Regional; peering attachments stitch regional hubs into one fabric while each attachment stays inside its Region's blast radius.",
+              "optionReasons": [
+                "Wrong: no global transit gateway exists; the service is Regional by design.",
+                "Wrong: a full mesh across Regions scales poorly and still lacks a hub policy point.",
+                "Correct: regional gateways plus TGW peering is the multi-Region hub pattern.",
+                "Wrong: DX Gateways attach Direct Connect to VPCs, providing no inter-Region fabric."
+              ],
+              "source": "AWS docs - Transit Gateway peering attachments"
+            },
+            {
+              "prompt": "Which factor most directly determines the AWS Region for a latency-sensitive hybrid workload?",
+              "options": [
+                "Network latency to the on-premises location",
+                "Per-Region instance pricing differences",
+                "Availability of the required service in the Region",
+                "The number of Availability Zones available"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "When the workload exchanges traffic with a fixed physical site, RTT to that site dominates user latency; the other factors matter only after that filter passes.",
+              "optionReasons": [
+                "Correct: fixed-site RTT is the primary latency constraint for hybrid designs.",
+                "Wrong: pricing shapes cost optimization, not latency.",
+                "Wrong: service availability is a prerequisite filter, not the latency driver.",
+                "Wrong: AZ count affects fault tolerance inside a Region, not distance to users."
+              ],
+              "source": "AWS docs - Regions and Availability Zones"
+            },
+            {
+              "prompt": "What does a VPC Flow Log record for troubleshooting traffic flows?",
+              "options": [
+                "IP traffic metadata",
+                "Application layer logs",
+                "DNS query histories",
+                "Packet payload contents"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Flow Logs capture metadata - addresses, ports, protocol, action - without payloads, giving evidence of acceptance or rejection at each interface.",
+              "optionReasons": [
+                "Correct: flow logs are metadata records of accepted and rejected flows.",
+                "Wrong: application logs come from the workload itself, not VPC infrastructure.",
+                "Wrong: DNS histories come from Resolver query logging, a separate feature.",
+                "Wrong: payloads are never captured; that would exceed the service's scope."
+              ],
+              "source": "AWS docs - VPC Flow Logs"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
