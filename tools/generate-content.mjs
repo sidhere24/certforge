@@ -184,18 +184,79 @@ function readCatalogue() {
 // The catalogue has no vendor column, so the vendor is read off the exam code, and the
 // codes our own seed files use (AWS-CCP) are translated to the vendor's (CLF-C02).
 // Both live in tools/exam-codes.mjs so this file and the queue builder cannot disagree.
+// The running order handed to the "exam after exam" prompt, as {{QUEUE}}. It is read from
+// data/content-queue.json each time the prompt is filled, so a prompt you paste next week
+// still names the exams that are actually left instead of a list typed into the document
+// once and then going stale.
+//
+// The slug is part of each line on purpose. The prompt tells the model to copy it exactly,
+// and that is what stops a made-up slug from writing a SECOND course into the database
+// instead of updating the real one.
+let queueOrderCache = null;
+function queueOrder() {
+  if (queueOrderCache !== null) return queueOrderCache;
+  const file = path.join(ROOT, 'data', 'content-queue.json');
+  const noQueue = 'There is no queue file yet, so there is no running order to show. '
+    + 'Make one with: node tools/init-content-queue.mjs\n'
+    + 'Until then, build the exam named in the header, and ask for the next one when it is done.';
+  if (!fs.existsSync(file)) { queueOrderCache = noQueue; return queueOrderCache; }
+  let spec;
+  try { spec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+    queueOrderCache = `The queue file could not be read (${e.message}).\n${noQueue}`;
+    return queueOrderCache;
+  }
+  const doneAt = Number(spec.doneAt) || 150;
+  const rows = [];
+  for (const e of (Array.isArray(spec) ? spec : spec.queue || [])) {
+    const code = String(e.code || '').toUpperCase();
+    if (!code) continue;
+    const slug = String(e.slug || code.toLowerCase());
+    // Count the file rather than trust the queue: the two disagree whenever the other
+    // content agent has been working, and the file is the thing that ships.
+    let now = 0;
+    const f = path.join(COURSES, `${slug}.json`);
+    if (fs.existsSync(f)) {
+      try {
+        const def = JSON.parse(fs.readFileSync(f, 'utf8'));
+        now = (def.modules || []).flatMap((m) => m.lessons || [])
+          .reduce((n, l) => n + (l.questions || []).length, 0);
+      } catch { now = 0; }
+    }
+    if (now >= doneAt) continue;
+    rows.push(`  ${String(rows.length + 1).padStart(2)}. ${code} | ${e.vendor || 'other'} | `
+      + `${e.level || 'level not stated'} | ${now} questions in the file now | slug: ${slug} | ${e.name || code}`);
+  }
+  queueOrderCache = rows.length
+    ? `${rows.length} exams are still to build, in this order. The ones already finished are not\n`
+      + 'listed. Work down the list one exam at a time. Do not re-order it, and do not re-number it:\n\n'
+      + rows.join('\n')
+    : 'Every exam in the queue is already built, so there is nothing left in the running order.';
+  return queueOrderCache;
+}
+
 function fillPrompt(text, code) {
-  const wanted = vendorCode(code);
+  // No exam named — which is how the "exam after exam" prompt is filled — starts at the head
+  // of the running order, so the header always names the first exam that still needs writing.
+  const order = queueOrder();
+  const head = /^\s*\d+\.\s+([A-Za-z0-9][A-Za-z0-9-]*)\s*\|/m.exec(order);
+  const startCode = String(code || '').trim() || (head ? head[1] : DEFAULT_ORDER[0]);
+  const wanted = vendorCode(startCode);
   const entry = readCatalogue().find((e) => String(e.code || '')
     .split('/').map((s) => primaryCode(s)).includes(wanted)) || {};
   const values = {
     EXAM_CODE: wanted,
-    EXAM_NAME: entry.name || code,
+    EXAM_NAME: entry.name || startCode,
     VENDOR: vendorFor(wanted),
     QUESTIONS_PER_EXAM: String(arg('questions', 300)),
     SCOPE: String(arg('scope', 'knowledge base + question bank')),
     SOURCE_TAG: String(arg('source', provider === 'gemini' ? 'ai-gemini' : `ai-${provider}`)),
     REPO: ROOT,
+    QUEUE: order,
+    // CHAT when the text is going to be pasted by hand, RUNNER when this file is driving the
+    // API. The prompt's ending differs: in RUNNER mode the model must stop after the DONE line,
+    // because a script decides which exam is next, and a lesson written for the next exam here
+    // would be filed under the current one.
+    MODE: process.argv.includes('--print-prompt') ? 'CHAT' : 'RUNNER',
   };
   let out = text;
   // The lowercase form is used to build the slug, so it must be replaced before the
@@ -828,11 +889,18 @@ async function main() {
   if (process.argv.includes('--print-prompt')) {
     // Printed AFTER the placeholders are filled, so what you read is exactly what the
     // model would receive - including the exam code, name and vendor.
-    const code = exams[0];
+    // With no --exams, no exam is passed through on purpose: fillPrompt() then names the
+    // first exam in the running order in the header, rather than the first code in the
+    // built-in default order, which may already be built.
+    const code = examsArg ? exams[0] : '';
     const text = fillPrompt(loadPrompt(), code);
     const src = String(arg('prompt', path.join('docs', 'KNOWLEDGE_BANK_PROMPT.md')));
-    log(`prompt loaded from ${src} and filled in for ${code} (${text.length} chars). `
-      + `${examsArg ? '' : 'No --exams given, so it uses the first exam in the default order.'}`);
+    // Which exam the header ended up naming. Derived from the filled text rather than assumed,
+    // because a prompt with no --exams is filled with the head of the running order, not with
+    // exams[0] (which is just the default order's first code).
+    const filledFor = /^\s*Exam:\s*(\S+)/m.exec(text)?.[1] || (examsArg ? code : 'no exam header');
+    log(`prompt loaded from ${src} and filled in for ${filledFor} (${text.length} chars). `
+      + `${examsArg || filledFor === 'no exam header' ? '' : 'No --exams given, so it starts at the first exam in the queue.'}`);
     // --out=<file> writes the filled prompt to a file instead of the console. This is the
     // path for pasting by hand: the file is UTF-8 with no BOM, so copying from it cannot
     // drag in the stray characters that a PowerShell redirection would add.

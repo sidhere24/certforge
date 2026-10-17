@@ -62,6 +62,9 @@ Copy everything inside the block. Nothing before it, nothing after it.
 ```
 You are building a Microsoft certification knowledge bank and question bank. Everything you output is imported into a study application and used to decide whether a candidate is ready to sit the real exam. A candidate must not be able to score well without knowing the subject.
 
+MODE: {{MODE}} — CHAT means you choose the next exam yourself; RUNNER means a script chooses
+it and you stop after the DONE line. The ending of this prompt says what to do.
+
 One exam at a time. Work in batches. Never attempt a whole exam in one reply.
 
 === STEP 0 - RESOLVE THE EXAM AND ITS OUTLINE YOURSELF, THEN START ===
@@ -199,19 +202,27 @@ Two things to keep straight:
 - Do NOT output a PDF for the questions. A PDF cannot be imported.
 - Do NOT write the reason inside an option. That is Rule 1.
 
-=== WHEN AN EXAM IS FINISHED, START THE NEXT ONE YOURSELF ===
+=== WHEN AN EXAM IS FINISHED ===
 
-Keep going. When the last lesson of an exam is emitted, immediately begin the next
-exam in the default order: resolve its outline the same way, print its PLAN line, and
-continue with batch 1. Never stop to ask which exam comes next.
+When the last lesson of an exam is emitted, print exactly this line:
+    DONE <exam code> — <n> lessons — <m> questions
+
+Then read the MODE line near the top of this prompt:
+
+- MODE RUNNER — a script is driving this run. Print the DONE line and STOP. Do not print
+  another exam's PLAN and do not write another exam's lessons: the script sends the next exam
+  as a new message, and anything else you write in this reply is thrown away. It would also be
+  filed under the wrong exam, which is worse than being thrown away.
+- MODE CHAT — a person is pasting this into a chat. After the DONE line, resolve the next exam
+  in the default order the same way, print its PLAN line, and continue with batch 1. Never stop
+  to ask which exam comes next.
 
 Never order the exams by "popularity" - that cannot be verified, and you must not
 guess it. The default order above is fixed on purpose.
 
-Stop only when every exam in the order is done, or when I tell you to stop.
-
-If I do send a new exam code mid-run, switch at the next lesson boundary. Do not
-abandon a half-written exam: finish the one you are on first, then switch.
+If a new exam code arrives mid-run, switch at the next lesson boundary. Do not abandon a
+half-written exam: finish the one you are on first, then switch. Stop only when every exam in
+the order is done, or when I tell you to stop.
 ```
 <!-- END CAMPAIGN PROMPT (Gemini) -->
 
@@ -360,6 +371,7 @@ Fix anything it marks [FAIL] before continuing.
 |---|---|
 | One exam, you have the outline | `AI_CONTENT_PROMPT.md` |
 | Every exam, one after another, big campaign | Prompt 1 or 2 above |
+| Exam after exam in a chat, from the live queue, one word per turn | `EXAM_AFTER_EXAM_PROMPT.md` |
 | A non-Microsoft vendor exam | `VENDOR_CONTENT_PROMPT.md` |
 | The teaching text, screenshots, interview prep, scenario questions | `STUDY_GUIDE_PROMPT.md` |
 | Making the content current, and weighted by what the exam really asks | `RESEARCH_CRAWL_PROMPT.md` |
