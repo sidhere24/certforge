@@ -40,8 +40,8 @@ if not "%GEMINI_API_KEY%"=="" goto HAVEKEY
 :NEEDKEY
 if defined UNATTENDED (
   echo   No API key found, so nothing was started.
-  echo   Put the key in:  %KEYFILE%
-  echo   (or set GEMINI_API_KEY). Exiting quietly so the scheduled task does not
+  echo   Put the key in this file:  %KEYFILE%
+  echo   Or set GEMINI_API_KEY. Exiting quietly, so the scheduled task does not
   echo   keep restarting itself.
   exit /b 0
 )

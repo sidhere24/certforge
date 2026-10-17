@@ -49,7 +49,8 @@ echo   as ONE message - nothing before it, nothing after it.
 echo.
 echo   %CD%\%OUT%
 echo.
-start "" notepad "%OUT%"
+REM  NOOPEN=1 keeps the window from stealing focus, for scripted runs and tests.
+if not defined NOOPEN start "" notepad "%OUT%"
 pause
 exit /b 0
 
