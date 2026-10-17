@@ -731,6 +731,27 @@ every batch so a crash resumes where it stopped, merges each lesson into
 `--import` applies the result to the database - including for exams that were already
 there, which is the part that used to be silently skipped.
 
+### Doing this for every exam, for days, without you
+
+`--until-done` works through `data/content-queue.json` instead of one named exam, and
+treats a spent quota as a delay rather than a failure: a per-minute limit is waited out
+using the delay the API returns, a per-day limit is waited out until midnight Pacific,
+and an exam that keeps failing is parked for the next round instead of stopping the
+queue. Start it by double-clicking `Build-All-Content.bat`, or:
+
+```
+node tools/content-queue-status.mjs                                  # how far along
+node tools/generate-content.mjs --until-done --import --pace=2        # start / continue
+```
+
+**This is the campaign prompt's job, not this document's.** The blocks below are written
+for an agent that can browse; the plain API this runner calls has no browser, so it
+cannot fetch anything. If you want the model to look facts up while it writes, add
+`--grounding` (Google bills grounded requests separately from the ordinary free
+allowance). If you want the full research pass - sources, a per-exam record, current
+facts - run Prompt A in a Gemini scheduled action, or hand Prompt B to an agent that can
+browse. `docs/BUILD_ALL_EXAMS.md` has the whole picture.
+
 For Gemini's own scheduled action, use Prompt A as it is: it is written to be
 resumable by a machine ("stop on this line, resume at this heading") and never ends
 on a question.

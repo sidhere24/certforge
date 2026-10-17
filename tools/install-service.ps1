@@ -115,6 +115,35 @@ try {
   Write-Host "Auto-save registration failed: $($_.Exception.Message.Trim())"
 }
 
+# 7c. Content build: work through the exam queue in the background, waiting out rate
+#     limits instead of stopping when the day's tokens run out. Registered at logon, so
+#     it survives a restart; harmless when it is doing nothing, because it exits at once
+#     when there is no API key or when the queue is already complete.
+$cbTask   = 'CertForgeContentBuild'
+$cbScript = Join-Path $proj 'Build-All-Content.bat'
+Stop-ScheduledTask       -TaskName $cbTask -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName $cbTask -Confirm:$false -ErrorAction SilentlyContinue
+
+$cbAction = New-ScheduledTaskAction -Execute 'cmd.exe' `
+  -Argument ('/c "{0}" --unattended' -f $cbScript) `
+  -WorkingDirectory $proj
+
+$cbTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+
+# A multi-day run needs no time limit, and only one run at a time. Restarting on failure
+# is the backstop for a crash; the script also restarts itself after 60 seconds.
+$cbSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+  -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 5) `
+  -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+
+try {
+  Register-ScheduledTask -TaskName $cbTask -Action $cbAction -Trigger $cbTrigger `
+    -Settings $cbSettings -Description 'CertForge content build (works through the exam queue, waits out rate limits)' -Force | Out-Null
+  Write-Host "Registered content-build task '$cbTask' (at logon; runs only when a queue and an API key exist)."
+} catch {
+  Write-Host "Content-build task registration failed: $($_.Exception.Message.Trim())"
+}
+
 # 8. Remove any duplicate startup-folder shortcut so only one instance can start.
 $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\CertForgeLMS.lnk'
 if (Test-Path $lnk) { Remove-Item $lnk -Force; Write-Host "Removed duplicate startup shortcut." }

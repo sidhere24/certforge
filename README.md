@@ -138,6 +138,9 @@ node tools/backfill-difficulty.mjs # rate questions 1-5 so difficulty-based quiz
 node tools/apply-option-fixes.mjs  # apply a batch of option rewrites from a model (dry run; --write to save)
 node tools/resync-questions.mjs    # push edited questions into an existing DB without wiping progress
 node tools/generate-content.mjs --exams sc-300 --resume   # unattended generation through the model API
+node tools/generate-content.mjs --until-done --import      # every exam in the queue, waiting out rate limits
+node tools/init-content-queue.mjs  # (re)build the exam queue and its order
+node tools/content-queue-status.mjs  # how far the unattended build has got
 node tools/apply-course-file.mjs --file=seed/courses/sc-300.json   # add lessons/questions to a course that already exists
 node tools/remove-template-courses.mjs   # drop the AWS/GCP/Cisco filler courses (dry run; --write to apply)
 ```
@@ -150,6 +153,14 @@ merge, waits out rate limits and resumes from a checkpoint. It needs an API key
 this, because only the API can send the next "continue" after a limit resets. It never
 writes to an existing course file unless you pass `--append`, and it imports nothing
 into the database unless you pass `--import`.
+
+With `--until-done` it works through **every** exam in `data/content-queue.json`, one
+after another, instead of one named exam. This is the mode that can be left alone for
+days: a per-minute limit is waited out using the delay the API itself asks for, a
+per-day limit is waited out until midnight Pacific when Google's quota resets, and an
+exam that keeps failing is parked for the next round rather than stopping the queue.
+Double-click `Build-All-Content.bat` for this; `docs/BUILD_ALL_EXAMS.md` explains the
+order, the placeholder-replacement rule, and how long it should take.
 
 `--prompt=<file>` points it at a different prompt document, so the same loop can run
 the research pass in `docs/RESEARCH_CRAWL_PROMPT.md`; `--prompt-block=<name>` chooses
@@ -308,13 +319,14 @@ docs/
   VENDOR_CONTENT_PROMPT.md  the same job for AWS, Google Cloud, Cisco, CompTIA
   STUDY_GUIDE_PROMPT.md   teaching text from zero, screenshots, interview, scenarios
   RESEARCH_CRAWL_PROMPT.md  research first: current facts, weighted by what the exam asks
+  BUILD_ALL_EXAMS.md      build every exam unattended: the queue, rate limits, autostart
   CONTENT_REVIEW.md       what is actually in the bank, and what is wrong with it
   CONTENT_QUALITY_AUDIT.md  the manual pass a script cannot do
   HOSTING_AND_PAYMENTS.md + .svg  hosting, pricing bands, the discount engine
   SEO_AND_CONTENT_PROTECTION.md  indexing rules and keeping content out of AI crawlers
   DESIGN_RESEARCH.md      the UI/UX research the current design came from
   DEPLOY.md               hosting it publicly (Oracle Always Free + Cloudflare Tunnel)
-tools/                    extract · smoke · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content · apply-course-file · remove-template-courses · seo-check · make-icons · make-diagrams
+tools/                    extract · smoke · security · first-run · backup · validate-content · rebalance-answers · backfill-difficulty · apply-option-fixes · resync-questions · generate-content · init-content-queue · content-queue-status · exam-codes · apply-course-file · remove-template-courses · seo-check · make-icons · make-diagrams
 data/lms.db               created at runtime (git-ignored)
 ```
 

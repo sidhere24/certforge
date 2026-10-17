@@ -730,6 +730,7 @@ async function runQueue() {
       return;
     }
     log(`=== round ${round}: ${todo.length} of ${entries.length} exam(s) still to build ===`);
+    const doneBefore = entries.length - todo.length;
 
     for (const e of todo) {
       const cur = st.exams[e.code];
@@ -796,15 +797,24 @@ async function runQueue() {
     const left = entries.filter((e) => st.exams[e.code].status !== 'done');
     if (!left.length) continue;                       // the loop's own check will finish
     const parked = left.filter((e) => st.exams[e.code].attempts >= attemptsPerExam).length;
-    log(`=== round ${round} over: ${entries.length - left.length}/${entries.length} built, `
-      + `${left.length} left${parked ? ` (${parked} parked)` : ''} ===`);
+    const gained = (entries.length - left.length) - doneBefore;
+    log(`=== round ${round} over: ${entries.length - left.length}/${entries.length} built`
+      + `${gained > 0 ? ` (+${gained} this round)` : ' (no progress this round)'}`
+      + `, ${left.length} left${parked ? ` (${parked} parked)` : ''} ===`);
     if (maxRounds && round >= maxRounds) {
       log(`stopping after ${round} round(s) because --rounds=${maxRounds} was given.`);
       log(`log file: ${LOG_PATH}`);
       return;
     }
-    log(`sleeping ${roundWaitMin} min before the next round, so a spent quota has time to come back`);
-    await sleep(roundWaitMin * 60 * 1000);
+    // A round that built nothing usually means something is wrong with the account
+    // rather than with the exams - a wrong key, a model name that does not exist, a
+    // project with no quota at all. Backing off four times as far keeps the runner
+    // running (so it recovers by itself once the key is fixed) without hammering an
+    // API that is refusing everything.
+    const waitMin = gained > 0 ? roundWaitMin : roundWaitMin * 4;
+    if (gained <= 0) log(`nothing was built this round - sleeping ${waitMin} min instead of ${roundWaitMin}`);
+    log(`sleeping ${waitMin} min before the next round, so a spent quota has time to come back`);
+    await sleep(waitMin * 60 * 1000);
   }
 }
 

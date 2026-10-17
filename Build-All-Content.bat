@@ -39,9 +39,11 @@ if not "%GEMINI_API_KEY%"=="" goto HAVEKEY
 
 :NEEDKEY
 if defined UNATTENDED (
-  echo   No API key found. Either set GEMINI_API_KEY, or put the key in:
-  echo   %KEYFILE%
-  exit /b 3
+  echo   No API key found, so nothing was started.
+  echo   Put the key in:  %KEYFILE%
+  echo   (or set GEMINI_API_KEY). Exiting quietly so the scheduled task does not
+  echo   keep restarting itself.
+  exit /b 0
 )
 echo.
 echo   This writes study content with a model, so it needs an API key.
@@ -63,12 +65,21 @@ if "%UNATTENDED%"=="" (
   echo.
 )
 
+REM  Make the queue if it is not there yet, so this always has something to do -
+REM  otherwise the scheduled task would restart itself every 60 seconds forever.
+if not exist "data\content-queue.json" (
+  echo   No queue yet, so building one from the exams in the app.
+  "%NODE%" tools\init-content-queue.mjs
+  if errorlevel 1 goto QUEUEFAIL
+)
+
 :LOOP
 echo.
 echo   [%DATE% %TIME%] starting a run
 "%NODE%" tools\generate-content.mjs --until-done --import --pace=%CONTENT_PACE%
 set "RC=%ERRORLEVEL%"
 if "%RC%"=="0" goto FINISHED
+if "%RC%"=="2" goto QUEUEFAIL
 
 echo.
 echo   [%DATE% %TIME%] the runner stopped (code %RC%).
@@ -91,6 +102,15 @@ exit /b 0
 :NOKEY
 echo.
 echo   No key entered, so nothing was started.
+echo.
+pause
+exit /b 2
+
+:QUEUEFAIL
+echo.
+echo   Could not work out which exams to build, so nothing was started.
+echo   Check that the project folder still has its seed\courses folder, then run:
+echo     "%NODE%" tools\init-content-queue.mjs
 echo.
 pause
 exit /b 2
