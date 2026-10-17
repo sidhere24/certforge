@@ -204,10 +204,28 @@ page follows.
 * **`optionReasons` quality is not machine-checked, only presence.** The validator
   proves a list is aligned and non-blank; it cannot prove a note is *true*. Two of
   172 were wrong answers, found by reading. Reading remains the check.
-* **`aws-solutions-architect-associate.json` currently has 6 blocking
-  duplicates** of `aws-ccp.json` questions, so the validator reports
-  `NOT SAFE TO SEED (6 blocking)`. All six are in that one file, which is being
-  written by another content author; none is in the files touched here. The same
-  file also carries one option whose text is leftover reasoning rather than a
-  distractor (`"EBS with Multi-AZ? no—EBS is single-AZ; use RDS Multi-AZ or EFS"`).
-  Both need that author, or an explicit decision to override their file.
+* **`aws-solutions-architect-associate.json` still has 6 blocking duplicates** of
+  `aws-ccp.json` questions, so the validator reports
+  `NOT SAFE TO SEED (6 blocking)`. All six are in that one file, which another
+  content author is writing; none is in the files touched here. **Deliberately left
+  alone** — the decision was to let that author resolve them against their own SAA
+  content rather than have a second writer invent SAA questions inside their file.
+  The six, for that author:
+
+  | # | prompt | duplicated from |
+  | --- | --- | --- |
+  | m1 l2 q5 | Which service detects threats by analyzing VPC flow logs, CloudTrail and DNS logs? | aws-ccp |
+  | m2 l1 q4 | Which load balancer operates at Layer 7 and supports path-based routing? | aws-ccp |
+  | m3 l2 q3 | Which EC2 instance family is optimized for memory-intensive workloads? | aws-ccp |
+  | m3 l3 q15 | Which database is best for a data warehouse with petabyte-scale analytics? | aws-ccp |
+  | m3 l4 q5 | Which connectivity option provides a dedicated private line with consistent latency? | aws-ccp |
+  | m3 l4 q6 | Which service connects multiple VPCs and on-premises networks in a hub-and-spoke topology? | aws-ccp |
+
+* **The leaked-reasoning option was repaired** (decision: repair the option, leave
+  the duplicates). In `aws-solutions-architect-associate.json`, the option
+  `"EBS with Multi-AZ? no—EBS is single-AZ; use RDS Multi-AZ or EFS"` is now
+  `"Amazon EBS volume replicated across Availability Zones"` — the same wrong idea,
+  stated as a distractor rather than as reasoning. The correct answer never moved
+  (still option C, `Amazon EFS (Multi-AZ)`), the per-option note `"EBS is single-AZ."`
+  still applies, and the live row #682 was updated with a scoped
+  `resync-questions.mjs --write --only "…"` so no other in-flight change was touched.
