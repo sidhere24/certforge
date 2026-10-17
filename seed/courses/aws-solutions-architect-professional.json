@@ -65,18 +65,18 @@
               "prompt": "Two VPCs are being peered, but their CIDR ranges overlap. What is the outcome?",
               "options": [
                 "Only IPv6 routes are affected",
-                "Routing works in one direction only",
+                "The peering request is rejected outright",
                 "DNS resolution stops between the paired VPCs",
-                "The peering request is rejected outright"
+                "Routing works in one direction only"
               ],
-              "correct": 3,
+              "correct": 1,
               "difficulty": 2,
               "explanation": "VPC peering requires non-overlapping CIDR blocks; the console and API reject the connection outright when ranges intersect.",
               "optionReasons": [
                 "Wrong: overlap in IPv4 blocks the peering entirely, not just IPv6.",
-                "Wrong: one-directional routing is not a peering behavior.",
+                "Correct: overlapping CIDRs are rejected at peering creation.",
                 "Wrong: DNS is unaffected; the failure happens before any routing exists.",
-                "Correct: overlapping CIDRs are rejected at peering creation."
+                "Wrong: one-directional routing is not a peering behavior."
               ],
               "source": "AWS docs - VPC peering limitations"
             },
@@ -85,17 +85,17 @@
               "options": [
                 "An outbound Resolver endpoint",
                 "A Route 53 public hosted zone",
-                "VPC peering with DNS support",
-                "An inbound Resolver endpoint"
+                "An inbound Resolver endpoint",
+                "VPC peering with DNS support"
               ],
-              "correct": 3,
+              "correct": 2,
               "difficulty": 2,
               "explanation": "Inbound Resolver endpoints receive queries from on-premises networks, letting them resolve names served by VPC-associated private hosted zones.",
               "optionReasons": [
                 "Wrong: outbound endpoints carry VPC-originated queries outward, the reverse direction.",
                 "Wrong: public zones are resolvable from the internet, not the goal here.",
-                "Wrong: peering DNS covers VPC-to-VPC queries, not data center to VPC.",
-                "Correct: inbound endpoints accept queries arriving from on-premises."
+                "Correct: inbound endpoints accept queries arriving from on-premises.",
+                "Wrong: peering DNS covers VPC-to-VPC queries, not data center to VPC."
               ],
               "source": "AWS docs - Route 53 Resolver endpoints"
             },
@@ -326,6 +326,1206 @@
                 "Wrong: payloads are never captured; that would exceed the service's scope."
               ],
               "source": "AWS docs - VPC Flow Logs"
+            }
+          ]
+        },
+        {
+          "title": "Prescribe security controls",
+          "overview": "Mapping security requirements to identity, network, data, and detective controls using a defense-in-depth approach across accounts.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/solutions-architect-professional-02-domain1.html",
+          "doc_label": "AWS docs: SAP-C02 Domain 1 Task 1.2 - Prescribe security controls",
+          "est_minutes": 30,
+          "tasks": [
+            "Evaluate an IAM policy evaluation flow combining SCPs, permission boundaries, and resource policies",
+            "Deploy a WAF web ACL with rate-based rules on an Application Load Balancer and verify a blocked request",
+            "Enable GuardDuty, Security Hub delegated administration, and triage a finding end to end"
+          ],
+          "content": "**What this is and why it matters:** Prescribing security controls is the most cross-cutting task in Domain 1. The exam expects candidates to choose the correct layer - identity, network edge, data, or detective - and the correct scope (principal, resource, OU, or account) for each requirement. Choosing a control that works technically but at the wrong layer is the most common way these questions are designed to trap you.\n\n**Decision rules a candidate must hold:**\n- **Identity scope:** IAM policies grant to principals; permission boundaries cap the maximum a role can ever hold; resource policies gate specific objects; service control policies constrain entire accounts including root, and they grant nothing - they only filter. IAM Identity Center is the front door for human cross-account access; STS roles are the front door for workloads.\n- **Network edge:** security groups are stateful, instance-level, allow-only; NACLs are stateless, subnet-level, allow and deny. AWS WAF is layer 7 inspection for ALB, CloudFront, API Gateway, AppSync, and Cognito; Shield covers DDoS, with Shield Advanced adding response support and cost protection; Network Firewall runs stateful inspection inside a VPC.\n- **Data:** SSE-S3 uses AWS managed keys; SSE-KMS with AWS managed keys adds service-level integration; customer managed KMS keys add key policies, per-key permissions, annual rotation, and CloudTrail key usage visibility. Secrets Manager adds rotation via Lambda; Parameter Store SecureString is free but rotation is manual or custom.\n- **Detective:** CloudTrail records API activity, Config records resource state and evaluates rules, GuardDuty analyzes logs for threats, Security Hub aggregates findings org-wide as a delegated administrator, Inspector scans workloads for CVEs, Access Analyzer answers who can reach what from outside.\n- **The SCP fact:** only an SCP can bind the account root user, because the root bypasses nothing when an explicit deny applies to the account. Anything expressed as an IAM policy can, in principle, be out of reach of itself.\n\n**Worked example:** A cardholder-data environment must keep CloudTrail running no matter who is signed in, block application-layer floods at the ALB, and let auditors read findings without admin rights. Attach an SCP denying cloudtrail:StopLogging and DeleteTrail on the security OU; create a WAF web ACL with a rate-based rule and associate it with the ALB; register the audit account as the Security Hub delegated administrator so members report findings automatically.\n\n**Exam traps:**\n- Using a permissions boundary where an SCP is required (root is unaffected by boundaries on roles).\n- Choosing Shield for layer-7 rate limiting, or WAF for volumetric DDoS.\n- Restricting a bucket by CIDR (aws:sourceIp) when the requirement is VPC-only access (aws:sourceVpce).\n- Assuming gateway endpoints have ENIs - they are route-table targets with no ENIs.\n- Picking Parameter Store SecureString when the requirement says automatic rotation.\n- Expecting Config rules to prevent change - they detect, they do not block.",
+          "questions": [
+            {
+              "prompt": "Which service blocks application-layer malicious requests in front of an Application Load Balancer?",
+              "options": [
+                "Amazon Inspector",
+                "AWS WAF",
+                "AWS Network Firewall",
+                "AWS Shield"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "WAF is the layer-7 filter that can be associated directly with an ALB through a web ACL, inspecting HTTP rules, match expressions, and rate-based conditions.",
+              "optionReasons": [
+                "Wrong: Inspector discovers software vulnerabilities, it does not filter requests.",
+                "Correct: WAF is the layer-7 request filter associated with the ALB.",
+                "Wrong: Network Firewall inspects traffic inside a VPC at the network layer.",
+                "Wrong: Shield mitigates volumetric DDoS, not per-request HTTP rules."
+              ],
+              "source": "AWS docs - AWS WAF developer guide"
+            },
+            {
+              "prompt": "A security group allows inbound SSH from 10.0.0.0/16. After a session starts, how is the return traffic handled?",
+              "options": [
+                "The route table must permit the outbound reply",
+                "An outbound NACL rule for port 22 is required",
+                "Security groups allow the reply automatically",
+                "A second inbound rule for ephemeral ports is needed"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Security groups are stateful: replies to an allowed inbound flow are permitted back out without any matching outbound rule.",
+              "optionReasons": [
+                "Wrong: route tables forward packets; they do not gate the reply of an established flow.",
+                "Wrong: NACL rules matter only for stateless subnet edges, not for this session.",
+                "Correct: stateful tracking allows return flows automatically.",
+                "Wrong: ephemeral-port rules are a stateless NACL concept, not a security group concept."
+              ],
+              "source": "AWS docs - Security group rules"
+            },
+            {
+              "prompt": "A web app faces HTTP floods from changing source IPs; it needs layer-7 controls that survive ALB replacement. Which design?",
+              "options": [
+                "Shield Advanced automatic layer-7 filtering",
+                "Network Firewall rules per source IP range",
+                "A WAF web ACL with rate-based rules",
+                "Security group rules throttling each source IP"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A web ACL is an account-level object associated with load balancers by ARN, so it outlives ALB replacements and rate-based rules key on request rate rather than fixed source lists.",
+              "optionReasons": [
+                "Wrong: Shield Advanced does not perform layer-7 request filtering.",
+                "Wrong: Network Firewall operates below layer 7 and per-source rules collapse under spoofed ranges.",
+                "Correct: rate-based WAF rules follow the association, not the load balancer instance.",
+                "Wrong: security groups cannot count requests and maintaining per-IP rules does not scale."
+              ],
+              "source": "AWS docs - AWS WAF rate-based rules"
+            },
+            {
+              "prompt": "No principal, including account root, may stop CloudTrail in the security accounts, while admins keep full workload freedom. Which control?",
+              "options": [
+                "A Config rule that alarms after logging stops",
+                "An IAM policy denying those actions to administrators",
+                "An SCP denying CloudTrail stop and delete actions",
+                "A permissions boundary capping every created role"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "An SCP attached to the OU places an explicit deny in the evaluation path of every principal in the account, including root, which IAM-side controls cannot reliably bind.",
+              "optionReasons": [
+                "Wrong: a Config rule detects the gap after the fact instead of preventing it.",
+                "Wrong: an IAM deny cannot be guaranteed against the root user, which creates and can modify such policies.",
+                "Correct: SCPs filter the account root and all principals before IAM evaluation grants anything.",
+                "Wrong: boundaries constrain roles only, not users, root, or account-wide service behavior."
+              ],
+              "source": "AWS docs - Service control policies"
+            },
+            {
+              "prompt": "Developers may create roles, but no role may exceed a defined maximum permission set. Which mechanism?",
+              "options": [
+                "Resource policies with explicit deny on the roles",
+                "IAM Access Analyzer findings reviewed weekly",
+                "An SCP denying all IAM write actions account-wide",
+                "IAM permissions boundaries on every role"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A permissions boundary is a maximum-permissions ceiling applied to a role, so even a policy granting more can never exceed the boundary.",
+              "optionReasons": [
+                "Wrong: resource policies govern who can use a role, not what the role may hold.",
+                "Wrong: Access Analyzer reports reachability, it does not cap permissions.",
+                "Wrong: denying IAM writes stops developers from creating roles at all.",
+                "Correct: boundaries cap the effective permissions of roles regardless of attached policies."
+              ],
+              "source": "AWS docs - Permissions boundaries"
+            },
+            {
+              "prompt": "Which service continuously detects threats by analyzing VPC Flow Logs, CloudTrail events, and DNS logs?",
+              "options": [
+                "Amazon GuardDuty",
+                "Amazon Inspector",
+                "AWS Security Hub",
+                "AWS CloudTrail"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "GuardDuty is the managed threat-detection service that ingests those log sources and raises findings without agents or infrastructure.",
+              "optionReasons": [
+                "Correct: GuardDuty analyzes flow, CloudTrail, and DNS data for threats.",
+                "Wrong: Inspector scans workloads for software vulnerabilities and network exposure.",
+                "Wrong: Security Hub aggregates findings from other services rather than analyzing raw logs itself.",
+                "Wrong: CloudTrail records API events; it performs no threat analysis."
+              ],
+              "source": "AWS docs - Amazon GuardDuty"
+            },
+            {
+              "prompt": "An S3 bucket must be reachable only from a specific VPC through its endpoint. Which condition?",
+              "options": [
+                "An endpoint policy allowing all S3 actions",
+                "A security group on the S3 gateway endpoint",
+                "A bucket policy limited with aws:sourceIp",
+                "A bucket policy using aws:sourceVpce"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The aws:sourceVpce condition key ties access to the specific VPC endpoint ID, so requests entering through any other path, including NAT egress, are refused.",
+              "optionReasons": [
+                "Wrong: endpoint policies filter which endpoint calls are permitted; they do not restrict the bucket to a VPC.",
+                "Wrong: gateway endpoints have no ENIs and therefore no security groups.",
+                "Wrong: a CIDR condition can also be satisfied from inside the network outside the intended endpoint path.",
+                "Correct: sourceVpce binds the request to the named VPC endpoint."
+              ],
+              "source": "AWS docs - Bucket policy examples for VPC endpoints"
+            },
+            {
+              "prompt": "Data must be encrypted with a key the company controls, rotated yearly, with per-key usage logging. Which design?",
+              "options": [
+                "S3 server-side encryption with AWS managed keys",
+                "AWS managed KMS key with automatic rotation",
+                "Client-side encryption with a passphrase in Parameter Store",
+                "Customer managed KMS key with key policies"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A customer managed key provides a key policy the company writes, optional annual rotation, and CloudTrail records of every cryptographic operation on that key.",
+              "optionReasons": [
+                "Wrong: SSE-S3 hands key control entirely to AWS with no per-key permission model.",
+                "Wrong: AWS managed keys are AWS-controlled; the company cannot write the key policy.",
+                "Wrong: a passphrase stored in a parameter is a secret, not a governed key with usage logging.",
+                "Correct: the customer managed key is company-controlled with its own policy and audit trail."
+              ],
+              "source": "AWS docs - Customer managed keys"
+            },
+            {
+              "prompt": "Findings from GuardDuty, Inspector, and Config in 40 accounts must aggregate centrally for an audit team. Which design?",
+              "options": [
+                "A read role per account trusting the audit account",
+                "Organization CloudTrail delivered to the audit account",
+                "AWS Config aggregators only across all accounts",
+                "Security Hub as delegated administrator across members"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "The Security Hub delegated administrator model subscribes member accounts automatically and aggregates their findings with standards and insights, matching the finding-aggregation requirement.",
+              "optionReasons": [
+                "Wrong: a role per account reads raw data but does not aggregate findings or standards.",
+                "Wrong: CloudTrail centralizes API events, not normalized security findings.",
+                "Wrong: Config aggregators collect configuration state, not GuardDuty or Inspector findings.",
+                "Correct: delegated administration collects security findings org-wide by design."
+              ],
+              "source": "AWS docs - Security Hub delegated administrator"
+            },
+            {
+              "prompt": "Instances with no internet path must call S3 and KMS privately. Which endpoint design?",
+              "options": [
+                "VPC peering to the AWS service networks",
+                "Gateway endpoint for S3 and interface for KMS",
+                "A NAT gateway with S3 endpoint routes omitted",
+                "Interface endpoints for both services plus NAT"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "S3 offers a free gateway endpoint reached by route tables; KMS has no gateway endpoint, so an interface endpoint in private subnets covers its API privately.",
+              "optionReasons": [
+                "Wrong: there is no VPC peering path to AWS service networks.",
+                "Correct: gateway for S3, interface for KMS - both private, no internet path.",
+                "Wrong: a NAT gateway reintroduces the internet path the requirement forbids.",
+                "Wrong: a KMS interface endpoint works, but an S3 interface endpoint adds hourly and data costs with no benefit here."
+              ],
+              "source": "AWS docs - VPC endpoints for AWS services"
+            },
+            {
+              "prompt": "Which service continuously records resource configuration changes and evaluates them against rules?",
+              "options": [
+                "AWS Audit Manager",
+                "AWS Config",
+                "Amazon Detective",
+                "AWS CloudTrail"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Config records the configuration of resources over time and evaluates them against managed or custom rules for compliance.",
+              "optionReasons": [
+                "Wrong: Audit Manager collects evidence for audits on a schedule.",
+                "Correct: Config is the configuration history and rules engine.",
+                "Wrong: Detective builds investigation graphs from findings, it does not record configurations.",
+                "Wrong: CloudTrail logs API activity, not resource state snapshots."
+              ],
+              "source": "AWS docs - AWS Config"
+            },
+            {
+              "prompt": "Which service answers which external principals can actually use a specific S3 bucket based on its policies?",
+              "options": [
+                "IAM Access Analyzer",
+                "AWS Security Hub insights",
+                "AWS Config managed rules",
+                "Amazon Detective graphs"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Access Analyzer evaluates resource policies and emits findings identifying external access granted to any principal outside the zone of trust.",
+              "optionReasons": [
+                "Correct: Access Analyzer is purpose-built for external-access findings on resources.",
+                "Wrong: Security Hub displays findings aggregated from services, it does not analyze bucket policies.",
+                "Wrong: Config rules can check policy contents but do not compute effective external access.",
+                "Wrong: Detective visualizes relationships between existing findings."
+              ],
+              "source": "AWS docs - IAM Access Analyzer"
+            },
+            {
+              "prompt": "With EBS default encryption enabled, what happens when new volumes and snapshots are created?",
+              "options": [
+                "Encryption requires the instance type to support it",
+                "Existing volumes are encrypted on their first snapshot",
+                "Only snapshots are encrypted after enabling the setting",
+                "All new volumes and snapshots are encrypted by default"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Turning on EBS default encryption makes every new volume and every new snapshot encrypted with the account default KMS key; volumes that already exist stay as they were.",
+              "optionReasons": [
+                "Wrong: encryption support is not gated by the instance type for EBS.",
+                "Wrong: pre-existing volumes are never retroactively encrypted; only their new snapshots are.",
+                "Wrong: volumes themselves are encrypted at creation, not only snapshots.",
+                "Correct: both new volumes and new snapshots are encrypted automatically."
+              ],
+              "source": "AWS docs - Encryption by default"
+            },
+            {
+              "prompt": "One WAF policy must protect 60 accounts and evolve centrally as attack patterns change. Which design?",
+              "options": [
+                "A WAF web ACL deployed separately in each account",
+                "Shield Advanced alone across all 60 accounts",
+                "GuardDuty findings with automatic security group updates",
+                "Firewall Manager organization-wide WAF policy"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Firewall Manager applies a single WAF policy across the Organization, provisioning and updating web ACLs in member accounts as the policy changes.",
+              "optionReasons": [
+                "Wrong: per-account web ACLs work but defeat central evolution and drift control.",
+                "Wrong: Shield Advanced is per-account DDoS protection with no layer-7 rule management.",
+                "Wrong: GuardDuty produces findings; it does not deploy firewall rules.",
+                "Correct: Firewall Manager is the org-wide policy engine for WAF, Shield, and firewall resources."
+              ],
+              "source": "AWS docs - AWS Firewall Manager"
+            },
+            {
+              "prompt": "Only principals carrying a specific tag may decrypt with a given KMS key. Where is that condition enforced?",
+              "options": [
+                "A key policy condition on aws:PrincipalTag",
+                "Resource tags placed on each encrypted volume",
+                "An SCP denying kms:Decrypt for all users",
+                "An IAM policy on the key administrator role"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The key policy is the key's own gatekeeper: a condition on aws:PrincipalTag in the key policy limits which tagged principals the key will decrypt for.",
+              "optionReasons": [
+                "Correct: key policies evaluate principal tags before any cryptographic operation.",
+                "Wrong: tags on volumes describe resources; they are not evaluated at decrypt time.",
+                "Wrong: a blanket deny on kms:Decrypt would block the tagged principals too.",
+                "Wrong: admin-role IAM policies govern administration, not who may decrypt with the key."
+              ],
+              "source": "AWS docs - Key policy conditions"
+            }
+          ]
+        },
+        {
+          "title": "Design reliable and resilient architectures",
+          "overview": "Availability targets, multi-AZ and multi-Region patterns, decoupling, failover, and disaster-recovery strategy selection from backup-and-restore to active-active.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/solutions-architect-professional-02-domain1.html",
+          "doc_label": "AWS docs: SAP-C02 Domain 1 Task 1.3 - Reliable and resilient architectures",
+          "est_minutes": 30,
+          "tasks": [
+            "Map an RTO and RPO to a disaster-recovery strategy and justify the cost trade-off",
+            "Build an SQS buffer with a dead-letter queue and verify redrive behavior",
+            "Configure Route 53 health-check failover between two regional endpoints"
+          ],
+          "content": "**What this is and why it matters:** Reliability questions on this exam are almost never about a single service. They are about matching an availability number, an RTO, an RPO, and a budget to a specific architecture, then defending why the next cheaper option fails the requirement and the next pricier option wastes money.\n\n**Decision rules a candidate must hold:**\n- **Availability targets:** 99.9% is roughly three nines - one multi-AZ deployment often suffices; 99.99% typically demands redundancy across failure domains with automatic failover; anything higher pushes toward active-active multi-Region. Loss of one data center means one AZ - that is the baseline building block, not Regions.\n- **RTO and RPO drive the DR ladder:** backup and restore (hours, data loss since last backup), pilot light (core services always on, scale up on fail, minutes to tens of minutes), warm standby (reduced but running fleet, fast traffic shift), multi-site active-active (near-zero both, highest cost). Synchronous replication is what delivers near-zero RPO; asynchronous lag is the RPO.\n- **Decoupling:** queues absorb bursts and isolate failure. A standard SQS queue with a redrive policy after a set receive count gives you a dead-letter queue that captures poison messages without losing the stream. FIFO is for ordering and deduplication requirements, not for throughput.\n- **Failover:** Route 53 health checks with failover or latency routing, plus short TTLs, handle DNS-level recovery; multi-AZ RDS failover is measured in tens of seconds but the application must reconnect with backoff; Global Tables give second-level replication for DynamoDB.\n- **Resilience tactics:** timeouts, exponential backoff with jitter, circuit breakers, graceful degradation with fallbacks, and health checks that test dependencies rather than TCP ports. The failure you design for is the one you test for.\n\n**Worked example:** A financial service needs RTO 30 minutes, RPO near zero, and costs well under active-active. Deploy warm standby in a second Region: the database replicates asynchronously with storage-level replication, the application runs at 30 percent capacity behind its own load balancer, and Route 53 health checks shift traffic with weighted answers. Budget reserved for active-active pays instead for a second warm tier and chaos game days.\n\n**Exam traps:**\n- Proposing multiple Regions for an AZ-loss requirement - over-engineered and costly.\n- Calling daily snapshots an RPO of one minute.\n- Suggesting sticky sessions as disaster recovery - they preserve sessions, not infrastructure.\n- Picking pilot light when the stated RTO cannot survive the scale-up time.\n- Assuming a health check of HTTP 200 on the home page proves the app works.\n- Believing SQS delivers in order by default - ordering needs FIFO.",
+          "questions": [
+            {
+              "prompt": "What is the minimum architectural building block to survive the loss of one data center?",
+              "options": [
+                "Elastic IP address reassignment",
+                "Multiple AWS Regions",
+                "Multiple Availability Zones",
+                "Redundancy within one subnet"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Each AZ is a physically separate failure domain; deploying across two or more AZs is the baseline that survives a single data-center loss.",
+              "optionReasons": [
+                "Wrong: reassigning addresses restores reachability, not lost capacity.",
+                "Wrong: Regions are needed for regional disasters, far beyond one data center.",
+                "Correct: AZs are the independent failure domains inside a Region.",
+                "Wrong: instances in one subnet share that subnet's fate."
+              ],
+              "source": "AWS docs - Regions and Availability Zones"
+            },
+            {
+              "prompt": "A database needs RTO 15 minutes and RPO 1 minute. Which deployment meets both?",
+              "options": [
+                "A read replica in another Region",
+                "Amazon RDS Multi-AZ deployment",
+                "Single-AZ RDS with daily snapshots",
+                "EBS snapshots copied every night"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Multi-AZ keeps a synchronous standby whose failover completes in tens of seconds, keeping data loss at the synchronous zero-bound and recovery far inside 15 minutes.",
+              "optionReasons": [
+                "Wrong: read replicas lag asynchronously, so the RPO depends on replication delay.",
+                "Correct: synchronous standby and automatic failover meet both numbers.",
+                "Wrong: daily snapshots mean up to 24 hours of data loss and manual restore.",
+                "Wrong: nightly snapshot copies satisfy neither the recovery time nor the loss budget."
+              ],
+              "source": "AWS docs - Multi-AZ deployments for RDS"
+            },
+            {
+              "prompt": "Static content must be served even if the primary Region fails, with recovery in minutes. Which design?",
+              "options": [
+                "Route 53 failover routing with health checks",
+                "Lambda@Edge redeploying the app on failure",
+                "A shorter TTL on the existing alias record only",
+                "Cross-Region replication with a manual DNS update"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Failover routing tied to Route 53 health checks switches answers automatically when the primary endpoint fails, without waiting for humans or DNS propagation from a manual change.",
+              "optionReasons": [
+                "Correct: health-checked failover records automate the switch within TTL bounds.",
+                "Wrong: edge code cannot rebuild a failed Region's infrastructure.",
+                "Wrong: a short TTL only speeds propagation; nothing changes the answer on failure.",
+                "Wrong: replication keeps data ready, but a manual DNS edit stalls the recovery time."
+              ],
+              "source": "AWS docs - Route 53 failover routing"
+            },
+            {
+              "prompt": "RTO 30 minutes, RPO near zero, but the budget rules out active-active. Which strategy?",
+              "options": [
+                "Active-active with global traffic management",
+                "Pilot light with scale-up runbooks",
+                "Warm standby in a second Region",
+                "Backup and restore from cross-Region snapshots"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Warm standby keeps a scaled-down but running stack with asynchronous replication good to seconds; it hits a 30-minute RTO that pilot light's cold scale-up and snapshot restore cannot reliably meet.",
+              "optionReasons": [
+                "Wrong: active-active meets the numbers but violates the stated budget constraint.",
+                "Wrong: pilot light requires booting the full stack under stress, overshooting this RTO.",
+                "Correct: running standby capacity meets the RTO while staying below active-active cost.",
+                "Wrong: snapshot restore carries both long RTO and data loss since the last copy."
+              ],
+              "source": "AWS docs - Disaster recovery strategies"
+            },
+            {
+              "prompt": "An order pipeline must not lose orders during a downstream outage while consumers stay unchanged. Which design?",
+              "options": [
+                "Auto Scaling the consumer service to absorb backlog",
+                "An SQS buffer with a dead-letter queue",
+                "A higher ALB idle timeout on the targets",
+                "SNS fan-out with retry straight to the backend"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Producers write orders to SQS and continue; consumers resume when the dependency recovers, and messages that repeatedly fail land in the dead-letter queue for inspection.",
+              "optionReasons": [
+                "Wrong: scaling consumers cannot outrun an external outage and abandons messages in flight.",
+                "Correct: the queue holds the backlog and the DLQ isolates poison messages.",
+                "Wrong: an idle timeout changes connection timing, not message durability.",
+                "Wrong: retrying straight into the failed backend still drops orders when retries exhaust."
+              ],
+              "source": "AWS docs - Amazon SQS dead-letter queues"
+            },
+            {
+              "prompt": "What does queue-based decoupling provide when a traffic burst hits a slow backend?",
+              "options": [
+                "Automatic multi-Region failover of the backend",
+                "Guaranteed in-order processing of all messages",
+                "Elimination of retries inside consumers",
+                "Independent scaling of producers and consumers"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "The queue separates the two sides so producers finish instantly while consumers scale on their own schedule; nothing about queues orders messages or fails over Regions.",
+              "optionReasons": [
+                "Wrong: queues are Regional; they provide no automatic cross-Region failover.",
+                "Wrong: ordering across consumers requires FIFO queues plus careful design.",
+                "Wrong: consumers still need retries; the queue only changes where work waits.",
+                "Correct: buffering lets each side scale according to its own throughput."
+              ],
+              "source": "AWS docs - Decoupling with Amazon SQS"
+            },
+            {
+              "prompt": "Which backup approach supports point-in-time restore within the last five minutes for a database?",
+              "options": [
+                "A golden AMI rebuilt from the last snapshot",
+                "Automated backups with transaction logs",
+                "Daily snapshots copied to another Region",
+                "A full snapshot every five minutes"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Automated backups combine periodic full backups with transaction logs, so restore can land at any second inside the retention window - the definition of fine-grained RPO.",
+              "optionReasons": [
+                "Wrong: an AMI is machine imaging, not database point-in-time recovery.",
+                "Correct: transaction-log replay enables second-level point-in-time restore.",
+                "Wrong: copies add durability but do not change restore granularity.",
+                "Wrong: five-minute full snapshots still leave gaps and massive restore time."
+              ],
+              "source": "AWS docs - RDS automated backups and point-in-time recovery"
+            },
+            {
+              "prompt": "An ALB target returns HTTP 200 on the home page while the app serves errors downstream. What should the health check test?",
+              "options": [
+                "TCP reachability of the listener port",
+                "An HTTP 200 response from the application home page",
+                "An endpoint that verifies critical dependencies",
+                "CPU utilization of the instance"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A purpose-built health endpoint that checks database and cache reachability fails when the application cannot serve, removing the instance from rotation before users see errors.",
+              "optionReasons": [
+                "Wrong: TCP success proves only that the port is open.",
+                "Wrong: the home page returning 200 is exactly the false positive in the scenario.",
+                "Correct: dependency-aware checks detect real inability to serve.",
+                "Wrong: CPU says nothing about whether requests complete."
+              ],
+              "source": "AWS docs - Health checks for your load balancers"
+            },
+            {
+              "prompt": "A DynamoDB app needs local writes in EU and US plus second-level loss tolerance and automatic failover. Which combination?",
+              "options": [
+                "Global Tables with latency-based routing",
+                "S3 replication as the secondary data store",
+                "Aurora Global Database as the write target",
+                "DynamoDB Streams replayed to a second Region manually"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Global Tables replicate writes across Regions in seconds with multi-Region write endpoints, and latency-based routing with health checks moves users without manual steps.",
+              "optionReasons": [
+                "Correct: global tables give multi-Region writes; routing handles the users.",
+                "Wrong: S3 is an object store and is not a DynamoDB-compatible fallback.",
+                "Wrong: swapping to a different database family breaks the application contract.",
+                "Wrong: manual replay and cutover add operator delay the requirement forbids."
+              ],
+              "source": "AWS docs - DynamoDB global tables"
+            },
+            {
+              "prompt": "A misbehaving microservice must not cascade failures to peers in the same VPC. Which set of controls?",
+              "options": [
+                "Larger instances and more auto scaling groups",
+                "Timeouts, circuit breakers, and buffering",
+                "Cross-AZ replication of the cache tier",
+                "Additional read replicas on every database"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Bounding call time, cutting off a failing dependency after a threshold, and buffering work are the classic blast-radius controls; capacity increases only postpone collapse.",
+              "optionReasons": [
+                "Wrong: bigger instances add headroom but no isolation from the failing dependency.",
+                "Correct: these controls stop failure propagation at the call boundary.",
+                "Wrong: cache replication addresses cache loss, not cascading calls.",
+                "Wrong: read replicas relieve databases, not fan-out failures between services."
+              ],
+              "source": "AWS docs - Building resilient architectures"
+            },
+            {
+              "prompt": "Which component automatically replaces an EC2 instance that fails its load balancer health check?",
+              "options": [
+                "A CloudWatch alarm action alone",
+                "Route 53 weighted record adjustment",
+                "An auto scaling group health check",
+                "Elastic IP reassignment to the instance"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Auto scaling groups treat ELB health-check failure as unhealthy and launch a replacement, preserving capacity without human action.",
+              "optionReasons": [
+                "Wrong: an alarm can notify or run an action but performs no replacement by itself.",
+                "Wrong: weighted records steer DNS traffic, they do not replace instances.",
+                "Correct: the group replaces instances the load balancer marks unhealthy.",
+                "Wrong: an Elastic IP keeps an address but does not restore failed capacity."
+              ],
+              "source": "AWS docs - Health checks for Auto Scaling"
+            },
+            {
+              "prompt": "During database failover, connections from a pooled application drop. What must the application do?",
+              "options": [
+                "Disable connection pooling entirely",
+                "Increase the RDS instance class to shorten failover",
+                "Rely on the ALB to retry database calls",
+                "Reconnect with exponential backoff and jitter"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Failover always interrupts in-flight connections; retrying reconnects with jittered backoff spreads the reconnect storm and rides out the tens-of-seconds failover window.",
+              "optionReasons": [
+                "Wrong: removing pooling hurts throughput and still needs reconnection logic.",
+                "Wrong: a larger instance shortens nothing about connection recovery logic.",
+                "Wrong: load balancers route client traffic, they do not proxy database retries.",
+                "Correct: jittered backoff is the standard recovery from transient connection loss."
+              ],
+              "source": "AWS docs - Error handling and retry strategies"
+            },
+            {
+              "prompt": "Static assets must survive an Availability Zone loss with no application caching logic. Where should they live?",
+              "options": [
+                "A shared EBS volume across AZs",
+                "Instance store on the web servers",
+                "S3 origin behind CloudFront",
+                "An EFS mount from a single AZ"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "S3 stores objects durably across AZs and CloudFront serves them from edge caches, so neither an AZ loss nor instance replacement changes availability.",
+              "optionReasons": [
+                "Wrong: EBS volumes attach within one AZ; they cannot be shared across AZs.",
+                "Wrong: instance store dies with the instance in whichever AZ it sits.",
+                "Correct: S3 durability plus edge caching removes the AZ dependency entirely.",
+                "Wrong: a mount anchored in one AZ fails with that AZ."
+              ],
+              "source": "AWS docs - Serving static content with CloudFront and S3"
+            },
+            {
+              "prompt": "A product page depends on a flaky recommendation service but must always render. Best design?",
+              "options": [
+                "A short timeout with a static fallback response",
+                "Add instances to the recommendation service",
+                "Block rendering until the service recovers",
+                "Retry the recommendation call until it succeeds"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Bounded time plus a canned fallback keeps the primary experience intact while the dependency is down - graceful degradation rather than head-of-line blocking.",
+              "optionReasons": [
+                "Correct: the timeout bounds the wait and the fallback keeps the page usable.",
+                "Wrong: capacity does not fix a dependency failing intermittently for other reasons.",
+                "Wrong: blocking on recovery guarantees timeouts for every user.",
+                "Wrong: unbounded retries convert one failure into a page-wide stall."
+              ],
+              "source": "AWS docs - Graceful degradation patterns"
+            },
+            {
+              "prompt": "Session state must survive instance loss for an application that cannot use a database. Which design?",
+              "options": [
+                "A second load balancer in one AZ",
+                "ElastiCache Multi-AZ session storage",
+                "An EBS volume shared between instances",
+                "Sticky sessions with local memory state"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Externalizing sessions to a replicated in-memory store with failover keeps state after any instance loss; stickiness merely hopes the same instance returns.",
+              "optionReasons": [
+                "Wrong: another load balancer does nothing for state durability.",
+                "Correct: a replicated cache with failover removes the instance from the state equation.",
+                "Wrong: EBS volumes are AZ-scoped and do not solve multi-instance session sharing safely.",
+                "Wrong: sticky sessions lose state when the pinned instance dies."
+              ],
+              "source": "AWS docs - Amazon ElastiCache for session management"
+            }
+          ]
+        },
+        {
+          "title": "Design a multi-account AWS environment",
+          "overview": "Organizational structure, OU design, SCP guardrails, Control Tower landing zones, cross-account identity, centralized networking, logging, and billing.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/solutions-architect-professional-02-domain1.html",
+          "doc_label": "AWS docs: SAP-C02 Domain 1 Task 1.4 - Multi-account AWS environment",
+          "est_minutes": 30,
+          "tasks": [
+            "Build an OU hierarchy with SCPs applied at the correct level and verify evaluation with the policy simulator",
+            "Enroll accounts through Control Tower Account Factory and confirm guardrail coverage",
+            "Register a delegated administrator for Security Hub and invite member accounts"
+          ],
+          "content": "**What this is and why it matters:** Almost every professional-scale answer begins with account strategy. The exam wants candidates who can place a workload in the right account, apply the right control at the right level, and know which AWS Organizations feature does what.\n\n**Decision rules a candidate must hold:**\n- **Account roles:** management account owns Organizations and the consolidated bill; the security account hosts GuardDuty and Security Hub delegated administration; the log archive account stores organization trails that members cannot alter; the network account owns the transit gateway and egress; shared services hosts tooling; workload accounts hold applications, typically one per environment or per workload.\n- **Control layers:** SCPs constrain whole accounts including root and grant nothing; permission boundaries cap roles; IAM policies grant to principals; resource policies gate specific objects. An explicit deny in an SCP wins against everything below it.\n- **Landing zone:** Control Tower is the managed landing zone - guardrails are preventive (SCPs) or detective (Config rules), Account Factory vends accounts through Service Catalog into the correct OU with networking and Identity Center enrollment already wired.\n- **Identity:** IAM Identity Center is the human front door, federating the corporate directory to permission sets assigned per account - assign to groups, never to individuals. Workload access is cross-account roles with trust policies, not copied keys.\n- **Sharing and networking:** Resource Access Manager shares subnets, transit gateways, and more across accounts without duplication. One transit gateway in the network account is the hub; per-VPC peering meshes are the anti-pattern.\n- **Billing:** consolidated billing in the management account gives one invoice, volume discounts applied across accounts, and cost allocation tags for chargeback.\n\n**Worked example:** A holding company with 40 accounts: OUs split by environment then by workload; a security OU with SCPs denying CloudTrail stop and region-wide deletions; log archive with an organization trail to a versioned, locked bucket; network account with a transit gateway and a Direct Connect gateway; Identity Center groups mapped to permission sets such as AdministratorAccessReadOnly and PowerUser per account.\n\n**Exam traps:**\n- Proposing SCPs to grant permissions - they only filter.\n- Attaching a restrictive SCP to the root OU and locking the whole organization, including the management account's own operations.\n- Suggesting IAM users copied into every account instead of Identity Center federation.\n- Placing the organization trail in the management account where operational staff can interfere - the log archive account is the design answer.\n- Building account vending by hand when Account Factory exists.",
+          "questions": [
+            {
+              "prompt": "Which service provides a managed multi-account foundation with guardrails and account vending?",
+              "options": [
+                "AWS Control Tower",
+                "AWS Organizations alone",
+                "AWS Config conformance packs",
+                "AWS Systems Manager Distributor"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Control Tower packages a landing zone: OU structure, preventive and detective guardrails, and Account Factory vending, all managed centrally.",
+              "optionReasons": [
+                "Correct: Control Tower is the managed landing zone with guardrails and vending.",
+                "Wrong: Organizations supplies the account structure but no guardrails or vending by itself.",
+                "Wrong: conformance packs bundle Config rules but do not provision accounts.",
+                "Wrong: Distributor delivers software packages to managed instances."
+              ],
+              "source": "AWS docs - AWS Control Tower"
+            },
+            {
+              "prompt": "Which account receives the single consolidated invoice for all member accounts?",
+              "options": [
+                "The security tooling account",
+                "The management account",
+                "Each member account separately",
+                "The shared services account"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Consolidated billing is owned by the management account; every member's usage rolls up into one invoice with organization-wide volume pricing.",
+              "optionReasons": [
+                "Wrong: the security account has no billing role in Organizations.",
+                "Correct: the management account is the payer for the organization.",
+                "Wrong: member usage aggregates to the payer rather than invoicing separately.",
+                "Wrong: shared services hosts tooling, not the organization bill."
+              ],
+              "source": "AWS docs - Consolidated billing"
+            },
+            {
+              "prompt": "Production accounts must block deletion of core services while non-production keeps full freedom. Which structure?",
+              "options": [
+                "One OU for all accounts with IAM policies per role",
+                "An OU per environment with SCPs on the prod OU",
+                "Account tags enforced by Config for separation",
+                "Permission boundaries on all administrator roles"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Placing a restrictive SCP on the production OU binds every account moved into it, including root, while sibling OUs remain unrestricted.",
+              "optionReasons": [
+                "Wrong: IAM policies do not reliably constrain root and spread drift across roles.",
+                "Correct: OU-scoped SCPs bind exactly the accounts in that subtree.",
+                "Wrong: tags organize accounts but enforce nothing by themselves.",
+                "Wrong: boundaries cap roles, not account-level service actions by root."
+              ],
+              "source": "AWS docs - Organizational units and SCPs"
+            },
+            {
+              "prompt": "Across 50 accounts, baseline permissions must stay consistent and drift must be auto-remediated. Which design?",
+              "options": [
+                "SCPs with Config rules and SSM remediation",
+                "A Lambda rewriting user policies nightly",
+                "IAM policies re-applied to roles by a weekly script",
+                "Permission boundaries reviewed each sprint"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "SCPs set the account-level guardrail, organization Config rules detect drift continuously, and SSM Automation remediation returns resources to baseline without scheduled guesswork.",
+              "optionReasons": [
+                "Correct: prevention, detection, and automated correction combine into one control loop.",
+                "Wrong: nightly rewrites fight users and lose track of what changed.",
+                "Wrong: weekly scripts leave days of drift and depend on hand-maintained lists.",
+                "Wrong: manual boundary reviews neither detect nor correct continuously."
+              ],
+              "source": "AWS docs - AWS Config rules and Systems Manager Automation"
+            },
+            {
+              "prompt": "Thirty accounts need one controlled egress point to on-premises networks. Which placement?",
+              "options": [
+                "A Direct Connect gateway in every workload account",
+                "One NAT gateway per VPC with shared routes",
+                "A TGW in a network account with VPC attachments",
+                "A peering mesh from every VPC to an egress VPC"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A transit gateway in a dedicated network account is attached by every VPC and by the Direct Connect gateway, giving one policy point and transitive routing.",
+              "optionReasons": [
+                "Wrong: one gateway per account fragments the hybrid path per account.",
+                "Wrong: per-VPC NAT gateways multiply cost and scatter egress control.",
+                "Correct: the central hub scales and centralizes route and egress policy.",
+                "Wrong: a peering mesh multiplies connections and has no transitive routing."
+              ],
+              "source": "AWS docs - Transit Gateway reference architectures"
+            },
+            {
+              "prompt": "Which service gives users one sign-in for AWS accounts with group-based access?",
+              "options": [
+                "AWS IAM Identity Center",
+                "Amazon Cognito user pools",
+                "AWS Directory Service Simple AD",
+                "IAM users with rotated access keys"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Identity Center is the Organizations-integrated SSO: one sign-in, permission sets per account, assignment by directory group.",
+              "optionReasons": [
+                "Correct: Identity Center federates directory groups into permission sets across accounts.",
+                "Wrong: Cognito is for application end users, not AWS account access.",
+                "Wrong: Simple AD is a directory service, not the AWS account sign-in fabric.",
+                "Wrong: per-account IAM users are exactly the pattern Identity Center replaces."
+              ],
+              "source": "AWS docs - AWS IAM Identity Center"
+            },
+            {
+              "prompt": "One VPC subnet must be used by two accounts without rebuilding it. Which mechanism?",
+              "options": [
+                "VPC peering with a duplicated route table",
+                "Copying the CloudFormation template per account",
+                "Sharing through AWS Resource Access Manager",
+                "An SCP permitting CreateVpc everywhere"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "RAM shares the subnet from its owning account to specific accounts or the organization; the network stays single-provisioned and centrally governed.",
+              "optionReasons": [
+                "Wrong: peering connects networks, it does not share one subnet.",
+                "Wrong: template copies create duplicates with drift between them.",
+                "Correct: RAM shares network resources across accounts in place.",
+                "Wrong: an SCP permits actions; it shares nothing."
+              ],
+              "source": "AWS docs - AWS Resource Access Manager"
+            },
+            {
+              "prompt": "Member accounts must not be able to delete the organization's CloudTrail records. Which design?",
+              "options": [
+                "VPC Flow Logs streamed to the security account",
+                "CloudTrail Lake enabled in each member account",
+                "A trail per account copied nightly by a scheduled script",
+                "An org trail to a bucket that denies deletion"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "An organization trail delivers log files to a central log-archive bucket whose policy denies delete and overwrite for member principals, making tampering structurally impossible.",
+              "optionReasons": [
+                "Wrong: flow logs cover network metadata, not API activity history.",
+                "Wrong: per-account Lake deployments scatter the evidence members could alter.",
+                "Wrong: nightly copies lag and can be disabled at the source.",
+                "Correct: central delivery plus a delete-deny bucket policy makes logs tamper-resistant."
+              ],
+              "source": "AWS docs - Creating an organization trail"
+            },
+            {
+              "prompt": "Guardrails must stop resource creation in non-approved Regions automatically in every account, including future ones. Which?",
+              "options": [
+                "Config rules deployed to every Region",
+                "Tag policies blocking noncompliant Regions",
+                "A custom SCP attached manually to each new account",
+                "Control Tower preventive guardrail for Regions"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Control Tower region-restriction guardrails are preventive SCPs applied automatically to enrolled accounts, so newly vended accounts inherit the restriction with drift detection included.",
+              "optionReasons": [
+                "Wrong: Config rules detect compliance, they do not prevent creation.",
+                "Wrong: tag policies govern tags, not region selection.",
+                "Wrong: hand-attached SCPs drift and miss accounts created outside the process.",
+                "Correct: the guardrail is preventive and applies to every enrolled and future account."
+              ],
+              "source": "AWS docs - Control Tower preventive guardrails"
+            },
+            {
+              "prompt": "New accounts must land in the right OU with baseline networking, SSO assignment, and guardrails already applied. Which mechanism?",
+              "options": [
+                "A StackSet run manually in each new account",
+                "Organizations CreateAccount API from a Lambda",
+                "Manual creation with an OU checklist",
+                "Control Tower Account Factory with guardrails"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Account Factory vends fully wired accounts: correct OU placement, network configuration, Identity Center enrollment, and guardrail coverage in one operation.",
+              "optionReasons": [
+                "Wrong: StackSets deploy payloads but do not create or classify accounts.",
+                "Wrong: the raw API creates a bare account with no OU or baseline automation.",
+                "Wrong: manual steps are the drift and omission problem Account Factory solves.",
+                "Correct: Account Factory is the vetted vending path with baseline wiring."
+              ],
+              "source": "AWS docs - Control Tower Account Factory"
+            },
+            {
+              "prompt": "Which account should store centralized logs so members cannot alter them?",
+              "options": [
+                "Every workload account individually",
+                "The management account for convenience",
+                "A dedicated log archive account",
+                "The shared services account with roles"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The log archive account exists precisely to hold organization trails and flow logs under policies member accounts have no rights to change.",
+              "optionReasons": [
+                "Wrong: per-account storage is what members can alter.",
+                "Wrong: the management account hosts organization governance, not evidence storage.",
+                "Correct: log archive is the tamper-resistant destination by design.",
+                "Wrong: shared services is for tooling, not immutable evidence."
+              ],
+              "source": "AWS docs - AWS Control Tower core accounts"
+            },
+            {
+              "prompt": "Two hundred users need per-team access to 40 accounts that follows directory group changes. Which design?",
+              "options": [
+                "IAM users created per engineer per account",
+                "Permission sets assigned to directory groups",
+                "One shared admin role with personal policies",
+                "Nightly CSV sync into IAM roles"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Group-based assignment means HR or directory group membership changes flow through automatically; nothing is keyed to individuals.",
+              "optionReasons": [
+                "Wrong: per-account users multiply offboarding risk and never follow groups.",
+                "Correct: group assignment makes identity changes propagate without rework.",
+                "Wrong: a shared role destroys individual accountability.",
+                "Wrong: CSV syncs are manual copies that drift from the directory."
+              ],
+              "source": "AWS docs - Assigning permission sets"
+            },
+            {
+              "prompt": "An SCP must restrict only non-production accounts. Where is it attached?",
+              "options": [
+                "On the organization root",
+                "On every member account directly",
+                "On the non-production OU",
+                "On the management account"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Attaching to the non-production OU scopes the filter to exactly that subtree; root or per-account attachment either overreaches or scatters.",
+              "optionReasons": [
+                "Wrong: the root OU would apply it to the entire organization.",
+                "Wrong: per-account attachment works but is unmaintainable at scale.",
+                "Correct: the OU attachment scopes the policy to that subtree only.",
+                "Wrong: the management account is a single account, not the target set."
+              ],
+              "source": "AWS docs - Attaching SCPs"
+            },
+            {
+              "prompt": "Chargeback by team requires per-account spend, tag-based allocation, and budgets per OU. Which design?",
+              "options": [
+                "Monthly Cost Explorer CSV exports delivered to a shared bucket",
+                "Tag policies plus Config rules for tag compliance",
+                "One budget per IAM user with SNS alerts",
+                "Consolidated billing with cost allocation tags and budgets"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "The payer account already aggregates all usage; activating cost allocation tags feeds breakdowns by tag, and OU-scoped budgets give each team its own threshold and alerts.",
+              "optionReasons": [
+                "Wrong: exported CSVs are manual snapshots with no enforcement or alerts.",
+                "Wrong: compliance rules fix tagging but produce no cost breakdown by themselves.",
+                "Wrong: budgets per user do not map to accounts or teams and multiply overhead.",
+                "Correct: payer aggregation plus tags plus OU budgets is the chargeback stack."
+              ],
+              "source": "AWS docs - Cost allocation tags and AWS Budgets"
+            },
+            {
+              "prompt": "Root access in member accounts must remain usable only for emergencies and be monitored. Which design?",
+              "options": [
+                "Root with hardware MFA and alerts on its usage",
+                "A permissions boundary attached to root",
+                "Account password policy applied to root",
+                "An SCP denying every action for the root principal"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Root cannot be eliminated, so the professional answer is hardening plus detection: hardware MFA, no access keys, and CloudWatch alarms on any root sign-in or API use.",
+              "optionReasons": [
+                "Correct: harden root and alert on every use; that is the break-glass pattern.",
+                "Wrong: permissions boundaries apply to roles, not the root user.",
+                "Wrong: account password policies do not govern the root login.",
+                "Wrong: denying all root actions removes emergency recovery capability entirely."
+              ],
+              "source": "AWS docs - Securing the root user"
+            }
+          ]
+        },
+        {
+          "title": "Determine cost optimization and visibility strategies",
+          "overview": "Consolidated billing, Cost Explorer, budgets, CUR, cost allocation tags, rightsizing, purchasing models, and storage tiering as an intentional cost program.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-professional-02/solutions-architect-professional-02-domain1.html",
+          "doc_label": "AWS docs: SAP-C02 Domain 1 Task 1.5 - Cost optimization and visibility",
+          "est_minutes": 30,
+          "tasks": [
+            "Activate cost allocation tags and deliver the Cost and Usage Report to S3",
+            "Right-size an underutilized fleet using Compute Optimizer and CloudWatch metrics",
+            "Model a Savings Plans commitment against a steady-state baseline"
+          ],
+          "content": "**What this is and why it matters:** Cost questions at the professional level are never about the cheapest line item - they are about visibility first, then levers in the right order, then commitments only once the baseline is understood. A candidate who buys discounts before rightsizing answers these questions backwards.\n\n**Decision rules a candidate must hold:**\n- **Visibility stack:** consolidated billing in the management account; Cost Explorer for interactive historical and forecast analysis; budgets for thresholds and forecast-based alerts; the Cost and Usage Report as the granular dataset for custom analysis; cost allocation tags to split shared cost by team or product; Organizations tag policies to keep tagging consistent.\n- **The lever order:** eliminate waste first (idle, unattached, forgotten), then right-size with metric evidence, then match the purchasing model to the workload shape, then tier and archive data. Committing before knowing the baseline is the classic exam trap.\n- **Purchasing models:** On-Demand for variable or short-lived work; Spot for interruptible fault-tolerant batches at the deepest discount; Savings Plans for steady baselines, with Compute Savings Plans covering family, size, OS, and Region flexibility; RIs for pinned capacity; Dedicated Hosts where licensing demands per-core visibility.\n- **Storage tiering:** Intelligent-Tiering when access patterns are unknown; lifecycle rules to IA and archive tiers on known cold data; the retrieval-cost trade-off between Glacier tiers and the stated latency need.\n- **Data transfer:** CloudFront caching with private origins cuts origin egress; VPC endpoints cut NAT data-processing charges; keeping chatty tiers in one Region cuts inter-Region transfer.\n- **Serverless economics:** Lambda bills per millisecond of duration times memory; Power Tuning finds the memory sweet spot; provisioned concurrency is a fixed cost that only pays for predictable floors.\n\n**Worked example:** A company with a 24/7 fault-tolerant batch fleet on m6i.4xlarge: eliminate idle volumes flagged by Config rules, take Compute Optimizer's downsize recommendations using a full metric month, then purchase a three-year Compute Savings Plan sized to the new baseline, and route the remaining spiky overflow to Spot with an interruption-aware scheduler.\n\n**Exam traps:**\n- Buying reservations before rightsizing - the commitment fossilizes the waste.\n- Proposing Spot for a workload the scenario describes as uninterrupted or stateful.\n- Choosing Glacier Deep Archive when the stated retrieval need is minutes.\n- Assuming budget alerts predict spend - only forecast-based budgets do that.\n- Suggesting dedicated instances for per-core licensing - hosts expose cores, instances do not.\n- Ignoring data transfer as a cost lever when egress dominates the bill.",
+          "questions": [
+            {
+              "prompt": "Which tool visualizes historical spend by service, account, and tag over time?",
+              "options": [
+                "AWS Cost Explorer",
+                "AWS Config compliance dashboards",
+                "Amazon CloudWatch billing dashboards",
+                "The monthly invoice console page"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Cost Explorer is the interactive analysis interface over your usage and cost data, filterable and groupable by service, account, tag, and time.",
+              "optionReasons": [
+                "Correct: Cost Explorer is the spend analysis and forecasting tool.",
+                "Wrong: Config dashboards show compliance posture, not cost.",
+                "Wrong: CloudWatch shows operational metrics, with billing limited to a single charge metric.",
+                "Wrong: the invoice shows one month's totals without dimensional analysis."
+              ],
+              "source": "AWS docs - AWS Cost Explorer"
+            },
+            {
+              "prompt": "An alert is needed when FORECASTED monthly spend crosses a threshold before the month ends. Which?",
+              "options": [
+                "Cost Explorer anomaly alerts after charges",
+                "A budget with a forecasted-spend alert",
+                "A service quota threshold on the account",
+                "A CloudWatch alarm on the billing metric"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Budgets can evaluate the forecasted spend of the period and fire early, while billing alarms and anomaly detection react to charges that have already accrued.",
+              "optionReasons": [
+                "Wrong: anomaly detection flags unusual spend after it appears.",
+                "Correct: forecast-based budgets fire before the spend is realized.",
+                "Wrong: service quotas govern API and resource limits, not spend.",
+                "Wrong: the billing alarm triggers on actual accrued charges, not forecasts."
+              ],
+              "source": "AWS docs - AWS Budgets"
+            },
+            {
+              "prompt": "Spend must be split by product across three accounts with org-wide tag consistency. Which design?",
+              "options": [
+                "Account-level budgets without tag granularity",
+                "IAM deny rules for untagged creates plus spreadsheets",
+                "Config tag rules and emailed compliance screenshots",
+                "Tag policies, cost allocation tags, and the CUR"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Organizations tag policies standardize tag keys, cost allocation tags unlock those keys for billing breakdowns, and the CUR gives the granular dataset for product-level analysis.",
+              "optionReasons": [
+                "Wrong: per-account budgets cannot split shared cost inside an account.",
+                "Wrong: IAM conditions help creation hygiene but produce no allocation report.",
+                "Wrong: screenshots are evidence, not a repeatable cost data pipeline.",
+                "Correct: enforce the tag schema, activate it for billing, analyze in the CUR."
+              ],
+              "source": "AWS docs - Cost and Usage Report"
+            },
+            {
+              "prompt": "A 24/7 fault-tolerant batch fleet needs the best rate over three years with family and Region flexibility. Which?",
+              "options": [
+                "Reserved Instances pinned to one instance size",
+                "Dedicated Hosts to lower licensing cost",
+                "All Spot Instances for the entire fleet",
+                "A 3-year Compute Savings Plan with no upfront"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Compute Savings Plans discount usage across families, sizes, OS, and Regions, matching a flexible steady fleet; pinned RIs over-constrain and Spot alone violates the uninterrupted requirement.",
+              "optionReasons": [
+                "Wrong: size-pinned reservations waste flexibility the workload actually has.",
+                "Wrong: hosts address licensing, not rate optimization for this general fleet.",
+                "Wrong: an all-Spot fleet cannot guarantee uninterrupted batch runs.",
+                "Correct: the broadest commitment discount with the flexibility this fleet needs."
+              ],
+              "source": "AWS docs - Savings Plans"
+            },
+            {
+              "prompt": "S3 data totals 500 TB with unknown access patterns and minutes-tolerant retrieval. Which design?",
+              "options": [
+                "Glacier Deep Archive for all objects at creation time",
+                "S3 Intelligent-Tiering plus lifecycle transitions",
+                "S3 One Zone-IA for all objects at upload",
+                "S3 Standard with versioning and no lifecycle"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Intelligent-Tiering moves objects automatically as access changes with no retrieval fees, and lifecycle rules can progressive-transition known-cold data further down.",
+              "optionReasons": [
+                "Wrong: Deep Archive retrieval takes hours, breaking the minutes requirement.",
+                "Correct: automatic tiering fits unknown patterns; lifecycle extends the savings.",
+                "Wrong: One Zone-IA trades durability and adds retrieval fees before patterns are known.",
+                "Wrong: Standard-only with no lifecycle leaves 500 TB at the highest rate forever."
+              ],
+              "source": "AWS docs - S3 Intelligent-Tiering"
+            },
+            {
+              "prompt": "Where does an organization see one bill covering all member accounts?",
+              "options": [
+                "Budget dashboards inside each OU",
+                "Separate invoices per account summed by a finance script",
+                "Consolidated billing in the management account",
+                "Cost Explorer in the security account only"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Consolidated billing rolls every member's usage into one management-account invoice, with organization-wide volume discounts applied automatically.",
+              "optionReasons": [
+                "Wrong: budgets are account-level instruments, not OU dashboards.",
+                "Wrong: finance scripts rebuild what consolidation already provides.",
+                "Correct: the management account issues the single consolidated invoice.",
+                "Wrong: the security account has no special billing view."
+              ],
+              "source": "AWS docs - Consolidated billing"
+            },
+            {
+              "prompt": "Two hundred instances run only on weekdays, 9 to 5. What is the simplest cost lever?",
+              "options": [
+                "3-year reservations for all two hundred",
+                "Memory right-sizing with no schedule change",
+                "Spot conversion without interruption handling",
+                "Scheduled stop and start with EventBridge"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The dominant waste is the 128 off-hours per week; scheduled stop and start removes them immediately, while reservations would pay for idle time.",
+              "optionReasons": [
+                "Wrong: reservations still bill through nights and weekends.",
+                "Wrong: right-sizing trims the hours you keep but pays for all 168.",
+                "Wrong: Spot conversion saves less than stopping and adds interruption risk.",
+                "Correct: eliminating off-hours usage is the highest-yield first move."
+              ],
+              "source": "AWS docs - Amazon EC2 scheduled instances guidance"
+            },
+            {
+              "prompt": "EBS volumes show low IOPS and low CPU for months. What is the correct first action?",
+              "options": [
+                "Take a snapshot and delete every low-CPU volume immediately",
+                "Upgrade to io2 for better cost per IOPS",
+                "Downgrade all volumes to the smallest gp3 size",
+                "Review Compute Optimizer and CloudWatch, then downsize"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Evidence first: Compute Optimizer plus a full metric window proves the safe new size, avoiding both the destructive shortcut and the wrong-direction io2 move.",
+              "optionReasons": [
+                "Wrong: deleting on CPU alone destroys data with unexamined I/O patterns.",
+                "Wrong: io2 raises cost; it is for IOPS-hungry workloads, not savings.",
+                "Wrong: blanket downgrades break volumes whose burst needs were unseen.",
+                "Correct: metric-backed rightsizing is the safe, evidence-driven path."
+              ],
+              "source": "AWS docs - AWS Compute Optimizer"
+            },
+            {
+              "prompt": "A global static site has heavy egress costs; origins must stay private. Which design cuts egress cost?",
+              "options": [
+                "Global Accelerator endpoints for static assets",
+                "Route 53 latency routing to more Regions",
+                "CloudFront caching with private S3 origins via OAC",
+                "A bucket replica in every Region with latency-based local reads"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "CloudFront serves cached objects from edge locations at a fraction of origin egress rates, and origin access control keeps the S3 bucket private while the CDN fetches it.",
+              "optionReasons": [
+                "Wrong: Global Accelerator accelerates traffic but caches nothing, so origin egress remains.",
+                "Wrong: more regions multiply data and transfer rather than reduce it.",
+                "Correct: edge caching moves the delivery cost far below direct S3 egress.",
+                "Wrong: replicas add storage and cross-Region replication cost while egress persists."
+              ],
+              "source": "AWS docs - Origin access control for CloudFront"
+            },
+            {
+              "prompt": "A commercial database is licensed per core and must move to EC2 under BYOL. Which placement?",
+              "options": [
+                "BYOL on Dedicated Hosts for the licensed database",
+                "Spot capacity for the licensed database servers",
+                "License-included On-Demand instances everywhere",
+                "Dedicated Instances for every server in the account"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Per-core BYOL terms require visible socket and core counts, which Dedicated Hosts expose; the rest of the estate stays on standard instances to avoid paying for visibility it does not need.",
+              "optionReasons": [
+                "Correct: hosts expose core topology for per-core license compliance.",
+                "Wrong: Spot adds interruption exposure to a system whose licensing needs stability.",
+                "Wrong: license-included pricing ignores the existing licenses entirely.",
+                "Wrong: dedicated instances isolate hosts but do not expose core counts."
+              ],
+              "source": "AWS docs - Dedicated Hosts for licensing"
+            },
+            {
+              "prompt": "Which service recommends better-fit instance types from utilization metrics at no extra charge?",
+              "options": [
+                "AWS Compute Optimizer",
+                "Amazon QuickSight dashboards",
+                "Cost Explorer reservation reports",
+                "AWS Config compliance reports"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Compute Optimizer analyzes utilization and recommends right-sized, better-fit instance families across compute, EBS, and Lambda.",
+              "optionReasons": [
+                "Correct: Compute Optimizer is the free right-sizing recommendation service.",
+                "Wrong: QuickSight visualizes data you bring to it; it recommends nothing.",
+                "Wrong: Cost Explorer reports commitment coverage, not utilization fit.",
+                "Wrong: Config evaluates configuration compliance, not performance fit."
+              ],
+              "source": "AWS docs - AWS Compute Optimizer"
+            },
+            {
+              "prompt": "A Lambda function's costs are high but traffic is spiky and unpredictable. Best cost action?",
+              "options": [
+                "Power Tuning to right-size memory and duration",
+                "Provisioned concurrency on every version",
+                "Increasing timeouts to absorb retry bursts",
+                "Migrating the function to a persistent EC2 worker pool"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Lambda bills memory times duration; Power Tuning finds the memory setting with the best price-per-performance, while provisioned concurrency adds fixed cost that unpredictable traffic cannot amortize.",
+              "optionReasons": [
+                "Correct: memory and duration are the only real Lambda cost dials; tune them first.",
+                "Wrong: provisioned concurrency bills continuously for a floor traffic never holds.",
+                "Wrong: longer timeouts change failure behavior, not the cost equation.",
+                "Wrong: EC2 pools reintroduce idle capacity that serverless eliminated."
+              ],
+              "source": "AWS docs - Lambda Power Tuning"
+            },
+            {
+              "prompt": "Which pricing model gives the deepest discount for interruptible, fault-tolerant work?",
+              "options": [
+                "Amazon EC2 Spot Instances",
+                "Savings Plans with one-year no upfront",
+                "Reserved Instances with all upfront",
+                "Dedicated Hosts"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Spot carries the largest discount because it uses spare capacity with interruption notice - exactly the trade a fault-tolerant, interruptible workload can accept.",
+              "optionReasons": [
+                "Correct: Spot buys spare capacity at the deepest available discount.",
+                "Wrong: a one-year plan is a smaller commitment discount, not the deepest rate.",
+                "Wrong: reservations and plans discount committed capacity, far less than Spot.",
+                "Wrong: Dedicated Hosts price physical servers for licensing, not discounts."
+              ],
+              "source": "AWS docs - Amazon EC2 Spot Instances"
+            },
+            {
+              "prompt": "Spend must drop about 40 percent without redesigning. In which order should the levers run?",
+              "options": [
+                "Buy three-year commitments first, then inspect utilization",
+                "Spot for all workloads plus reservations everywhere",
+                "Disable monitoring to reduce auxiliary charges",
+                "Rightsizing, Savings Plans, then lifecycle tiering"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Waste removal and rightsizing set the true baseline, commitments then lock the best rate on that baseline, and lifecycle tiering trims storage - the other orders either over-commit or contradict themselves.",
+              "optionReasons": [
+                "Wrong: committing before measuring freezes yesterday's waste for three years.",
+                "Wrong: Spot everywhere plus reservations everywhere is self-contradictory.",
+                "Wrong: monitoring costs are trivial and losing visibility blocks the whole program.",
+                "Correct: measure, then commit, then tier - each step builds on the last."
+              ],
+              "source": "AWS docs - AWS cost optimization pillar"
+            },
+            {
+              "prompt": "Idle EIPs, unused load balancers, and old volumes keep accruing cost. Which enforcement design?",
+              "options": [
+                "Budget alerts without remediation steps",
+                "Config rules with auto-remediation for idle resources",
+                "Quota increases to absorb the extra usage",
+                "Monthly spreadsheet reviews performed manually by the finance team"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Config rules detect the idle resources continuously and SSM Automation remediation releases or archives them, replacing a monthly human ritual with a continuous control loop.",
+              "optionReasons": [
+                "Wrong: alerts inform but do nothing; the resources stay billed.",
+                "Correct: continuous detection plus automated cleanup stops the accrual.",
+                "Wrong: raising quotas increases spend rather than addressing it.",
+                "Wrong: monthly reviews let waste compound between cycles and depend on effort."
+              ],
+              "source": "AWS docs - AWS Config managed rules for cost"
             }
           ]
         }
