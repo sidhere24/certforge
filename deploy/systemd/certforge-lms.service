@@ -1,0 +1,62 @@
+# ===========================================================================
+#  CertForge LMS - systemd unit (the NO-DOCKER alternative)
+#
+#  The app has zero dependencies, so if you would rather skip Docker entirely,
+#  run it straight from systemd. This replaces BOTH things you had to hand-roll
+#  on Windows: the scheduled task AND the watchdog. `Restart=always` is the
+#  whole watchdog, natively.
+#
+#  Install:
+#      sudo cp deploy/systemd/certforge-lms.service /etc/systemd/system/
+#      sudo systemctl daemon-reload
+#      sudo systemctl enable --now certforge-lms
+#
+#  This assumes:
+#      - the project lives at /opt/certforge     (chown -R ubuntu:ubuntu)
+#      - Node 24 is at /usr/bin/node             (NodeSource or nvm symlink)
+#      - /opt/certforge/.env exists and is chmod 600
+# ===========================================================================
+
+[Unit]
+Description=CertForge LMS
+Documentation=file:///opt/certforge/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/certforge
+
+# Every LMS_* / PORT / HOST setting, including LMS_SECRET.
+# Keep this file mode 0600 - it holds secrets.
+EnvironmentFile=/opt/certforge/.env
+
+# HOST is deliberately NOT forced here. Environment= and EnvironmentFile= have
+# subtle precedence rules, and this unit must never accidentally expose the app.
+# server.js already defaults to 127.0.0.1, and .env.example ships that value.
+# With the Cloudflare Tunnel on the same host, loopback is correct and nothing
+# is exposed. Only change it if you deliberately front this with your own proxy.
+ExecStart=/usr/bin/node server.js
+
+# The watchdog you had to build by hand on Windows.
+Restart=always
+RestartSec=5
+
+# Graceful shutdown: can exit on SIGTERM and run its native cleanup.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Modest hardening. The app writes only to its own data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/certforge/data /opt/certforge/backups
+
+StandardOutput=append:/var/log/certforge.log
+StandardError=append:/var/log/certforge.log
+
+[Install]
+WantedBy=multi-user.target

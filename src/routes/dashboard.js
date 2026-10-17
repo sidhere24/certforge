@@ -1,0 +1,310 @@
+// Home ("Today") bento dashboard, plus the detailed "Insights" study-core page.
+
+import { countUsers, currentUser } from '../auth.js';
+import { all, get } from '../db.js';
+import {
+  activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges,
+  enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix, lastPositionedLesson,
+  lessonStats, listCourses, nextSession, pacing, recentAttempts, recentPracticeResults, scoreTrend, streak,
+  weakestDomains,
+} from '../queries.js';
+import { escapeHtml, relativeTime, sendHtml, truncate } from '../util.js';
+import {
+  activityHeatmap, badgeGrid, continueCard, domainBars, habitMatrixHtml, jumpRow, passingComparison,
+  readinessRing, scoreSparkline, sessionCountdown, streakChart,
+} from '../components.js';
+import { badge, emptyState, layout, pageHeader, progressBar, statCard } from '../views.js';
+
+const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
+
+function todayMinutes(userId) {
+  const s = activitySeries(userId, 1);
+  return s.length ? s[0].minutes : 0;
+}
+
+function primaryCourse(user) {
+  const enrolled = enrollmentsFor(user.id);
+  if (enrolled.length) return enrolled[0];
+  const all_ = listCourses();
+  return all_.length ? all_[0] : null;
+}
+
+export function registerDashboardRoutes(router) {
+  router.get('/', (req, res) => {
+    const user = currentUser(req);
+    if (!user) return renderLanding(req, res);
+    return renderToday(req, res, user);
+  });
+
+  router.get('/progress', (req, res) => {
+    const user = currentUser(req);
+    if (!user) return renderLanding(req, res);
+    return renderInsights(req, res, user);
+  });
+}
+
+function renderLanding(req, res) {
+  const courses = listCourses();
+  const hasUsers = countUsers() > 0;
+  const cards = courses.slice(0, 6).map((c) => `
+    <a class="course-card" href="/courses/${encodeURIComponent(c.slug)}">
+      <div class="course-card-top">
+        ${c.exam_code ? badge(c.exam_code, 'exam') : badge('Track', 'neutral')}
+        ${c.workload_hours ? `<span class="muted small">${c.workload_hours}h</span>` : ''}
+      </div>
+      <h3>${escapeHtml(c.title)}</h3>
+      <p class="muted">${escapeHtml(truncate(c.summary, 120))}</p>
+      <div class="course-card-meta"><span>${c.module_count} modules</span><span>${c.lesson_count} lessons</span><span>${c.question_count} questions</span></div>
+    </a>`).join('\n');
+
+  const content = `
+    <section class="hero">
+      <h1>Study smarter, track everything</h1>
+      <p class="lead">A self-hosted LMS for Microsoft certification tracks: structured lessons, hands-on labs, exam-style questions with explanations, spaced-repetition recall and readiness tracking across every exam domain.</p>
+      <div class="hero-actions">
+        ${hasUsers
+          ? '<a class="btn btn-primary" href="/login">Sign in</a><a class="btn btn-ghost" href="/register">Create account</a>'
+          : '<a class="btn btn-primary" href="/register">Create the first account</a>'}
+        <a class="btn btn-ghost" href="/catalog">Browse library</a>
+      </div>
+    </section>
+    <div class="grid-cards">${cards}</div>`;
+  sendHtml(res, layout({ title: 'Home', user: null, active: 'today', content }));
+}
+
+function renderToday(req, res, user) {
+  const url = new URL(req.url, 'http://localhost');
+  const course = primaryCourse(user);
+  const s = lessonStats(user.id);
+  const today = todayMinutes(user.id);
+  const due = flashcardDueCount(user.id);
+  const streakDays = streak(user.id);
+
+  const domains = course ? domainReadiness(user.id, course.id) : [];
+  const overall = domains.length ? Math.round(domains.reduce((a, d) => a + d.readiness, 0) / domains.length)
+    : (course ? Math.round(courseProgress(user.id, course.id).pct) : 0);
+  const accuracies = domains.filter((d) => d.accuracy != null).map((d) => d.accuracy);
+  const avgAccuracy = accuracies.length ? Math.round(accuracies.reduce((a, b) => a + b, 0) / accuracies.length) : null;
+  const mastered = domains.filter((d) => d.readiness >= 75).length;
+  const pace = course ? pacing(user.id, course.id) : null;
+  const steps = course ? nextSession(user.id, course.id, 3) : [];
+  const weak = course ? weakestDomains(user.id, course.id, 3) : [];
+  const prefs = getPrefs(user.id);
+
+  // FIX 8: Activity heatmap, badges, score trend
+  const heatmapData = activityHeatmapData(user.id);
+  const badges = earnedBadges(user.id);
+  const scoreTrendData = scoreTrend(user.id, 10);
+  const recentResults = recentPracticeResults(user.id, 5);
+
+  // FIX 9: Continue studying, session countdown, widget prefs
+  const continueLesson = lastPositionedLesson(user.id);
+  const widgetPrefs = getWidgetPrefs(user.id);
+
+  const jump = jumpRow([
+    { label: 'Day streak', value: `${streakDays}`, hint: 'days in a row', href: '/progress' },
+    { label: 'Logged today', value: `${today}m`, hint: `target ${pace ? pace.requiredDaily : 0}h/day`, href: '/progress' },
+    { label: 'Lessons', value: `${s.done}/${s.total}`, hint: 'complete', href: '/progress' },
+    { label: 'Cards due', value: `${due}`, hint: 'in recall', href: '/flashcards' },
+  ]);
+
+  const habits = habitMatrix(user.id, 7);
+
+  const firstStep = steps.length ? steps[0] : null;
+  // Goal gradient: nearest unmastered domain with incomplete lessons.
+  let milestone = '';
+  if (domains.length) {
+    const target = domains.find((d) => d.readiness < 75 && d.done < d.lessons);
+    if (target) {
+      const left = target.lessons - target.done;
+      milestone = `${left} lesson${left !== 1 ? 's' : ''} until ${escapeHtml(target.label)} mastery`;
+    }
+  }
+  const microbreak = today >= 20 ? `
+    <div class="microbreak">
+      <div><span class="microbreak-title">Time for a microbreak?</span></div>
+      <div class="microbreak-body">You've logged ${today} min today. Step away for 60 seconds — look 20 feet away, stretch, then come back fresh.</div>
+    </div>` : '';
+
+  // FIX 9: Widget visibility toggles
+  const widgetToggles = `
+    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem" role="group" aria-label="Dashboard widgets">
+      <button class="widget-toggle${widgetPrefs.continue === false ? ' is-off' : ''}" data-widget="continue" aria-pressed="${widgetPrefs.continue !== false}">Continue</button>
+      <button class="widget-toggle${widgetPrefs.heatmap === false ? ' is-off' : ''}" data-widget="heatmap" aria-pressed="${widgetPrefs.heatmap !== false}">Heatmap</button>
+      <button class="widget-toggle${widgetPrefs.badges === false ? ' is-off' : ''}" data-widget="badges" aria-pressed="${widgetPrefs.badges !== false}">Badges</button>
+      <button class="widget-toggle${widgetPrefs.results === false ? ' is-off' : ''}" data-widget="results" aria-pressed="${widgetPrefs.results !== false}">Results</button>
+    </div>`;
+
+  const continueHtml = widgetPrefs.continue !== false ? continueCard(continueLesson) : '';
+  const heatmapHtml = widgetPrefs.heatmap !== false ? `
+    <section class="panel span-6" id="widget-heatmap">
+      <h2>Activity <span class="muted small">· last 365 days</span></h2>
+      ${activityHeatmap(heatmapData)}
+    </section>` : '';
+  const badgesHtml = widgetPrefs.badges !== false ? `
+    <section class="panel span-6" id="widget-badges">
+      <h2>Achievements</h2>
+      ${badgeGrid(badges)}
+    </section>` : '';
+  const resultsHtml = widgetPrefs.results !== false && recentResults.length ? `
+    <section class="panel span-6" id="widget-results">
+      <h2>Recent practice results</h2>
+      <div class="recent-results">
+        ${recentResults.map((r) => `
+          <div class="rr-item">
+            <span class="mono">${r.score}/${r.total}</span>
+            <span class="muted small">${escapeHtml(r.exam_code || '')}</span>
+            <span class="muted small" style="margin-left:auto">${escapeHtml(relativeTime(r.created_at))}</span>
+          </div>`).join('')}
+      </div>
+      ${scoreSparkline(scoreTrendData)}
+    </section>` : '';
+
+  const content = `
+    ${pageHeader(`Welcome back, ${user.name || user.email}`, 'Your cockpit for today.')}
+    ${url.searchParams.get('err') ? `<div class="flash flash-err">${escapeHtml(url.searchParams.get('err'))}</div>` : ''}
+    ${microbreak}
+    ${widgetToggles}
+    ${continueHtml}
+    ${firstStep ? `
+    <div class="start-now is-action">
+      <div class="start-now-head">
+        <h2>Start now</h2>
+        <span class="start-now-milestone">${escapeHtml(milestone || 'Keep the streak going')}</span>
+      </div>
+      <div>
+        <span class="muted small">${escapeHtml(firstStep.reason)}</span>
+        <h3 style="margin:.25rem 0">${escapeHtml(firstStep.lessonTitle)}</h3>
+        <p class="muted small">${escapeHtml(firstStep.moduleTitle)} · ${firstStep.estMinutes ? firstStep.estMinutes + ' min' : 'self-paced'}</p>
+      </div>
+      <div class="start-now-actions">
+        <a class="btn btn-primary" href="/lessons/${firstStep.lessonId}">Start lesson</a>
+        ${steps.length > 1 ? `<a class="btn btn-ghost" href="/lessons/${steps[1].lessonId}">Open step 2</a>` : ''}
+        <a class="btn btn-ghost" href="/catalog">Browse library</a>
+      </div>
+    </div>` : ''}
+    ${jump}
+    <div class="bento">
+      <section class="panel span-3">
+        <h2>Readiness</h2>
+        ${readinessRing(overall, [
+          { label: 'Lessons done', value: `${s.done}/${s.total}` },
+          { label: 'Quiz accuracy', value: avgAccuracy == null ? '—' : `${avgAccuracy}%` },
+          { label: 'Domains on track', value: domains.length ? `${mastered}/${domains.length}` : '—' },
+        ])}
+        ${avgAccuracy != null ? passingComparison(avgAccuracy, course?.passing_score || 70) : ''}
+        ${weak.filter((d) => d.errorRate != null).length ? `<p class="muted small" style="margin-top:.6rem">Weakest: ${weak.filter((d) => d.errorRate != null).map((d) => `${escapeHtml(d.label)} (${d.errorRate}% wrong)`).join(' · ')}</p>` : ''}
+      </section>
+
+      <section class="panel span-3">
+        <h2>Exam domains</h2>
+        ${domainBars(domains)}
+      </section>
+
+      <section class="panel span-6">
+        <h2>Daily habits <span class="muted small">· last 7 days</span></h2>
+        ${habitMatrixHtml(habits, { interactive: true })}
+        <p class="muted small" style="margin-top:.6rem">Click a cell to check in. Habits feed your streak.</p>
+      </section>
+
+      ${heatmapHtml}
+      ${badgesHtml}
+      ${resultsHtml}
+    </div>
+    ${sessionCountdown(continueLesson)}
+    <script src="/assets/app.js" defer></script>`;
+
+  sendHtml(res, layout({ title: 'Today', user, active: 'today', content }));
+}
+
+function renderInsights(req, res, user) {
+  const enrolled = enrollmentsFor(user.id);
+  const s = lessonStats(user.id);
+  const today = todayMinutes(user.id);
+  const prefs = getPrefs(user.id);
+
+  const courseRows = enrolled.map((c) => {
+    const p = courseProgress(user.id, c.id);
+    const tree = courseTree(c.id, user.id);
+    const modules = tree.map((m) => `
+      <tr>
+        <td>${escapeHtml(m.title)}</td>
+        <td class="mono">${m.completed}/${m.total}</td>
+        <td style="width:180px">${progressBar(m.pct)}</td>
+      </tr>`).join('\n');
+    return `
+      <section class="panel">
+        <div class="panel-row">
+          <h2><a href="/courses/${encodeURIComponent(c.slug)}">${escapeHtml(c.title)}</a></h2>
+          <span class="mono">${p.done}/${p.total} · ${Math.round(p.pct)}%</span>
+        </div>
+        ${progressBar(p.pct)}
+        <table class="table compact"><thead><tr><th>Module</th><th>Done</th><th>Progress</th></tr></thead><tbody>${modules}</tbody></table>
+      </section>`;
+  }).join('\n');
+
+  const attempts = recentAttempts(user.id, 25).map((a) => `
+    <tr>
+      <td><a href="/lessons/${a.lesson_id}">${escapeHtml(truncate(a.lesson_title, 60))}</a></td>
+      <td class="mono">${a.score}/${a.total}</td>
+      <td>${a.total ? badge(Math.round((a.score / a.total) * 100) + '%', a.score / a.total >= 0.7 ? 'ok' : 'bad') : badge('—', 'neutral')}</td>
+      <td class="muted small">${escapeHtml(relativeTime(a.created_at))}</td>
+    </tr>`).join('\n');
+
+  // Study-core breakdown for the primary course.
+  const course = enrolled[0] || listCourses()[0] || null;
+  const domains = course ? domainReadiness(user.id, course.id) : [];
+  const pace = course ? pacing(user.id, course.id) : null;
+
+  const pacePanel = pace ? `
+    <section class="panel span-6">
+      <div class="panel-row">
+        <h2>Pace &amp; plan</h2>
+        ${badge(pace.verdict.replace('-', ' '), VERDICT_KIND[pace.verdict] || 'neutral')}
+      </div>
+      <div class="stat-row">
+        ${statCard(`${pace.totalHours}h`, 'Course workload')}
+        ${statCard(`${pace.loggedHours}h`, 'Logged')}
+        ${statCard(`${pace.remainingHours}h`, 'Remaining')}
+        ${statCard(`${pace.requiredDaily}h`, 'Required / day')}
+      </div>
+      <p class="muted small">Target ${pace.targetDays} day(s) · day ${pace.daysElapsed} · ${pace.daysRemaining} day(s) left${pace.examDate ? ` · exam ${escapeHtml(pace.examDate)}` : ''}. Expected by now: ${pace.expectedLoggedHours}h.
+        Change this in <a href="/settings">Settings</a>.</p>
+    </section>` : '';
+
+  const domainPanel = domains.length ? `
+    <section class="panel span-6">
+      <h2>Domain readiness <span class="muted small">· ${escapeHtml(course ? course.title : '')}</span></h2>
+      <p class="muted small">Readiness blends section coverage with your best quiz scores. Weakest domains first.</p>
+      ${domainBars(domains)}
+    </section>` : '';
+
+  const content = `
+    ${pageHeader('Insights', 'Everything you have worked through, and how ready you are.')}
+    <div class="stat-row">
+      ${statCard(`${s.done}/${s.total}`, 'Lessons complete')}
+      ${statCard(String(streak(user.id)), 'Day streak')}
+      ${statCard(`${today}m`, 'Logged today')}
+      ${statCard(String(enrolled.length), 'Courses enrolled')}
+    </div>
+    <div class="bento">
+      ${pacePanel}
+      ${domainPanel}
+      <section class="panel span-6">
+        <h2>Daily habits <span class="muted small">· last 14 days</span></h2>
+        ${habitMatrixHtml(habitMatrix(user.id, 14), { interactive: true })}
+      </section>
+      <section class="panel span-6">
+        <h2>Activity <span class="muted small">· 30 days</span></h2>
+        ${streakChart(activitySeries(user.id, 30))}
+      </section>
+    </div>
+    ${courseRows || emptyState('No enrollments yet', 'Enroll in a course to start tracking progress.', '<a class="btn btn-primary" href="/catalog">Browse library</a>')}
+    <section class="panel">
+      <h2>Recent quiz attempts</h2>
+      ${attempts ? `<table class="table compact"><thead><tr><th>Lesson</th><th>Score</th><th>Result</th><th>When</th></tr></thead><tbody>${attempts}</tbody></table>` : '<p class="muted">No attempts yet.</p>'}
+    </section>
+    <script src="/assets/app.js" defer></script>`;
+
+  sendHtml(res, layout({ title: 'Insights', user, active: 'insights', content }));
+}

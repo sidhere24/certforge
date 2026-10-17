@@ -1,0 +1,175 @@
+// CertForge LMS — HTTP entry point.
+// Zero npm dependencies: node:http + node:sqlite + node:crypto.
+
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { closeDb, getDb, isSeeded, pruneExpired } from './src/db.js';
+import { Router } from './src/router.js';
+import { parseBody, safeNext, sendHtml, serveStatic } from './src/util.js';
+import { emptyState, layout } from './src/views.js';
+import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
+import { ensureCsrf, verifyCsrf } from './src/csrf.js';
+import { pruneCounters } from './src/ratelimit.js';
+import { mailIsDevOutbox, mailTransport } from './src/mail.js';
+import { seedDatabase } from './seed/build-seed.js';
+
+import { registerAuthRoutes } from './src/routes/auth.js';
+import { registerCatalogRoutes } from './src/routes/catalog.js';
+import { registerDashboardRoutes } from './src/routes/dashboard.js';
+import { registerLearnRoutes } from './src/routes/learn.js';
+import { registerQuizRoutes } from './src/routes/quiz.js';
+import { registerFlashcardRoutes } from './src/routes/flashcards.js';
+import { registerExamRoutes } from './src/routes/exam.js';
+import { registerPracticeRoutes } from './src/routes/practice.js';
+import { registerAdminRoutes } from './src/routes/admin.js';
+import { registerStudyRoutes } from './src/routes/study.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1';
+
+const router = new Router();
+registerAuthRoutes(router);
+registerDashboardRoutes(router);
+registerCatalogRoutes(router);
+registerLearnRoutes(router);
+registerQuizRoutes(router);
+registerFlashcardRoutes(router);
+registerExamRoutes(router);
+registerPracticeRoutes(router);
+registerAdminRoutes(router);
+registerStudyRoutes(router);
+
+getDb();
+if (!isSeeded()) {
+  console.log('[seed] empty database detected — importing study content…');
+  const stats = seedDatabase();
+  console.log(`[seed] ${stats.courses} course(s), ${stats.lessons} lessons, ${stats.questions} questions, ${stats.flashcards} flashcards.`);
+}
+bootstrapAdminFromEnv();
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    // Issue (or refresh) the CSRF token cookie for every request; handlers embed it.
+    res._csrfToken = ensureCsrf(req, res);
+
+    // Static assets
+    if (url.pathname.startsWith('/assets/')) {
+      const file = serveStatic(PUBLIC_DIR, url.pathname.slice('/assets'.length));
+      if (!file) return notFound(req, res);
+      res.writeHead(200, {
+        'content-type': file.type,
+        'content-length': file.body.length,
+        'cache-control': 'public, max-age=60',
+        'x-content-type-options': 'nosniff',
+      });
+      return res.end(file.body);
+    }
+
+    if (url.pathname === '/favicon.ico') {
+      res.writeHead(204).end();
+      return;
+    }
+
+    if (url.pathname === '/healthz') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    const matched = router.match(req.method, url.pathname);
+    if (!matched) return notFound(req, res);
+    if (matched.methodNotAllowed) {
+      res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, POST' }).end('Method not allowed');
+      return;
+    }
+
+    let body = {};
+    if (req.method === 'POST') {
+      try {
+        body = await parseBody(req);
+      } catch (err) {
+        res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
+        return;
+      }
+      // Every state-changing request must carry a valid CSRF token.
+      if (!verifyCsrf(req, body)) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+          .end('Invalid or missing CSRF token. Reload the page and try again.');
+        return;
+      }
+    }
+
+    await matched.handler(req, res, { params: matched.params, body });
+  } catch (err) {
+    console.error('[error]', req.method, req.url, err);
+    if (res.headersSent) return res.end();
+    const user = currentUser(req);
+    sendHtml(res, layout({
+      title: 'Server error',
+      user,
+      content: `<div class="empty"><h3>Something went wrong</h3><p class="muted">${String(err.message).replace(/</g, '&lt;')}</p></div>`,
+    }), 500);
+  }
+});
+
+// Slowloris / runaway-body protection.
+server.requestTimeout = 30_000;
+server.headersTimeout = 20_000;
+server.keepAliveTimeout = 5_000;
+
+function notFound(req, res) {
+  const user = currentUser(req);
+  sendHtml(res, layout({
+    title: 'Not found',
+    user,
+    content: emptyState('Page not found', `Nothing lives at ${req.url}.`, '<a class="btn btn-primary" href="/">Go home</a>'),
+  }), 404);
+}
+
+server.listen(PORT, HOST, () => {
+  console.log(`\n  CertForge LMS running at http://${HOST}:${PORT}\n`);
+  if (HOST === '127.0.0.1' || HOST === 'localhost') {
+    console.log('  Bound to localhost. Set HOST=0.0.0.0 to accept external connections.');
+  } else if (!process.env.LMS_TRUST_PROXY && !process.env.LMS_SECURE_COOKIES) {
+    console.log('  Exposed beyond localhost — set LMS_TRUST_PROXY=1 (behind HTTPS) so cookies are Secure.');
+  }
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    console.log('  Google Sign-In: disabled (set GOOGLE_CLIENT_ID to enable)');
+  }
+  if (mailTransport === 'file') {
+    console.log(`  Email: no provider configured - password-reset / confirmation links go to data/outbox/`
+      + `${mailIsDevOutbox ? ' and are shown on screen' : ''}. Set LMS_MAIL_API_URL or LMS_SMTP_HOST to send real email.`);
+  } else {
+    console.log(`  Email: ${mailTransport} transport active.`);
+  }
+  console.log('');
+});
+
+// Housekeeping: expire sessions, spent reset tokens and elapsed rate-limit windows.
+// Keeps a long-lived deployment from growing its tables without bound.
+setInterval(() => {
+  pruneExpired();
+  pruneCounters();
+}, 60 * 60 * 1000).unref();
+
+// Graceful shutdown: stop accepting connections, flush the WAL, close SQLite.
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n[shutdown] ${signal} received — closing server…`);
+  server.close(() => {
+    closeDb();
+    console.log('[shutdown] done.');
+    process.exit(0);
+  });
+  // Don't hang forever on lingering keep-alive sockets.
+  setTimeout(() => { closeDb(); process.exit(0); }, 5_000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

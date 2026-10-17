@@ -1,0 +1,469 @@
+// End-to-end smoke test against a running CertForge LMS.
+// Usage: node tools/smoke.mjs [baseUrl]
+
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:3000';
+const DB_PATH = path.resolve('data/lms.db');
+const jar = new Map();
+let csrf = '';
+let pass = 0;
+let fail = 0;
+
+function cookieHeader() {
+  return [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+function absorb(res) {
+  const set = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
+  for (const c of set) {
+    const [pair] = c.split(';');
+    const idx = pair.indexOf('=');
+    const k = pair.slice(0, idx).trim();
+    const v = pair.slice(idx + 1).trim();
+    if (v) jar.set(k, v); else jar.delete(k);
+  }
+}
+function grabCsrf(html) {
+  const m = /<meta name="csrf-token" content="([^"]*)"/.exec(html);
+  if (m) csrf = m[1];
+}
+async function req(method, url, { form, json } = {}) {
+  const headers = {};
+  if (cookieHeader()) headers.cookie = cookieHeader();
+  let body;
+  if (json) {
+    headers['content-type'] = 'application/json';
+    if (csrf) headers['x-csrf-token'] = csrf;
+    body = JSON.stringify(json);
+  } else if (form) {
+    headers['content-type'] = 'application/x-www-form-urlencoded';
+    body = new URLSearchParams({ ...form, ...(csrf ? { csrf_token: csrf } : {}) }).toString();
+  }
+  const res = await fetch(BASE + url, { method, headers, body, redirect: 'manual' });
+  absorb(res);
+  const text = await res.text();
+  if (String(res.headers.get('content-type')).includes('text/html')) grabCsrf(text);
+  return { status: res.status, location: res.headers.get('location'), text, type: res.headers.get('content-type') };
+}
+function check(label, cond, extra = '') {
+  if (cond) { pass++; console.log(`  PASS  ${label}`); }
+  else { fail++; console.log(`  FAIL  ${label}${extra ? ' :: ' + extra : ''}`); }
+}
+function db() { return new DatabaseSync(DB_PATH); }
+
+// Every throwaway account and course this run creates, removed on exit so that
+// repeated runs never leave test logins behind - one of which is promoted to
+// admin. Registered on 'exit' so cleanup also runs when a check throws.
+const testUsers = [];
+const testCourses = [];
+process.on('exit', () => {
+  if (!testUsers.length && !testCourses.length) return;
+  try {
+    const d = db();
+    for (const e of testUsers) {
+      // This connection has foreign keys off (unlike the app's), so cascade will
+      // not fire. Discover every table that has a user_id column from the schema
+      // and clear the user's rows from all of them, so no run leaves orphans.
+      const userTables = d.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+        .map((t) => t.name)
+        .filter((n) => {
+          try {
+            return d.prepare('SELECT COUNT(*) AS c FROM pragma_table_info(?) WHERE name = ?').get(n, 'user_id').c > 0;
+          } catch { return false; }
+        });
+      const row = d.prepare('SELECT id FROM users WHERE email = ?').all(e)[0];
+      if (row) {
+        for (const t of userTables) {
+          try { d.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(row.id); } catch { /* not a user table */ }
+        }
+      }
+      d.prepare('DELETE FROM users WHERE email = ?').run(e);
+    }
+    for (const c of testCourses) d.prepare('DELETE FROM courses WHERE id = ?').run(Number(c));
+    d.close();
+  } catch { /* best effort */ }
+});
+
+// Rate limits persist across runs by design, so clear them or a second run
+// would start already-throttled and fail with 429s.
+try { const d = db(); d.exec('DELETE FROM rate_counters'); d.close(); } catch { /* ignore */ }
+
+const email = `tester+${Date.now()}@example.com`;
+testUsers.push(email);
+
+console.log(`\nCertForge LMS smoke test → ${BASE}\n`);
+
+// --- public pages ---
+let r = await req('GET', '/');
+check('GET / landing renders', r.status === 200 && r.text.includes('Study smarter'));
+check('landing advertises a CSRF token', csrf.length > 0);
+
+r = await req('GET', '/catalog');
+check('GET /catalog lists the course', r.status === 200 && r.text.includes('Multi-Track Suite'));
+
+r = await req('GET', '/assets/styles.css');
+check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css'));
+
+r = await req('GET', '/register');
+// Regression guard: this page once showed garbled text where an em dash belonged
+// (a UTF-8 file read as CP1252). See the encoding fix of 2026-10-17.
+check('register page renders with no encoding damage', r.status === 200 && !/\u00e2\u20ac/.test(r.text));
+
+r = await req('GET', '/definitely-missing');
+check('unknown route → 404', r.status === 404);
+
+r = await req('GET', '/lessons/1');
+check('unauthenticated lesson → redirect to login', r.status === 303 && String(r.location).startsWith('/login'));
+
+// --- register (approval queue or open, depending on settings) ---
+r = await req('POST', '/register', { form: { email, name: 'Smoke Tester', password: 'supersecret123' } });
+check('POST /register accepts the account', r.status === 303 || (r.status === 200 && /approv/i.test(r.text)));
+
+// Make the account active + admin directly so the rest of the run is deterministic.
+{
+  const d = db();
+  d.prepare("UPDATE users SET status = 'active', role = 'admin', approved_at = datetime('now') WHERE email = ?").run(email);
+  d.close();
+}
+
+r = await req('POST', '/login', { form: { email, password: 'supersecret123' } });
+check('POST /login signs in', r.status === 303);
+check('login sets a session cookie', jar.has('lms_session'));
+
+r = await req('GET', '/');
+check('GET / dashboard after login', r.status === 200 && r.text.includes('Welcome back'));
+
+// --- catalog → course → enroll ---
+r = await req('GET', '/courses/security-enterprise-admin-suite');
+check('course page shows curriculum', r.status === 200 && r.text.includes('Day 1') && r.text.includes('Enroll'));
+
+r = await req('POST', '/courses/1/enroll', { form: { next: '/courses/security-enterprise-admin-suite' } });
+check('POST enroll redirects to course', r.status === 303 && String(r.location).includes('security-enterprise-admin-suite'));
+
+// --- lesson ---
+r = await req('GET', '/lessons/1');
+check('lesson page renders content', r.status === 200 && r.text.includes('Microsoft Entra'));
+check('lesson page shows checklist', r.text.includes('Checklist'));
+
+r = await req('POST', '/tasks/1/toggle', { json: { done: true } });
+check('POST task toggle', r.status === 200 && r.text.includes('"ok":true'));
+
+r = await req('POST', '/lessons/1/notes', { form: { notes: 'Remember the RBAC actions/notActions split.', next: '/lessons/1' } });
+check('POST lesson notes saves', r.status === 303);
+
+r = await req('GET', '/lessons/1');
+check('saved note is rendered back', r.text.includes('actions/notActions'));
+
+r = await req('POST', '/lessons/1/complete', { form: { next: '/lessons/1' } });
+check('POST mark complete', r.status === 303);
+r = await req('GET', '/lessons/1');
+check('lesson shows Completed badge', r.text.includes('Completed'));
+
+// --- interview prep panel: the same lesson shape, asked the way an interviewer asks it ---
+{
+  const dI = db();
+  const t = dI.prepare(`SELECT l.id AS lesson_id, c.id AS course_id
+                          FROM lessons l JOIN modules m ON m.id = l.module_id
+                          JOIN courses c ON c.id = m.course_id
+                         WHERE l.interview IS NOT NULL AND l.interview <> '[]' LIMIT 1`).get();
+  dI.close();
+  if (t) {
+    await req('POST', `/courses/${t.course_id}/enroll`, { form: { next: `/lessons/${t.lesson_id}` } });
+    r = await req('GET', `/lessons/${t.lesson_id}`);
+    check('interview prep panel renders', r.status === 200 && r.text.includes('Interview prep'));
+    check('interview answers render markdown lists, not literal dashes', /<ul><li>/.test(r.text));
+    check('interview answer is collapsible', r.text.includes('<summary>Show a strong answer</summary>'));
+    check('interview panel leaks no raw JSON', !r.text.includes('"why"'));
+  } else {
+    check('interview content exists somewhere to render', false, 'no lesson carries an interview array');
+  }
+}
+
+// --- quiz: answer every question correctly using the DB ---
+const d2 = db();
+const qs = d2.prepare('SELECT id, correct_index, options FROM questions WHERE lesson_id = 1 ORDER BY position').all();
+d2.close();
+const form = {};
+for (const q of qs) form[`q${q.id}`] = String(q.correct_index);
+r = await req('POST', '/lessons/1/quiz', { form });
+check('POST quiz grades and redirects to review', r.status === 303 && String(r.location).includes('review='));
+const reviewUrl = String(r.location);
+
+r = await req('GET', reviewUrl);
+check('review page shows a perfect score', r.status === 200 && r.text.includes(`${qs.length}<span>/${qs.length}</span>`));
+check('review page shows explanations', r.text.includes('Why:'));
+check('review page shows per-option reasoning', r.text.includes('option-why'));
+check('review page tags the correct answer', r.text.includes('correct answer'));
+check('review page leaks no CORRECT:/WRONG: prefixes', !/CORRECT:|WRONG:/.test(r.text));
+
+// --- flashcards ---
+r = await req('GET', '/flashcards');
+check('flashcards page renders cards', r.status === 200 && r.text.includes('flashcard'));
+check('recall offers spaced-repetition grading', r.text.includes('Again') && r.text.includes('Good') && r.text.includes('Easy'));
+r = await req('POST', '/flashcards/1/review', { json: { known: true } });
+check('POST flashcard review', r.status === 200 && r.text.includes('"ok":true'));
+
+// --- insights + study core ---
+r = await req('GET', '/progress');
+check('insights page renders', r.status === 200 && r.text.includes('Insights'));
+check('insights shows domain readiness', r.text.includes('Domain readiness') && r.text.includes('Domain'));
+check('insights shows the habit matrix', r.text.includes('Daily habits'));
+
+r = await req('GET', '/');
+check('home shows the readiness ring', r.text.includes('Readiness') && r.text.includes('ring'));
+check('home shows daily habits', r.text.includes('Daily habits'));
+// The focus timer moved off the dashboard (it lives on the lesson page) to keep
+// Today to a single primary action, so assert the calmer home page instead.
+check('home leads with one primary action', r.text.includes('Start now') && r.text.includes('Start lesson'));
+
+r = await req('GET', '/settings');
+check('settings page renders', r.status === 200 && r.text.includes('Theme') && r.text.includes('Study plan'));
+
+r = await req('POST', '/settings', { form: { name: 'Smoke Tester', theme: 'firefox-light', accent: 'emerald', avatar_id: 'entra_indigo', target_days: '10' } });
+check('settings save redirects', r.status === 303);
+
+r = await req('GET', '/');
+check('saved theme is applied to <html>', r.text.includes('data-theme="firefox-light"') && r.text.includes('data-accent="emerald"'));
+
+r = await req('POST', '/activity', { json: { minutes: 5 } });
+check('POST activity logs focus minutes', r.status === 200 && r.text.includes('"ok":true'));
+
+r = await req('POST', '/habits/h1/toggle', { json: { done: true } });
+check('POST habit check-in', r.status === 200 && r.text.includes('"ok":true'));
+
+// --- weakness-driven next session (quiz attempt above feeds it) ---
+r = await req('GET', '/');
+check('home shows weakness-driven next steps', r.status === 200 && r.text.includes('Start now') && r.text.includes('Start lesson'));
+
+// --- exam simulator ---
+r = await req('GET', '/exam');
+check('exam hub lists case studies', r.status === 200 && r.text.includes('Non-reversible series') && r.text.includes('/exam/case/'));
+check('exam nav link is present', r.text.includes('href="/exam"'));
+
+r = await req('GET', '/exam/case/1');
+check('case exam page renders scenario + timer', r.status === 200 && r.text.includes('exam-clock') && r.text.includes('Scenario'));
+
+r = await req('GET', '/exam/case/9999');
+check('unknown case study → 404', r.status === 404);
+
+r = await req('POST', '/exam/case/1', {
+  form: { q0: '0', q1: '0', q2: '0', q3: '0', started_at: String(Date.now()), budget: '20' },
+});
+check('case exam submits to a scored review', r.status === 200 && r.text.includes('review-item'));
+check('case review renders the answer list', r.text.includes('review-options'));
+
+r = await req('GET', '/exam/drill');
+check('non-reversible drill renders step 1', r.status === 200 && r.text.includes('Step 1 of') && r.text.includes('Lock in answer'));
+
+r = await req('POST', '/exam/drill', { form: { i: '0', choice: '1' } });
+check('drill locks step 1 and offers continue', r.status === 200 && r.text.includes('Continue to step 2'));
+
+// --- practice: exam-level pool, fixed draw, seen history -------------------
+r = await req('GET', '/practice');
+check('practice picker renders', r.status === 200 && r.text.includes('balanced draw from the whole exam pool'));
+check('picker lists SC-900 as available', r.text.includes('SC-900'));
+
+// SC-900 is a 48-question pool whose difficulty only spans 1-3, which is the
+// case relative tiers exist for: fixed bands would give it no "hard" questions.
+r = await req('GET', '/practice/SC-900');
+check('practice draws a question set', r.status === 200 && r.text.includes('class="question"'));
+const drawnSmall = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
+check('practice drew the default 20 questions', drawnSmall.length === 20, `drew ${drawnSmall.length}`);
+check('practice pins the set to a session', Boolean(/name="session" value="(\d+)"/.exec(r.text)));
+
+r = await req('GET', '/practice/SC-900');
+const reloaded = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
+check('a reload shows the same set, not a reshuffle', JSON.stringify(drawnSmall) === JSON.stringify(reloaded));
+
+r = await req('GET', '/practice/NOPE-999');
+check('unknown exam code → 404', r.status === 404);
+
+// The multi-track suite carries the per-option notes, so grade a run from it to
+// prove the notes travel through the practice route as well as the lesson quiz.
+r = await req('GET', '/practice/ALL');
+check('practice draws from the multi-track suite', r.status === 200 && r.text.includes('class="question"'));
+const drawn = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
+const practiceSession = /name="session" value="(\d+)"/.exec(r.text);
+
+const pd = db();
+const marks = drawn.map(() => '?').join(',');
+const rightById = new Map(pd.prepare(`SELECT id, correct_index FROM questions WHERE id IN (${marks})`).all(...drawn).map((q) => [q.id, q.correct_index]));
+pd.close();
+const pform = { session: practiceSession[1] };
+for (const id of drawn) pform[`q${id}`] = String(rightById.get(id));
+
+r = await req('POST', '/practice/ALL', { form: pform });
+check('POST practice grades and redirects to review', r.status === 303 && String(r.location).includes('/practice/review/'));
+const practiceReview = String(r.location);
+
+r = await req('GET', practiceReview);
+check('practice review shows a perfect score', r.status === 200 && r.text.includes(`${drawn.length}<span>/${drawn.length}</span>`));
+check('practice review renders per-option notes', r.text.includes('option-why'));
+check('practice review tags the correct answer', r.text.includes('correct answer'));
+
+const sd = db();
+const seenRows = sd.prepare('SELECT COUNT(*) AS n FROM question_seen s JOIN users u ON u.id = s.user_id WHERE u.email = ?').all(email)[0].n;
+sd.close();
+check('practice recorded every drawn question as seen', seenRows >= drawn.length, `seen ${seenRows}`);
+
+r = await req('GET', '/practice/ALL?new=1');
+const nextDraw = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
+const reused = nextDraw.filter((id) => drawn.includes(id)).length;
+check('the next draw holds back what was already seen', reused < 10, `reused ${reused}/${drawn.length}`);
+
+// --- second authored course + SC-900 domain coverage ---
+r = await req('GET', '/courses/sc-200-security-operations-analyst');
+check('SC-200 course page renders', r.status === 200 && r.text.includes('Sentinel'));
+
+r = await req('GET', '/progress');
+{
+  const d = db();
+  const n900 = d.prepare("SELECT COUNT(*) AS n FROM exam_domains WHERE exam_id = 'SC-900'").get().n;
+  const n200 = d.prepare("SELECT COUNT(*) AS n FROM exam_domains WHERE exam_id = 'SC-200'").get().n;
+  const k900 = d.prepare("SELECT COUNT(*) AS n FROM lessons l JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id WHERE c.slug = 'sc-900-security-compliance-identity-fundamentals' AND l.source_key IS NOT NULL").get().n;
+  d.close();
+  check('SC-900 + SC-200 domains are seeded', n900 === 4 && n200 === 4, `SC-900:${n900} SC-200:${n200}`);
+  check('authored lessons carry source keys', k900 === 12, `got ${k900}`);
+}
+
+// --- admin ---
+r = await req('GET', '/admin');
+check('admin console renders', r.status === 200 && r.text.includes('Admin'));
+check('admin console lists users', r.text.includes('Smoke Tester'));
+check('admin console shows the registration setting', r.text.includes('Registration'));
+
+// --- account recovery, export, security log ---
+const recEmail = `recover+${Date.now()}@example.com`;
+testUsers.push(recEmail);
+await req('POST', '/register', { form: { email: recEmail, name: 'Recover Tester', password: 'recoverpass123' } });
+{
+  const d = db();
+  d.prepare("UPDATE users SET status='active' WHERE email=?").run(recEmail);
+  d.close();
+}
+
+r = await req('GET', '/forgot-password');
+check('GET /forgot-password renders', r.status === 200 && r.text.includes('Reset your password'));
+
+r = await req('POST', '/forgot-password', { form: { email: recEmail } });
+check('POST /forgot-password confirms neutrally', r.status === 200 && r.text.includes('Check your email'));
+
+// An unknown address must get the same page and status — no account enumeration.
+const unknown = await req('POST', '/forgot-password', { form: { email: `ghost-${Date.now()}@example.com` } });
+check('recovery does not reveal whether an account exists',
+  unknown.status === 200 && unknown.text.includes('Check your email'));
+
+// With no mail provider configured the link is rendered on screen, so the whole
+// recovery flow is testable offline.
+const resetToken = /reset-password\?token=([A-Za-z0-9_-]+)/.exec(r.text)?.[1];
+check('a reset link is issued', Boolean(resetToken));
+
+if (resetToken) {
+  const form = await req('GET', `/reset-password?token=${resetToken}`);
+  check('GET /reset-password accepts a valid token', form.status === 200 && form.text.includes('Choose a new password'));
+
+  const weak = await req('POST', '/reset-password', { form: { token: resetToken, password: 'short', confirm: 'short' } });
+  check('reset rejects a too-short password', weak.status === 400);
+
+  const mismatch = await req('POST', '/reset-password', { form: { token: resetToken, password: 'newpassword123', confirm: 'different123' } });
+  check('reset rejects a mismatched confirmation', mismatch.status === 400);
+
+  const done = await req('POST', '/reset-password', { form: { token: resetToken, password: 'newpassword123', confirm: 'newpassword123' } });
+  check('POST /reset-password sets the password and signs in', done.status === 303);
+
+  const replay = await req('GET', `/reset-password?token=${resetToken}`);
+  check('a reset link cannot be reused', replay.status === 200 && replay.text.includes('no longer valid'));
+
+  // The old password must be dead and the new one must work.
+  const anon = await req('POST', '/login', { form: { email: recEmail, password: 'recoverpass123' } });
+  check('the pre-reset password no longer works', anon.status === 401);
+  const fresh = await req('POST', '/login', { form: { email: recEmail, password: 'newpassword123' } });
+  check('the new password works', fresh.status === 303);
+
+  // Re-establish the smoke session that the reset invalidated.
+  await req('POST', '/login', { form: { email, password: 'supersecret123' } });
+}
+
+// Data export: everything about the user, and no secrets.
+r = await req('GET', '/account/export');
+let exportOk = false;
+try {
+  const data = JSON.parse(r.text);
+  const body = JSON.stringify(data);
+  exportOk = r.status === 200
+    && data.account?.email === email
+    && Array.isArray(data.quiz_attempts)
+    && !/password_hash|"sessions"/.test(body);
+} catch { /* parse failed */ }
+check('GET /account/export returns data with no secrets', exportOk);
+
+// Account lockout: 10 consecutive failures should end in a 429.
+{
+  const victim = `lockout+${Date.now()}@example.com`;
+  testUsers.push(victim);
+  await req('POST', '/register', { form: { email: victim, name: 'Lockout', password: 'lockoutpass123' } });
+  const d = db();
+  d.prepare("UPDATE users SET status='active' WHERE email=?").run(victim);
+  d.close();
+  let locked = false;
+  for (let i = 0; i < 14; i++) {
+    const attempt = await req('POST', '/login', { form: { email: victim, password: `wrong-password-${i}` } });
+    if (attempt.status === 429) { locked = true; break; }
+  }
+  check('repeated failures lock the account (429)', locked);
+}
+
+r = await req('GET', '/admin/security');
+check('admin security log renders', r.status === 200 && r.text.includes('Security log'));
+check('security log records the sign-in', /login\.success/.test(r.text));
+
+r = await req('GET', '/settings');
+check('settings offers a password change form', r.text.includes('/account/password'));
+check('settings offers a data export', r.text.includes('/account/export'));
+
+r = await req('GET', '/admin/courses/1');
+check('admin course editor renders', r.status === 200 && r.text.includes('Modules'));
+
+r = await req('POST', '/admin/courses', { form: { title: 'Smoke Test Course', summary: 'temp', description: '', published: '1' } });
+check('admin creates a course', r.status === 303 && String(r.location).startsWith('/admin/courses/'));
+const newCourseId = String(r.location).split('/').pop();
+
+r = await req('POST', `/admin/courses/${newCourseId}/modules`, { form: { title: 'Module One' } });
+check('admin adds a module', r.status === 303);
+
+r = await req('GET', `/admin/courses/${newCourseId}`);
+check('module appears in editor', r.text.includes('Module One'));
+
+// The throwaway course and every test account are removed on exit (see above).
+testCourses.push(newCourseId);
+
+// --- onboarding wizard (register -> /onboarding), previously untested --------
+r = await req('GET', '/onboarding');
+check('onboarding wizard renders step 1', r.status === 200 && r.text.includes('Step 1') && r.text.includes('name="exam_id"'));
+check('onboarding page has no encoding damage', !/\u00e2\u20ac/.test(r.text));
+
+const onbExam = /name="exam_id" value="([^"]+)"/.exec(r.text)?.[1];
+if (onbExam) {
+  r = await req('POST', '/onboarding/exam', { form: { exam_id: onbExam } });
+  check('onboarding step 2 (diagnostic) renders', r.status === 200 && r.text.includes('Step 2'));
+  const onbQids = [...new Set([...r.text.matchAll(/name="q(\d+)"/g)].map((m) => m[1]))];
+  check('diagnostic renders questions', onbQids.length > 0 && onbQids.length <= 10, `rendered ${onbQids.length}`);
+
+  const onbForm = { exam_id: onbExam };
+  for (const id of onbQids) onbForm[`q${id}`] = '0';
+  r = await req('POST', '/onboarding/diagnostic', { form: onbForm });
+  check('onboarding step 3 (schedule) renders', r.status === 200 && r.text.includes('Step 3'));
+
+  const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  r = await req('POST', '/onboarding/schedule', { form: { exam_id: onbExam, exam_date: future, daily_minutes: '60' } });
+  check('onboarding step 4 (plan) renders', r.status === 200 && r.text.includes('Step 4'));
+
+  r = await req('POST', '/onboarding/complete', { form: { exam_id: onbExam } });
+  check('onboarding completes with a redirect', r.status === 303 && String(r.location).startsWith('/'));
+} else {
+  check('onboarding list offers an exam to pick', false, 'no exam_id radio found');
+}
+
+console.log(`\n${pass} passed, ${fail} failed\n`);
+process.exit(fail ? 1 : 0);

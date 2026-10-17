@@ -1,0 +1,2466 @@
+{
+  "d1s1": {
+    "sectionOverview": "Microsoft Entra ID is the unified identity control plane across SC-300, MS-102, and SC/AZ-500. Focus on how tenant-level settings interact with delegated administration, the boundary between Microsoft Entra RBAC (directory objects scoped to Tenant or Administrative Units) and Azure RBAC (ARM resources scoped to Management Groups, Subscriptions, Resource Groups, or Resources), and why Restricted Management Administrative Units and Custom Security Attributes require explicit role assignments even for Global Administrators.",
+    "sectionVideos": [
+      "sc300_cram",
+      "admin_units",
+      "custom_roles"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Company Branding requires Entra ID P1/P2 (or M365) and customizes sign-in banners/logos. User Settings control whether non-admins can register apps, create tenants, or invite guests; Device Settings control Entra Join limits and local admins.",
+        "video": "entra_tenants_mod"
+      },
+      {
+        "explanation": "Administrative Units (AUs) scope Entra roles to a subset of users, groups, or devices. Dynamic AUs use attribute rules, whereas Restricted Management AUs block even tenant-wide Global Admins from modifying protected objects unless explicitly scoped to that AU.",
+        "video": "dynamic_au"
+      },
+      {
+        "explanation": "Azure RBAC uses JSON definitions with Actions/NotActions (control plane) and DataActions/NotDataActions (data plane) inherited down ARM scopes. Entra custom roles govern directory objects (Applications, Enterprise Apps, Groups) and do not inherit down subscriptions.",
+        "video": "rbac_deep"
+      },
+      {
+        "explanation": "Custom Security Attributes are key-value pairs grouped into Attribute Sets (up to 500 per tenant) used for ABAC in Azure RBAC and Conditional Access app filtering. Global Admins have NO default access—assign Attribute Definition/Assignment Administrator explicitly.",
+        "video": "admin_units"
+      }
+    ],
+    "existingQuizReasons": {
+      "d1s1q1": [
+        "CORRECT: Restricted Management Administrative Units explicitly prevent tenant-level administrators (including Global Admins) from modifying users, groups, or devices in the AU unless assigned a role scoped directly to that AU.",
+        "WRONG: A standard Administrative Unit scopes delegated roles for regional admins, but does NOT block tenant-wide roles like Global Administrator from modifying those objects.",
+        "WRONG: Azure Resource Locks apply to ARM resources in Azure subscriptions, not Microsoft Entra directory groups.",
+        "WRONG: Conditional Access controls sign-in authentication and session tokens; it does not block a signed-in Global Admin from modifying group memberships."
+      ],
+      "d1s1q2": [
+        "WRONG: Custom security attributes do not require an Entra ID Governance P2 license per user to be visible.",
+        "CORRECT: By design for separation of duties, Global Administrators do not automatically receive permissions to read, define, or assign custom security attributes; they must explicitly assign Attribute Assignment Reader/Administrator.",
+        "WRONG: Custom security attributes are managed in the Entra admin center, Graph API, or PowerShell—not ARM templates.",
+        "WRONG: Custom security attributes are a cloud-native Entra capability independent of Entra Connect or Cloud Sync."
+      ],
+      "d1s1q3": [
+        "WRONG: Azure custom roles CAN be assigned to System-Assigned and User-Assigned Managed Identities.",
+        "WRONG: DataActions for Azure Blob Storage belong to Azure RBAC, not Microsoft Entra directory roles.",
+        "CORRECT: Azure RBAC custom roles define Actions/NotActions and DataActions/NotDataActions across ARM scopes (Management Group, Subscription, RG, Resource), whereas Entra custom roles apply to directory objects at Tenant, AU, or Object scope.",
+        "WRONG: Azure custom roles are created via Azure Portal, CLI, PowerShell, or ARM/Bicep—not the M365 Admin Center."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d1s1q4",
+        "q": "You want to delegate the ability to manage user licenses and reset passwords ONLY for employees in the 'Tokyo' office using automatic rule-based membership (`user.country -eq 'Japan'`). Which solution should you implement?",
+        "options": [
+          "A Dynamic Administrative Unit with the Helpdesk and License Admin roles scoped to it",
+          "Create an Azure Management Group for Tokyo and assign the User Access Administrator role",
+          "Create a Microsoft 365 Group with dynamic membership and assign the Global Reader role",
+          "Configure an Inbound Cross-Tenant Access policy for Japan"
+        ],
+        "correct": 0,
+        "explanation": "Dynamic Administrative Units (requires Entra ID P1) allow automatic rule-based membership of users or devices so delegated admins (License Admin, Helpdesk Admin) only have permissions over matching objects.",
+        "optionReasons": [
+          "CORRECT: Dynamic Administrative Units automatically include users matching `user.country -eq 'Japan'` and restrict the assigned License Admin and Helpdesk Admin roles strictly to members of that AU.",
+          "WRONG: Azure Management Groups organize Azure subscriptions for Azure RBAC and Policy; they cannot scope Entra directory roles.",
+          "WRONG: Assigning a role to a group grants members of that group admin rights—it does not scope who an admin can manage.",
+          "WRONG: Cross-Tenant Access settings govern external B2B collaboration, not internal regional delegation."
+        ],
+        "video": "dynamic_au",
+        "difficulty": 4
+      },
+      {
+        "id": "d1s1q5",
+        "q": "A standard non-admin user in your Microsoft Entra tenant creates a new Microsoft Entra tenant from the Azure portal by mistake. Where do you prevent non-administrators from creating new tenants in the future?",
+        "options": [
+          "Azure Policy -> Assign 'Allowed locations' initiative to the root Management Group",
+          "Entra admin center -> Users -> User settings -> restrict non-admin tenant creation",
+          "Microsoft Purview -> Data Loss Prevention -> Block tenant creation rule",
+          "Microsoft 365 Admin Center -> Domains -> Remove `.onmicrosoft.com`"
+        ],
+        "correct": 1,
+        "explanation": "Under User settings in Microsoft Entra ID, setting 'Restrict non-admin users from creating tenants' to Yes requires a user to hold at least the Tenant Creator role or Global Administrator role to provision new Entra tenants.",
+        "optionReasons": [
+          "WRONG: Azure Policy 'Allowed locations' only restricts Azure regions where ARM resources can be deployed.",
+          "CORRECT: The 'Restrict non-admin users from creating tenants' toggle in Entra ID User Settings restricts tenant creation to Global Admins or users assigned the Tenant Creator role.",
+          "WRONG: Purview DLP inspects sensitive content in documents and emails, not Entra tenant creation.",
+          "WRONG: The default `.onmicrosoft.com` domain cannot be deleted and does not control tenant creation."
+        ],
+        "video": "entra_tenants_mod",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d1s2": {
+    "sectionOverview": "Domain 1 of SC-500 / AZ-500 tests cloud-wide guardrails and cryptographic protection: Azure Policy evaluation order and effects (`Deny`, `Audit`, `Append`, `Modify`, `DeployIfNotExists`), Azure Resource Locks (`CanNotDelete` vs `ReadOnly` impact on `HTTP POST` actions like `listKeys`), and Azure Key Vault security (Azure RBAC data-plane roles vs Vault Access Policies, VNet firewalls, Private Link, Soft-Delete + Purge Protection).",
+    "sectionVideos": [
+      "governance_master",
+      "keyvault_deep",
+      "keyvault_net"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Azure Policy evaluates resource payloads during ARM creation/update and scans existing resources. `Append` adds non-conflicting fields, whereas `Modify` and `DeployIfNotExists` use a Managed Identity to remediate existing non-compliant resources.",
+        "video": "governance_master"
+      },
+      {
+        "explanation": "`CanNotDelete` allows modifying a resource but blocks deletion. `ReadOnly` blocks `DELETE`, `PUT`, `PATCH`, and `POST` control-plane actions—which also blocks `listKeys` on Storage Accounts because `listKeys` uses HTTP `POST`.",
+        "video": "governance_master"
+      },
+      {
+        "explanation": "Azure RBAC for Key Vault separates control-plane (`Key Vault Contributor`) from data-plane (`Key Vault Secrets User`, `Key Vault Crypto Officer`), allowing per-secret RBAC scoping. Soft-delete (7–90d) + Purge Protection prevents permanent insider destruction.",
+        "video": "keyvault_deep"
+      },
+      {
+        "explanation": "Key Vault Firewall restricts public access to specific IPs, VNet subnets (Service Endpoints), or Private Endpoints (`privatelink.vaultcore.azure.net`), with an optional bypass for trusted Microsoft services.",
+        "video": "keyvault_net"
+      }
+    ],
+    "existingQuizReasons": {
+      "d1s2q1": [
+        "WRONG: `ReadOnly` locks permit all `HTTP GET` requests to ARM.",
+        "WRONG: `ReadOnly` locks do not change the `allowSharedKeyAccess` property.",
+        "WRONG: Resource locks operate at the ARM control plane and do not override Conditional Access.",
+        "CORRECT: Listing storage account keys invokes the ARM `listKeys` action via `HTTP POST`. Because `ReadOnly` locks block all `POST` operations, users cannot list keys and must use Entra data-plane RBAC (`Storage Blob Data Reader`) instead."
+      ],
+      "d1s2q2": [
+        "CORRECT: `Modify` can add, update, or remove tags or managed identity settings during deployment AND runs remediation tasks via a Managed Identity for existing resources.",
+        "WRONG: `Append` cannot overwrite existing tags and does not run Managed Identity remediation tasks like `Modify`.",
+        "WRONG: `AuditIfNotExists` only logs a compliance warning; it never modifies tags.",
+        "WRONG: `DenyAction` blocks specific operations like `DELETE`; it does not modify tags."
+      ],
+      "d1s2q3": [
+        "WRONG: `Key Vault Contributor` is a control-plane role that manages the Key Vault resource but has ZERO data-plane permission to read secret values.",
+        "CORRECT: `Key Vault Secrets User` grants least-privilege data-plane permission (`getSecret`) to read secret contents only.",
+        "WRONG: `Key Vault Administrator` has full data-plane access (including delete/write), violating least privilege when only secret read access is needed.",
+        "WRONG: `Key Vault Reader` only allows viewing resource metadata and secret names—not secret values."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d1s2q4",
+        "q": "A malicious administrator with `Key Vault Administrator` permissions deletes a critical production encryption key and immediately attempts to permanently purge the deleted key. Which two settings MUST be enabled on the Key Vault to prevent permanent loss of the key?",
+        "options": [
+          "Soft-Delete only (Purge Protection is enabled automatically)",
+          "Key Vault RBAC permission model and Azure Advisor",
+          "Soft-Delete AND Purge Protection",
+          "Dynamic Data Masking and Always Encrypted"
+        ],
+        "correct": 2,
+        "explanation": "Soft-Delete retains deleted vaults and objects for 7–90 days, but an authorized user can still manually purge a soft-deleted object unless Purge Protection is ALSO enabled.",
+        "optionReasons": [
+          "WRONG: While Soft-Delete is on by default, Purge Protection is NOT enabled by default and must be explicitly turned on.",
+          "WRONG: Key Vault RBAC alone does not stop an admin with purge permissions from purging a soft-deleted key.",
+          "CORRECT: Soft-Delete moves deleted keys to a recoverable state, and Purge Protection enforces the mandatory retention period so nobody—not even a Key Vault Administrator—can permanently purge the key before retention expires.",
+          "WRONG: Dynamic Data Masking and Always Encrypted are Azure SQL Database features."
+        ],
+        "video": "keyvault_deep",
+        "difficulty": 4
+      },
+      {
+        "id": "d1s2q5",
+        "q": "You assign an Azure Policy with the `DeployIfNotExists` effect to automatically deploy Defender for Cloud diagnostic settings whenever a new SQL Server is created. What additional requirement must be configured when creating this policy assignment?",
+        "options": [
+          "An Entra Application Proxy connector in the resource group",
+          "A ReadOnly lock on the target subscription",
+          "A Self-Service Password Reset (SSPR) policy",
+          "A managed identity granted the Azure RBAC role the template needs"
+        ],
+        "correct": 3,
+        "explanation": "Both `DeployIfNotExists` and `Modify` policy effects require a Managed Identity on the policy assignment with sufficient RBAC permissions to deploy or modify the target resources.",
+        "optionReasons": [
+          "WRONG: Entra Application Proxy publishes on-premises web apps.",
+          "WRONG: A ReadOnly lock would block `DeployIfNotExists` from creating the diagnostic settings!",
+          "WRONG: SSPR is for end-user password resets in Entra ID.",
+          "CORRECT: `DeployIfNotExists` executes an ARM template deployment when a resource is non-compliant, requiring a Managed Identity assigned the necessary RBAC role on the target scope."
+        ],
+        "video": "governance_master",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d1s3": {
+    "sectionOverview": "Domain 1 of MS-102 (and Domain 1 of SC-300) focuses on deploying and operating a Microsoft 365 & Entra tenant: exact DNS records for custom domains (TXT/MX verification, CNAME for Autodiscover/DKIM/MDM, TXT for SPF/DMARC), Group-Based Licensing service-plan conflicts and nesting limits, Service Health & Network Connectivity Insights, and native Microsoft 365 Backup.",
+    "sectionVideos": [
+      "ms102_course",
+      "m365_tenant",
+      "ms102_guide2026"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Custom domain verification uses a TXT record (preferred, zero impact on live mail) or MX record. Once verified, configure MX (`*.mail.protection.outlook.com`), SPF (`TXT`), DKIM (two `CNAME` records `selector1`/`selector2`), and Autodiscover (`CNAME`).",
+        "video": "m365_tenant"
+      },
+      {
+        "explanation": "Group-based licensing assigns SKUs to Security or M365 groups (requires Entra ID P1). Nested groups are NOT supported! Resolve mutually exclusive service plan errors by disabling one of the conflicting plans.",
+        "video": "entra_tenants_mod"
+      },
+      {
+        "explanation": "M365 Network Connectivity measures latency to Exchange, SharePoint, and Teams front doors. M365 Apps update channels include Current Channel, Monthly Enterprise Channel (predictable monthly Patch Tuesday updates), and Semi-Annual Enterprise Channel.",
+        "video": "ms102_course"
+      },
+      {
+        "explanation": "Microsoft 365 Backup provides immutable, high-speed point-in-time recovery within the M365 data boundary for Exchange Online mailboxes, SharePoint Online sites, and OneDrive for Business accounts.",
+        "video": "ms102_guide2026"
+      }
+    ],
+    "existingQuizReasons": {
+      "d1s3q1": [
+        "WRONG: PTR records are used for reverse DNS lookups, not M365 domain ownership verification.",
+        "WRONG: `_sip._tls` SRV records are used for Teams/Skype federation, not domain verification.",
+        "CORRECT: Microsoft 365 recommends a TXT record (or non-routed MX record) to verify domain ownership without disrupting existing mail routing.",
+        "WRONG: A records map hostnames to IPv4 addresses and cannot store a verification token."
+      ],
+      "d1s3q2": [
+        "WRONG: Deleting and recreating user accounts destroys their Object IDs and mailboxes without fixing conflicting group license plans.",
+        "WRONG: Converting a Dynamic Security Group to an M365 Group does not resolve mutually exclusive service plans.",
+        "WRONG: Assigning License Administrator to end users does not fix service plan collisions.",
+        "CORRECT: When two assigned licenses contain mutually exclusive service plans, edit one of the license assignments and toggle off the conflicting service plan."
+      ],
+      "d1s3q3": [
+        "CORRECT: Native Microsoft 365 Backup protects SharePoint Online sites, OneDrive for Business accounts, and Exchange Online mailboxes for rapid bulk restoration.",
+        "WRONG: Azure VMs, SQL, and Blob Storage use Azure Backup, not Microsoft 365 Backup.",
+        "WRONG: Intune device profiles and local Windows registry keys are not covered by M365 Backup.",
+        "WRONG: Microsoft Sentinel workspaces use Log Analytics retention/archive tiers."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d1s3q4",
+        "q": "You create a Security Group named `SG-All-Engineering` and nest three sub-groups (`SG-Frontend`, `SG-Backend`, `SG-QA`) inside it. You then assign a Microsoft 365 E5 license to `SG-All-Engineering` using group-based licensing. None of the users in the nested sub-groups receive a license. Why?",
+        "options": [
+          "Group-based licensing only evaluates direct members, not nested groups",
+          "Group-based licensing only works with Distribution Lists",
+          "Microsoft 365 E5 licenses can only be assigned one user at a time via PowerShell",
+          "You must wait 14 days for group-based licensing to run"
+        ],
+        "correct": 0,
+        "explanation": "A critical exam rule for both SC-300 and MS-102: Microsoft Entra group-based licensing does NOT support nested groups. Users must be direct members of the licensed group.",
+        "optionReasons": [
+          "CORRECT: Group-based licensing only evaluates direct user members of the target group; users inside nested child groups do not inherit licenses.",
+          "WRONG: Distribution Lists cannot be used for group-based licensing—only Security Groups and security-enabled M365 Groups are supported.",
+          "WRONG: Microsoft 365 E5 fully supports bulk assignment via group-based licensing.",
+          "WRONG: Group-based licensing processes within minutes of membership changes."
+        ],
+        "video": "ms102_course",
+        "difficulty": 4
+      },
+      {
+        "id": "d1s3q5",
+        "q": "Your enterprise wants Microsoft 365 Apps (Word, Excel, Outlook) on corporate Windows devices to receive new features once a month on a predictable schedule (second Tuesday of the month). Which update channel should you configure?",
+        "options": [
+          "Current Channel (Preview)",
+          "Monthly Enterprise Channel",
+          "Semi-Annual Enterprise Channel",
+          "Windows Insider Canary Channel"
+        ],
+        "correct": 1,
+        "explanation": "Monthly Enterprise Channel delivers new Office features once a month on the second Tuesday of the month, offering predictable monthly cadence and validation.",
+        "optionReasons": [
+          "WRONG: Current Channel (Preview) delivers early-access updates multiple times a month with no fixed schedule.",
+          "CORRECT: Monthly Enterprise Channel provides feature updates once per month on a fixed schedule (second Tuesday of the month).",
+          "WRONG: Semi-Annual Enterprise Channel only delivers new features twice a year (January and July).",
+          "WRONG: Windows Insider Canary Channel is for Windows OS preview builds."
+        ],
+        "video": "m365_tenant",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d1s4": {
+    "sectionOverview": "Hybrid Identity is a cornerstone of SC-300 (Domain 1) and MS-102 (Domain 2): preparing AD DS with `IdFix`, choosing between **Microsoft Entra Connect Sync** (single sync server + passive Staging Mode server, device sync, custom rules) and **Microsoft Entra Cloud Sync** (lightweight cloud-managed agents, active-active HA, multiple disconnected AD forests), and configuring PHS, PTA, and Seamless SSO.",
+    "sectionVideos": [
+      "hybrid_connect",
+      "hybrid_cloudsync",
+      "hybrid_health"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "`IdFix` scans on-premises AD DS for sync blockers before installing Entra Connect: `CHARACTER` (invalid chars), `DUPLICATE` (duplicate UPN/`proxyAddresses`), `FORMAT`, and `TOPLEVELDOMAIN` (non-routable `.local` UPN suffix).",
+        "video": "hybrid_connect"
+      },
+      {
+        "explanation": "Entra Cloud Sync runs orchestration in the cloud using lightweight local provisioning agents (supports active-active HA and multiple disconnected AD forests). Entra Connect Sync runs the sync engine locally and is required for device sync or >150,000 objects per group.",
+        "video": "hybrid_cloudsync"
+      },
+      {
+        "explanation": "Password Hash Sync (PHS) hashes the on-prem NTLM hash with PBKDF2-HMAC-SHA256 (1,000 iterations + salt). Pass-Through Authentication (PTA) validates passwords against on-prem AD via outbound-only agent queues. Seamless SSO uses Kerberos tickets (`AZUREADSSOACC`).",
+        "video": "hybrid_connect"
+      },
+      {
+        "explanation": "Entra Connect Health monitors AD FS, Entra Connect Sync, and AD DS domain controllers. A Staging Mode server actively imports and synchronizes data locally, but NEVER exports changes to Entra ID or AD.",
+        "video": "hybrid_health"
+      }
+    ],
+    "existingQuizReasons": {
+      "d1s4q1": [
+        "WRONG: Entra Connect Sync does NOT support connecting multiple active Entra Connect Sync servers to a single Entra tenant.",
+        "CORRECT: Microsoft Entra Cloud Sync supports syncing from multiple disconnected on-premises AD forests into a single Entra tenant using lightweight provisioning agents without cross-forest network connectivity.",
+        "WRONG: AD FS provides federated authentication, not directory synchronization from disconnected forests.",
+        "WRONG: Purview Data Lifecycle Management governs document retention, not AD user sync."
+      ],
+      "d1s4q2": [
+        "WRONG: Password expiration does not trigger a `TOPLEVELDOMAIN` error in IdFix.",
+        "WRONG: Domain Admins membership is not flagged as `TOPLEVELDOMAIN`.",
+        "CORRECT: `TOPLEVELDOMAIN` indicates that the user's UPN suffix (such as `.local`) is not an IANA-routable public domain and must be updated to a verified domain (`@contoso.com`).",
+        "WRONG: Spaces in `mailNickname` trigger a `CHARACTER` error, not `TOPLEVELDOMAIN`."
+      ],
+      "d1s4q3": [
+        "WRONG: Azure NSGs filter VNet traffic and have no dependency on PHS.",
+        "WRONG: Azure SQL encryption at rest uses TDE, not PHS.",
+        "WRONG: Device synchronization is handled by the Entra Connect Sync scheduler, not PHS.",
+        "CORRECT: Enabling PHS alongside PTA or AD FS unlocks leaked credential detection in Entra ID Protection and acts as an instant disaster recovery fallback if on-premises PTA/AD FS servers go offline."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d1s4q4",
+        "q": "You deploy a second Microsoft Entra Connect Sync server in **Staging Mode** for disaster recovery. Which operations does a server in Staging Mode perform during each 30-minute sync cycle?",
+        "options": [
+          "Exports only; it skips all Imports and Synchronizations",
+          "It shuts down its Windows service completely until the primary server pings offline",
+          "Import and Synchronization only; all Exports are suppressed",
+          "It actively exports half of the users in a round-robin load-balanced cluster"
+        ],
+        "correct": 2,
+        "explanation": "A Staging Mode server actively runs Imports and Synchronizations so its metaverse database stays warm, but suppresses all Exports until Staging Mode is disabled during failover.",
+        "optionReasons": [
+          "WRONG: Running Exports from two Entra Connect Sync servers simultaneously is unsupported and blocked by Staging Mode.",
+          "WRONG: The sync service remains running and keeps its local metaverse updated via Imports and Syncs.",
+          "CORRECT: Staging Mode runs Import and Synchronization steps so you can preview changes and fail over rapidly, while suppressing all Export operations to prevent dual-write conflicts.",
+          "WRONG: Entra Connect Sync does not support active-active load balancing (only Cloud Sync agents support active-active HA)."
+        ],
+        "video": "hybrid_health",
+        "difficulty": 4
+      },
+      {
+        "id": "d1s4q5",
+        "q": "When configuring Seamless Single Sign-On (Seamless SSO) in Microsoft Entra Connect, what object is created in your on-premises Active Directory Domain Services forest?",
+        "options": [
+          "A new Domain Controller named `ENTRA-DC01`",
+          "A SAML 2.0 relying party trust in IIS",
+          "An Azure Key Vault Managed HSM",
+          "A computer account named `AZUREADSSOACC` with a shared Kerberos key"
+        ],
+        "correct": 3,
+        "explanation": "Seamless SSO creates a computer account named `AZUREADSSOACC` in each AD forest and shares its Kerberos service ticket decryption key with Entra ID.",
+        "optionReasons": [
+          "WRONG: Seamless SSO does not deploy a new Domain Controller.",
+          "WRONG: Seamless SSO uses Kerberos tickets against `AZUREADSSOACC`, not SAML 2.0 IIS federation.",
+          "WRONG: Seamless SSO does not provision an Azure Key Vault Managed HSM.",
+          "CORRECT: Domain-joined devices request a Kerberos ticket for the `AZUREADSSOACC` computer account and forward it to Entra ID, which decrypts the ticket to sign the user in silently."
+        ],
+        "video": "hybrid_connect",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d2s1": {
+    "sectionOverview": "Modern Authentication is tested across SC-300 (Domain 2), MS-102 (Domain 2), and SC/AZ-500 (Domain 1): Authentication Strengths (MFA vs Passwordless MFA vs Phishing-Resistant MFA: FIDO2 Passkeys, Windows Hello for Business, and Certificate-Based Authentication), Temporary Access Pass (TAP) onboarding, SSPR writeback, and Entra Password Protection across cloud and on-premises AD.",
+    "sectionVideos": [
+      "auth_passkeys_tap",
+      "fido2_passkeys",
+      "tap_config"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Phishing-Resistant MFA includes three built-in methods: FIDO2 security keys / Passkeys, Windows Hello for Business, and Microsoft Entra Certificate-Based Authentication (CBA - X.509 client certs validated directly against Entra ID without AD FS).",
+        "video": "auth_passkeys_tap"
+      },
+      {
+        "explanation": "Self-Service Password Reset (SSPR) requires Entra ID P1/P2 for hybrid password writeback to on-premises AD DS. Combined registration enrolls users in MFA and SSPR simultaneously, and Registration Campaigns nudge users to Microsoft Authenticator.",
+        "video": "fido2_passkeys"
+      },
+      {
+        "explanation": "Entra Password Protection combines a global banned password list with your custom banned list (up to 1,000 terms). On-premises enforcement requires the Proxy Service on member servers and the DC Agent on every Domain Controller.",
+        "video": "tap_config"
+      },
+      {
+        "explanation": "Microsoft Entra Kerberos allows hybrid user identities to access Azure Files over SMB and on-premises AD resources from cloud-only Entra Joined devices without needing line-of-sight to a Domain Controller during sign-in.",
+        "video": "auth_passkeys_tap"
+      }
+    ],
+    "existingQuizReasons": {
+      "d2s1q1": [
+        "CORRECT: Temporary Access Pass (TAP) is a time-bound passcode issued by an admin that satisfies strong-auth requirements so a new hire can register FIDO2 keys or Authenticator without knowing a password.",
+        "WRONG: OAuth 2.0 Client Secrets are used by headless service principals, not interactive human user onboarding.",
+        "WRONG: A Windows Hello PIN is local to a single device TPM and cannot bootstrap a brand-new user's first sign-in.",
+        "WRONG: SAML 2.0 assertions are XML tokens issued by an external IdP, not an admin-issued onboarding passcode."
+      ],
+      "d2s1q2": [
+        "WRONG: Application Proxy connectors publish web apps, and Azure Arc manages servers—neither intercepts on-premises AD password changes.",
+        "CORRECT: The DC Agent must be installed on every Domain Controller to intercept password changes via `PasswordFilter` DLL, and the Proxy Service runs on member servers to sync banned password lists from Entra ID.",
+        "WRONG: IdFix is a pre-sync cleanup utility, and MDE is an endpoint EDR sensor.",
+        "WRONG: Log Analytics agents and Network Watcher do not enforce Active Directory password filters."
+      ],
+      "d2s1q3": [
+        "WRONG: `Fabrikam#991` does not contain `Contoso`.",
+        "WRONG: `AzureCloudSec!88` does not match `Contoso`.",
+        "CORRECT: Entra Password Protection normalizes character substitutions (`0`->`o`, `$`->`s`), strips symbols/digits (`!2026`), and matches the root token `contoso`, blocking `C0nt0$0!2026`.",
+        "WRONG: `TrifectaSprint77` does not match `Contoso`."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d2s1q4",
+        "q": "Which combination of authentication methods is included in the built-in **Phishing-resistant MFA** authentication strength in Microsoft Entra Conditional Access?",
+        "options": [
+          "Windows Hello for Business, FIDO2 keys, and Certificate-Based Authentication",
+          "SMS text messages, Voice calls, and Email OTP",
+          "Microsoft Authenticator Push Notifications (Number Matching) and OATH hardware tokens",
+          "Temporary Access Pass (TAP) and Security Questions"
+        ],
+        "correct": 0,
+        "explanation": "Microsoft Entra defines three built-in Authentication Strengths: `Multifactor authentication`, `Passwordless MFA`, and `Phishing-resistant MFA` (strictly Windows Hello for Business, FIDO2/Passkeys, and CBA).",
+        "optionReasons": [
+          "CORRECT: Only cryptographic, origin-bound/PKI methods—Windows Hello for Business, FIDO2 Passkeys, and Entra CBA—qualify for the built-in `Phishing-resistant MFA` strength.",
+          "WRONG: SMS, Voice, and Email OTP are phishable methods and only satisfy basic `Multifactor authentication`.",
+          "WRONG: Authenticator Push Notifications qualify for `Multifactor authentication` (or `Passwordless MFA` for Phone sign-in), NOT `Phishing-resistant MFA`.",
+          "WRONG: Security Questions are only valid for SSPR, and TAP does not qualify as Phishing-resistant MFA."
+        ],
+        "video": "auth_passkeys_tap",
+        "difficulty": 4
+      },
+      {
+        "id": "d2s1q5",
+        "q": "You want to configure Microsoft Entra Certificate-Based Authentication (CBA) so smartcard users can authenticate directly against Microsoft Entra ID without deploying on-premises AD FS servers. Where do you upload your on-premises Root and Intermediate CA public certificates?",
+        "options": [
+          "Azure Key Vault Secrets blade",
+          "Entra admin center -> Protection -> Security Center -> Certificate authorities",
+          "Exchange Online Accepted Domains",
+          "Windows Defender Firewall with Advanced Security"
+        ],
+        "correct": 1,
+        "explanation": "Entra CBA validates X.509 client certificates directly against the PKI trust store / Certificate Authorities configured in the Microsoft Entra admin center.",
+        "optionReasons": [
+          "WRONG: Storing a secret in Azure Key Vault does not configure the Entra tenant's X.509 client auth trust chain.",
+          "CORRECT: Uploading your Root and Intermediate CA certificates (and optional CRL URLs) to the Entra tenant's Certificate Authorities / PKI trust store allows Entra ID to validate user smartcard certificates natively in the cloud.",
+          "WRONG: Exchange Online Accepted Domains only configure mail routing domains.",
+          "WRONG: Windows Defender Firewall is a local host firewall."
+        ],
+        "video": "fido2_passkeys",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d2s2": {
+    "sectionOverview": "Domain 2 of SC-500 / AZ-500 covers Azure Network Security: Azure Virtual Network Manager (AVNM) Security Admin Rules (evaluated BEFORE NSGs), Network Security Groups (NSGs) & Application Security Groups (ASGs), Azure Firewall (Basic vs Standard vs Premium), Web Application Firewall (WAF on Application Gateway for regional vs Azure Front Door for global edge), Azure Bastion & JIT VM Access, and Service Endpoints vs Private Endpoints (`privatelink.*`).",
+    "sectionVideos": [
+      "az_firewall_deep",
+      "az_net_master",
+      "pe_vs_se"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "NSGs filter Layer 3/4 traffic using 5-tuple rules (Priority 100–4096). Application Security Groups (ASGs) group VM NICs logically inside a single VNet. AVNM Security Admin Rules enforce central blocks above NSGs.",
+        "video": "az_net_master"
+      },
+      {
+        "explanation": "Service Endpoints keep traffic on the Azure backbone using the PaaS resource's public IP. Private Endpoints assign a private IP from your VNet subnet to the PaaS service via Private Link and use a Private DNS Zone (`privatelink.*`).",
+        "video": "pe_vs_se"
+      },
+      {
+        "explanation": "Azure Firewall Standard supports L3–L7 filtering, FQDN tags, and threat intelligence. Azure Firewall Premium adds TLS Inspection (requires intermediate CA in Key Vault), signature-based IDPS, full URL path filtering, and web categories.",
+        "video": "az_firewall_deep"
+      },
+      {
+        "explanation": "Azure Bastion provides browser-based RDP/SSH over TLS (port 443) without public IPs on VMs. Just-in-Time (JIT) VM Access (Defender for Servers Plan 2) locks management ports in the NSG/Firewall until an authorized user requests time-bound access.",
+        "video": "az_net_master"
+      }
+    ],
+    "existingQuizReasons": {
+      "d2s2q1": [
+        "WRONG: Priority 4096 in a standard NSG is the lowest priority and is overridden by any higher-priority Allow rule created by a VNet owner.",
+        "WRONG: User-Defined Routes (UDRs) control next-hop routing, not un-overridable port blocking across 50 VNets.",
+        "WRONG: Application Security Groups (ASGs) group VM NICs and cannot override NSGs.",
+        "CORRECT: Azure Virtual Network Manager (AVNM) Security Admin Rules evaluate BEFORE any NSG rules, preventing local VNet/Subscription owners from overriding central network blocks."
+      ],
+      "d2s2q2": [
+        "CORRECT: Azure Firewall Premium is required for outbound/east-west TLS inspection, signature-based IDPS, and full URL path filtering.",
+        "WRONG: Azure Firewall Basic is designed for SMB environments with fixed scale and does not support TLS inspection or IDPS.",
+        "WRONG: Azure Firewall Standard supports FQDN filtering, but cannot decrypt TLS traffic to inspect full URL paths or run IDPS signatures.",
+        "WRONG: Azure DDoS IP Protection mitigates volumetric L3/L4 attacks; it does not perform TLS inspection."
+      ],
+      "d2s2q3": [
+        "WRONG: Service Endpoints still route to the PaaS resource's public IP address.",
+        "CORRECT: Private Endpoints project a private IP address from your VNet subnet onto the PaaS resource, enabling private connectivity over ExpressRoute/VPN and eliminating public endpoint exposure.",
+        "WRONG: Private Endpoints DO require DNS resolution (via Private DNS Zones like `privatelink.blob.core.windows.net`).",
+        "WRONG: Service Endpoints only work from within the configured VNet subnet."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d2s2q4",
+        "q": "You want to use Application Security Groups (ASGs) inside a Network Security Group rule where `Source = ASG-WebTier` and `Destination = ASG-AppTier`. What architectural constraint applies to the Virtual Machine NICs assigned to `ASG-WebTier` and `ASG-AppTier`?",
+        "options": [
+          "The VMs must be in different Azure regions connected via Global VNet Peering",
+          "Each VM must have a Public IP address SKU set to Basic",
+          "Every NIC in both ASGs used by one NSG rule must be in the same VNet",
+          "The VMs must run Linux only"
+        ],
+        "correct": 2,
+        "explanation": "All NICs assigned to ASGs referenced in an NSG rule must belong to the same Virtual Network.",
+        "optionReasons": [
+          "WRONG: ASGs cannot span across peered Virtual Networks in different regions.",
+          "WRONG: VMs in ASGs do not require Public IP addresses.",
+          "CORRECT: Azure requires that all network interfaces in Application Security Groups combined within an NSG rule reside in the same Virtual Network.",
+          "WRONG: ASGs work identically for Windows and Linux VMs."
+        ],
+        "video": "az_net_master",
+        "difficulty": 4
+      },
+      {
+        "id": "d2s2q5",
+        "q": "You are deploying a global multi-region web application and need Layer-7 load balancing, SSL offloading at Microsoft's global edge POPs, and a Web Application Firewall (WAF) with bot protection before traffic enters your regional VNet. Which service should you choose?",
+        "options": [
+          "Azure Application Gateway v2",
+          "Azure Traffic Manager",
+          "Azure Load Balancer (Standard)",
+          "Azure Front Door with Azure WAF"
+        ],
+        "correct": 3,
+        "explanation": "Azure Front Door is a global Layer-7 Anycast CDN/load balancer with integrated edge WAF, whereas Application Gateway is a regional VNet-scoped Layer-7 load balancer.",
+        "optionReasons": [
+          "WRONG: Azure Application Gateway is a regional VNet-scoped Layer-7 load balancer, not a global edge service.",
+          "WRONG: Azure Traffic Manager is a DNS-based load balancer and does not proxy HTTP traffic or support WAF.",
+          "WRONG: Azure Load Balancer operates at Layer 4 (TCP/UDP) and does not support WAF.",
+          "CORRECT: Azure Front Door operates globally at Microsoft's edge POPs, providing Layer-7 routing, TLS termination, and WAF/bot protection across multiple regions."
+        ],
+        "video": "az_net_master",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d2s3": {
+    "sectionOverview": "Conditional Access and Microsoft Entra ID Protection represent the core Zero Trust policy engine tested on SC-300 (25–30%), MS-102 (25–30%), and SC-500/AZ-500 (20–25%): Conditional Access assignments, Authentication Contexts, Protected Actions, Session Controls, Continuous Access Evaluation (CAE), User/Sign-in/Workload Risk remediation, and Global Secure Access (SSE).",
+    "sectionVideos": [
+      "protected_actions",
+      "id_protection",
+      "ca_mfa_lab"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Authentication Contexts (c1–c25) trigger step-up Conditional Access policies when a user accesses a specific SharePoint site, Purview Sensitivity Label, PIM role activation, or Protected Action (like modifying Conditional Access policies).",
+        "video": "protected_actions"
+      },
+      {
+        "explanation": "Session Controls include `Sign-in frequency`, `Persistent browser session`, `Customize continuous access evaluation`, and `Use Conditional Access App Control` (Defender for Cloud Apps reverse proxy).",
+        "video": "ca_mfa_lab"
+      },
+      {
+        "explanation": "Entra ID Protection (requires P2) evaluates Sign-in Risk (remediate with MFA) and User Risk (leaked credentials -> remediate with secure password change + MFA), plus Workload Identity Risk for service principals.",
+        "video": "id_protection"
+      },
+      {
+        "explanation": "Global Secure Access (SSE): `Entra Private Access` replaces VPNs with ZTNA to private apps, `Entra Internet Access` secures web/SaaS traffic, and the `Microsoft Traffic Profile` secures M365 traffic with Compliant Network checks.",
+        "video": "sc300_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d2s3q1": [
+        "WRONG: Named Locations define IP ranges or countries; they cannot target specific directory actions like deleting a Conditional Access policy.",
+        "WRONG: Legacy per-user MFA applies at initial sign-in and is deprecated.",
+        "CORRECT: Protected Actions bind an Authentication Context to high-impact directory permissions (like modifying Conditional Access policies), enforcing step-up Phishing-Resistant MFA only when performing that action.",
+        "WRONG: Entra Connect Health alerts monitor hybrid sync servers."
+      ],
+      "d2s3q2": [
+        "WRONG: `Block access` stops the attacker but prevents the user from self-remediating without helpdesk intervention.",
+        "WRONG: `Require Terms of Use` only displays a consent banner and does not reset a compromised password.",
+        "WRONG: `Require approved client app` checks the mobile app wrapper, not the compromised credential.",
+        "CORRECT: High User Risk indicates a compromised credential; requiring `Require password change` (combined with MFA) allows the user to self-remediate and resets their User Risk state."
+      ],
+      "d2s3q3": [
+        "CORRECT: CAE establishes a near-real-time event stream between Entra ID and CAE-capable resource providers (Exchange, SharePoint, Teams, MS Graph) so critical events (user disabled, password changed, IP change) revoke access immediately.",
+        "WRONG: CAE does not disable refresh tokens.",
+        "WRONG: CAE reduces prompts rather than forcing 5-minute password re-entry.",
+        "WRONG: CAE operates at the OAuth 2.0 token layer over HTTPS, not IPsec."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d2s3q4",
+        "q": "In Microsoft Entra ID Protection, you detect that an automated Service Principal has a **High Workload Identity Risk** due to suspicious sign-ins from a Tor exit node. Which Conditional Access policy target and control can you use to automatically block this compromised Service Principal?",
+        "options": [
+          "A Conditional Access policy targeting workload identities, blocking high service principal risk",
+          "Create a User Risk policy targeting Guest users with Grant control: `Require password change`",
+          "Assign the Service Principal to a Dynamic Administrative Unit",
+          "Enable Windows Hello for Business on the Service Principal"
+        ],
+        "correct": 0,
+        "explanation": "Conditional Access for Workload Identities lets you target single-tenant service principals and block access when `Service principal risk` triggers.",
+        "optionReasons": [
+          "CORRECT: Conditional Access supports targeting `Workload identities` (single-tenant service principals) using the `Service principal risk` condition and the `Block access` control.",
+          "WRONG: Service Principals are non-human identities and cannot perform interactive password changes.",
+          "WRONG: Administrative Units are for delegating admin roles, not blocking risky service principals.",
+          "WRONG: Windows Hello for Business is for human interactive sign-in."
+        ],
+        "video": "id_protection",
+        "difficulty": 5
+      },
+      {
+        "id": "d2s3q5",
+        "q": "You want to ensure users can only access Exchange Online if their device is actively connected through the **Global Secure Access Client**. Which Condition in Conditional Access should you configure?",
+        "options": [
+          "Device platforms -> Select `Android` and `iOS` only",
+          "Network / Locations -> All Compliant Network locations",
+          "Client apps -> Select `Exchange ActiveSync`",
+          "Sign-in frequency -> Every 4 hours"
+        ],
+        "correct": 1,
+        "explanation": "`All Compliant Network locations` in Conditional Access verifies cryptographically that traffic is flowing through your tenant's Global Secure Access (SSE) service.",
+        "optionReasons": [
+          "WRONG: Device platform filters only check OS type.",
+          "CORRECT: The `All Compliant Network locations` location condition validates that the user's device is actively routing traffic through your tenant's Global Secure Access client.",
+          "WRONG: Selecting `Exchange ActiveSync` targets legacy mobile mail clients.",
+          "WRONG: Sign-in frequency is a Session control governing re-authentication intervals."
+        ],
+        "video": "protected_actions",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d2s4": {
+    "sectionOverview": "Zero Trust operations across SC-300, MS-102, and SC/AZ-500 test Emergency Access (Break-Glass) account architecture, how Conditional Access combines multiple matching policies (`Block` always wins; all `Grant` controls combine with `AND`), how `Report-only` mode and the `What If` tool work, and how to distinguish between Interactive, Non-Interactive, Service Principal, and Managed Identity sign-in logs.",
+    "sectionVideos": [
+      "break_glass",
+      "ca_lockout",
+      "kql_savill"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Maintain at least two cloud-only Emergency Access accounts (`*.onmicrosoft.com`) permanently assigned Global Administrator (not PIM eligible), excluded from all Conditional Access policies, protected with FIDO2 keys or long separated passphrases.",
+        "video": "break_glass"
+      },
+      {
+        "explanation": "The Conditional Access `What If` tool simulates which policies will apply (and why others won't) for a given User/Workload, Target App, IP, Device Platform, and Risk level before enabling a policy.",
+        "video": "ca_lockout"
+      },
+      {
+        "explanation": "Entra Sign-in Logs have 4 tabs: `Interactive user sign-ins`, `Non-interactive user sign-ins` (background token refreshes), `Service principal sign-ins` (headless apps), and `Managed identity sign-ins` (Azure resources).",
+        "video": "sc300_cram"
+      },
+      {
+        "explanation": "Stream `SigninLogs` and `AuditLogs` to Log Analytics and create an Azure Monitor Alert Rule that triggers an Action Group (SMS/Email) immediately if a break-glass account signs in.",
+        "video": "kql_savill"
+      }
+    ],
+    "existingQuizReasons": {
+      "d2s4q1": [
+        "WRONG: Synchronizing break-glass accounts from on-premises AD DS creates a fatal dependency on Entra Connect/PTA/AD FS during an outage.",
+        "CORRECT: Emergency access accounts must be cloud-only (`*.onmicrosoft.com`), permanently assigned Global Administrator, excluded from Conditional Access policies, and protected with FIDO2 keys or long passphrases.",
+        "WRONG: Guest B2B accounts depend on an external partner tenant.",
+        "WRONG: Service Principals cannot sign into the interactive portal as a human break-glass admin."
+      ],
+      "d2s4q2": [
+        "WRONG: Conditional Access does NOT have numerical priority ordering like NSGs.",
+        "WRONG: A Block policy terminates sign-in rather than prompting for TAP.",
+        "CORRECT: All matching Conditional Access policies are evaluated together, and an explicit `Block` control in ANY matching policy always overrides `Grant` controls.",
+        "WRONG: Both policies match the user and target app, so both are evaluated."
+      ],
+      "d2s4q3": [
+        "WRONG: `Report-only` mode never enforces blocks or interactive MFA prompts on end users.",
+        "WRONG: `Report-only` results ARE exported to Log Analytics inside `SigninLogs`.",
+        "WRONG: `Report-only` policies stay in `Report-only` mode until manually switched to `On`.",
+        "CORRECT: In `Report-only` mode, Entra ID evaluates the policy conditions during sign-in and logs the simulated outcome (`Report-only: Success`, `Failure`, `User action required`) in the Sign-in logs without interrupting users."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d2s4q4",
+        "q": "A user signs into the Outlook desktop client on Monday morning with MFA. Throughout Tuesday, the Outlook client silently refreshes its OAuth access tokens in the background without prompting the user. Under which tab of the Microsoft Entra Sign-in logs will Tuesday's background token refreshes appear?",
+        "options": [
+          "Interactive user sign-ins only",
+          "Service principal sign-ins only",
+          "Non-interactive user sign-ins",
+          "Managed identity sign-ins only"
+        ],
+        "correct": 2,
+        "explanation": "Sign-ins performed by a client app on behalf of a user without requiring interactive credential or MFA input are recorded in `Non-interactive user sign-ins`.",
+        "optionReasons": [
+          "WRONG: `Interactive user sign-ins` only shows events where the user actively interacted with a prompt.",
+          "WRONG: `Service principal sign-ins` logs headless app-only authentication with no user identity.",
+          "CORRECT: Background token refreshes and silent client requests made on behalf of a human user are logged under `Non-interactive user sign-ins` (`AADNonInteractiveUserSignInLogs`).",
+          "WRONG: `Managed identity sign-ins` logs token acquisitions by Azure resources."
+        ],
+        "video": "sc300_cram",
+        "difficulty": 4
+      },
+      {
+        "id": "d2s4q5",
+        "q": "Two Conditional Access policies match a user signing into the Azure Portal. Policy 1 requires Grant control: `Require multifactor authentication`. Policy 2 requires Grant control: `Require device to be marked as compliant`. Neither policy is set to Block. What must the user satisfy to sign in?",
+        "options": [
+          "The user only needs to satisfy whichever policy was created most recently",
+          "The user can choose either MFA OR a compliant device",
+          "The sign-in fails with a configuration conflict error",
+          "The user must satisfy both MFA and a compliant device"
+        ],
+        "correct": 3,
+        "explanation": "Across multiple matching Conditional Access policies, Grant controls are always combined with a logical `AND`.",
+        "optionReasons": [
+          "WRONG: Creation timestamp has no effect on Conditional Access evaluation.",
+          "WRONG: Logical `OR` ('Require one of the selected controls') only applies to multiple controls inside a single policy, never across two separate policies.",
+          "WRONG: Combining MFA and Compliant Device across two policies is completely valid.",
+          "CORRECT: All matching Conditional Access policies are combined with a logical `AND`, so the user must satisfy all required Grant controls across both Policy 1 and Policy 2."
+        ],
+        "video": "ca_lockout",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d3s1": {
+    "sectionOverview": "Workload Identities and Application Integration form Domain 3 of SC-300 (20–25%) and Domain 1 of SC-500/AZ-500: **Application Registration** (global blueprint in home tenant) vs **Enterprise Application / Service Principal** (local instance in each tenant where RBAC, Conditional Access, User Assignment, and OAuth Consent live), System-Assigned vs User-Assigned Managed Identities, and Entra Application Proxy.",
+    "sectionVideos": [
+      "app_reg_sp",
+      "managed_id_deep",
+      "ent_apps_mslearn"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "A System-Assigned Managed Identity is 1:1 tied to a single Azure resource's lifecycle. A User-Assigned Managed Identity is a standalone Azure resource that can be shared across multiple VMs/resources and pre-authorized in advance.",
+        "video": "managed_id_deep"
+      },
+      {
+        "explanation": "An App Registration creates a global `Application` object (and local Service Principal). Multi-tenant apps have 1 Application object in the developer's home tenant, and a local `Service Principal` in every customer tenant that consents.",
+        "video": "app_reg_sp"
+      },
+      {
+        "explanation": "To prevent illicit consent phishing, restrict User Consent and enable the **Admin Consent Workflow** so users can request approval with a business justification.",
+        "video": "ent_apps_mslearn"
+      },
+      {
+        "explanation": "Entra Application Proxy publishes internal on-premises HTTP/HTTPS apps externally without opening inbound firewall ports, using Kerberos Constrained Delegation (KCD) for seamless backend SSO.",
+        "video": "ent_apps_mslearn"
+      }
+    ],
+    "existingQuizReasons": {
+      "d3s1q1": [
+        "CORRECT: A User-Assigned Managed Identity has an independent lifecycle and can be assigned to all 12 VMs so you manage a single RBAC assignment in Key Vault and Storage.",
+        "WRONG: A System-Assigned Managed Identity cannot be shared across 12 VMs and is deleted when its parent VM is deleted.",
+        "WRONG: Hybrid Entra Joined computer accounts are not used for cloud-native Azure IMDS token acquisition across VMs.",
+        "WRONG: Hardcoding SAS tokens in VM user data violates security best practices."
+      ],
+      "d3s1q2": [
+        "WRONG: Delegated permissions are a core OAuth 2.0 / OIDC concept, not limited to SAML 2.0.",
+        "CORRECT: Delegated permissions act on behalf of a signed-in user (intersection of user and app privileges), whereas Application permissions run as a background service with no user present and always require Admin Consent.",
+        "WRONG: Both Delegated and Application permissions require a Service Principal in the tenant.",
+        "WRONG: Delegated permissions are evaluated under the signed-in user's Conditional Access policies."
+      ],
+      "d3s1q3": [
+        "WRONG: Pass-Through Authentication (PTA) agents validate user passwords during sign-in; they do not issue backend KCD tickets for App Proxy.",
+        "WRONG: Azure Bastion is for interactive RDP/SSH to Azure VMs.",
+        "CORRECT: When an on-premises web app uses Integrated Windows Authentication (IWA), the Application Proxy Connector machine account in AD must be configured for Kerberos Constrained Delegation (KCD) to the backend app's SPN.",
+        "WRONG: Exchange Hybrid Modern Auth applies to on-premises Exchange mailboxes."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d3s1q4",
+        "q": "Your security team disables general User Consent for third-party OAuth apps (`Do not allow user consent`), but wants employees to be able to submit an in-browser justification request when they encounter an unapproved app so designated reviewers can approve or deny it. What should you enable?",
+        "options": [
+          "The Admin Consent Workflow for enterprise applications",
+          "Self-Service Password Reset for end users",
+          "Microsoft Entra Connect Staging Mode",
+          "Azure Resource Locks on the subscription"
+        ],
+        "correct": 0,
+        "explanation": "The Admin Consent Workflow lets end users request admin approval with a business justification directly from the OAuth consent prompt when user consent is restricted.",
+        "optionReasons": [
+          "CORRECT: Enabling the Admin Consent Workflow allows users blocked by user-consent restrictions to submit a justification request routed to designated reviewers.",
+          "WRONG: SSPR only handles user password resets.",
+          "WRONG: Entra Connect Staging Mode is for hybrid directory sync servers.",
+          "WRONG: Azure Resource Locks prevent ARM resource deletion/modification."
+        ],
+        "video": "ent_apps_mslearn",
+        "difficulty": 4
+      },
+      {
+        "id": "d3s1q5",
+        "q": "A SaaS vendor builds a multi-tenant application in Tenant A (`vendor.com`). A customer in Tenant B (`contoso.com`) consents to use the application. Where do the **Application Object** and the **Service Principal** objects exist?",
+        "options": [
+          "The Application Object is copied into Tenant B and no Service Principal is created",
+          "The Application Object lives only in Tenant A; a Service Principal is created in both tenants",
+          "Both the Application Object and Service Principal exist only in Tenant B",
+          "Multi-tenant applications do not use Service Principal objects at all"
+        ],
+        "correct": 1,
+        "explanation": "An Application Object is the global definition and lives ONLY in the home tenant where it was registered (Tenant A), while every tenant that uses the app gets its own local Service Principal instance.",
+        "optionReasons": [
+          "WRONG: Application Objects are never duplicated into customer tenants.",
+          "CORRECT: The Application Registration (Application Object) resides solely in the developer's home tenant (Tenant A), while Tenant B provisions a local Service Principal (Enterprise Application) to store Tenant B's consent, role assignments, and Conditional Access policies.",
+          "WRONG: Tenant A always holds the global Application Object.",
+          "WRONG: Every OAuth/OIDC application in Entra ID requires a local Service Principal in the tenant where it is accessed."
+        ],
+        "video": "app_reg_sp",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d3s2": {
+    "sectionOverview": "Domain 2 of SC-500 (and Domain 3 of AZ-500) secures data across **Azure Storage** and **Azure SQL Database / Managed Instance**: eliminating shared key risk in Azure Storage (disable `Allow storage account key access`, use Entra RBAC + User Delegation SAS), Immutable Blob Storage (WORM policies), and Azure SQL layered security (Entra-Only Auth, Dynamic Data Masking, TDE, and Always Encrypted with Secure Enclaves).",
+    "sectionVideos": [
+      "storage_enc_deep",
+      "sql_sec_sc500",
+      "always_encrypted"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Azure Storage SAS types: `User Delegation SAS` (signed with Entra ID credentials, Blob/ADLS Gen2 only—most secure!), `Service SAS` (signed with storage key, single service), and `Account SAS` (signed with storage key, account-level).",
+        "video": "storage_enc_deep"
+      },
+      {
+        "explanation": "Immutable Blob Storage provides WORM compliance via **Time-based retention policies** (must be locked to meet SEC 17a-4 compliance) and **Legal holds** (immutable until legal hold is cleared).",
+        "video": "storage_enc_deep"
+      },
+      {
+        "explanation": "In Azure SQL, enabling **Microsoft Entra-only authentication** disables legacy SQL logins (including the `sa`-equivalent admin password) so all authentication goes through Entra ID.",
+        "video": "sql_sec_sc500"
+      },
+      {
+        "explanation": "**TDE** encrypts database files on disk (DBAs still see plaintext). **Dynamic Data Masking (DDM)** obfuscates query results for non-privileged users (DBAs still see plaintext). **Always Encrypted** encrypts columns client-side so DBAs never see plaintext!",
+        "video": "always_encrypted"
+      }
+    ],
+    "existingQuizReasons": {
+      "d3s2q1": [
+        "WRONG: An Account SAS is signed with the Storage Account Access Key (`Key1`/`Key2`), not Entra credentials.",
+        "WRONG: A Service SAS is also signed with the Storage Account Access Key.",
+        "WRONG: A Stored Access Policy defines start/expiry/permissions for a Service SAS, which still relies on the storage account key.",
+        "CORRECT: A User Delegation SAS is signed with Microsoft Entra ID credentials (eliminating reliance on storage account keys) and applies to Blob Storage and ADLS Gen2."
+      ],
+      "d3s2q2": [
+        "CORRECT: Always Encrypted keeps the Column Master Key outside the SQL engine so DBAs never see plaintext, and Secure Enclaves allow confidential server-side `LIKE`/range queries inside a protected enclave.",
+        "WRONG: Transparent Data Encryption (TDE) only encrypts data at rest on disk; any DBA querying the table sees full plaintext.",
+        "WRONG: Dynamic Data Masking (DDM) is a policy-based obfuscation layer; database administrators are always unmasked.",
+        "WRONG: SQL Auditing only logs database queries; it does not encrypt or hide sensitive column values."
+      ],
+      "d3s2q3": [
+        "WRONG: Infrastructure Encryption cannot be toggled on for an already-created storage account.",
+        "CORRECT: Infrastructure Encryption (double encryption at the Azure Storage infrastructure layer) must be enabled when the storage account or encryption scope is initially created.",
+        "WRONG: Rotating Key1 and Key2 only rotates shared access keys.",
+        "WRONG: Infrastructure Encryption requires GPv2/Premium storage accounts created with the setting enabled."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d3s2q4",
+        "q": "You configure Dynamic Data Masking (DDM) on the `Email` and `Salary` columns of an Azure SQL Database table. Which users will STILL see the unmasked plaintext data when running a `SELECT *` query, even without adding them to the 'SQL users excluded from masking' list?",
+        "options": [
+          "Anonymous internet users with no login",
+          "Users holding only the `db_datareader` role",
+          "Server admins, `db_owner` members, and `UNMASK` holders",
+          "Nobody, not even the SQL Server administrator"
+        ],
+        "correct": 2,
+        "explanation": "In Azure SQL Dynamic Data Masking, database administrators (`db_owner`, server admins) always view unmasked data by design.",
+        "optionReasons": [
+          "WRONG: Anonymous users cannot query Azure SQL Database.",
+          "WRONG: Standard `db_datareader` users see masked values unless granted `UNMASK`.",
+          "CORRECT: Server admins and `db_owner` principals are always exempt from Dynamic Data Masking (along with any user granted `UNMASK`). To hide data from DBAs, use Always Encrypted.",
+          "WRONG: DDM never masks data from SQL Server Administrators or `db_owner`."
+        ],
+        "video": "sql_sec_sc500",
+        "difficulty": 5
+      },
+      {
+        "id": "d3s2q5",
+        "q": "To prevent any developer from using shared keys or Account SAS tokens on an Azure Storage account—forcing all data access to use Microsoft Entra ID RBAC—which setting should you disable in the Storage Account Configuration blade?",
+        "options": [
+          "Set `Allow Blob anonymous access` to `Enabled`",
+          "Set `Minimum TLS version` to `1.0`",
+          "Delete the default `$logs` container",
+          "Set `allowSharedKeyAccess` to `Disabled`"
+        ],
+        "correct": 3,
+        "explanation": "Setting `Allow storage account key access` (`allowSharedKeyAccess`) to `Disabled` rejects all requests authorized with Shared Key (including Account SAS and Service SAS), requiring Microsoft Entra ID authorization.",
+        "optionReasons": [
+          "WRONG: Enabling anonymous blob access makes containers publicly readable.",
+          "WRONG: Lowering TLS to 1.0 weakens transport encryption and does not disable shared keys.",
+          "WRONG: Deleting `$logs` has no effect on authentication methods.",
+          "CORRECT: Disabling `Allow storage account key access` blocks all Shared Key, Account SAS, and Service SAS requests, enforcing Microsoft Entra ID authentication (RBAC or User Delegation SAS)."
+        ],
+        "video": "storage_enc_deep",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d3s3": {
+    "sectionOverview": "Microsoft Defender for Cloud Apps (MCAS) is a high-weight topic in both **SC-300 (Domain 3)** and **MS-102 (Domain 3)**: (1) **Cloud Discovery** (Shadow IT discovery via Defender for Endpoint native integration or firewall log collectors), (2) **App Connectors** (API connection to M365, Google Workspace, AWS, Salesforce for at-rest file/activity scanning), (3) **Conditional Access App Control** (real-time reverse proxy session controls), and (4) **OAuth App Governance**.",
+    "sectionVideos": [
+      "mcas_deep",
+      "mcas_andy",
+      "sc300_cram"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Cloud Discovery scores discovered SaaS apps across 90+ risk attributes from 1 to 10. Integrating Microsoft Defender for Endpoint (MDE) takes 1 toggle click and captures Shadow IT traffic from Windows/macOS laptops anywhere.",
+        "video": "mcas_deep"
+      },
+      {
+        "explanation": "App Connectors use OAuth/API tokens to scan files at rest, user sign-in activities, and sharing permissions inside connected clouds (M365, Box, Dropbox, Salesforce, AWS) without needing inline proxy traffic.",
+        "video": "mcas_andy"
+      },
+      {
+        "explanation": "Conditional Access App Control works as a reverse proxy (`*.mcas.ms`), allowing Session Policies to block downloads of sensitive files on unmanaged devices or apply Purview encryption upon download.",
+        "video": "mcas_deep"
+      },
+      {
+        "explanation": "Defender for Cloud Apps policy types: `Activity policy`, `Anomaly detection policy`, `File policy` (scans files at rest via API connector), `Session policy` (real-time proxy control), and `OAuth app policy` (revokes risky OAuth grants).",
+        "video": "mcas_andy"
+      }
+    ],
+    "existingQuizReasons": {
+      "d3s3q1": [
+        "WRONG: Deploying Docker Syslog collectors on every employee's home router is operationally infeasible.",
+        "WRONG: Azure DDoS Protection only protects Azure public IPs.",
+        "CORRECT: Enabling native Microsoft Defender for Endpoint (MDE) integration in Defender for Cloud Apps automatically streams network traffic telemetry from MDE-onboarded devices anywhere without log collectors.",
+        "WRONG: Exchange Mail Flow rules only inspect email messages."
+      ],
+      "d3s3q2": [
+        "WRONG: Azure Firewall and NSG Flow Logs operate at the VNet layer and cannot inspect in-browser SharePoint copy/paste actions.",
+        "WRONG: Entra Connect Sync and PHS handle hybrid user sync.",
+        "WRONG: Retention labels prevent permanent file deletion in SharePoint, not browser downloads.",
+        "CORRECT: Conditional Access routes the session to Defender for Cloud Apps (`Use Conditional Access App Control`), and a Defender for Cloud Apps **Session Policy** blocks real-time downloads or copy/paste on unmanaged devices."
+      ],
+      "d3s3q3": [
+        "CORRECT: An **OAuth App policy** in Defender for Cloud Apps monitors OAuth permission severity, community prevalence, and publisher verification, allowing automatic revocation of malicious OAuth apps.",
+        "WRONG: Key Vault Access Policies only control access to keys and secrets inside Key Vault.",
+        "WRONG: Inbound Anti-Spam policies only filter incoming email.",
+        "WRONG: Windows Hello for Business GPOs configure local biometric/PIN sign-in."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d3s3q4",
+        "q": "In Microsoft Defender for Cloud Apps, you want to automatically scan all existing files stored at rest inside SharePoint Online and OneDrive for Business to detect files containing credit card numbers that are shared externally via anonymous links, and automatically remove those external sharing links. Which policy type and prerequisite are required?",
+        "options": [
+          "A File Policy in Defender for Cloud Apps with the Microsoft 365 App Connector",
+          "A **Session Policy** with no App Connector",
+          "A **Cloud Discovery** snapshot report uploaded from a Cisco ASA firewall",
+          "An Azure Network Security Group rule"
+        ],
+        "correct": 0,
+        "explanation": "Scanning files at rest and modifying sharing permissions in SharePoint/OneDrive requires the API-based Microsoft 365 **App Connector**, File Monitoring enabled, and a **File Policy**.",
+        "optionReasons": [
+          "CORRECT: **File Policies** use API App Connectors to scan files at rest in SharePoint/OneDrive/Box and can automatically quarantine files, apply sensitivity labels, or revoke external/anonymous sharing links.",
+          "WRONG: **Session Policies** only inspect live browser sessions in real time via the reverse proxy; they do not scan existing files at rest.",
+          "WRONG: **Cloud Discovery** firewall logs only show network traffic volume and IP destinations, not file contents at rest.",
+          "WRONG: NSGs filter VNet packet headers, not SharePoint file sharing links."
+        ],
+        "video": "mcas_deep",
+        "difficulty": 5
+      },
+      {
+        "id": "d3s3q5",
+        "q": "After reviewing your Cloud Discovery dashboard in Microsoft Defender for Cloud Apps, you find an unapproved consumer file-sharing site (`riskyshare.io`) with a risk score of 2/10. You mark the app as **Unsanctioned**. How can you automatically enforce blocking access to all Unsanctioned apps on corporate Windows 11 endpoints?",
+        "options": [
+          "Add the domain to Entra ID Custom Banned Passwords",
+          "Turn on 'Block unsanctioned apps' through the Defender for Endpoint integration",
+          "Disable Self-Service Password Reset",
+          "Create a Retention Label in Microsoft Purview"
+        ],
+        "correct": 1,
+        "explanation": "When MDE integration is enabled with Defender for Cloud Apps, marking an app as **Unsanctioned** automatically syncs its domains to MDE Indicators/Network Protection to block access directly on corporate endpoints.",
+        "optionReasons": [
+          "WRONG: Custom Banned Passwords only restrict user password choices.",
+          "CORRECT: Defender for Cloud Apps integrates natively with Microsoft Defender for Endpoint (Network Protection) to block any app tagged as `Unsanctioned` on corporate devices.",
+          "WRONG: SSPR only controls password resets.",
+          "WRONG: Purview Retention Labels govern document lifecycle, not Shadow IT network blocking."
+        ],
+        "video": "mcas_andy",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d3s4": {
+    "sectionOverview": "Evening Block 3.4 synthesizes practical CLI, PowerShell, and token mechanics across all 3 exams: **Microsoft Graph PowerShell** (`Connect-MgGraph`, `New-MgUser`, `Set-MgUserLicense`) for bulk operations, acquiring tokens from the **Azure Instance Metadata Service (IMDS)** at `169.254.169.254`, and Enterprise Application user assignment (`Assignment required?`).",
+    "sectionVideos": [
+      "managed_id_deep",
+      "identity_master",
+      "app_reg_sp"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "In Microsoft Graph PowerShell, connect with least-privilege delegated scopes (`Connect-MgGraph -Scopes 'User.ReadWrite.All','Directory.ReadWrite.All'`). Assign licenses via `Set-MgUserLicense`.",
+        "video": "identity_master"
+      },
+      {
+        "explanation": "Code inside an Azure VM requests a token for a Managed Identity by calling `http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://vault.azure.net` with header `Metadata: true`.",
+        "video": "managed_id_deep"
+      },
+      {
+        "explanation": "`OAuth2PermissionGrants` represent delegated permissions granted to a Service Principal (`AllPrincipals` = admin consent, `Principal` = single user). `AppRoleAssignments` represent application permissions or user/group assignments.",
+        "video": "app_reg_sp"
+      },
+      {
+        "explanation": "Use Azure CLI (`az storage account update --allow-blob-public-access false --min-tls-version TLS1_2`) or Azure Policy to remediate insecure storage configurations across subscriptions.",
+        "video": "storage_enc_deep"
+      }
+    ],
+    "existingQuizReasons": {
+      "d3s4q1": [
+        "WRONG: `127.0.0.1` is the standard loopback interface on the guest OS.",
+        "CORRECT: `169.254.169.254` is the non-routable Azure Instance Metadata Service (IMDS) endpoint queried by Managed Identities (with header `Metadata: true`) to obtain Entra access tokens.",
+        "WRONG: `168.63.129.16` is the Azure platform virtual IP used for DNS, DHCP, and Load Balancer health probes.",
+        "WRONG: `10.0.0.1` is a private RFC 1918 subnet IP."
+      ],
+      "d3s4q2": [
+        "WRONG: ActiveDirectory RSAT only manages on-premises AD DS domain controllers.",
+        "WRONG: `AzureRM` is the retired predecessor to the `Az` module.",
+        "CORRECT: Legacy `AzureAD` and `MSOnline` modules are retired; Microsoft Graph PowerShell (`Microsoft.Graph`) and Microsoft Entra PowerShell (`Microsoft.Entra`) are the official modules tested on SC-300 and MS-102.",
+        "WRONG: Exchange 2010 Management Shell is obsolete."
+      ],
+      "d3s4q3": [
+        "WRONG: Unassigned users are never granted fallback guest access when `Assignment required?` is `Yes`.",
+        "WRONG: Unassigned users are never elevated to Global Readers.",
+        "WRONG: Failed sign-in attempts do not delete the application registration.",
+        "CORRECT: Setting `Assignment required?` to `Yes` on the Enterprise Application forces Entra ID to verify that the user (or their group) is explicitly listed in `Users and groups`; otherwise sign-in fails with `AADSTS50105`."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d3s4q4",
+        "q": "You want to use `Connect-MgGraph` in an interactive PowerShell session to create new users and assign them to groups in Microsoft Entra ID. How do you specify the delegated Microsoft Graph API permissions required for your session?",
+        "options": [
+          "`Connect-MsolService -UseLegacyAuth` (the retired module)",
+          "`az login --allow-no-subscriptions` (the Azure CLI)",
+          "`Connect-MgGraph -Scopes 'User.ReadWrite.All', 'Group.ReadWrite.All'`",
+          "`Set-ExecutionPolicy Unrestricted` in the session"
+        ],
+        "correct": 2,
+        "explanation": "`Connect-MgGraph -Scopes` requests specific least-privilege delegated Graph permissions for the interactive PowerShell session.",
+        "optionReasons": [
+          "WRONG: `Connect-MsolService` belongs to the retired `MSOnline` module.",
+          "WRONG: `az login` authenticates the Azure CLI, not the Microsoft Graph PowerShell SDK.",
+          "CORRECT: `Connect-MgGraph -Scopes` lets you request the exact delegated Graph permissions (`User.ReadWrite.All`, `Group.ReadWrite.All`) needed for your administrative task.",
+          "WRONG: `Set-ExecutionPolicy` only controls local PowerShell script execution policy."
+        ],
+        "video": "identity_master",
+        "difficulty": 4
+      },
+      {
+        "id": "d3s4q5",
+        "q": "An Azure Virtual Machine has **both** a System-Assigned Managed Identity and two User-Assigned Managed Identities attached to it. When an application inside the VM queries `http://169.254.169.254/metadata/identity/oauth2/token` to request a token for one of the User-Assigned Managed Identities, what parameter MUST be included in the request?",
+        "options": [
+          "The Global Administrator's username and password",
+          "The Storage Account `Key1` string",
+          "No extra parameter is needed; IMDS returns tokens for all 3 identities at once",
+          "The `client_id` of the specific user-assigned managed identity"
+        ],
+        "correct": 3,
+        "explanation": "When multiple Managed Identities (or any User-Assigned Managed Identity) are attached to a resource, the IMDS token request must specify `client_id`, `object_id`, or `mi_res_id` to disambiguate which identity's token to issue.",
+        "optionReasons": [
+          "WRONG: Managed Identities never use human usernames or passwords.",
+          "WRONG: Storage Account keys are unrelated to Entra IMDS token requests.",
+          "WRONG: IMDS issues one access token per request and returns an error if multiple identities exist and none is specified.",
+          "CORRECT: Specifying `client_id` (or `object_id` / `mi_res_id`) in the IMDS query string tells Azure which specific User-Assigned Managed Identity to issue the access token for."
+        ],
+        "video": "managed_id_deep",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d4s1": {
+    "sectionOverview": "Identity Governance is tested across **all 3 exams**: SC-300 Domain 4 (20–25%), SC-500/AZ-500 Domain 1 (20–25%), and MS-102 Domain 1: **Privileged Identity Management (PIM)** for Entra Roles, Azure Resources, and Groups (Eligible vs Active, activation MFA/Authentication Context, approvals), **Entitlement Management** (Catalogs, Access Packages, Connected Orgs, External Lifecycle), and **Access Reviews**.",
+    "sectionVideos": [
+      "pim_deep",
+      "access_reviews_deep",
+      "entitlement_mgmt"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "PIM supports two assignment states: `Eligible` (user activates just-in-time with MFA/Authentication Context, justification, ticket number, or approval) and `Active`. Both can be time-bound or permanent.",
+        "video": "pim_deep"
+      },
+      {
+        "explanation": "Entitlement Management groups resources (Groups, Enterprise Apps, SharePoint sites) into a **Catalog**, and bundles them into **Access Packages** with **Assignment Policies** defining who can request and multi-stage approvers.",
+        "video": "entitlement_mgmt"
+      },
+      {
+        "explanation": "Access Reviews (requires Entra ID P2 / Governance) periodically audit membership of Groups, App access, and PIM roles. Reviewers can be self, group owners, or `Managers of users` (requires Fallback Reviewers), with `Auto apply results`.",
+        "video": "access_reviews_deep"
+      },
+      {
+        "explanation": "Terms of Use (ToU) uploads a PDF in Entra ID enforced via a Conditional Access Grant control (`Require terms of use`), supporting per-device acceptance and periodic expiration.",
+        "video": "sc300_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d4s1q1": [
+        "CORRECT: **PIM for Groups** allows assigning multiple Entra roles (to a role-assignable group) and Azure RBAC roles to a single group, and making users Eligible members of that group—activating all 8 roles in one JIT request.",
+        "WRONG: Administrative Units scope role permissions to a subset of directory objects; they do not bundle multiple Azure and Entra roles for JIT activation.",
+        "WRONG: Connected Organizations represent external partner domains in Entitlement Management.",
+        "WRONG: Azure Policy `DeployIfNotExists` remediates ARM resources, not JIT identity privileges."
+      ],
+      "d4s1q2": [
+        "WRONG: Expiring an Access Package never elevates a guest user to Global Administrator.",
+        "CORRECT: Entitlement Management external user lifecycle settings can automatically block the guest from signing in when their last Access Package expires and delete the guest account after a specified number of days.",
+        "WRONG: Entitlement Management only manages objects in your own tenant, never a partner's home tenant.",
+        "WRONG: Access Package expiration does not migrate mailboxes."
+      ],
+      "d4s1q3": [
+        "WRONG: The Access Review does not fail to start if a user lacks a Manager attribute.",
+        "WRONG: Users are not immediately deleted simply for lacking a Manager attribute.",
+        "CORRECT: When `Managers of users` is selected as the reviewer type, Entra ID routes reviews for any user without a `Manager` attribute to the mandatory **Fallback Reviewers**.",
+        "WRONG: Lacking a Manager attribute never promotes a member to Group Owner."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d4s1q4",
+        "q": "You want to require users activating the **Security Administrator** role in Privileged Identity Management (PIM) to complete a **Phishing-Resistant MFA** step-up check (FIDO2 key) rather than standard push MFA. How do you configure this in PIM role settings?",
+        "options": [
+          "Require a Conditional Access authentication context on activation, bound to phishing-resistant MFA",
+          "PIM only supports SMS text message verification during activation",
+          "Disable MFA on activation and use a Named Location instead",
+          "Create a ReadOnly lock on the subscription"
+        ],
+        "correct": 0,
+        "explanation": "PIM integrates directly with Conditional Access **Authentication Contexts** on role activation, allowing you to enforce Phishing-resistant MFA, compliant devices, or Terms of Use upon role elevation.",
+        "optionReasons": [
+          "CORRECT: Selecting `Require Microsoft Entra Conditional Access authentication context` in PIM role settings triggers a Conditional Access policy targeting that Authentication Context, where you can enforce `Phishing-resistant MFA`.",
+          "WRONG: PIM supports full Conditional Access Authentication Contexts, not just SMS.",
+          "WRONG: Disabling MFA weakens privileged activation security.",
+          "WRONG: Resource Locks apply to Azure resources, not Entra PIM role activation."
+        ],
+        "video": "pim_deep",
+        "difficulty": 5
+      },
+      {
+        "id": "d4s1q5",
+        "q": "In an Access Review for a sensitive Microsoft 365 Group, you set `If reviewers don't respond` to `Take recommendations` and check `Auto apply results to resource`. If an assigned reviewer ignores the review until the review period ends, how does Microsoft Entra ID decide whether a user keeps or loses access?",
+        "options": [
+          "All users are approved regardless of sign-in history",
+          "Entra applies its own recommendation from sign-in activity: inactive users are removed",
+          "All users are deleted from the tenant immediately",
+          "The Microsoft 365 Group itself is deleted"
+        ],
+        "correct": 1,
+        "explanation": "`Take recommendations` uses Entra ID's activity recommendation (based on 30-day interactive sign-in activity) when reviewers fail to respond before the deadline.",
+        "optionReasons": [
+          "WRONG: `Approve access` would approve everyone; `Take recommendations` specifically denies inactive users.",
+          "CORRECT: When `Take recommendations` and `Auto apply results` are enabled, Entra ID automatically removes inactive users (no sign-in for 30+ days) and retains active users if the reviewer does not respond.",
+          "WRONG: Removing a standard member from a group revokes their group membership, rather than deleting their employee account.",
+          "WRONG: Access Reviews remove non-approved members, not the group container itself."
+        ],
+        "video": "access_reviews_deep",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d4s2": {
+    "sectionOverview": "Domain 3 of SC-500 (and AZ-500) covers **Secure Compute, Containers, and AI Workloads**: **Microsoft Purview DSPM for AI** (SharePoint overexposure & Copilot prompt risks), **Microsoft Entra Agent ID** (Conditional Access & blast radius in Defender XDR), **AI Gateway in Azure API Management for Microsoft Foundry**, **Trusted Launch VMs**, **Disk Encryption**, and **AKS / Container security**.",
+    "sectionVideos": [
+      "sc500_compute_ai",
+      "purview_copilot",
+      "sc500_servers"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Trusted Launch for Azure Gen2 VMs protects against bootkits/rootkits using **Secure Boot**, **vTPM**, and **Integrity Monitoring**.",
+        "video": "sc500_servers"
+      },
+      {
+        "explanation": "Secure AKS and Containers by enabling **Defender for Containers**, integrating AKS with Microsoft Entra RBAC, using Private AKS clusters, and enforcing Azure Policy for AKS.",
+        "video": "sc500_compute_ai"
+      },
+      {
+        "explanation": "SC-500 AI Security: **Purview DSPM for AI** discovers sensitive data exposure in SharePoint before Copilot indexes it and audits AI prompts. **Defender for AI Services** monitors Azure OpenAI / Foundry models for jailbreaks and prompt injection.",
+        "video": "purview_copilot"
+      },
+      {
+        "explanation": "**Microsoft Entra Agent ID** provides identity governance for autonomous AI agents (Conditional Access & blast radius in Defender XDR). **AI Gateway in Azure API Management (APIM)** enforces token limits and guardrails for Microsoft Foundry.",
+        "video": "sc500_compute_ai"
+      }
+    ],
+    "existingQuizReasons": {
+      "d4s2q1": [
+        "WRONG: Azure DNS Private Resolver only resolves DNS queries.",
+        "WRONG: Entra Connect Sync rules editor maps hybrid user attributes.",
+        "WRONG: Windows Event Forwarding collects OS event logs.",
+        "CORRECT: Azure API Management (APIM) provides the **AI Gateway** capabilities for Microsoft Foundry, enforcing token-per-minute throttling, content safety guardrails, and Entra auth across LLM backends."
+      ],
+      "d4s2q2": [
+        "CORRECT: Encryption at Host runs on the physical Azure hypervisor host, encrypting temp disks, OS/data disk caches, and storage traffic end-to-end without consuming guest VM CPU cycles, whereas ADE runs BitLocker/DM-Crypt inside the guest OS.",
+        "WRONG: Encryption at Host is agentless at the platform layer; ADE uses BitLocker/DM-Crypt inside the VM.",
+        "WRONG: Azure Disk Encryption (ADE) requires an Azure Key Vault.",
+        "WRONG: Encryption at Host is supported on modern Standard/Premium VM families."
+      ],
+      "d4s2q3": [
+        "WRONG: Azure Traffic Manager is a DNS load balancer.",
+        "CORRECT: Microsoft Purview DSPM for AI identifies SharePoint Online data overexposure and monitors sensitive data interactions across M365 Copilot and generative AI apps.",
+        "WRONG: IdFix checks Active Directory user attributes prior to sync.",
+        "WRONG: Azure Bastion provides RDP/SSH access to VMs."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d4s2q4",
+        "q": "You are deploying new Generation 2 Azure Virtual Machines and want to protect them against kernel-level rootkits and bootkits by verifying the digital signature of the OS bootloader and measuring boot components in a virtual TPM. Which VM Security Type should you select?",
+        "options": [
+          "Standard (Legacy BIOS)",
+          "Shared Disks with anonymous access",
+          "Trusted Launch with Secure Boot and vTPM",
+          "Basic Tier Networking"
+        ],
+        "correct": 2,
+        "explanation": "Trusted Launch is the Security Type on Gen2 Azure VMs that enables Secure Boot, virtual Trusted Platform Module (vTPM), and boot integrity monitoring.",
+        "optionReasons": [
+          "WRONG: Standard security type does not enable Secure Boot or vTPM.",
+          "WRONG: Shared disks allow clustering across VMs and do not provide boot integrity verification.",
+          "CORRECT: Trusted Launch provides foundational hardware-rooted boot security on Gen2 VMs via Secure Boot and vTPM attestation.",
+          "WRONG: Basic Tier Networking has no relation to UEFI Secure Boot or vTPM."
+        ],
+        "video": "sc500_servers",
+        "difficulty": 3
+      },
+      {
+        "id": "d4s2q5",
+        "q": "In SC-500, you enable **Defender for AI Services** within Microsoft Defender for Cloud Workload Protection on your Azure AI Foundry / Azure OpenAI resources. What runtime threats does Defender for AI Services actively detect and alert on?",
+        "options": [
+          "Physical hard drive failures in on-premises Exchange 2013 servers",
+          "Missing DNS MX records on custom domains",
+          "Expired Windows 7 volume licenses",
+          "Prompt injection, sensitive data leakage in responses, and anomalous token abuse"
+        ],
+        "correct": 3,
+        "explanation": "Defender for AI Services monitors runtime AI model interactions to detect prompt injection/jailbreak attempts, data exfiltration, and suspicious API access.",
+        "optionReasons": [
+          "WRONG: On-premises hardware disk failures are unrelated to cloud AI workload protection.",
+          "WRONG: DNS MX records are for email routing.",
+          "WRONG: OS volume licensing is unrelated to Defender for AI Services.",
+          "CORRECT: Defender for AI Services provides runtime threat protection for Azure AI / OpenAI workloads, alerting on jailbreaks, prompt injections, wallet abuse, and data exfiltration."
+        ],
+        "video": "sc500_compute_ai",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d4s3": {
+    "sectionOverview": "Domain 3 of MS-102 (30–35% of the exam!) heavily tests **Microsoft Defender for Office 365 (MDO)**: exact policy precedence order (`Strict Preset` > `Standard Preset` > `Custom Policies by priority 0, 1, 2...` > `Default Policy`), **Safe Attachments** (Block, Replace, Dynamic Delivery), **Safe Links**, **Anti-Phishing** impersonation/spoof intelligence, **Attack Simulation Training**, and **Restricted Entities**.",
+    "sectionVideos": [
+      "mdo_complete",
+      "mdo_safelinks",
+      "ms102_xdr_q"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Preset Security Policies apply Microsoft-recommended baselines across Anti-Spam, Anti-Malware, Anti-Phishing, Safe Links, and Safe Attachments. `Strict` always overrides `Standard`, and both override custom policies!",
+        "video": "mdo_complete"
+      },
+      {
+        "explanation": "**Safe Attachments** detonates unknown attachments in a sandbox. `Dynamic Delivery` delivers the email body immediately with a placeholder and re-attaches the file once safe. Also enable Safe Attachments for SharePoint, OneDrive, and Teams!",
+        "video": "mdo_safelinks"
+      },
+      {
+        "explanation": "**Safe Links** checks URLs at time of click across Email, Teams, and Office apps. **Anti-Phishing** adds User Impersonation protection (up to 350 VIPs), Domain Impersonation protection, and Mailbox Intelligence.",
+        "video": "mdo_safelinks"
+      },
+      {
+        "explanation": "**Attack Simulation Training** (MDO Plan 2 / E5) launches realistic phishing simulations and automatically assigns training modules to users who click or get compromised.",
+        "video": "mdo_complete"
+      }
+    ],
+    "existingQuizReasons": {
+      "d4s3q1": [
+        "WRONG: Custom policies are only evaluated if the user is NOT in the scope of the Strict or Standard Preset Security Policies.",
+        "WRONG: The Standard Preset Security Policy has lower precedence than Strict.",
+        "CORRECT: The evaluation order in Defender for Office 365 is strictly: `1. Strict Preset Security Policy` -> `2. Standard Preset Security Policy` -> `3. Custom Policies (Priority 0, 1, 2...)` -> `4. Default Policy`.",
+        "WRONG: The Default built-in policy has the lowest precedence."
+      ],
+      "d4s3q2": [
+        "WRONG: `Block` drops the entire email message and attachment into quarantine initially.",
+        "WRONG: `Replace` strips the malicious attachment and delays normal emails while scanning.",
+        "WRONG: `Monitor` delivers the message with its attachment before scanning completes.",
+        "CORRECT: `Dynamic Delivery` delivers the email body right away with a placeholder attachment while the file detonates in the sandbox, then swaps in the real attachment once safe."
+      ],
+      "d4s3q3": [
+        "CORRECT: Users automatically blocked from sending outbound email due to compromised spam bursts appear on the **Restricted entities** page (`security.microsoft.com/restrictedusers`) in the Microsoft Defender portal.",
+        "WRONG: Entra Connect Sync Service Manager only manages directory sync.",
+        "WRONG: Azure Key Vault soft-delete recovery is for cryptographic keys and secrets.",
+        "WRONG: Purview Content Explorer inspects sensitive files at rest, not blocked SMTP senders."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d4s3q4",
+        "q": "A user uploads a malicious file into a SharePoint Online document library, and Microsoft Defender for Office 365 (with Safe Attachments for SharePoint, OneDrive, and Microsoft Teams enabled) detects the file as malware during asynchronous scanning. How does SharePoint handle the infected file by default?",
+        "options": [
+          "SharePoint flags the file with a malware indicator and blocks all access",
+          "SharePoint deletes the entire SharePoint site collection immediately",
+          "SharePoint emails the infected file to all Global Administrators as an attachment",
+          "SharePoint disables the user's Windows 11 BitLocker key"
+        ],
+        "correct": 0,
+        "explanation": "When Safe Attachments for SharePoint, OneDrive, and Microsoft Teams detects a malicious file, it locks the file in place with a malware indicator so users cannot open, move, copy, or share it.",
+        "optionReasons": [
+          "CORRECT: Safe Attachments flags the infected file in SharePoint/OneDrive/Teams and blocks users from opening, copying, moving, or sharing it across collaboration workloads.",
+          "WRONG: SharePoint never deletes an entire site collection due to a single infected document.",
+          "WRONG: Defender sends alert notifications (not the live malware file) to administrators.",
+          "WRONG: SharePoint malware detection has no interaction with local BitLocker keys."
+        ],
+        "video": "mdo_safelinks",
+        "difficulty": 3
+      },
+      {
+        "id": "d4s3q5",
+        "q": "Your CISO wants to protect 25 C-level executives and finance directors from spear-phishing emails where external attackers register lookalike domains (`c0ntoso.com`) or spoof the executives' display names (`CEO Jane Doe <attacker@gmail.com>`). Which policy in Microsoft Defender for Office 365 should you configure?",
+        "options": [
+          "An Outbound Anti-Spam policy",
+          "An Anti-Phishing policy with user and domain impersonation protection",
+          "A Connection Filter policy (IP Allow List)",
+          "A Purview Retention Label policy"
+        ],
+        "correct": 1,
+        "explanation": "Anti-Phishing policies in Microsoft Defender for Office 365 (Plan 1 / Plan 2) provide User Impersonation protection and Domain Impersonation protection.",
+        "optionReasons": [
+          "WRONG: Outbound Anti-Spam policies only monitor internal users sending bulk outbound mail.",
+          "CORRECT: Anti-Phishing policies in Defender for Office 365 specifically detect display-name User Impersonation and lookalike Domain Impersonation.",
+          "WRONG: Connection Filter policies only allow or block specific SMTP connecting IP addresses.",
+          "WRONG: Purview Retention Labels control document retention/deletion, not inbound phishing impersonation."
+        ],
+        "video": "mdo_complete",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d4s4": {
+    "sectionOverview": "External Identities and Cross-Tenant Access are heavily tested in **SC-300 (Domain 1 & Domain 4)**: guest invitation restrictions in External Collaboration Settings, **B2B Collaboration** (creates a Guest user object in your directory) vs **B2B Direct Connect** (no Guest user object; used for Teams Shared Channels), **Cross-Tenant Access Trust Settings** (trusting MFA/Compliant/Hybrid devices from a partner tenant), and **Cross-Tenant Synchronization**.",
+    "sectionVideos": [
+      "cross_tenant_access",
+      "cross_tenant_sync",
+      "sc300_cram"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "External Collaboration Settings control who can invite guests: Anyone including guests, Member users + specific admin roles, Only users assigned to specific admin roles (`Guest Inviter`), or No one.",
+        "video": "cross_tenant_access"
+      },
+      {
+        "explanation": "Cross-Tenant Access Settings have `Default settings` and per-partner `Organizational settings`. **B2B Direct Connect** (Teams Shared Channels) requires mutual Outbound + Inbound configuration between both tenants.",
+        "video": "cross_tenant_access"
+      },
+      {
+        "explanation": "Cross-Tenant Synchronization automates user provisioning across multiple Entra tenants in a multi-tenant organization (MTO) using the SCIM provisioning engine.",
+        "video": "cross_tenant_sync"
+      },
+      {
+        "explanation": "For external partners without Microsoft Entra ID, configure **Google federation**, **Facebook**, **SAML/WS-Fed Direct Federation**, or **Email One-Time Passcode (OTP)**.",
+        "video": "cross_tenant_access"
+      }
+    ],
+    "existingQuizReasons": {
+      "d4s4q1": [
+        "WRONG: Excluding all guests from Conditional Access removes MFA protection completely.",
+        "CORRECT: Enabling `Trust multifactor authentication from Microsoft Entra tenants` under Inbound Cross-Tenant Access Trust Settings for `fabrikam.com` allows your Conditional Access policies to accept the MFA claim from the guest's home tenant token.",
+        "WRONG: Disabling Security Defaults in the partner's tenant would weaken their security.",
+        "WRONG: Creating duplicate local member accounts for external partners creates orphaned credentials."
+      ],
+      "d4s4q2": [
+        "WRONG: B2B Direct Connect only works between Microsoft Entra tenants, not consumer Gmail accounts.",
+        "WRONG: Both B2B Collaboration and B2B Direct Connect are governed by Conditional Access.",
+        "CORRECT: B2B Collaboration provisions a `Guest` user object (`#EXT#`) in your directory, whereas B2B Direct Connect establishes a mutual two-way cross-tenant trust (e.g., for Teams Shared Channels) without creating guest objects in your directory.",
+        "WRONG: Neither feature requires on-premises AD FS."
+      ],
+      "d4s4q3": [
+        "WRONG: Cross-Tenant Sync operates over cloud HTTPS APIs, not LDAP over port 389.",
+        "WRONG: Cross-Tenant Sync does not use FTP batch scripts.",
+        "WRONG: RADIUS is used for network access/VPN authentication.",
+        "CORRECT: Cross-Tenant Synchronization uses the Microsoft Entra provisioning service combined with Cross-Tenant Access Inbound (`Allow users sync into this tenant`) and Outbound (`Automatically redeem invitations`) settings."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d4s4q4",
+        "q": "In your Microsoft Entra External Collaboration settings, you set **Guest invite settings** to `Only users assigned to specific admin roles can invite guest users`. Which built-in least-privilege role can you assign to a project manager so they can invite B2B guests without being able to manage internal users or reset passwords?",
+        "options": [
+          "Global Administrator",
+          "User Administrator",
+          "Guest Inviter",
+          "Directory Readers"
+        ],
+        "correct": 2,
+        "explanation": "The `Guest Inviter` built-in role grants the single least-privilege permission to invite external B2B guests without granting broader `User Administrator` capabilities.",
+        "optionReasons": [
+          "WRONG: `Global Administrator` has unrestricted tenant-wide access, violating least privilege.",
+          "WRONG: `User Administrator` can create/delete internal users and reset passwords, which is excessive.",
+          "CORRECT: `Guest Inviter` is the dedicated least-privilege Microsoft Entra role that allows a user to invite external B2B guests even when general member invitations are disabled.",
+          "WRONG: `Directory Readers` is a read-only role and cannot send guest invitations."
+        ],
+        "video": "cross_tenant_access",
+        "difficulty": 3
+      },
+      {
+        "id": "d4s4q5",
+        "q": "You are configuring **Cross-Tenant Synchronization** to automatically provision users from Source Tenant A into Target Tenant B without requiring users to click an email redemption link. Which two checkboxes must be enabled in Cross-Tenant Access Settings between Tenant A and Tenant B?",
+        "options": [
+          "Enable Seamless SSO and Pass-Through Authentication",
+          "Disable Conditional Access in both tenants",
+          "Turn on Azure DDoS Protection in Tenant B",
+          "In Tenant B, allow inbound sync and enable automatic invitation redemption"
+        ],
+        "correct": 3,
+        "explanation": "Cross-Tenant Synchronization requires Target Tenant B to allow inbound user sync AND both tenants to enable automatic invitation redemption so users are provisioned silently.",
+        "optionReasons": [
+          "WRONG: Seamless SSO and PTA are for on-premises Active Directory hybrid authentication.",
+          "WRONG: Conditional Access remains active and should never be disabled.",
+          "WRONG: Azure DDoS Protection is an Azure VNet feature.",
+          "CORRECT: Target Tenant B must enable `Allow users sync into this tenant` under Inbound settings, and both tenants must enable `Automatically redeem invitations` under Inbound/Outbound Trust settings."
+        ],
+        "video": "cross_tenant_sync",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d5s1": {
+    "sectionOverview": "Domain 4 of SC-500 / AZ-500 centers on **Microsoft Defender for Cloud** posture management: **Foundational CSPM** (free: Secure Score, MCSB baseline recommendations) vs paid **Defender CSPM** (Attack Path Analysis, Cloud Security Explorer, agentless secret scanning, regulatory compliance standards like NIST/PCI/ISO, security governance rules), multicloud connectors (AWS/GCP), and **Defender EASM**.",
+    "sectionVideos": [
+      "defender_cloud_sentinel",
+      "sc500_cspm",
+      "az500_cram"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Foundational CSPM is free and calculates your **Secure Score** against the **Microsoft Cloud Security Benchmark (MCSB)**. Paid **Defender CSPM** adds **Attack Path Analysis**, **Cloud Security Explorer**, and **Governance Rules**.",
+        "video": "sc500_cspm"
+      },
+      {
+        "explanation": "The Regulatory Compliance dashboard evaluates Azure, AWS, and GCP resources against ISO 27001, PCI-DSS, SOC 2, NIST SP 800-53, and custom Azure Policy initiatives.",
+        "video": "defender_cloud_sentinel"
+      },
+      {
+        "explanation": "Defender for Cloud connects natively to **AWS** (via CloudFormation stack creating IAM roles) and **Google Cloud Platform (GCP)** (via Workload Identity Federation) for unified multicloud CSPM and CWP.",
+        "video": "sc500_cspm"
+      },
+      {
+        "explanation": "**Microsoft Defender External Attack Surface Management (Defender EASM)** continuously scans the public internet using seed domains, IP blocks, and ASNs to discover unknown shadow IT web servers and expired TLS certs.",
+        "video": "az500_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d5s1q1": [
+        "CORRECT: Paid **Defender CSPM** unlocks context-aware Attack Path Analysis, Cloud Security Explorer graph queries, agentless secret scanning, and governance SLA workflows.",
+        "WRONG: Foundational CSPM (Free) provides basic security recommendations and Secure Score, but does NOT include Attack Path Analysis or Cloud Security Explorer.",
+        "WRONG: Defender for DNS is a legacy plan and does not provide Attack Path Analysis.",
+        "WRONG: Azure Advisor only provides basic tips, not graph-based Attack Path Analysis."
+      ],
+      "d5s1q2": [
+        "WRONG: HIPAA HITRUST must be manually added under Regulatory Compliance standards.",
+        "CORRECT: The **Microsoft Cloud Security Benchmark (MCSB)** is the default built-in security standard assigned to every subscription onboarded to Microsoft Defender for Cloud.",
+        "WRONG: FedRAMP High must be manually added.",
+        "WRONG: SOC 2 must be manually added."
+      ],
+      "d5s1q3": [
+        "WRONG: Entra Connect Health monitors internal hybrid Active Directory sync servers.",
+        "WRONG: Azure Private Link secures internal VNet connectivity to PaaS resources.",
+        "CORRECT: **Microsoft Defender EASM** performs outside-in internet reconnaissance to map your organization's exposed digital assets, shadow domains, and vulnerable internet-facing services.",
+        "WRONG: Exchange Online Autodiscover helps Outlook clients locate mailbox settings."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d5s1q4",
+        "q": "In Microsoft Defender for Cloud (with Defender CSPM enabled), you want to automatically assign high-severity security recommendations on production subscriptions to the `CloudSec-Ops` team with a mandatory 7-day remediation due date and email reminders, while granting a 7-day grace period before overdue recommendations lower your Secure Score. Which feature should you configure?",
+        "options": [
+          "Governance Rules in Defender for Cloud",
+          "Workflow Automation with an Azure Logic App",
+          "Azure Resource Locks",
+          "Entra Privileged Identity Management (PIM)"
+        ],
+        "correct": 0,
+        "explanation": "Governance Rules in Defender CSPM allow assigning recommendation owners, remediation timeframes (SLAs), email notifications, and Secure Score grace periods.",
+        "optionReasons": [
+          "CORRECT: **Governance Rules** (a Defender CSPM feature) assign accountability (owners), set remediation due dates, send weekly owner notifications, and optionally apply a Secure Score grace period.",
+          "WRONG: Workflow Automation triggers Logic Apps on alerts/recommendations, but does not set recommendation owners or Secure Score grace periods.",
+          "WRONG: Resource Locks prevent ARM resource deletion/updates.",
+          "WRONG: Entra PIM manages just-in-time role activation."
+        ],
+        "video": "sc500_cspm",
+        "difficulty": 5
+      },
+      {
+        "id": "d5s1q5",
+        "q": "How do you onboard an Amazon Web Services (AWS) account to Microsoft Defender for Cloud so Defender can assess AWS EC2/S3 posture without storing long-lived AWS IAM access keys inside Azure?",
+        "options": [
+          "Install Microsoft Entra Connect Sync on an AWS S3 bucket",
+          "Deploy the Defender for Cloud native AWS connector via CloudFormation",
+          "Copy the AWS root user password into a plaintext Azure Tag",
+          "Enable Exchange Online Safe Links"
+        ],
+        "correct": 1,
+        "explanation": "Defender for Cloud's native multicloud connector generates an AWS CloudFormation template that creates least-privilege IAM roles in AWS trusted by Defender for Cloud.",
+        "optionReasons": [
+          "WRONG: Entra Connect Sync only runs on Windows Server to sync Active Directory.",
+          "CORRECT: Defender for Cloud uses a native multicloud connector deployed via AWS CloudFormation, provisioning cross-account IAM roles with zero hardcoded static access keys.",
+          "WRONG: Storing root passwords in Azure Tags is a severe security violation.",
+          "WRONG: Safe Links is an email/Teams URL protection feature."
+        ],
+        "video": "defender_cloud_sentinel",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d5s2": {
+    "sectionOverview": "Cloud Workload Protection (CWP) in Defender for Cloud is heavily tested on SC-500 / AZ-500: **Defender for Servers Plan 1** vs **Plan 2**, **Agentless Scanning** (out-of-band VM disk snapshot analysis with 0% guest CPU impact), **Azure Arc** onboarding for on-premises/multicloud servers, **Azure Machine Configuration**, and **Workflow Automation**.",
+    "sectionVideos": [
+      "defender_servers",
+      "sc500_servers",
+      "defender_cloud_sentinel"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "**Defender for Servers Plan 1** includes MDE licensing and vulnerability scanning. **Plan 2** adds Just-in-Time (JIT) VM Access, File Integrity Monitoring (FIM), Adaptive Application Controls, Adaptive Network Hardening, and 500 MB/day free data ingestion per node.",
+        "video": "defender_servers"
+      },
+      {
+        "explanation": "**Agentless Scanning for VMs** takes out-of-band snapshots of OS and data disks via Azure APIs and scans them in an isolated regional environment for CVEs, software inventory, and plaintext secrets—using 0% guest VM CPU.",
+        "video": "sc500_servers"
+      },
+      {
+        "explanation": "**Azure Arc** projects non-Azure Windows and Linux servers into Azure Resource Manager so they can be onboarded to Defender for Servers, **Azure Machine Configuration** guest OS baselines, and Microsoft Sentinel.",
+        "video": "sc500_servers"
+      },
+      {
+        "explanation": "**Workflow Automation** in Defender for Cloud listens for Security Alerts, Recommendations, or Regulatory Compliance changes and triggers an **Azure Logic App**.",
+        "video": "defender_cloud_sentinel"
+      }
+    ],
+    "existingQuizReasons": {
+      "d5s2q1": [
+        "WRONG: Agentless scanning never logs into the guest OS over RDP.",
+        "WRONG: Agentless scanning never reboots running production VMs.",
+        "WRONG: Public DNS records cannot reveal internal guest OS installed packages or plaintext secrets on disk.",
+        "CORRECT: Agentless scanning uses Azure control-plane APIs to take disk snapshots out-of-band and inspects the file system metadata in an isolated Microsoft regional scanning environment without touching the running VM."
+      ],
+      "d5s2q2": [
+        "CORRECT: **Defender for Servers Plan 2** is required for JIT VM Access, File Integrity Monitoring (FIM), Adaptive Application Controls, and the 500 MB/day per-server data allowance.",
+        "WRONG: Defender for Servers Plan 1 only includes MDE EDR integration and vulnerability management; it does NOT include JIT VM Access, FIM, Adaptive Application Controls, or the 500 MB/day allowance.",
+        "WRONG: Defender for Storage protects storage accounts, not VMs.",
+        "WRONG: Defender for Containers protects AKS clusters and registries."
+      ],
+      "d5s2q3": [
+        "WRONG: Resource Locks prevent ARM resource modification/deletion.",
+        "CORRECT: **Workflow Automation** in Defender for Cloud connects security alert/recommendation triggers directly to **Azure Logic Apps** for automated notification and remediation.",
+        "WRONG: Custom Security Attributes are key-value attributes on Entra directory objects.",
+        "WRONG: Storage Account Lifecycle Management moves blobs between storage tiers."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d5s2q4",
+        "q": "You want to prevent unauthorized executables and scripts from running on production Windows and Linux servers in Azure by having machine learning analyze the VMs' normal running processes and automatically generate an allowlist policy that alerts when unknown software runs. Which Defender for Servers Plan 2 feature does this?",
+        "options": [
+          "Adaptive Network Hardening",
+          "Azure Bastion",
+          "Adaptive Application Controls",
+          "Transparent Data Encryption (TDE)"
+        ],
+        "correct": 2,
+        "explanation": "Adaptive Application Controls (in Defender for Servers Plan 2) uses machine learning to baseline known-good applications running on a group of VMs and alerts when unauthorized executables run.",
+        "optionReasons": [
+          "WRONG: **Adaptive Network Hardening** analyzes network traffic to recommend stricter NSG port/IP rules, not executable allowlists.",
+          "WRONG: Azure Bastion provides browser-based RDP/SSH access.",
+          "CORRECT: **Adaptive Application Controls** learns which applications normally run on your VMs and creates allowlist rules that alert whenever unapproved executables or scripts run.",
+          "WRONG: TDE encrypts SQL databases at rest."
+        ],
+        "video": "defender_servers",
+        "difficulty": 3
+      },
+      {
+        "id": "d5s2q5",
+        "q": "You have 40 Windows Server 2022 machines running on-premises in VMware vSphere. You want to audit and enforce guest OS security settings (such as Windows Firewall profiles and minimum TLS registry keys) on these servers using Azure Policy. What must you deploy first?",
+        "options": [
+          "Install IdFix on the VMware ESXi host",
+          "Create an Azure Front Door profile",
+          "Assign a Microsoft 365 E3 license to the servers",
+          "Onboard to Azure Arc and enable the Azure Machine Configuration extension"
+        ],
+        "correct": 3,
+        "explanation": "To audit or enforce guest OS settings on non-Azure servers via Azure Policy (Azure Machine Configuration), you must first onboard the servers to Azure Arc.",
+        "optionReasons": [
+          "WRONG: IdFix is a directory attribute checker for Active Directory user accounts.",
+          "WRONG: Azure Front Door is a global web load balancer/CDN.",
+          "WRONG: Microsoft 365 E3 is a user productivity license, not a server management agent.",
+          "CORRECT: Onboarding on-premises servers to **Azure Arc** installs the Connected Machine agent, enabling **Azure Machine Configuration** to audit and enforce OS-level settings via Azure Policy."
+        ],
+        "video": "sc500_servers",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d5s3": {
+    "sectionOverview": "Domain 3 of MS-102 (and SC-500 Domain 3) tests **Microsoft Defender XDR**, **Microsoft Security Exposure Management**, and **Microsoft Defender for Endpoint (MDE)**: modeling attack paths toward critical assets, onboarding endpoints to MDE (Intune, GPO, Local Script for up to 10 devices), **Tamper Protection**, **Live Response**, **Device Isolation**, and approving pending **Automated Investigation and Response (AIR)** actions in the **Action Center**.",
+    "sectionVideos": [
+      "defender_xdr_course",
+      "ms102_xdr_q",
+      "ms102_guide2026"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "**Microsoft Security Exposure Management** aggregates exposures across endpoints, identities, and cloud assets, defines **Critical Assets**, and maps multi-hop lateral movement **Attack Paths**.",
+        "video": "ms102_xdr_q"
+      },
+      {
+        "explanation": "**Microsoft Defender for Endpoint (MDE)** onboarding uses built-in OS sensors on Windows 10/11. For up to 10 test machines, use the **Local Script**; for enterprise scale, use **Microsoft Intune**, **GPO**, or **Configuration Manager**.",
+        "video": "defender_xdr_course"
+      },
+      {
+        "explanation": "**Tamper Protection** prevents local admins or malware from disabling Defender Antivirus/EDR. **Automated Investigation and Response (AIR)** queues pending remediation actions in the **Action Center** when set to `Semi-automated`.",
+        "video": "defender_xdr_course"
+      },
+      {
+        "explanation": "**Microsoft Defender Vulnerability Management** inventories software, certificates, browser extensions, and firmware across endpoints, mapping CVEs to security recommendations.",
+        "video": "ms102_guide2026"
+      }
+    ],
+    "existingQuizReasons": {
+      "d5s3q1": [
+        "WRONG: Exchange Online Archive provides additional mailbox storage.",
+        "WRONG: SharePoint Term Store manages enterprise metadata taxonomy.",
+        "CORRECT: **Microsoft Security Exposure Management** correlates device vulnerabilities, identity permissions, and network reachability to model attack paths toward critical organizational assets.",
+        "WRONG: Entra Connect Health monitors on-premises hybrid identity sync engines."
+      ],
+      "d5s3q2": [
+        "WRONG: Safe Links scans URLs in email and Teams messages.",
+        "WRONG: Dynamic Data Masking obfuscates SQL query results.",
+        "WRONG: Smart Lockout locks out brute-force password guessing against Entra ID accounts.",
+        "CORRECT: **Tamper Protection** blocks any attempt—even by local Administrators—to turn off real-time protection or tamper with Defender for Endpoint components."
+      ],
+      "d5s3q3": [
+        "CORRECT: The **Action Center** (`security.microsoft.com/action-center`) -> **Pending** tab is where administrators review and approve/reject pending remediation actions generated by Automated Investigation and Response (AIR).",
+        "WRONG: The M365 Admin Center Billing page only manages subscriptions.",
+        "WRONG: Azure Key Vault Secrets stores cryptographic secrets.",
+        "WRONG: Entra ID Named Locations defines IP ranges."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d5s3q4",
+        "q": "In Microsoft Defender for Endpoint, you want to evaluate 7 Windows 11 laptops in a lab environment by onboarding them manually without configuring Microsoft Intune or Active Directory Group Policy. What is the maximum number of devices Microsoft recommends onboarding using the **Local Script** method?",
+        "options": [
+          "Up to 10 devices",
+          "Up to 10,000 devices",
+          "Exactly 1 device per tenant",
+          "Local Script onboarding is only supported on Android phones"
+        ],
+        "correct": 0,
+        "explanation": "In the Microsoft Defender portal (Settings -> Endpoints -> Onboarding), the **Local Script** download option is explicitly limited to onboarding up to 10 machines for testing/evaluation.",
+        "optionReasons": [
+          "CORRECT: The Local Script onboarding package in Defender for Endpoint is designed for non-persistent/test onboarding of up to 10 Windows devices.",
+          "WRONG: For hundreds or thousands of devices, you must use Intune, GPO, Configuration Manager, or VDI scripts.",
+          "WRONG: Up to 10 devices are supported per Local Script package.",
+          "WRONG: Local Script is for Windows/macOS/Linux computers, not Android."
+        ],
+        "video": "defender_xdr_course",
+        "difficulty": 5
+      },
+      {
+        "id": "d5s3q5",
+        "q": "During an active security incident in Microsoft Defender XDR, a Defender for Endpoint device is suspected of communicating with a command-and-control (C2) server. Which response action can a security analyst take on the device page to immediately block ALL inbound and outbound network connections on that laptop EXCEPT communication with the Defender for Endpoint cloud service?",
+        "options": [
+          "Restrict app execution",
+          "Isolate device",
+          "Collect investigation package",
+          "Run antivirus scan"
+        ],
+        "correct": 1,
+        "explanation": "`Isolate device` disconnects the compromised endpoint from the network while maintaining its heartbeat channel to the Defender for Endpoint cloud service.",
+        "optionReasons": [
+          "WRONG: **Restrict app execution** blocks non-Microsoft-signed binaries from executing, but leaves network connectivity open.",
+          "CORRECT: **Isolate device** severs all network communications on the endpoint except its connection to the Defender for Endpoint cloud service (and optionally Outlook/Teams if checked).",
+          "WRONG: **Collect investigation package** gathers a zip of forensic logs without isolating the network.",
+          "WRONG: **Run antivirus scan** triggers a Defender AV scan without network isolation."
+        ],
+        "video": "ms102_xdr_q",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d5s4": {
+    "sectionOverview": "Kusto Query Language (KQL) and Log Analytics are tested across **SC-300 (Domain 4)**, **SC-500/AZ-500 (Domain 4)**, and **MS-102 (Domain 3)**: configuring Microsoft Entra **Diagnostic Settings** to stream `SigninLogs` and `AuditLogs` to Log Analytics, Storage, or Event Hubs, core KQL operators (`where`, `project`, `extend`, `summarize`, `join`, `ago()`), and Defender XDR Advanced Hunting tables (`IdentityLogonEvents`, `EmailEvents`, `DeviceProcessEvents`, `CloudAppEvents`).",
+    "sectionVideos": [
+      "kql_savill",
+      "kql_beginners",
+      "defender_cloud_sentinel"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Entra ID retains sign-in and audit logs for 30 days in the portal (P1/P2). Configure **Diagnostic Settings** to stream to a Log Analytics workspace, Azure Storage account, or Azure Event Hub.",
+        "video": "kql_savill"
+      },
+      {
+        "explanation": "Essential KQL operators: `| where TimeGenerated > ago(7d)` (filter rows), `| project UserPrincipalName, IPAddress, ResultType` (select columns), `| extend` (calculated column), and `| summarize count() by ...` (aggregate).",
+        "video": "kql_beginners"
+      },
+      {
+        "explanation": "In Log Analytics: `ResultType == 0` in `SigninLogs` means a successful sign-in; non-zero `ResultType` (`50126` bad password, `53003` blocked by Conditional Access) indicates failure.",
+        "video": "kql_savill"
+      },
+      {
+        "explanation": "In Microsoft Defender XDR **Advanced Hunting**, query up to 30 days of telemetry across `DeviceProcessEvents`, `DeviceNetworkEvents`, `EmailEvents`, `IdentityLogonEvents`, `CloudAppEvents`, and Purview Audit records.",
+        "video": "kql_beginners"
+      }
+    ],
+    "existingQuizReasons": {
+      "d5s4q1": [
+        "WRONG: `AuditLogs` tracks administrative directory changes, not user sign-in events.",
+        "CORRECT: `SigninLogs` is the Log Analytics table for interactive Entra user sign-ins, `ago(7d)` filters the last 7 days, and `ConditionalAccessStatus == 'failure'` filters for sign-ins blocked by Conditional Access.",
+        "WRONG: `AzureActivity` logs ARM control-plane operations on subscriptions.",
+        "WRONG: `Heartbeat` tracks agent health pings from VMs."
+      ],
+      "d5s4q2": [
+        "WRONG: Entra Diagnostic Settings cannot stream directly to an Azure SQL Database, SharePoint list, or OneDrive folder.",
+        "WRONG: Key Vault, Bastion, and DNS are not logging destinations.",
+        "CORRECT: Microsoft Entra Diagnostic Settings support exporting logs to a **Log Analytics workspace**, an **Azure Storage account**, an **Azure Event Hub**, or a partner solution.",
+        "WRONG: Exchange Online mailboxes cannot be used as an Entra Diagnostic Settings target."
+      ],
+      "d5s4q3": [
+        "WRONG: `DeviceNetworkEvents` stores endpoint TCP/UDP connections.",
+        "WRONG: `AADSpnSignInEventsBeta` stores service principal sign-in events.",
+        "WRONG: `RegistryEvents` stores Windows registry modifications.",
+        "CORRECT: `EmailEvents` (along with `EmailAttachmentInfo` and `EmailUrlInfo`) is the Defender XDR Advanced Hunting table for email security telemetry."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d5s4q4",
+        "q": "In a KQL query against `SigninLogs`, you want to keep ONLY three columns (`TimeGenerated`, `UserPrincipalName`, and `IPAddress`) in your final output table and discard all other columns. Which KQL operator should you use?",
+        "options": [
+          "`| where TimeGenerated, UserPrincipalName, IPAddress`",
+          "`| extend TimeGenerated, UserPrincipalName, IPAddress`",
+          "`| project TimeGenerated, UserPrincipalName, IPAddress`",
+          "`| summarize count() by TimeGenerated, UserPrincipalName, IPAddress`"
+        ],
+        "correct": 2,
+        "explanation": "In KQL, `project` selects which columns to include in the output result set, similar to `SELECT` in SQL.",
+        "optionReasons": [
+          "WRONG: `where` filters rows based on a boolean condition; it does not select output columns.",
+          "WRONG: `extend` appends a new calculated column while keeping all original columns.",
+          "CORRECT: `project` selects the exact columns to display in the output table and drops all unselected columns.",
+          "WRONG: `count` returns a single number representing the total row count."
+        ],
+        "video": "kql_savill",
+        "difficulty": 2
+      },
+      {
+        "id": "d5s4q5",
+        "q": "In `SigninLogs`, what value in the `ResultType` column indicates that a user's sign-in succeeded without error?",
+        "options": [
+          "`200`",
+          "`50126`",
+          "`53003`",
+          "`0`"
+        ],
+        "correct": 3,
+        "explanation": "In Microsoft Entra `SigninLogs`, `ResultType == 0` indicates a successful authentication, whereas non-zero codes represent specific `AADSTS` error numbers.",
+        "optionReasons": [
+          "WRONG: `200` is an HTTP status code, not an Entra `ResultType` success code.",
+          "WRONG: `50126` (`AADSTS50126`) means failure due to invalid username or password.",
+          "WRONG: `53003` (`AADSTS53003`) means access was blocked by Conditional Access.",
+          "CORRECT: In Entra ID sign-in logs, `ResultType == 0` means success."
+        ],
+        "video": "kql_beginners",
+        "difficulty": 2
+      }
+    ]
+  },
+  "d6s1": {
+    "sectionOverview": "Domain 4 of SC-500 / AZ-500 heavily tests **Microsoft Sentinel** (SIEM & SOAR): Sentinel RBAC roles (`Reader` < `Responder` < `Contributor`, plus `Playbook Operator` and `Automation Contributor`), **Content Hub**, **Data Collection Rules (DCRs)** via the Azure Monitor Agent (AMA) for Windows Security Events and Syslog/CEF, Scheduled/NRT/Fusion Analytics Rules, and **Automation Rules** triggering **Logic App Playbooks**.",
+    "sectionVideos": [
+      "sentinel_sc500",
+      "sentinel_dcr",
+      "defender_cloud_sentinel"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Sentinel RBAC roles: `Microsoft Sentinel Reader` (view only), `Microsoft Sentinel Responder` (view + triage/assign/close incidents + run playbooks), `Microsoft Sentinel Contributor` (create/edit analytics rules, connectors, workbooks).",
+        "video": "sentinel_sc500"
+      },
+      {
+        "explanation": "Install packaged integrations from **Content Hub** first, then configure **Data Connectors**. For Windows Server events, use `Windows Security Events via AMA` which creates a **Data Collection Rule (DCR)** supporting XPath filters.",
+        "video": "sentinel_dcr"
+      },
+      {
+        "explanation": "Sentinel Analytics Rule types: `Scheduled` (periodic KQL query), `NRT (Near-Real-Time)` (runs every 1 minute), `Microsoft Security`, and `Fusion` (ML correlation of multi-stage attacks).",
+        "video": "sentinel_sc500"
+      },
+      {
+        "explanation": "**Automation Rules** run automatically on Incident/Alert creation to change status/severity, assign owners, or invoke a **Playbook (Azure Logic App)**.",
+        "video": "sentinel_dcr"
+      }
+    ],
+    "existingQuizReasons": {
+      "d6s1q1": [
+        "CORRECT: `Microsoft Sentinel Responder` is the least-privilege role for SOC Tier-1 analysts: they can view data, triage/assign/close incidents, and run playbooks, without modifying analytics rules or connectors.",
+        "WRONG: `Microsoft Sentinel Reader` is read-only and cannot change incident status, assign incidents, or trigger playbooks.",
+        "WRONG: `Microsoft Sentinel Contributor` allows creating and deleting analytics rules and connectors, violating least privilege.",
+        "WRONG: `Log Analytics Contributor` manages workspace infrastructure and tables."
+      ],
+      "d6s1q2": [
+        "WRONG: Subscription-level Diagnostic Settings only export ARM Activity Logs (`AzureActivity`), not guest OS Windows Security Event logs.",
+        "CORRECT: The **Azure Monitor Agent (AMA)** uses **Data Collection Rules (DCRs)** (configured via the `Windows Security Events via AMA` connector) to filter and ingest specific Windows Event IDs using XPath expressions.",
+        "WRONG: IdFix is an Active Directory user attribute cleanup tool.",
+        "WRONG: SharePoint Retention Policies manage M365 documents."
+      ],
+      "d6s1q3": [
+        "WRONG: Playbooks respond to alerts/incidents; they do not replace KQL Analytics Rules.",
+        "WRONG: Automation Rules are configured via a no-code UI in Sentinel, not C# kernel drivers.",
+        "CORRECT: **Automation Rules** are built directly into Sentinel to centrally manage triage actions and invoke **Azure Logic App Playbooks** in a defined execution order.",
+        "WRONG: Playbooks can run in real time on every matching alert or incident."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d6s1q4",
+        "q": "In Microsoft Sentinel, you recently installed the 'Cisco ASA' package from the **Content Hub**, which includes a Data Connector, 10 Analytics Rule templates, 2 Workbooks, and 3 Playbooks. Why did installing the Content Hub solution NOT immediately start ingesting Cisco ASA logs?",
+        "options": [
+          "Installing the solution only deploys templates; you must still activate the connector",
+          "Content Hub solutions only work on AWS accounts",
+          "You must delete your Log Analytics workspace first",
+          "Content Hub solutions take 30 days to unpack"
+        ],
+        "correct": 0,
+        "explanation": "Content Hub deploys connector definitions, rule templates, and workbook templates into your Sentinel workspace—after installing from Content Hub, you must still configure the Data Connector and enable the Analytics Rule templates.",
+        "optionReasons": [
+          "CORRECT: Installing a package in Content Hub brings the connector and rule templates into your workspace, after which you must configure the Data Connector (and create active rules from the rule templates).",
+          "WRONG: Content Hub works across Azure, on-premises, and multicloud sources.",
+          "WRONG: Deleting the Log Analytics workspace would destroy Microsoft Sentinel.",
+          "WRONG: Content Hub packages install in seconds."
+        ],
+        "video": "sentinel_dcr",
+        "difficulty": 4
+      },
+      {
+        "id": "d6s1q5",
+        "q": "You want to configure an Automation Rule in Microsoft Sentinel to trigger an Azure Logic App Playbook (`Isolate-MDE-Device`) whenever a High-severity incident is created. However, Sentinel warns that Microsoft Sentinel does not have permission to run the Playbook. What must you grant to the **Microsoft Sentinel service principal** on the Resource Group containing the Logic App?",
+        "options": [
+          "The `Key Vault Secrets User` role on the Domain Controller",
+          "The `Microsoft Sentinel Automation Contributor` role on the playbook's resource group",
+          "The `Exchange Recipient Administrator` role",
+          "A ReadOnly resource lock on the Logic App"
+        ],
+        "correct": 1,
+        "explanation": "For a Sentinel Automation Rule to invoke an Azure Logic App Playbook, the Microsoft Sentinel service principal must be granted `Microsoft Sentinel Automation Contributor` on the Resource Group where the Logic App resides.",
+        "optionReasons": [
+          "WRONG: `Key Vault Secrets User` does not grant permission to trigger Logic Apps.",
+          "CORRECT: Sentinel's first-party service principal requires the `Microsoft Sentinel Automation Contributor` RBAC role on the Logic App's Resource Group in order for Automation Rules to trigger that Playbook.",
+          "WRONG: `Exchange Recipient Administrator` is an M365 mail role.",
+          "WRONG: A ReadOnly lock would block modifications, not grant Sentinel permission to invoke the Playbook."
+        ],
+        "video": "sentinel_sc500",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d6s2": {
+    "sectionOverview": "Domain 4 of SC-500 and Domain 4 of SC-300 cover **Microsoft Security Copilot** and **Identity Monitoring Workbooks**: provisioning capacity via **Security Compute Units (SCUs)**, enforcing **On-Behalf-Of (OBO)** data access across plugins (Defender XDR, Sentinel, Entra, Intune, Purview), internal roles (`Security Copilot Owner` vs `Contributor`), **Promptbooks**, **Identity Secure Score**, and built-in **Entra Workbooks**.",
+    "sectionVideos": [
+      "sec_copilot_savill",
+      "sec_copilot_mech",
+      "sc300_cram"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Microsoft Security Copilot capacity is provisioned in Azure using **Security Compute Units (SCUs)**. A **Workspace** isolates prompts, sessions, plugins, and role assignments.",
+        "video": "sec_copilot_savill"
+      },
+      {
+        "explanation": "Within Security Copilot, `Security Copilot Owner` manages role assignments, workspace settings, and tenant-wide custom plugins, while `Security Copilot Contributor` runs prompts and promptbooks.",
+        "video": "sec_copilot_mech"
+      },
+      {
+        "explanation": "**Plugins** connect Security Copilot to Microsoft services (Defender XDR, Sentinel, Entra, Intune, Purview) and custom OpenAPI specs. All Microsoft plugins use **On-Behalf-Of (OBO)** auth so analysts only see data their own RBAC roles permit.",
+        "video": "sec_copilot_savill"
+      },
+      {
+        "explanation": "In SC-300, **Identity Secure Score** benchmarks your Entra configuration against best practices. **Entra Workbooks** (requires Log Analytics integration) include `Conditional Access Insights` and `Sign-ins using Legacy Authentication`.",
+        "video": "sc300_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d6s2q1": [
+        "WRONG: Granting access to Security Copilot never elevates underlying data permissions to Global Administrator.",
+        "WRONG: Security Copilot queries live tenant telemetry through connected plugins.",
+        "WRONG: Sentinel plugins strictly respect Azure RBAC on Log Analytics workspaces.",
+        "CORRECT: Security Copilot strictly enforces **On-Behalf-Of (OBO)** authentication for Microsoft plugins—executing queries using the signed-in analyst's own identity and only returning Sentinel/Defender/Entra data that the analyst already has RBAC permission to read."
+      ],
+      "d6s2q2": [
+        "CORRECT: `Security Copilot Owner` and `Security Copilot Contributor` are the two platform-specific roles inside Microsoft Security Copilot.",
+        "WRONG: Key Vault roles only apply to Azure Key Vault.",
+        "WRONG: Exchange and Teams admin roles do not govern Security Copilot.",
+        "WRONG: Attribute Definition/Assignment Admin roles govern Entra Custom Security Attributes."
+      ],
+      "d6s2q3": [
+        "WRONG: Azure Disk Encryption does not track Entra authentication protocols.",
+        "CORRECT: The **Sign-ins using Legacy Authentication** workbook (and **Conditional Access Insights** workbook) in Entra Monitoring & Health visualizes legacy auth protocols (IMAP, POP3, SMTP, ActiveSync) across users and apps.",
+        "WRONG: SharePoint Site Usage tracks storage and page views.",
+        "WRONG: Azure Firewall IDPS tracks network packet signatures."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d6s2q4",
+        "q": "In Microsoft Security Copilot, a SOC manager wants junior analysts to follow a standardized, repeatable sequence of 5 natural-language prompts whenever investigating a suspicious phishing URL or compromised user account. Which built-in Security Copilot feature lets you bundle a series of prompts into a reusable automated workflow?",
+        "options": [
+          "Administrative Units",
+          "Azure Resource Locks",
+          "Promptbooks",
+          "Safe Attachments Dynamic Delivery"
+        ],
+        "correct": 2,
+        "explanation": "**Promptbooks** in Microsoft Security Copilot are pre-built or custom collections of sequential prompts that execute together to automate an investigation workflow.",
+        "optionReasons": [
+          "WRONG: Administrative Units scope Entra directory role permissions.",
+          "WRONG: Resource Locks prevent ARM resource deletion.",
+          "CORRECT: **Promptbooks** chain multiple prompts together in sequence (passing context from step to step) to standardize SOC investigations.",
+          "WRONG: Dynamic Delivery is an Exchange Online Safe Attachments setting."
+        ],
+        "video": "sec_copilot_savill",
+        "difficulty": 4
+      },
+      {
+        "id": "d6s2q5",
+        "q": "You open the **Conditional Access Insights and Reporting** workbook in the Microsoft Entra admin center, but the workbook displays an error stating no workspace is selected. What prerequisite is required to use Microsoft Entra Workbooks?",
+        "options": [
+          "An on-premises Active Directory Federation Services (AD FS) farm",
+          "An Azure Firewall Premium instance",
+          "A Microsoft Purview Regulatory Record label",
+          "A Log Analytics workspace receiving Entra Diagnostic Settings sign-in logs"
+        ],
+        "correct": 3,
+        "explanation": "Microsoft Entra Workbooks are powered by Azure Monitor Workbooks and query `SigninLogs` and `AuditLogs` stored inside an Azure Log Analytics workspace.",
+        "optionReasons": [
+          "WRONG: AD FS is not required for cloud-native Entra Workbooks.",
+          "WRONG: Azure Firewall Premium is not required for Entra Workbooks.",
+          "WRONG: Purview Regulatory Record labels are unrelated to Entra Workbooks.",
+          "CORRECT: Entra Workbooks require streaming `SigninLogs` and `AuditLogs` via Diagnostic Settings to an Azure Log Analytics workspace."
+        ],
+        "video": "sc300_cram",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d6s3": {
+    "sectionOverview": "Domain 4 of MS-102 (10–15%) tests **Microsoft Purview Information Protection (Sensitivity Labels)** and **Data Lifecycle Management (Retention Policies & Retention Labels)**: custom **Sensitive Information Types (SITs)**, **Sensitivity Labels** (encryption, watermarks, container settings for `Groups & sites`), the **4 Golden Rules of Retention Conflict Resolution**, and **Adaptive Scopes** vs **Static Scopes**.",
+    "sectionVideos": [
+      "purview_labels",
+      "purview_retention",
+      "ms102_course"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Custom **Sensitive Information Types (SITs)** detect patterns using Primary Elements (RegEx, Keyword list/dictionary, Functions) + Supporting Evidence within a character **Proximity window** (default 300 chars).",
+        "video": "purview_labels"
+      },
+      {
+        "explanation": "**Sensitivity Labels** travel with the file/email and enforce **Encryption** and **Content Marking**. When scoped to **Groups & sites**, they govern SharePoint/Teams privacy, external guest access, and unmanaged device access!",
+        "video": "purview_labels"
+      },
+      {
+        "explanation": "**Retention Policies** apply at the container level (entire mailbox, site, or OneDrive). **Retention Labels** apply at the individual item/file level (supporting **Disposition Review**, **Record**, and **Regulatory Record**).",
+        "video": "purview_retention"
+      },
+      {
+        "explanation": "**Static Scopes** target all locations or a manual list. **Adaptive Scopes** dynamically target users, groups, or SharePoint sites using attribute queries (`Department -eq 'Legal'`).",
+        "video": "purview_retention"
+      }
+    ],
+    "existingQuizReasons": {
+      "d6s3q1": [
+        "WRONG: Deletion NEVER overrides retention while a retention period is still active.",
+        "WRONG: Conflicting policies never cancel each other out.",
+        "CORRECT: According to **Rule 1 of Microsoft Purview Retention** ('Retention always wins over deletion') and **Rule 2** ('Longest retention period wins'), the document is retained for the full 5 years before deletion occurs.",
+        "WRONG: Purview retention holds files in the Preservation Hold Library of SharePoint/OneDrive, not Azure Key Vault."
+      ],
+      "d6s3q2": [
+        "WRONG: `Files & other data assets` only applies the label to individual Office documents and PDFs.",
+        "WRONG: `Schematized data assets` applies to database/data map columns.",
+        "WRONG: `Exchange ActiveSync` is a mobile mail protocol, not a Sensitivity Label scope.",
+        "CORRECT: Selecting the `Groups & sites` scope when configuring a Sensitivity Label allows the label to be applied to M365 Groups, Microsoft Teams, and SharePoint Online sites to control privacy, external guest sharing, and Conditional Access."
+      ],
+      "d6s3q3": [
+        "CORRECT: **Content Explorer** shows a live inventory of items at rest that match a SIT or carry a label, whereas **Activity Explorer** shows an audit log timeline of actions performed on labeled/sensitive content (downgraded, copied to USB, printed).",
+        "WRONG: Both tools operate across M365 workloads, not Azure VMs.",
+        "WRONG: They serve two distinct purposes (at-rest snapshot vs historical activity log).",
+        "WRONG: Activity Explorer tracks file/label operations, not DNS queries."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d6s3q4",
+        "q": "You create and publish a new Sensitivity Label named `Confidential — Finance` via a Label Policy to all members of the Finance department. How long does Microsoft state you should allow for a newly published Sensitivity Label policy to replicate and appear inside users' desktop Word, Excel, and Outlook apps?",
+        "options": [
+          "Up to 24 hours (and up to 7 days for auto-labeling policies)",
+          "Exactly 3 seconds",
+          "30 days",
+          "Sensitivity Labels require reinstalling Windows 11 to appear"
+        ],
+        "correct": 0,
+        "explanation": "On the MS-102 exam, remember Microsoft's official replication timing: newly published Sensitivity Label policies can take up to 24 hours to propagate to all Office client apps.",
+        "optionReasons": [
+          "CORRECT: Microsoft Purview documentation and the MS-102 exam specify allowing up to 24 hours for Sensitivity Label policy changes to replicate across all users and client apps.",
+          "WRONG: Replication across client policy caches is not instantaneous.",
+          "WRONG: It takes up to 24 hours, not 30 days.",
+          "WRONG: Reinstalling the OS is never required."
+        ],
+        "video": "purview_labels",
+        "difficulty": 4
+      },
+      {
+        "id": "d6s3q5",
+        "q": "You want a Microsoft Purview Retention Policy to automatically apply ONLY to the OneDrive accounts and Exchange mailboxes of users whose Microsoft Entra `Country` attribute equals `Germany`, dynamically adding or removing users as they transfer into or out of Germany. Which scope type should you choose when creating the retention policy?",
+        "options": [
+          "A static scope covering all mailboxes",
+          "An adaptive scope filtering on `Country -eq 'Germany'`",
+          "An Azure Virtual Network Manager scope",
+          "A Key Vault access policy scope"
+        ],
+        "correct": 1,
+        "explanation": "**Adaptive Scopes** in Microsoft Purview dynamically evaluate Entra ID user, group, or SharePoint site attributes daily to include or exclude locations automatically.",
+        "optionReasons": [
+          "WRONG: **Static scopes** use a fixed list of locations that must be manually updated.",
+          "CORRECT: **Adaptive scopes** use dynamic attribute queries (on Users, M365 Groups, or SharePoint Sites) so retention and DLP policies automatically follow organizational changes.",
+          "WRONG: AVNM scopes apply to Azure Virtual Networks.",
+          "WRONG: Key Vault Access Policies apply to secrets and keys."
+        ],
+        "video": "purview_retention",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d6s4": {
+    "sectionOverview": "Evening Block 6.4 covers **Microsoft Purview Data Loss Prevention (DLP)** across M365 Workloads, **Endpoint DLP**, and **Microsoft 365 Copilot DLP** (tested on both MS-102 Domain 4 and SC-500 Domain 3!): combining DLP Conditions and Actions, Policy Tips with business justification overrides, **Endpoint DLP** agentless protection on Windows 10/11 and macOS, and **Copilot DLP** blocking AI summarization of restricted files.",
+    "sectionVideos": [
+      "purview_dlp_deep",
+      "purview_dlp_20m",
+      "purview_copilot"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "A Purview DLP Policy consists of **Locations** (Exchange, SharePoint, OneDrive, Teams, Devices/Endpoints, Defender for Cloud Apps, Power BI, and **Microsoft 365 Copilot**) and prioritized **Rules** (Conditions + Actions + Policy Tips + Incident Reports).",
+        "video": "purview_dlp_deep"
+      },
+      {
+        "explanation": "For the **Microsoft 365 Copilot and Copilot Chat** DLP location, rules can match files by **Sensitivity Label** (`Highly Confidential`) or **SIT** to prevent Copilot from summarizing or quoting those files in AI responses.",
+        "video": "purview_copilot"
+      },
+      {
+        "explanation": "**Endpoint DLP** monitors and blocks exfiltration directly on Windows 10/11 and macOS endpoints: `Copy to clipboard`, `Copy to USB removable media`, `Copy to network share`, `Print`, `Access by unallowed apps`, and `Upload to restricted cloud domains`.",
+        "video": "purview_dlp_20m"
+      },
+      {
+        "explanation": "Deploy new DLP policies in **Simulation Mode** (`Run the policy in simulation mode` with `Show policy tips while in simulation mode`) to review false positives and train users before enforcing hard blocks.",
+        "video": "purview_dlp_deep"
+      }
+    ],
+    "existingQuizReasons": {
+      "d6s4q1": [
+        "WRONG: Blocking port 443 in an Azure NSG would break all HTTPS traffic and has no awareness of M365 Copilot sensitivity labels.",
+        "CORRECT: A Purview DLP policy scoped to the **Microsoft 365 Copilot and Copilot Chat** location can block Copilot from processing or summarizing items bearing specific Sensitivity Labels.",
+        "WRONG: Entra Password Protection only blocks weak user passwords.",
+        "WRONG: DNS MX records only control inbound email routing."
+      ],
+      "d6s4q2": [
+        "WRONG: Forefront TMG is a retired firewall product.",
+        "WRONG: Azure Arc is for server management, not Windows 11 desktop Endpoint DLP.",
+        "CORRECT: Windows 10/11 and macOS devices onboarded to Microsoft Purview / Defender for Endpoint have built-in Endpoint DLP sensors in the OS—no separate legacy DLP agent installation is needed.",
+        "WRONG: Endpoint DLP is supported on Windows 10/11 and macOS."
+      ],
+      "d6s4q3": [
+        "WRONG: Keeping the policy turned off neither logs simulation matches nor shows Policy Tips.",
+        "WRONG: Turning the policy on immediately with Block everyone enforces hard blocks before tuning false positives.",
+        "WRONG: Deleting the policy removes all protection.",
+        "CORRECT: Running the DLP policy in **Simulation mode** with `'Show policy tips while in simulation mode'` logs all rule matches for admin review AND displays real-time Policy Tips to users without blocking their work."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d6s4q4",
+        "q": "In Microsoft Purview Endpoint DLP, you configure a policy to block users on Windows 11 laptops from uploading sensitive corporate PDFs to `personaldrop.com` using Google Chrome or Firefox (while Microsoft Edge already blocks it natively). What must you deploy to Chrome and Firefox so Endpoint DLP can inspect and block uploads to specific cloud domains inside those browsers?",
+        "options": [
+          "An Azure Bastion host",
+          "An Exchange Online Mail Flow connector",
+          "The Microsoft Purview Extension for Chrome and Firefox",
+          "A SAML 2.0 token signing certificate"
+        ],
+        "correct": 2,
+        "explanation": "While Microsoft Edge has native built-in Purview Endpoint DLP integration, enforcing domain-level cloud upload blocks inside Chrome requires deploying the Microsoft Purview browser extension (or blocking unallowed browsers).",
+        "optionReasons": [
+          "WRONG: Azure Bastion is for RDP/SSH access to Azure VMs.",
+          "WRONG: Mail Flow connectors route SMTP email.",
+          "CORRECT: Microsoft Edge supports Endpoint DLP domain restrictions natively, whereas Google Chrome/Firefox require the **Microsoft Purview Extension** (or you can block unallowed browsers in Endpoint DLP settings).",
+          "WRONG: SAML token certificates are used for federated SSO."
+        ],
+        "video": "purview_dlp_deep",
+        "difficulty": 4
+      },
+      {
+        "id": "d6s4q5",
+        "q": "A user attempts to send an email in Outlook containing 15 U.S. Social Security Numbers to an external recipient. Your DLP policy displays a **Policy Tip** warning the user that the email is blocked, but allows the user to click **Override** and type a business justification to send the email anyway. How is this configured in the DLP rule?",
+        "options": [
+          "By assigning the user the Global Administrator role",
+          "By deleting the Sensitive Information Type",
+          "By turning off the DLP policy",
+          "Enable 'Allow overrides from M365 services' and require a business justification"
+        ],
+        "correct": 3,
+        "explanation": "DLP rules support user overrides inside Policy Tips (`Allow overrides from M365 services`), which can require a business justification logged in Activity Explorer and DLP alerts.",
+        "optionReasons": [
+          "WRONG: Global Administrators are subject to DLP rules just like standard users unless excluded.",
+          "WRONG: Deleting the SIT would disable detection for everyone.",
+          "WRONG: Turning off the policy disables all Policy Tips and logging.",
+          "CORRECT: Enabling `Allow overrides from M365 services` with `Require a business justification to override` lets users self-remediate legitimate business exceptions while logging the justification for compliance audit."
+        ],
+        "video": "purview_dlp_20m",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d7s1": {
+    "sectionOverview": "Day 7 Morning is your **SC-300 Full Dress Rehearsal**: (1) **Least-Privilege Built-in Entra Roles** (`Cloud Application Admin` vs `Application Admin`, `Authentication Admin` vs `Privileged Authentication Admin`, `Attribute Definition/Assignment Admin`), (2) **Licensing Boundaries** (Entra Free vs P1 vs P2 vs Entra ID Governance / Workload Identities Premium), (3) **Global Secure Access** (`Entra Private Access` vs `Entra Internet Access`), and (4) **Lifecycle Workflows**.",
+    "sectionVideos": [
+      "sc300_cram",
+      "pim_deep",
+      "protected_actions"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "License cheat sheet: **Entra ID P1** = Conditional Access, Dynamic Groups, Dynamic AUs, Cloud Sync/Connect Health, App Proxy, SSPR for all users. **Entra ID P2** = ID Protection Risk policies, PIM, Access Reviews, Entitlement Management.",
+        "video": "sc300_cram"
+      },
+      {
+        "explanation": "Least-privilege role pairs: `Cloud Application Administrator` (all app reg/enterprise app rights EXCEPT App Proxy) vs `Application Administrator` (includes App Proxy). `Privileged Authentication Administrator` resets ANY user including Global Admins.",
+        "video": "sc300_cram"
+      },
+      {
+        "explanation": "Global Secure Access: **Entra Private Access** provides ZTNA to private internal IPs/FQDNs/ports (`Quick Access` vs `Per-App Access`). **Entra Internet Access** provides SWG web content filtering.",
+        "video": "protected_actions"
+      },
+      {
+        "explanation": "**Entra Lifecycle Workflows** (Entra ID Governance) automates Joiner-Mover-Leaver (JML) tasks based on schedule/attribute triggers (`employeeHireDate`, `employeeLeaveDateTime`).",
+        "video": "pim_deep"
+      }
+    ],
+    "existingQuizReasons": {
+      "d7s1q1": [
+        "CORRECT: `Cloud Application Administrator` and `Application Administrator` have identical permissions to manage Enterprise Apps and App Registrations, EXCEPT `Application Administrator` can also manage on-premises **Application Proxy** settings. Always pick `Cloud Application Administrator` for least privilege unless App Proxy is needed!",
+        "WRONG: Neither role can reset Global Administrator passwords.",
+        "WRONG: Neither role manages Azure VMs.",
+        "WRONG: Application Proxy management is the exact exam-tested distinction between the two roles."
+      ],
+      "d7s1q2": [
+        "WRONG: `Helpdesk Administrator` can only reset passwords for non-administrators and a tiny subset of low-tier roles.",
+        "CORRECT: `Privileged Authentication Administrator` can view, set, and reset authentication methods and passwords for ANY user in the tenant, including Global Administrators.",
+        "WRONG: `Authentication Administrator` cannot reset Global Administrators or Privileged Role Administrators.",
+        "WRONG: `User Administrator` cannot reset passwords for Global Administrators."
+      ],
+      "d7s1q3": [
+        "WRONG: **Microsoft Entra Internet Access** is the Secure Web Gateway (SWG) for public internet and SaaS web filtering.",
+        "WRONG: Azure Front Door is a public web CDN/load balancer.",
+        "CORRECT: **Microsoft Entra Private Access** is the Zero Trust Network Access (ZTNA) solution inside Global Secure Access that replaces legacy VPNs for private internal IPs, FQDNs, and SSH/RDP ports.",
+        "WRONG: Exchange Online Protection filters inbound/outbound email."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d7s1q4",
+        "q": "You want to automate the **Joiner-Mover-Leaver (JML)** employee lifecycle in Microsoft Entra ID so that 3 days before a new hire's `employeeHireDate`, Entra automatically generates a Temporary Access Pass (TAP) and emails it to the new hire's manager, and on an employee's `employeeLeaveDateTime`, Entra automatically revokes all refresh tokens and removes all group memberships. Which feature should you use?",
+        "options": [
+          "Microsoft Entra Lifecycle Workflows",
+          "Microsoft Entra Connect Health",
+          "A Conditional Access authentication context",
+          "Azure Bastion for the VM access"
+        ],
+        "correct": 0,
+        "explanation": "Lifecycle Workflows in Microsoft Entra ID Governance automates Joiner, Mover, and Leaver tasks triggered by user attributes like `employeeHireDate` and `employeeLeaveDateTime`.",
+        "optionReasons": [
+          "CORRECT: **Lifecycle Workflows** provides built-in Joiner (pre-hire TAP, group/team assignment), Mover, and Leaver (revoke sessions, disable account, remove licenses/groups, delete account) automation.",
+          "WRONG: Entra Connect Health monitors on-premises sync servers.",
+          "WRONG: Authentication Context triggers step-up Conditional Access during interactive sign-in.",
+          "WRONG: Azure Bastion provides RDP/SSH access to VMs."
+        ],
+        "video": "sc300_cram",
+        "difficulty": 4
+      },
+      {
+        "id": "d7s1q5",
+        "q": "Which Microsoft Entra license tier is the MINIMUM required to configure **Conditional Access policies**, **Dynamic Security Groups**, and **Self-Service Password Reset (SSPR) with on-premises writeback** for all users?",
+        "options": [
+          "Microsoft Entra ID Free",
+          "Microsoft Entra ID P1",
+          "Microsoft Entra ID P2",
+          "Microsoft Security Copilot SCU"
+        ],
+        "correct": 1,
+        "explanation": "Conditional Access, Dynamic Groups, Dynamic AUs, Application Proxy, and SSPR for all users with writeback require **Microsoft Entra ID P1**.",
+        "optionReasons": [
+          "WRONG: **Microsoft Entra ID Free** only includes Security Defaults (not custom Conditional Access policies), static groups, and cloud-only admin SSPR.",
+          "CORRECT: **Microsoft Entra ID P1** is the minimum license tier that unlocks Conditional Access, Dynamic Groups, and full SSPR writeback.",
+          "WRONG: **Microsoft Entra ID P2** includes P1 features plus PIM, ID Protection, and Access Reviews, so it is higher than the minimum required tier.",
+          "WRONG: Security Copilot SCUs are for AI security operations."
+        ],
+        "video": "sc300_cram",
+        "difficulty": 4
+      }
+    ]
+  },
+  "d7s2": {
+    "sectionOverview": "Day 7 Midday is your **SC-500 / AZ-500 Full Dress Rehearsal**: (1) **Network Evaluation Order** (AVNM Security Admin Rules -> Subnet NSG -> NIC NSG for Inbound; AVNM -> NIC NSG -> Subnet NSG for Outbound), (2) **Key Vault RBAC Data-Plane Roles** (`Key Vault Secrets User`, `Key Vault Crypto Service Encryption User` for CMK/BYOK), (3) **AI Security Controls** (Entra Agent ID blast radius in Defender XDR, APIM AI Gateway for Foundry, Purview DSPM for AI), and (4) **Azure Backup Multi-User Authorization (Resource Guard)**.",
+    "sectionVideos": [
+      "az500_cram",
+      "sc500_full",
+      "keyvault_deep"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "Key Vault RBAC cheat sheet: `Key Vault Secrets User` (read secrets), `Key Vault Crypto Service Encryption User` (required for Managed Identities of Storage/SQL using Customer-Managed Keys / BYOK!), `Key Vault Administrator` (all data plane).",
+        "video": "keyvault_deep"
+      },
+      {
+        "explanation": "Network packet flow: **Inbound** = `AVNM Security Admin Rule` -> `Subnet NSG` -> `VM NIC NSG`. **Outbound** = `AVNM Security Admin Rule` -> `VM NIC NSG` -> `Subnet NSG`. Both Subnet and NIC NSGs must allow the traffic!",
+        "video": "az500_cram"
+      },
+      {
+        "explanation": "SC-500 AI Security recap: **Purview DSPM for AI** (SharePoint overexposure & AI prompts), **Entra Agent ID** (CA & blast radius in Defender XDR), **APIM AI Gateway** (Foundry token limits/guardrails), **Defender for AI Services** (runtime jailbreak detection).",
+        "video": "sc500_full"
+      },
+      {
+        "explanation": "Azure Backup security: Enable **Soft Delete** (14+ days retention) and **Multi-User Authorization (MUA)** via a **Resource Guard** (requires cross-subscription approval before disabling critical backup protections).",
+        "video": "az500_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d7s2q1": [
+        "WRONG: The Subnet NSG is always evaluated before the NIC NSG on Inbound traffic.",
+        "WRONG: If both a Subnet NSG and a NIC NSG exist, BOTH are evaluated in sequence—traffic must be permitted by both.",
+        "WRONG: Both Subnet and NIC NSGs evaluate TCP, UDP, and ICMP traffic.",
+        "CORRECT: For Inbound traffic to a VM, Azure evaluates **AVNM Security Admin Rules** first, then the **Subnet NSG**, and finally the **NIC NSG** (and reverses Subnet/NIC order for Outbound traffic: AVNM -> NIC NSG -> Subnet NSG)."
+      ],
+      "d7s2q2": [
+        "CORRECT: `Key Vault Crypto Service Encryption User` is the dedicated least-privilege built-in RBAC role (`get`, `wrapKey`, `unwrapKey`) designed for Managed Identities of PaaS services (Storage, SQL) performing Customer-Managed Key (CMK/BYOK) encryption.",
+        "WRONG: `Key Vault Secrets Officer` only grants access to Secrets, not cryptographic Keys used for CMK encryption.",
+        "WRONG: `Key Vault Certificates Officer` only grants access to X.509 Certificates.",
+        "WRONG: `Storage Blob Data Reader` grants read access to blobs, not Key Vault encryption keys."
+      ],
+      "d7s2q3": [
+        "WRONG: The M365 Admin Center Domains page only configures custom DNS domains.",
+        "CORRECT: **Microsoft Defender XDR** correlates identity permissions and attack paths to analyze the blast radius of compromised **Microsoft Entra Agent IDs**.",
+        "WRONG: Azure DNS Zone editor manages DNS records.",
+        "WRONG: IdFix is an on-premises Active Directory pre-sync tool."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d7s2q4",
+        "q": "In SC-500 / AZ-500, you want to protect an Azure Recovery Services Vault (Azure Backup) against a rogue Subscription Owner who might attempt to disable Soft Delete or delete backup policies. Which Azure Backup security feature requires authorization via a separate resource located in a different subscription or tenant before critical backup operations can be modified?",
+        "options": [
+          "Dynamic Data Masking on the vault",
+          "An Application Security Group rule",
+          "Multi-User Authorization (MUA) with a Resource Guard",
+          "Entra Seamless SSO for the subscription"
+        ],
+        "correct": 2,
+        "explanation": "**Multi-User Authorization (MUA)** for Azure Backup uses a **Resource Guard** resource (often placed in a separate security subscription) so even a Subscription Owner cannot disable soft delete without approval on the Resource Guard.",
+        "optionReasons": [
+          "WRONG: Dynamic Data Masking is an Azure SQL feature.",
+          "WRONG: Application Security Groups group VM NICs.",
+          "CORRECT: **Multi-User Authorization (MUA)** via a **Resource Guard** enforces two-person/cross-subscription authorization for destructive Azure Backup operations.",
+          "WRONG: Seamless SSO is an on-premises Active Directory sign-in feature."
+        ],
+        "video": "sc500_full",
+        "difficulty": 5
+      },
+      {
+        "id": "d7s2q5",
+        "q": "You configure an Azure Virtual WAN with a **Secured Virtual Hub** protected by Azure Firewall Manager. You want all internet-bound traffic (`0.0.0.0/0`) and private branch-to-VNet traffic (`10.0.0.0/8`) from connected spoke VNets to be automatically inspected by the Azure Firewall in the Secured Virtual Hub without manually creating User-Defined Routes (UDRs) in every spoke VNet. What should you configure in Azure Firewall Manager?",
+        "options": [
+          "An Exchange Online mail flow rule on the hub",
+          "A Purview retention label on the virtual hub",
+          "An Entra administrative unit for the subscriptions",
+          "Hub Routing Intent and Routing Policies on the virtual hub"
+        ],
+        "correct": 3,
+        "explanation": "In a Virtual WAN Secured Virtual Hub, configuring **Routing Intent and Routing Policies** automatically programs BGP/effective routes across spoke VNets and branches so traffic flows through the hub's Azure Firewall.",
+        "optionReasons": [
+          "WRONG: Exchange Mail Flow rules only route email.",
+          "WRONG: Purview Retention Labels manage document lifecycles.",
+          "WRONG: Entra Administrative Units scope directory role assignments.",
+          "CORRECT: **Routing Intent and Routing Policies** on a Virtual WAN Secured Virtual Hub automatically steer Internet and Private traffic through the hub Azure Firewall without manual spoke UDR management."
+        ],
+        "video": "az500_cram",
+        "difficulty": 5
+      }
+    ]
+  },
+  "d7s3": {
+    "sectionOverview": "Day 7 Afternoon is your **MS-102 Full Dress Rehearsal**: (1) **Custom Domain DNS Records** (TXT, MX, CNAME for Autodiscover/DKIM/MDM), (2) **Defender for Office 365** (`Strict` > `Standard` > `Custom` > `Default`, Dynamic Delivery, Zero-hour Auto Purge [ZAP], Attack Simulation Training, Restricted Entities), (3) **Defender XDR & Endpoint** (Security Exposure Management, Tamper Protection, Action Center), and (4) **Purview Compliance** (Record vs Regulatory Record, 4 Retention Principles, Copilot & Endpoint DLP).",
+    "sectionVideos": [
+      "ms102_course",
+      "ms102_guide2026",
+      "purview_retention"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "M365 DNS cheat sheet: **Verification** = `TXT` (or `MX`). **Inbound Mail** = `MX`. **SPF** = `TXT`. **DMARC** = `TXT` (`_dmarc`). **Autodiscover** = `CNAME`. **DKIM** = 2 `CNAME` records (`selector1._domainkey`, `selector2._domainkey`). **Intune MDM** = 2 `CNAME` records.",
+        "video": "ms102_course"
+      },
+      {
+        "explanation": "**Zero-hour Auto Purge (ZAP)** retroactively quarantines or moves unread AND read malicious phishing, spam, or malware messages in Exchange Online mailboxes AND Microsoft Teams chats after delivery.",
+        "video": "ms102_guide2026"
+      },
+      {
+        "explanation": "Purview Retention Labels: A **Record** label prevents users from deleting the file and can be unlocked/relabeled by admins. A **Regulatory Record** label (`Set-RegulatoryComplianceUI $true`) can NEVER be removed or shortened even by Global Admins!",
+        "video": "purview_retention"
+      },
+      {
+        "explanation": "To earn the **Microsoft 365 Certified: Administrator Expert** certification, passing **Exam MS-102** is paired with holding at least one qualifying Associate certification—and **SC-300** directly fulfills that prerequisite!",
+        "video": "ms102_guide2026"
+      }
+    ],
+    "existingQuizReasons": {
+      "d7s3q1": [
+        "WRONG: Guest users cannot delete either Record or Regulatory Record items.",
+        "WRONG: Both Record and Regulatory Record labels apply to M365 documents and emails, not Azure VMs.",
+        "CORRECT: A `Regulatory Record` retention label enforces strict WORM immutability—once applied, not even a Global Administrator can remove the label, delete the item, or shorten the retention period (whereas a standard `Record` can be unlocked/relabeled by admins).",
+        "WRONG: The `Regulatory Record` checkbox is hidden by default and must be enabled via PowerShell (`Set-RegulatoryComplianceUI $true`)."
+      ],
+      "d7s3q2": [
+        "WRONG: MX records specify mail exchange servers for inbound SMTP delivery.",
+        "WRONG: SRV records are used for legacy Skype/Teams federation ports.",
+        "WRONG: AAAA records map hostnames to IPv6 addresses.",
+        "CORRECT: Both Microsoft 365 **Autodiscover** and **DKIM** (`selector1._domainkey` and `selector2._domainkey`) use **CNAME** records in public DNS (whereas SPF and DMARC use TXT records)."
+      ],
+      "d7s3q3": [
+        "CORRECT: **Zero-hour Auto Purge (ZAP)** continuously monitors delivered Exchange Online emails and Microsoft Teams messages and retroactively quarantines or moves messages to Junk when post-delivery threat intelligence flags a URL or attachment as malicious.",
+        "WRONG: Smart Lockout protects Entra user sign-ins from password brute-forcing.",
+        "WRONG: Seamless SSO signs domain-joined users in silently.",
+        "WRONG: Adaptive Scopes dynamically target Purview retention/DLP policies."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d7s3q4",
+        "q": "In Microsoft Purview, you want to enable the ability for compliance administrators to create a retention label that marks items as a **Regulatory Record** (which is hidden in the Purview portal UI by default). Which PowerShell cmdlet must you run in Security & Compliance PowerShell first?",
+        "options": [
+          "`Set-RegulatoryComplianceUI $true`",
+          "`Connect-MsolService`",
+          "`Disable-AzContextAutosave`",
+          "`New-AzResourceGroup`"
+        ],
+        "correct": 0,
+        "explanation": "Because Regulatory Records cannot be undone even by Global Administrators, Microsoft hides the option in the Purview UI until an administrator runs `Set-RegulatoryComplianceUI $true` in Security & Compliance PowerShell.",
+        "optionReasons": [
+          "CORRECT: Running `Set-RegulatoryComplianceUI $true` in Security & Compliance PowerShell unlocks the 'Mark item as a regulatory record' option in the Purview Retention Label wizard.",
+          "WRONG: `Connect-MsolService` is a retired MSOnline cmdlet.",
+          "WRONG: `Disable-AzContextAutosave` is an Azure PowerShell context setting.",
+          "WRONG: `New-AzResourceGroup` creates an Azure Resource Group."
+        ],
+        "video": "purview_retention",
+        "difficulty": 5
+      },
+      {
+        "id": "d7s3q5",
+        "q": "Which of the following Associate certifications officially satisfies the prerequisite requirement alongside passing **Exam MS-102** to earn the **Microsoft 365 Certified: Administrator Expert** credential?",
+        "options": [
+          "Microsoft Certified: Azure Fundamentals (AZ-900) only",
+          "Identity and Access Administrator Associate (Exam SC-300)",
+          "Microsoft Certified: Security, Compliance, and Identity Fundamentals (SC-900) only",
+          "No prerequisite certification is needed; MS-102 alone grants the Expert title"
+        ],
+        "correct": 1,
+        "explanation": "Earning the Microsoft 365 Certified: Administrator Expert credential requires passing MS-102 PLUS holding at least one qualifying Associate certification—including **Identity and Access Administrator Associate (SC-300)**!",
+        "optionReasons": [
+          "WRONG: Fundamentals exams (AZ-900) do not satisfy the Associate-level prerequisite for MS-102.",
+          "CORRECT: Passing **SC-300** (Microsoft Certified: Identity and Access Administrator Associate) directly fulfills the Associate prerequisite for the MS-102 Administrator Expert certification!",
+          "WRONG: SC-900 is a Fundamentals exam, not a qualifying Associate prerequisite.",
+          "WRONG: Passing MS-102 alone without a qualifying Associate certification does not award the Expert certification."
+        ],
+        "video": "ms102_guide2026",
+        "difficulty": 3
+      }
+    ]
+  },
+  "d7s4": {
+    "sectionOverview": "Your final 2-hour block on Day 7 locks in exam-day execution strategy across all three exams (`SC-300`, `SC-500`/`AZ-500`, and `MS-102`): using the built-in **Microsoft Learn** documentation browser inside the Pearson VUE exam engine without running out of time, dissecting multi-tab **Case Studies** in under 8 minutes, handling non-reversible **Yes/No Scenario Series**, and annual free online certification renewal.",
+    "sectionVideos": [
+      "sc300_cram",
+      "az500_cram",
+      "ms102_guide2026"
+    ],
+    "topicDetails": [
+      {
+        "explanation": "During the exam, clicking **Microsoft Learn** opens a split-screen browser restricted to `learn.microsoft.com`. The exam timer does NOT pause! Flag uncertain SKU/role/KQL questions and look them up during your review pass.",
+        "video": "sc300_cram"
+      },
+      {
+        "explanation": "For **Case Studies** (1–2 per exam with 4–6 questions each): Read the question stem first, then click directly to the relevant requirement tab. Once you exit a Case Study, it locks and you cannot return to it!",
+        "video": "az500_cram"
+      },
+      {
+        "explanation": "For **Non-Reversible Yes/No Series** ('Does this meet the goal?'): The problem statement is identical across 3 consecutive questions; a solution is only `Yes` if it satisfies EVERY stated constraint.",
+        "video": "ms102_guide2026"
+      },
+      {
+        "explanation": "Use the **Master Rapid-Fire Quiz Arena** tab in this dashboard and set the filter to `Needs Review (Incorrect)` to re-drill any missed questions until your accuracy across all 140 questions exceeds 85%!",
+        "video": "sc300_cram"
+      }
+    ],
+    "existingQuizReasons": {
+      "d7s4q1": [
+        "WRONG: The Pearson VUE exam clock NEVER pauses when you open the Microsoft Learn tab.",
+        "CORRECT: The exam timer continues running while browsing Microsoft Learn, and access is scoped strictly to `learn.microsoft.com` documentation (no external search engines, Q&A forums, or GitHub).",
+        "WRONG: Using the official built-in Microsoft Learn resource never deducts points from your score.",
+        "WRONG: The exam runs in a locked-down secure browser isolated from your local clipboard."
+      ],
+      "d7s4q2": [
+        "WRONG: You cannot skip and return later to questions inside a non-reversible scenario series once you advance.",
+        "WRONG: The first question in the series is just as likely to be 'No' as 'Yes'.",
+        "CORRECT: In non-reversible scenario series, verify that the proposed solution meets BOTH the primary goal and all secondary constraints before clicking Next.",
+        "WRONG: Closing the exam browser does not reset locked questions."
+      ],
+      "d7s4q3": [
+        "WRONG: 500 is below the passing threshold.",
+        "WRONG: 850 is well above the 700 passing threshold.",
+        "WRONG: 900 is not required to pass.",
+        "CORRECT: Every Microsoft Associate, Expert, and Specialty certification exam requires a scaled score of **700 or greater** (on a 100–1000 scale) to pass."
+      ]
+    },
+    "extraQuiz": [
+      {
+        "id": "d7s4q4",
+        "q": "When tackling a multi-tab **Case Study** on SC-300, SC-500/AZ-500, or MS-102, what happens once you click 'Next' to exit the final question of that Case Study and move on to the rest of the exam?",
+        "options": [
+          "You can freely jump back and forth between Case Studies and standard multiple-choice questions at any time",
+          "The exam immediately ends and submits your score",
+          "The Case Study is locked; you cannot return to it later in the exam",
+          "All your Case Study answers are erased"
+        ],
+        "correct": 2,
+        "explanation": "In Microsoft certification exams, each Case Study is a self-contained section: you can navigate freely among the questions while inside that Case Study, but once you exit the Case Study section, you cannot return to it.",
+        "optionReasons": [
+          "WRONG: You cannot return to a completed Case Study after advancing into the general question pool.",
+          "WRONG: Leaving a Case Study simply advances to the next section of the exam.",
+          "CORRECT: Microsoft exams treat each Case Study as a separate locked boundary—you can review questions within the Case Study while inside it, but once you leave the Case Study section, you cannot go back.",
+          "WRONG: Your submitted Case Study answers are saved and graded."
+        ],
+        "video": "az500_cram",
+        "difficulty": 2
+      },
+      {
+        "id": "d7s4q5",
+        "q": "Once you earn your **SC-300**, **SC-500 / AZ-500**, and **MS-102** certifications, how long is each Microsoft Associate or Expert certification valid before expiring, and how do you renew it?",
+        "options": [
+          "Valid for 10 years with no renewal required",
+          "Valid for 90 days; you must pay $165 to retake the proctored Pearson VUE exam every quarter",
+          "Certifications expire if you change your Microsoft Entra password",
+          "Valid 1 year; renew free with an online assessment on Microsoft Learn"
+        ],
+        "correct": 3,
+        "explanation": "Role-based Associate and Expert certifications expire annually and can be renewed for free online via Microsoft Learn assessments within 180 days prior to expiration.",
+        "optionReasons": [
+          "WRONG: Role-based certifications expire after 1 year (only Fundamentals exams do not expire).",
+          "WRONG: Renewal is free and unproctored on Microsoft Learn as long as you complete it before expiration.",
+          "WRONG: Changing your password has no effect on certification validity.",
+          "CORRECT: Microsoft role-based certifications are valid for 1 year and can be renewed annually for free by passing an unproctored, open-book online assessment on Microsoft Learn."
+        ],
+        "video": "sc300_cram",
+        "difficulty": 2
+      }
+    ]
+  }
+}

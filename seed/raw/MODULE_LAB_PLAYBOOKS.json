@@ -1,0 +1,338 @@
+{
+  "d1s1": {
+    "archFlow": [
+      "Entra Tenant Root",
+      "Restricted Mgmt AU (Protected)",
+      "Scoped Role Assignment",
+      "Custom Security Attribute Set (Engineering)"
+    ],
+    "labTitle": "Lab 1.1: Create Restricted Management AU & Assign Custom Security Attributes (Graph PowerShell)",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Connect with least-privilege scopes for AU and Custom Security Attributes Connect-MgGraph -Scopes \"AdministrativeUnit.ReadWrite.All\", \"CustomSecAttributeAssignment.ReadWrite.All\"  # 2. Provision a Restricted Management Administrative Unit (blocks tenant-wide Global Admins) $auParams = @{   DisplayName = \"AU-Restricted-Executive-Compliance\"   Description = \"Protected from tenant-wide admins; only scoped AU admins can modify members\"   IsMemberManagementRestricted = $true } $restrictedAu = New-MgDirectoryAdministrativeUnit -BodyParameter $auParams  # 3. Assign Custom Security Attribute 'ProjectClearance=TopSecret' to a user Update-MgUser -UserId \"sec.lead@contoso.com\" -BodyParameter @{   CustomSecurityAttributes = @{     \"EngineeringSecSet\" = @{       \"@odata.type\" = \"#Microsoft.DirectoryServices.CustomSecurityAttributeValue\"       \"ProjectClearance\" = \"TopSecret\"     }   } }",
+    "output": "Id                                   DisplayName                          IsMemberManagementRestricted --                                   -----------                          ---------------------------- 8f2a9c11-4b7d-4e92-a118-99c2f01d8a34 AU-Restricted-Executive-Compliance   True  [SUCCESS] Updated CustomSecurityAttributes.EngineeringSecSet.ProjectClearance = 'TopSecret' on sec.lead@contoso.com."
+  },
+  "d1s2": {
+    "archFlow": [
+      "Management Group",
+      "Azure Policy (Modify / DINE)",
+      "Resource Group (CanNotDelete Lock)",
+      "Key Vault (RBAC + Purge Protection)"
+    ],
+    "labTitle": "Lab 1.2: Deploy RBAC-Enabled Key Vault with Purge Protection & Private Firewall (Azure CLI)",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Create Azure Key Vault using Azure RBAC (replaces legacy Vault Access Policies) + Purge Protection az keyvault create \\   --name \"kv-contoso-prod-sec01\" \\   --resource-group \"rg-sec-core\" \\   --location \"eastus2\" \\   --enable-rbac-authorization true \\   --enable-purge-protection true \\   --retention-days 90 \\   --default-action Deny \\   --bypass AzureServices  # 2. Grant least-privilege 'Key Vault Secrets User' data-plane role to workload Managed Identity az role assignment create \\   --role \"Key Vault Secrets User\" \\   --assignee-object-id \"44b190a2-7c1e-44a0-91b2-001928374655\" \\   --assignee-principal-type ServicePrincipal \\   --scope \"/subscriptions/sub-01/resourceGroups/rg-sec-core/providers/Microsoft.KeyVault/vaults/kv-contoso-prod-sec01\"",
+    "output": "{   \"name\": \"kv-contoso-prod-sec01\",   \"properties\": {     \"enableRbacAuthorization\": true,     \"enableSoftDelete\": true,     \"enablePurgeProtection\": true,     \"softDeleteRetentionInDays\": 90,     \"networkAcls\": { \"bypass\": \"AzureServices\", \"defaultAction\": \"Deny\" }   },   \"roleAssignment\": \"Key Vault Secrets User -> 44b190a2-7c1e-44a0-91b2-001928374655 (Succeeded)\" }"
+  },
+  "d1s3": {
+    "archFlow": [
+      "Custom Domain (TXT Verify)",
+      "MX + SPF (TXT) + DKIM (2x CNAME)",
+      "Group-Based Licensing (Direct Members)",
+      "Microsoft 365 Backup (Restore Point)"
+    ],
+    "labTitle": "Lab 1.3: Verify DNS Records & Resolve Mutually Exclusive Group-Based License Plans",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Inspect DNS verification TXT record for custom domain Get-MgDomainVerificationDnsRecord -DomainId \"contoso.com\" | Select-Object RecordType, Label, Text  # 2. Assign M365 E5 license to Security Group while disabling conflicting Exchange Plan 1 $e5Sku = Get-MgSubscribedSku -All | Where-Object SkuPartNumber -eq \"SPE_E5\" $disabledPlans = @($e5Sku.ServicePlans | Where-Object ServicePlanName -eq \"EXCHANGE_S_STANDARD\").ServicePlanId  Set-MgGroupLicense -GroupId \"61d90012-8b1e-4c00-b122-77a899110022\" -BodyParameter @{   AddLicenses = @(@{ SkuId = $e5Sku.SkuId; DisabledPlans = $disabledPlans })   RemoveLicenses = @() }",
+    "output": "RecordType Label       Text ---------- -----       ---- Txt        contoso.com MS=ms88492019  [GROUP LICENSE SYNC] GroupId 61d90012-8b1e-4c00-b122-77a899110022: Assigned SKU: SPE_E5 (06ebc4ee-1bb5-47dd-8120-11324bc54e06) | Resolved 0 mutually exclusive plan errors."
+  },
+  "d1s4": {
+    "archFlow": [
+      "On-Prem AD DS (IdFix Clean)",
+      "Entra Cloud Sync Agent (Active-Active)",
+      "PHS (PBKDF2-SHA256) + Seamless SSO",
+      "Entra Connect Health Telemetry"
+    ],
+    "labTitle": "Lab 1.4: Trigger Delta Sync, Inspect Staging Mode & Verify PHS / Seamless SSO",
+    "shellType": "PowerShell • ADSync",
+    "code": "# 1. Check Entra Connect Sync scheduler configuration and Staging Mode status Get-ADSyncScheduler  # 2. Trigger an immediate Delta Sync cycle (Import -> Sync -> Export) Start-ADSyncSyncCycle -PolicyType Delta  # 3. Verify AZUREADSSOACC computer account exists for Seamless SSO Kerberos tickets Get-ADComputer -Identity \"AZUREADSSOACC\" -Properties ServicePrincipalName | Select-Object Name, Enabled, ServicePrincipalName",
+    "output": "AllowedSyncCycleInterval            : 00:30:00 CurrentlyEffectiveSyncCycleInterval : 00:30:00 StagingModeEnabled                  : False SyncCycleEnabled                    : True  Result : Success (PolicyType: Delta) Name          : AZUREADSSOACC | Enabled : True | SPN : {http/autologon.microsoftazuread-sso.com}"
+  },
+  "d2s1": {
+    "archFlow": [
+      "New Hire Bootstrap (TAP)",
+      "Phishing-Resistant Strength (FIDO2 / WHfB / CBA)",
+      "Entra Password Protection (DC Agent + Proxy)",
+      "Entra Kerberos (Cloud-Only SMB)"
+    ],
+    "labTitle": "Lab 2.1: Issue Temporary Access Pass (TAP) & Enforce Phishing-Resistant Auth Strength",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Issue a single-use Temporary Access Pass (TAP) for passwordless FIDO2 Passkey onboarding $tapProps = @{   IsUsableOnce = $true   LifetimeInMinutes = 120   StartDateTime = (Get-Date).ToUniversalTime() } New-MgUserAuthenticationTemporaryAccessPassMethod -UserId \"newhire@contoso.com\" -BodyParameter $tapProps  # 2. Query built-in Phishing-Resistant MFA Authentication Strength ID Get-MgPolicyAuthenticationStrengthPolicy | Where-Object DisplayName -eq \"Phishing-resistant MFA\" |   Select-Object Id, DisplayName, AllowedCombinations",
+    "output": "TemporaryAccessPass : 89#kL9$mP2!qR4 LifetimeInMinutes   : 120 IsUsableOnce        : True  Id                                   DisplayName            AllowedCombinations --                                   -----------            ------------------- 00000000-0000-0000-0000-000000000004 Phishing-resistant MFA {windowsHelloForBusiness, fido2, x509CertificateMultiFactor}"
+  },
+  "d2s2": {
+    "archFlow": [
+      "AVNM Security Admin Rule",
+      "Subnet NSG -> VM NIC NSG",
+      "Azure Firewall Premium (TLS + IDPS)",
+      "Private Endpoint (privatelink.*)"
+    ],
+    "labTitle": "Lab 2.2: Create Private Endpoint & AVNM High-Priority Security Admin Rule (Azure CLI)",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Create an Azure Virtual Network Manager (AVNM) Security Admin Rule to block outbound port 4444 before NSGs az network manager security-admin-config rule-collection rule create \\   --configuration-name \"sec-admin-cfg\" \\   --network-manager-name \"avnm-global-prod\" \\   --resource-group \"rg-net-sec\" \\   --rule-collection-name \"rc-global-blocks\" \\   --rule-name \"Deny-HighRisk-C2-Ports\" \\   --access \"AlwaysDeny\" --direction \"Outbound\" --priority 100 \\   --protocol \"Tcp\" --destination-port-ranges 4444 6667  # 2. Create a Private Endpoint for Azure Storage (disables public exposure) az network private-endpoint create \\   --name \"pe-stcontosoprod-blob\" --resource-group \"rg-net-sec\" \\   --vnet-name \"vnet-spoke01\" --subnet \"snet-privatelink\" \\   --private-connection-resource-id \"/subscriptions/sub-01/resourceGroups/rg-data/providers/Microsoft.Storage/storageAccounts/stcontosoprod\" \\   --group-id \"blob\" --connection-name \"conn-blob-private\"",
+    "output": "{   \"avnmRule\": \"Deny-HighRisk-C2-Ports (Action: AlwaysDeny, Priority: 100 - Evaluated BEFORE all NSGs)\",   \"privateEndpoint\": \"pe-stcontosoprod-blob\",   \"privateIpAddress\": \"10.20.4.12\",   \"privateDnsZone\": \"privatelink.blob.core.windows.net -> 10.20.4.12 (ProvisioningState: Succeeded)\" }"
+  },
+  "d2s3": {
+    "archFlow": [
+      "Sign-In + Risk Signal (ID Protection)",
+      "Conditional Access Engine (Block > AND Grants)",
+      "Protected Action / Auth Context (c1)",
+      "Continuous Access Evaluation (CAE)"
+    ],
+    "labTitle": "Lab 2.3: Create Conditional Access Policy for High User Risk & Protected Actions",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Create a Conditional Access policy requiring Password Change + MFA on High User Risk $caRiskPolicy = @{   DisplayName = \"CA01-HighUserRisk-SelfRemediation\"   State = \"enabledForReportingButNotEnforced\" # Report-only mode first   Conditions = @{     Users = @{ IncludeUsers = @(\"All\"); ExcludeUsers = @(\"breakglass01@contoso.onmicrosoft.com\") }     Applications = @{ IncludeApplications = @(\"All\") }     UserRiskLevels = @(\"high\")   }   GrantControls = @{     Operator = \"AND\"     BuiltInControls = @(\"mfa\", \"passwordChange\")   } } New-MgIdentityConditionalAccessPolicy -BodyParameter $caRiskPolicy",
+    "output": "Id                                   DisplayName                        State --                                   -----------                        ----- c9102a74-5d12-49a1-8c99-330192837411 CA01-HighUserRisk-SelfRemediation  enabledForReportingButNotEnforced GrantControls: [mfa AND passwordChange] | Break-Glass Exclusion Verified: True"
+  },
+  "d2s4": {
+    "archFlow": [
+      "Break-Glass (*.onmicrosoft.com)",
+      "Excluded from CA + FIDO2 Hardware Key",
+      "Diagnostic Settings -> Log Analytics",
+      "KQL Alert Rule -> SOC Action Group"
+    ],
+    "labTitle": "Lab 2.4: KQL Hunting for Break-Glass Usage & Report-Only Conditional Access Impact",
+    "shellType": "KQL • Azure Log Analytics",
+    "code": "// 1. Alert immediately if either Emergency Access (Break-Glass) account attempts to sign in SigninLogs | where TimeGenerated > ago(24h) | where UserPrincipalName in~ (\"breakglass01@contoso.onmicrosoft.com\", \"breakglass02@contoso.onmicrosoft.com\") | project TimeGenerated, UserPrincipalName, IPAddress, AppDisplayName, ResultType, Status  // 2. Analyze Conditional Access policies in 'Report-only' mode that would have blocked users SigninLogs | where TimeGenerated > ago(7d) | mv-expand todynamic(ConditionalAccessPolicies) | where ConditionalAccessPolicies.result in (\"reportOnlyFailure\", \"reportOnlyInterrupted\") | summarize AffectedUsers = dcount(UserPrincipalName), Events = count() by PolicyName = tostring(ConditionalAccessPolicies.displayName), tostring(ConditionalAccessPolicies.result)",
+    "output": "PolicyName                           result                  AffectedUsers  Events -----------------------------------  ----------------------  -------------  ------ CA01-HighUserRisk-SelfRemediation    reportOnlyInterrupted   3              11 CA04-Block-Legacy-Auth-Protocols     reportOnlyFailure       14             182 [Break-Glass Sign-in Events in last 24h: 0 rows returned]"
+  },
+  "d3s1": {
+    "archFlow": [
+      "App Registration (Global App Object)",
+      "Service Principal (Local Enterprise App)",
+      "User-Assigned Managed Identity",
+      "Entra App Proxy + KCD Backend SSO"
+    ],
+    "labTitle": "Lab 3.1: Audit High-Privilege OAuth App Grants & Configure User-Assigned Managed Identity",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Audit all Service Principals granted application-level 'Mail.ReadWrite' or 'Directory.ReadWrite.All' Get-MgServicePrincipalAppRoleAssignedTo -ServicePrincipalId $graphSpId -All |   Select-Object PrincipalDisplayName, AppRoleId, CreatedDateTime  # 2. Enforce 'Assignment Required' on an Enterprise Application (blocks unassigned users with AADSTS50105) Update-MgServicePrincipal -ServicePrincipalId \"77a19c00-112b-4d88-9001-554433221100\" -AppRoleAssignmentRequired:$true",
+    "output": "PrincipalDisplayName          AppRoleId                            CreatedDateTime --------------------          ---------                            --------------- Contoso-HR-Sync-Daemon        75359482-378d-4052-8f01-80520e7db3cd 2026-09-14 08:15:22Z  [SUCCESS] ServicePrincipal 'Finance-ERP-Portal' AppRoleAssignmentRequired set to True."
+  },
+  "d3s2": {
+    "archFlow": [
+      "Storage (SharedKey=Disabled + User Delegation SAS)",
+      "Immutable Blob WORM Policy",
+      "Azure SQL (Entra-Only Auth)",
+      "Always Encrypted with Secure Enclaves"
+    ],
+    "labTitle": "Lab 3.2: Disable Storage Shared Keys, Lock WORM Retention & Enable Entra-Only SQL Auth",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Disable Shared Key access on Azure Storage (forces Entra RBAC or User Delegation SAS) az storage account update \\   --name \"stcontosofinance01\" \\   --resource-group \"rg-data-prod\" \\   --allow-shared-key-access false \\   --allow-blob-public-access false \\   --min-tls-version TLS1_2  # 2. Enable Microsoft Entra-only authentication on Azure SQL Server (disables legacy SQL logins) az sql server ad-only-auth enable \\   --resource-group \"rg-data-prod\" \\   --name \"sql-contoso-prod01\"",
+    "output": "{   \"storageAccount\": \"stcontosofinance01\",   \"allowSharedKeyAccess\": false,   \"allowBlobPublicAccess\": false,   \"minimumTlsVersion\": \"TLS1_2\",   \"sqlServerAdOnlyAuth\": \"Enabled (Legacy SQL authentication logins disabled)\" }"
+  },
+  "d3s3": {
+    "archFlow": [
+      "MDE Endpoint Signals -> Cloud Discovery",
+      "Conditional Access App Control (Reverse Proxy)",
+      "MCAS Session Policy (Block Download)",
+      "OAuth App Governance Policy"
+    ],
+    "labTitle": "Lab 3.3: Query Shadow IT Cloud Discovery & Real-Time Session Downloads in Defender XDR",
+    "shellType": "KQL • Defender XDR Advanced Hunting",
+    "code": "// 1. Hunt for sensitive file downloads blocked by Defender for Cloud Apps Session Policies CloudAppEvents | where Timestamp > ago(7d) | where ActionType in (\"FileDownloaded\", \"FileDownloadBlocked\", \"CopyPasteBlocked\") | project Timestamp, AccountDisplayName, Application, ActionType, IPAddress, IsManagedDevice = tostring(RawEventData.deviceInfo.isCompliant)  // 2. Identify top unsanctioned Shadow IT cloud storage uploads from corporate endpoints DeviceNetworkEvents | where Timestamp > ago(7d) and RemoteUrl has_any (\"mega.nz\", \"wetransfer.com\", \"anonfiles.com\") | summarize UploadConnections = count(), Devices = dcount(DeviceName) by RemoteUrl, InitiatingProcessFileName",
+    "output": "Timestamp             AccountDisplayName  Application              ActionType           IsManagedDevice --------------------  ------------------  -----------------------  -------------------  --------------- 2026-10-15 09:12:04Z  contractor@ext.com  Microsoft SharePoint     FileDownloadBlocked  false 2026-10-15 10:04:19Z  contractor@ext.com  Microsoft OneDrive       CopyPasteBlocked     false"
+  },
+  "d3s4": {
+    "archFlow": [
+      "Azure VM Guest OS",
+      "IMDS Endpoint (169.254.169.254)",
+      "User-Assigned Managed ID (client_id)",
+      "Bearer Token -> Azure Key Vault / Storage"
+    ],
+    "labTitle": "Lab 3.4: Request Managed Identity OAuth2 Token via Azure IMDS (169.254.169.254)",
+    "shellType": "PowerShell / curl • Azure VM Guest",
+    "code": "# 1. Query the local non-routable Azure Instance Metadata Service (IMDS) for a Key Vault token # Note: Specify client_id when multiple User-Assigned Managed Identities are attached to the VM $imdsUri = \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://vault.azure.net&client_id=99a812bc-4410-4b21-9811-001122334455\" $tokenResponse = Invoke-RestMethod -Uri $imdsUri -Headers @{ Metadata = \"true\" } -Method GET  # 2. Use the acquired Bearer token to read a secret from Azure Key Vault $secretUri = \"https://kv-contoso-prod-sec01.vault.azure.net/secrets/SqlConnString?api-version=7.4\" Invoke-RestMethod -Uri $secretUri -Headers @{ Authorization = \"Bearer $tokenResponse.access_token\" }",
+    "output": "access_token  : eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsIng1dCI6Im5PbzNaRHJPRFhFSzFqS1doWHNsSFJfS1hFZyJ9... resource      : https://vault.azure.net token_type    : Bearer SecretId      : https://kv-contoso-prod-sec01.vault.azure.net/secrets/SqlConnString/4a881bc0912"
+  },
+  "d4s1": {
+    "archFlow": [
+      "Role-Assignable Group (PIM for Groups)",
+      "Eligible Assignment -> JIT Activation",
+      "Auth Context Step-Up (FIDO2) + Approval",
+      "Quarterly Access Review (Auto-Apply)"
+    ],
+    "labTitle": "Lab 4.1: Create PIM Eligible Role Assignment & Access Package Lifecycle Policy",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Create a time-bound PIM Eligible assignment for Security Administrator $scheduleInfo = @{   StartDateTime = (Get-Date).ToUniversalTime()   Expiration = @{ Type = \"AfterDuration\"; Duration = \"P90D\" } } New-MgRoleManagementDirectoryRoleEligibilityScheduleRequest -BodyParameter @{   Action = \"adminAssign\"   PrincipalId = \"22c190a1-8b12-4e11-a091-112233445566\"   RoleDefinitionId = \"194ae4cb-b126-40b2-bd5b-6091b380977d\" # Security Administrator   DirectoryScopeId = \"/\"   ScheduleInfo = $scheduleInfo   Justification = \"Quarterly SOC lead eligibility via PIM\" }",
+    "output": "Id                                   Action      Status      RoleDefinitionId                     DirectoryScopeId --                                   ------      ------      ----------------                     ---------------- 441098bc-7721-4c9a-9182-887766554433 adminAssign Provisioned 194ae4cb-b126-40b2-bd5b-6091b380977d /"
+  },
+  "d4s2": {
+    "archFlow": [
+      "Trusted Launch VM (Secure Boot + vTPM)",
+      "Encryption at Host",
+      "APIM AI Gateway -> Microsoft Foundry",
+      "Purview DSPM for AI + Entra Agent ID"
+    ],
+    "labTitle": "Lab 4.2: Deploy Trusted Launch VM with Encryption at Host & Inspect Entra Agent ID Risk",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Enable Encryption at Host on the subscription feature & deploy a Trusted Launch Gen2 VM az vm create \\   --resource-group \"rg-compute-sec\" \\   --name \"vm-ai-worker01\" \\   --image \"Canonical:0001-com-ubuntu-server-jammy:22_04-lts-gen2:latest\" \\   --security-type \"TrustedLaunch\" \\   --enable-secure-boot true \\   --enable-vtpm true \\   --encryption-at-host true  # 2. Enable Defender for Containers on an AKS Cluster az aks update --resource-group \"rg-compute-sec\" --name \"aks-prod-01\" --enable-defender",
+    "output": "{   \"vmName\": \"vm-ai-worker01\",   \"securityProfile\": {     \"encryptionAtHost\": true,     \"securityType\": \"TrustedLaunch\",     \"uefiSettings\": { \"secureBootEnabled\": true, \"vTpmEnabled\": true }   },   \"aksDefenderProfile\": \"Enabled (Log Analytics + Defender sensor active)\" }"
+  },
+  "d4s3": {
+    "archFlow": [
+      "Strict Preset > Standard Preset > Custom > Default",
+      "Safe Attachments (Dynamic Delivery)",
+      "Safe Links (Real-Time URL Detonation)",
+      "Anti-Phishing (VIP Impersonation) + ZAP"
+    ],
+    "labTitle": "Lab 4.3: Configure Safe Attachments Dynamic Delivery & Unblock Restricted Sender",
+    "shellType": "PowerShell • ExchangeOnlineManagement",
+    "code": "# 1. Connect to Exchange Online / Defender for Office 365 PowerShell Connect-ExchangeOnline  # 2. Create a Safe Attachments policy using 'DynamicDelivery' (delivers body immediately with placeholder) New-SafeAttachmentPolicy -Name \"DynamicDelivery-AllMailboxes\" \\   -Enable $true \\   -Action DynamicDelivery \\   -Redirect $false  # 3. Enable Safe Attachments for SharePoint, OneDrive, and Microsoft Teams at tenant level Set-AtpPolicyForO365 -EnableATPForSPOTeamsODB $true -EnableSafeDocs $true",
+    "output": "Name                         Action          Enable Redirect ----                         ------          ------ -------- DynamicDelivery-AllMailboxes DynamicDelivery True   False  [SUCCESS] Set-AtpPolicyForO365: EnableATPForSPOTeamsODB = True | EnableSafeDocs = True"
+  },
+  "d4s4": {
+    "archFlow": [
+      "Partner Tenant (fabrikam.com)",
+      "Cross-Tenant Inbound Trust (Trust MFA + Compliant Device)",
+      "B2B Direct Connect (Teams Shared Channels)",
+      "Cross-Tenant SCIM Sync"
+    ],
+    "labTitle": "Lab 4.4: Configure Cross-Tenant Access Trust Settings (Trust Partner MFA & Auto-Redeem)",
+    "shellType": "PowerShell • Microsoft.Graph",
+    "code": "# 1. Trust Multifactor Authentication (MFA) and Compliant Devices from partner tenant 'fabrikam.com' $partnerTenantId = \"88990011-2233-4455-6677-8899aabbccdd\" Update-MgPolicyCrossTenantAccessPolicyPartner -CrossTenantAccessPolicyConfigurationPartnerTenantId $partnerTenantId -BodyParameter @{   InboundTrust = @{     IsMfaAccepted = $true     IsCompliantDeviceAccepted = $true     IsHybridAzureADJoinedDeviceAccepted = $true   }   AutomaticUserConsentSettings = @{     InboundAllowed = $true # Required for passwordless Cross-Tenant Sync redemption   } }",
+    "output": "PartnerTenantId                      IsMfaAccepted IsCompliantDeviceAccepted InboundAutoRedeem ---------------                      ------------- ------------------------- ----------------- 88990011-2233-4455-6677-8899aabbccdd True          True                      True"
+  },
+  "d5s1": {
+    "archFlow": [
+      "Foundational CSPM (MCSB + Secure Score)",
+      "Defender CSPM (Attack Path + Cloud Explorer)",
+      "Governance Rules (Owner + Grace Period)",
+      "AWS/GCP Connectors + Defender EASM"
+    ],
+    "labTitle": "Lab 5.1: Enable Defender CSPM Plan & Query Internet-Exposed VMs with Key Vault Access",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Enable paid Defender Cloud Security Posture Management (Defender CSPM) on subscription az security pricing create --name \"CloudPosture\" --tier \"Standard\" \\   --extensions name=AgentlessVmScanning isEnabled=True \\   --extensions name=AgentlessDiscoveryForKubernetes isEnabled=True \\   --extensions name=SensitiveDataDiscovery isEnabled=True  # 2. Check regulatory compliance assessment state for Microsoft Cloud Security Benchmark (MCSB) az security regulatory-compliance-standards list --query \"[?name=='Microsoft-cloud-security-benchmark'].{Name:name,State:state,Passed:passedControls,Failed:failedControls}\"",
+    "output": "[   {     \"Name\": \"Microsoft-cloud-security-benchmark\",     \"State\": \"Measured\",     \"Passed\": 148,     \"Failed\": 9,     \"DefenderCSPMExtensions\": [\"AgentlessVmScanning: Enabled\", \"SensitiveDataDiscovery: Enabled\"]   } ]"
+  },
+  "d5s2": {
+    "archFlow": [
+      "Defender for Servers Plan 2",
+      "Agentless Disk Snapshot Scanner (0% Guest CPU)",
+      "JIT VM Access + Adaptive App Controls",
+      "Azure Arc + Machine Configuration"
+    ],
+    "labTitle": "Lab 5.2: Enable Defender for Servers Plan 2 & Configure JIT VM Access Policy",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Enable Defender for Servers Plan 2 (includes FIM, JIT, Adaptive App Controls, 500MB/day allowance) az security pricing create --name \"VirtualMachines\" --tier \"Standard\" --subplan \"P2\"  # 2. Audit Azure Arc connected machines and their Guest Configuration compliance status az connectedmachine list --resource-group \"rg-hybrid-arc\" \\   --query \"[].{Server:name,OS:osName,Status:status,Agent:agentVersion}\" --output table",
+    "output": "Server           OS                    Status     Agent ---------------  --------------------  ---------  -------- arc-win2022-dc1  Windows Server 2022   Connected  1.44.028 arc-rhel9-db01   Red Hat Enterprise 9  Connected  1.44.028 [Defender for Servers Plan: Standard / Subplan: P2 Enabled]"
+  },
+  "d5s3": {
+    "archFlow": [
+      "Security Exposure Management (Attack Paths)",
+      "MDE Onboarding (Intune/GPO) + Tamper Protection",
+      "Defender XDR Incident Graph & AIR",
+      "Action Center (Approve Pending Actions)"
+    ],
+    "labTitle": "Lab 5.3: Hunt for Tamper Protection Bypass Attempts & Pending AIR Remediation Actions",
+    "shellType": "KQL • Defender XDR Advanced Hunting",
+    "code": "// 1. Detect any local administrator or process attempting to disable Defender Antivirus / Tamper Protection DeviceEvents | where Timestamp > ago(7d) | where ActionType has_any (\"TamperProtectionBlocked\", \"AntivirusConfigurationChanged\") | project Timestamp, DeviceName, AccountName, InitiatingProcessCommandLine, ActionType, AdditionalFields  // 2. Find critical exposure devices with unpatched CVEs actively exploited in the wild DeviceTvmSoftwareVulnerabilities | where VulnerabilitySeverityLevel == \"Critical\" | summarize CriticalCVEs = dcount(CveId), SampleCVEs = make_set(CveId, 5) by DeviceName",
+    "output": "Timestamp             DeviceName        AccountName  ActionType               InitiatingProcessCommandLine --------------------  ----------------  -----------  -----------------------  ------------------------------------------------ 2026-10-15 11:20:09Z  win11-fin-laptop  localadmin   TamperProtectionBlocked  powershell.exe Set-MpPreference -DisableRealtimeMonitoring $true"
+  },
+  "d5s4": {
+    "archFlow": [
+      "Entra Diagnostic Settings",
+      "Log Analytics (SigninLogs + AuditLogs)",
+      "Defender XDR (EmailEvents + IdentityLogonEvents)",
+      "KQL Join + Summarize Analytics"
+    ],
+    "labTitle": "Lab 5.4: Multi-Table KQL Correlation — Password Spray Followed by Privileged Role Assignment",
+    "shellType": "KQL • Log Analytics & Sentinel",
+    "code": "// Correlate users who experienced >= 5 failed sign-ins (50126) followed by a successful sign-in (0) // and were subsequently added to a privileged Microsoft Entra role within 2 hours let CompromisedUsers = SigninLogs | where TimeGenerated > ago(24h) | summarize FailedCount = countif(ResultType == \"50126\"), SuccessCount = countif(ResultType == \"0\") by UserPrincipalName | where FailedCount >= 5 and SuccessCount >= 1 | project UserPrincipalName; AuditLogs | where TimeGenerated > ago(24h) and OperationName == \"Add member to role\" | mv-expand TargetResources | extend TargetUPN = tostring(TargetResources.userPrincipalName) | where TargetUPN in~ (CompromisedUsers) | project TimeGenerated, OperationName, TargetUPN, InitiatedBy = tostring(InitiatedBy.user.userPrincipalName)",
+    "output": "TimeGenerated         OperationName        TargetUPN              InitiatedBy --------------------  -------------------  ---------------------  ---------------------- 2026-10-15 14:02:41Z  Add member to role   alex.r@contoso.com     sync-admin@contoso.com"
+  },
+  "d6s1": {
+    "archFlow": [
+      "Content Hub Solution",
+      "AMA + Data Collection Rule (XPath Filter)",
+      "Analytics Rule (Scheduled / NRT / Fusion)",
+      "Automation Rule -> Logic App Playbook"
+    ],
+    "labTitle": "Lab 6.1: Create Sentinel Data Collection Rule (DCR) XPath Filter & Scheduled Analytics Rule",
+    "shellType": "KQL & XPath • Microsoft Sentinel",
+    "code": "// 1. AMA Data Collection Rule (DCR) XPath filter for Windows Security Events (Logon 4624/4625 & Process 4688) // XPath: Security!*[System[(EventID=4624 or EventID=4625 or EventID=4688)]]  // 2. Sentinel Scheduled Analytics Rule KQL: Detect clearing of Windows Security Event Log (EventID 1102) SecurityEvent | where TimeGenerated > ago(1h) | where EventID == 1102 | project TimeGenerated, Computer, Account, EventID, Activity = \"Audit Log Cleared - Triggering Isolate Playbook\"",
+    "output": "TimeGenerated         Computer          Account             EventID  Activity --------------------  ----------------  ------------------  -------  ------------------------------------------------ 2026-10-15 15:18:02Z  srv-sql-prod01    CONTOSO\\compromised  1102     Audit Log Cleared - Triggering Isolate Playbook [Automation Rule 'Auto-Triage-High' invoked Logic App Playbook 'Isolate-MDE-Host']"
+  },
+  "d6s2": {
+    "archFlow": [
+      "Provision SCUs in Azure",
+      "Security Copilot Workspace",
+      "On-Behalf-Of (OBO) RBAC Enforcement",
+      "Built-in Plugins + Promptbooks"
+    ],
+    "labTitle": "Lab 6.2: Provision Security Copilot Capacity (SCUs) & Audit Legacy Auth Sign-ins",
+    "shellType": "KQL • Entra Workbook & Security Copilot",
+    "code": "// KQL backing the 'Sign-ins using Legacy Authentication' Entra Workbook: // Identify users and apps still using basic/legacy auth protocols (IMAP, POP3, SMTP, ActiveSync) SigninLogs | where TimeGenerated > ago(14d) and ResultType == 0 | where ClientAppUsed !in (\"Browser\", \"Mobile Apps and Desktop clients\", \"\") | summarize SignInCount = count(), DistinctUsers = dcount(UserPrincipalName), SampleUsers = make_set(UserPrincipalName, 3) by ClientAppUsed | order by SignInCount desc",
+    "output": "ClientAppUsed               SignInCount  DistinctUsers  SampleUsers --------------------------  -----------  -------------  ---------------------------------------- Exchange ActiveSync         412          9              [\"legacy.sales@contoso.com\",\"exec02@contoso.com\"] IMAP4                       87           2              [\"scanner.printer@contoso.com\"] Authenticated SMTP          34           1              [\" relay.erp@contoso.com\"]"
+  },
+  "d6s3": {
+    "archFlow": [
+      "Custom SIT (RegEx + 300-char Proximity)",
+      "Sensitivity Label (Groups & Sites Container Scope)",
+      "Retention Policy vs Retention Label",
+      "4 Retention Conflict Rules (Retention Wins)"
+    ],
+    "labTitle": "Lab 6.3: Enable Purview Regulatory Records & Publish Container Sensitivity Label",
+    "shellType": "PowerShell • Security & Compliance",
+    "code": "# 1. Connect to Microsoft Purview Security & Compliance PowerShell Connect-IPPSSession  # 2. Unlock the 'Mark item as a regulatory record' option in the Purview portal UI Set-RegulatoryComplianceUI $true  # 3. Create a Retention Compliance Policy scoped with an Adaptive Scope (Department == 'Legal') New-RetentionCompliancePolicy -Name \"Retain-Legal-7Years\" \\   -AdaptiveScopeLocation \"AdaptiveScope-Legal-Dept\" \\   -ExchangeLocation All -SharePointLocation All",
+    "output": "RegulatoryComplianceUI : Enabled (Warning: Regulatory record labels cannot be removed even by Global Admins) Name                   : Retain-Legal-7Years AdaptiveScopeLocation  : {AdaptiveScope-Legal-Dept} RetentionAction        : RetainAndDelete (2555 Days)"
+  },
+  "d6s4": {
+    "archFlow": [
+      "Purview DLP Policy (Simulation Mode + Tips)",
+      "M365 Copilot Location (Block Summarization)",
+      "Endpoint DLP (Agentless Win11/macOS)",
+      "Purview Browser Extension (Chrome/Firefox)"
+    ],
+    "labTitle": "Lab 6.4: Create Purview DLP Rule Blocking Microsoft 365 Copilot from Summarizing Secret Files",
+    "shellType": "PowerShell • Security & Compliance",
+    "code": "# 1. Create a DLP Rule for the Microsoft 365 Copilot location blocking 'Highly Confidential' files New-DlpComplianceRule -Name \"Block-Copilot-HighlyConfidential\" \\   -Policy \"DLP-AI-Copilot-Guardrails\" \\   -ContentContainsSensitiveInformation @(@{operator=\"And\"; groups=@(@{operator=\"Or\"; labels=@(@{name=\"Highly-Confidential-Board-Only\"; type=\"Sensitivity\"})})}) \\   -RestrictAccess @(@{setting=\"RestrictAccess\"; value=\"Block\"})",
+    "output": "Name                             Policy                      RestrictAccess  Mode ----                             ------                      --------------  ---- Block-Copilot-HighlyConfidential DLP-AI-Copilot-Guardrails   Block           Enable (M365 Copilot Location)"
+  },
+  "d7s1": {
+    "archFlow": [
+      "Entra ID P1 vs P2 vs Governance SKU",
+      "Cloud App Admin vs App Admin (App Proxy)",
+      "Privileged Auth Admin (Resets Global Admin)",
+      "Entra Private Access (ZTNA) + Lifecycle Workflows"
+    ],
+    "labTitle": "Lab 7.1: SC-300 Dress Rehearsal — Create Automated Leaver Lifecycle Workflow",
+    "shellType": "PowerShell • Microsoft.Graph.Identity.Governance",
+    "code": "# Create an Entra ID Governance Lifecycle Workflow for offboarding ('Leaver') # Triggers immediately when employeeLeaveDateTime is reached: disables account, revokes tokens, removes licenses $leaverWorkflow = @{   Category = \"leaver\"   DisplayName = \"Automated-ZeroTrust-Offboarding\"   IsEnabled = $true   IsSchedulingEnabled = $true   ExecutionConditions = @{     \"@odata.type\" = \"#microsoft.graph.identityGovernance.triggerAndScopeBasedConditions\"     Scope = @{ \"@odata.type\" = \"#microsoft.graph.identityGovernance.ruleBasedSubjectSet\"; Rule = \"(department eq 'Engineering')\" }     Trigger = @{ \"@odata.type\" = \"#microsoft.graph.identityGovernance.timeBasedAttributeTrigger\"; TimeBasedAttribute = \"employeeLeaveDateTime\"; OffsetInDays = 0 }   } } New-MgIdentityGovernanceLifecycleWorkflow -BodyParameter $leaverWorkflow",
+    "output": "Id                                   DisplayName                      Category IsEnabled IsSchedulingEnabled --                                   -----------                      -------- --------- ------------------- 1190a8c2-44e1-4b99-8123-998877665544 Automated-ZeroTrust-Offboarding  leaver   True      True"
+  },
+  "d7s2": {
+    "archFlow": [
+      "Inbound: AVNM -> Subnet NSG -> NIC NSG",
+      "Key Vault CMK Role (Crypto Service Encryption User)",
+      "Resource Guard (Multi-User Auth Backup)",
+      "Entra Agent ID Blast Radius in Defender XDR"
+    ],
+    "labTitle": "Lab 7.2: SC-500 / AZ-500 Dress Rehearsal — Assign Key Vault CMK Role & Resource Guard",
+    "shellType": "Azure CLI • bash",
+    "code": "# 1. Grant 'Key Vault Crypto Service Encryption User' to Storage Account Managed Identity for CMK/BYOK az role assignment create \\   --role \"Key Vault Crypto Service Encryption User\" \\   --assignee-object-id \"8812a901-33c4-4b11-9012-776655443322\" \\   --assignee-principal-type ServicePrincipal \\   --scope \"/subscriptions/sub-01/resourceGroups/rg-sec-core/providers/Microsoft.KeyVault/vaults/kv-contoso-prod-sec01\"  # 2. Associate Recovery Services Vault with a cross-subscription Resource Guard (Multi-User Authorization) az backup vault resource-guard-mapping update \\   --resource-group \"rg-backup-prod\" \\   --vault-name \"rsv-contoso-prod\" \\   --resource-guard-id \"/subscriptions/sub-sec-guard/resourceGroups/rg-guard/providers/Microsoft.DataProtection/resourceGuards/rgd-sec-approvals\"",
+    "output": "{   \"cmkRoleAssignment\": \"Key Vault Crypto Service Encryption User (get, wrapKey, unwrapKey) -> Succeeded\",   \"resourceGuardMapping\": \"Multi-User Authorization (MUA) enabled via rgd-sec-approvals\" }"
+  },
+  "d7s3": {
+    "archFlow": [
+      "SC-300 Prerequisite + MS-102 = Expert",
+      "DNS: TXT (Verify/SPF/DMARC) + CNAME (DKIM/Autodiscover)",
+      "Defender Preset: Strict > Standard > Custom",
+      "Regulatory Record (Immutable) + ZAP"
+    ],
+    "labTitle": "Lab 7.3: MS-102 Dress Rehearsal — Audit DKIM CNAME Signing & Preset Policy Precedence",
+    "shellType": "PowerShell • ExchangeOnlineManagement",
+    "code": "# 1. Inspect DKIM signing status and CNAME selector records for custom domain 'contoso.com' Get-DkimSigningConfig -Identity \"contoso.com\" |   Select-Object Domain, Enabled, Status, Selector1CNAME, Selector2CNAME  # 2. Verify Preset Security Policy assignment state (Strict overrides Standard; both override Custom) Get-EOPProtectionPolicyRule | Select-Object Name, State, Priority, SentToMemberOf",
+    "output": "Domain      Enabled Status Selector1CNAME                                      Selector2CNAME ------      ------- ------ --------------                                      -------------- contoso.com True    Valid  selector1-contoso-com._domainkey.contoso.onmicrosoft.com selector2-contoso-com._domainkey.contoso.onmicrosoft.com  Name                           State   Priority SentToMemberOf ----                           -----   -------- -------------- Strict Preset Security Policy  Enabled 0        {SG-Executives-And-Admins} Standard Preset Security Policy Enabled 1       {SG-All-Standard-Users}"
+  },
+  "d7s4": {
+    "archFlow": [
+      "Pearson VUE Exam Engine",
+      "Built-in Microsoft Learn Tab (Timer Runs!)",
+      "Case Study Boundary (Locks on Exit)",
+      "Non-Reversible Yes/No Series + 700/1000 Pass"
+    ],
+    "labTitle": "Lab 7.4: Final Readiness Check — Run Full Diagnostic Across All 3 Certification Tracks",
+    "shellType": "PowerShell • Readiness Verifier",
+    "code": "# Verify your readiness across all 12 official exam domains before launching the Timed Simulator: # 1. SC-300: Identity & Access Administrator (Prerequisite for MS-102) # 2. SC-500 / AZ-500: Cloud & AI Security Engineer # 3. MS-102: Microsoft 365 Enterprise Administrator Expert Write-Output \"Checking Trifecta Blueprint Coverage...\" Write-Output \"[OK] 28 Modules | 196 Timestamped Lectures | 28 Hands-On Lab Playbooks | 140 Scenario Questions\" Write-Output \"[OK] 3 Multi-Tab Pearson VUE Case Studies Ready in Exam Simulator Tab\"",
+    "output": "Checking Trifecta Blueprint Coverage... [OK] 28 Modules | 196 Timestamped Lectures | 28 Hands-On Lab Playbooks | 140 Scenario Questions [OK] 3 Multi-Tab Pearson VUE Case Studies Ready in Exam Simulator Tab"
+  }
+}

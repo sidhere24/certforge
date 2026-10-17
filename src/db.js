@@ -1,0 +1,467 @@
+// SQLite access layer. Uses the built-in node:sqlite module (Node >= 22.5),
+// so the project has zero npm dependencies.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const DATA_DIR = process.env.LMS_DATA_DIR || path.resolve(process.cwd(), 'data');
+export const DB_PATH = process.env.LMS_DB_PATH || path.join(DATA_DIR, 'lms.db');
+
+let db;
+
+export function getDb() {
+  if (db) return db;
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+  migrate(db);
+  return db;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name          TEXT NOT NULL DEFAULT '',
+  password_hash TEXT,
+  google_sub    TEXT UNIQUE,
+  avatar_url    TEXT,
+  role          TEXT NOT NULL DEFAULT 'learner' CHECK (role IN ('admin','learner')),
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending','active','suspended')),
+  approved_at   TEXT,
+  approved_by   INTEGER,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id         TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS exams (
+  id             TEXT PRIMARY KEY,
+  short_code     TEXT NOT NULL,
+  name           TEXT NOT NULL,
+  level          TEXT,
+  workload_hours REAL,
+  passing_score  INTEGER,
+  description    TEXT,
+  badge_class    TEXT,
+  position       INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug        TEXT NOT NULL UNIQUE,
+  exam_id     TEXT REFERENCES exams(id) ON DELETE SET NULL,
+  title       TEXT NOT NULL,
+  summary     TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  position    INTEGER NOT NULL DEFAULT 0,
+  published   INTEGER NOT NULL DEFAULT 1,
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS modules (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  position  INTEGER NOT NULL DEFAULT 0,
+  title     TEXT NOT NULL,
+  summary   TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_modules_course ON modules(course_id, position);
+
+CREATE TABLE IF NOT EXISTS lessons (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  module_id    INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+  source_key   TEXT,
+  position     INTEGER NOT NULL DEFAULT 0,
+  title        TEXT NOT NULL,
+  overview     TEXT NOT NULL DEFAULT '',
+  content      TEXT NOT NULL DEFAULT '',
+  video_url    TEXT,
+  doc_url      TEXT,
+  doc_label    TEXT,
+  est_minutes  INTEGER,
+  -- Interview-preparation Q&A for this subdomain: JSON array of
+  -- { "q": "...", "a": "...", "why": "..." }. Lost-nothing default for old content.
+  interview    TEXT NOT NULL DEFAULT '[]',
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_lessons_module ON lessons(module_id, position);
+
+CREATE TABLE IF NOT EXISTS lesson_tasks (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  position  INTEGER NOT NULL DEFAULT 0,
+  text      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tasks_lesson ON lesson_tasks(lesson_id, position);
+
+CREATE TABLE IF NOT EXISTS lesson_labs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  lesson_id  INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL DEFAULT '',
+  shell_type TEXT,
+  arch_flow  TEXT,
+  code       TEXT,
+  output     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  lesson_id     INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  position      INTEGER NOT NULL DEFAULT 0,
+  prompt        TEXT NOT NULL,
+  options       TEXT NOT NULL,
+  correct_index INTEGER NOT NULL DEFAULT 0,
+  difficulty    INTEGER NOT NULL DEFAULT 3,
+  explanation   TEXT NOT NULL DEFAULT '',
+  option_reasons TEXT NOT NULL DEFAULT '[]',
+  source        TEXT NOT NULL DEFAULT 'core'
+);
+CREATE INDEX IF NOT EXISTS idx_questions_lesson ON questions(lesson_id, position);
+
+CREATE TABLE IF NOT EXISTS flashcards (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  exam_id  TEXT REFERENCES exams(id) ON DELETE SET NULL,
+  category TEXT NOT NULL DEFAULT '',
+  front    TEXT NOT NULL,
+  back     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS case_studies (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  exam_id   TEXT REFERENCES exams(id) ON DELETE SET NULL,
+  title     TEXT NOT NULL,
+  tabs      TEXT NOT NULL DEFAULT '[]',
+  questions TEXT NOT NULL DEFAULT '[]',
+  position  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS enrollments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  course_id  INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, course_id)
+);
+
+CREATE TABLE IF NOT EXISTS lesson_progress (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lesson_id   INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  completed   INTEGER NOT NULL DEFAULT 0,
+  watched_pct INTEGER NOT NULL DEFAULT 0,
+  notes       TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, lesson_id)
+);
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lesson_id   INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  score       INTEGER NOT NULL,
+  total       INTEGER NOT NULL,
+  answers     TEXT NOT NULL DEFAULT '[]',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_user ON quiz_attempts(user_id, lesson_id);
+
+-- Which questions a learner has already been shown, so two learners get
+-- different draws from the same pool and a repeat is avoided where possible.
+CREATE TABLE IF NOT EXISTS question_seen (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question_id  INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  seen_count   INTEGER NOT NULL DEFAULT 0,
+  last_seen_at TEXT,
+  last_correct INTEGER,
+  PRIMARY KEY (user_id, question_id)
+);
+CREATE INDEX IF NOT EXISTS idx_question_seen_user ON question_seen(user_id);
+
+-- One practice run: the drawn question set is stored, so a page reload shows the
+-- same questions instead of quietly reshuffling them.
+CREATE TABLE IF NOT EXISTS practice_sessions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  exam_id      TEXT NOT NULL,
+  question_ids TEXT NOT NULL DEFAULT '[]',
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  completed    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_practice_sessions_user ON practice_sessions(user_id, exam_id, completed);
+
+-- A graded practice run. Kept apart from quiz_attempts because a practice set
+-- spans many lessons, and quiz_attempts.lesson_id is required.
+CREATE TABLE IF NOT EXISTS practice_attempts (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  exam_id    TEXT NOT NULL,
+  session_id INTEGER REFERENCES practice_sessions(id) ON DELETE SET NULL,
+  score      INTEGER NOT NULL,
+  total      INTEGER NOT NULL,
+  answers    TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_user ON practice_attempts(user_id, exam_id);
+
+CREATE TABLE IF NOT EXISTS task_progress (
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id  INTEGER NOT NULL REFERENCES lesson_tasks(id) ON DELETE CASCADE,
+  done     INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, task_id)
+);
+
+CREATE TABLE IF NOT EXISTS flashcard_reviews (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  flashcard_id INTEGER NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+  known       INTEGER NOT NULL DEFAULT 0,
+  level       INTEGER NOT NULL DEFAULT 0,
+  reps        INTEGER NOT NULL DEFAULT 0,
+  due_at      TEXT,
+  reviewed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, flashcard_id)
+);
+
+CREATE TABLE IF NOT EXISTS exam_domains (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  exam_id  TEXT REFERENCES exams(id) ON DELETE CASCADE,
+  label    TEXT NOT NULL,
+  weight   TEXT,
+  sections TEXT NOT NULL DEFAULT '[]',
+  position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_exam_domains_exam ON exam_domains(exam_id, position);
+
+CREATE TABLE IF NOT EXISTS habits (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  position    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS habit_logs (
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,
+  done     INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, habit_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_habit_logs_user_day ON habit_logs(user_id, day);
+
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  theme         TEXT NOT NULL DEFAULT 'firefox-dark',
+  accent        TEXT NOT NULL DEFAULT 'default',
+  avatar_id     TEXT NOT NULL DEFAULT 'initials',
+  target_days   INTEGER NOT NULL DEFAULT 7,
+  exam_date     TEXT,
+  plan_started_at TEXT,
+  auto_complete INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  dashboard_widgets  TEXT
+);
+ 
+CREATE TABLE IF NOT EXISTS activity (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Single-use tokens for password resets and email verification. Only the
+-- SHA-256 of the token is stored, so a database leak cannot be replayed.
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('reset','verify')),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  used_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id, kind);
+
+-- Persistent fixed-window rate-limit counters. Survives a process restart so
+-- bouncing the server does not hand an attacker a fresh budget.
+CREATE TABLE IF NOT EXISTS rate_counters (
+  key      TEXT PRIMARY KEY,
+  hits     INTEGER NOT NULL DEFAULT 0,
+  reset_at INTEGER NOT NULL
+);
+
+-- Append-only record of security- and content-relevant events.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  at          TEXT NOT NULL DEFAULT (datetime('now')),
+  actor_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  actor_email TEXT,
+  action      TEXT NOT NULL,
+  target      TEXT,
+  meta        TEXT,
+  ip          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_id, at DESC);
+
+-- Questions flagged for review during a quiz
+CREATE TABLE IF NOT EXISTS question_flags (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lesson_id  INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, question_id)
+);
+`;
+
+function migrate(database) {
+  database.exec(SCHEMA);
+  // Bring older databases up to date without disturbing existing rows.
+  addColumnIfMissing(database, 'users', 'status', "status TEXT NOT NULL DEFAULT 'active'");
+  addColumnIfMissing(database, 'users', 'approved_at', 'approved_at TEXT');
+  addColumnIfMissing(database, 'users', 'approved_by', 'approved_by INTEGER');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);');
+  addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
+  addColumnIfMissing(database, 'user_prefs', 'dashboard_widgets', 'dashboard_widgets TEXT');
+  addColumnIfMissing(database, 'flashcard_reviews', 'level', 'level INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(database, 'flashcard_reviews', 'reps', 'reps INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(database, 'flashcard_reviews', 'due_at', 'due_at TEXT');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_fc_reviews_due ON flashcard_reviews(user_id, due_at);');
+
+  // Question difficulty (1 = recall, 5 = expert). Drives difficulty-based
+  // question selection, so older rows default to the middle of the range.
+  addColumnIfMissing(database, 'questions', 'difficulty', 'difficulty INTEGER NOT NULL DEFAULT 3');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_questions_difficulty ON questions(difficulty);');
+
+  // Per-option reasoning: a JSON array aligned with "options", one reason per
+  // option, so a learner can see why each wrong option is wrong and not just the
+  // one line stored in "explanation". Empty for content authored without it.
+  addColumnIfMissing(database, 'questions', 'option_reasons', "option_reasons TEXT NOT NULL DEFAULT '[]'");
+
+  // Interview preparation for a lesson: a JSON array of { q, a, why }. The app is
+  // meant to serve exam candidates AND interview candidates from one place, so the
+  // questions a hiring manager actually asks live beside the exam content.
+  addColumnIfMissing(database, 'lessons', 'interview', "interview TEXT NOT NULL DEFAULT '[]'");
+
+  // Account recovery / verification / lockout state.
+  addColumnIfMissing(database, 'users', 'email_verified_at', 'email_verified_at TEXT');
+  addColumnIfMissing(database, 'users', 'password_changed_at', 'password_changed_at TEXT');
+  addColumnIfMissing(database, 'users', 'failed_logins', 'failed_logins INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(database, 'users', 'locked_until', 'locked_until TEXT');
+
+  // Housekeeping: drop spent rows so the tables cannot grow without bound.
+  database.exec("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL;");
+  database.exec('DELETE FROM rate_counters WHERE reset_at < ' + Date.now() + ';');
+  database.exec("DELETE FROM sessions WHERE expires_at < datetime('now');");
+}
+
+function addColumnIfMissing(database, table, column, definition) {
+  const columns = database.prepare(`PRAGMA table_info(${table})`).all();
+  if (!columns.some((c) => c.name === column)) {
+    database.exec(`ALTER TABLE ${table} ADD COLUMN ${definition};`);
+  }
+}
+
+export function closeDb() {
+  if (!db) return;
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { /* best effort */ }
+  try { db.close(); } catch { /* best effort */ }
+  db = undefined;
+}
+
+
+// ---- convenience query helpers -------------------------------------------------
+
+export function all(sql, ...params) {
+  return getDb().prepare(sql).all(...params);
+}
+export function get(sql, ...params) {
+  return getDb().prepare(sql).get(...params);
+}
+export function run(sql, ...params) {
+  return getDb().prepare(sql).run(...params);
+}
+export function tx(fn) {
+  const database = getDb();
+  database.exec('BEGIN');
+  try {
+    const result = fn();
+    database.exec('COMMIT');
+    return result;
+  } catch (err) {
+    database.exec('ROLLBACK');
+    throw err;
+  }
+}
+export function meta(key) {
+  const row = get('SELECT value FROM meta WHERE key = ?', key);
+  return row ? row.value : null;
+}
+export function setMeta(key, value) {
+  run('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, String(value));
+}
+export function isSeeded() {
+  const row = get('SELECT COUNT(*) AS n FROM courses');
+  return row && row.n > 0;
+}
+export function logActivity(userId, minutes = 0) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (userId == null) return;
+  run(
+    `INSERT INTO activity(user_id, day, minutes) VALUES(?, ?, ?)
+     ON CONFLICT(user_id, day) DO UPDATE SET minutes = minutes + excluded.minutes`,
+    userId, day, minutes,
+  );
+}
+
+// ---- audit log -------------------------------------------------------------------
+// Never throws: an audit failure must not take down the request being audited.
+export function logAudit({ actorId = null, actorEmail = null, action, target = null, meta: detail = null, ip = null } = {}) {
+  try {
+    run(
+      `INSERT INTO audit_log(actor_id, actor_email, action, target, meta, ip)
+       VALUES(?, ?, ?, ?, ?, ?)`,
+      actorId, actorEmail, String(action || '').slice(0, 80),
+      target == null ? null : String(target).slice(0, 200),
+      detail == null ? null : JSON.stringify(detail).slice(0, 2000),
+      ip == null ? null : String(ip).slice(0, 64),
+    );
+  } catch {
+    /* auditing is best-effort */
+  }
+}
+
+export function recentAudit({ limit = 100, action = null } = {}) {
+  const n = Math.max(1, Math.min(500, Number(limit) || 100));
+  return action
+    ? all('SELECT * FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT ?', String(action), n)
+    : all('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?', n);
+}
+
+// Periodic housekeeping for the long-lived deployment path.
+export function pruneExpired() {
+  try {
+    run("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL");
+    run('DELETE FROM rate_counters WHERE reset_at < ?', Date.now());
+    run("DELETE FROM sessions WHERE expires_at < datetime('now')");
+  } catch {
+    /* best effort */
+  }
+}

@@ -1,0 +1,70 @@
+# ===========================================================================
+#  CertForge LMS - self-hosted deployment
+#  Target: Oracle Cloud "Always Free" VM + Cloudflare Tunnel
+#
+#      docker compose up -d --build
+#
+#  Why nothing is published to the internet: only `cloudflared` can reach the
+#  app, over the private compose network, and cloudflared dials OUT to
+#  Cloudflare. That single choice buys you:
+#     - no inbound ports open on the VM          (nothing to firewall)
+#     - no static IP, no port forwarding         (works behind CGNAT)
+#     - no TLS certificates to issue or renew    (Cloudflare terminates TLS)
+#     - the VM's real IP is never exposed
+#
+#  The app keeps its SQLite database in the named volume `lms-data`, so it
+#  survives every restart, redeploy and image rebuild.
+# ===========================================================================
+
+# Explicit project name: the volume becomes `certforge_lms-data`, which is
+# predictable even though this directory has a space in its name.
+name: certforge
+
+services:
+  lms:
+    build: .
+    image: certforge-lms:latest
+    restart: unless-stopped
+
+    # All application secrets and settings (LMS_SECRET, LMS_PUBLIC_URL,
+    # LMS_TRUST_PROXY, mail credentials, ...). Copied from .env.example.
+    env_file: .env
+
+    # These two MUST win over whatever .env says: inside a container the app has
+    # to bind every interface, and the database has to live on the volume.
+    # `environment` takes precedence over `env_file` in Compose.
+    environment:
+      HOST: "0.0.0.0"
+      LMS_DATA_DIR: /app/data
+
+    volumes:
+      # The database. A named volume, so it survives every rebuild and restart.
+      - lms-data:/app/data
+      # .dockerignore excludes tools/ from the image to keep it lean, so the
+      # backup script is bind-mounted in read-only for deploy/backup.sh to call.
+      - ./tools:/app/tools:ro
+      # Snapshots land here, on the host, ready for cron and offsite sync.
+      - ./backups:/app/backups
+
+    # Reachable only inside the compose network - never published to the host.
+    expose:
+      - "3000"
+
+    # Uncomment ONLY if you want to poke at the app directly on the VM
+    # (e.g. curl http://127.0.0.1:3000/healthz while debugging). Loopback-only.
+    # ports:
+    #   - "127.0.0.1:3000:3000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # Token comes from Cloudflare Zero Trust -> Networks -> Tunnels.
+    # The public hostname must point at http://lms:3000 (the service name above),
+    # NOT localhost - cloudflared is its own container and cannot see the host.
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - lms
+    # No ports, no volumes. Outbound only.
+
+volumes:
+  lms-data:

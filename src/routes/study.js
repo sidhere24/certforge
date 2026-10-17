@@ -1,0 +1,232 @@
+// Study-mechanics routes: appearance/settings, the focus timer's activity log,
+// and daily habit check-ins. Also renders the "Insights" study-core page.
+
+import { currentUser, requireUser } from '../auth.js';
+import { all, logActivity, run } from '../db.js';
+import {
+  getPrefs, savePrefs, setHabit, saveWidgetPrefs,
+} from '../queries.js';
+import { accents, avatars, avatarHtml, themes } from '../appearance.js';
+import { escapeHtml, redirect, sendHtml } from '../util.js';
+import { badge, flashBlock, layout, pageHeader } from '../views.js';
+
+function safeSettingsNext(next) {
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/settings';
+}
+
+export function registerStudyRoutes(router) {
+  // ---- settings: profile, appearance, study plan ----
+  router.get('/settings', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const prefs = getPrefs(user.id);
+    const url = new URL(req.url, 'http://localhost');
+
+    const themeCards = themes().map((t) => {
+      const swatches = (t.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
+      return `<div class="skin-option${prefs.theme === t.id ? ' is-selected' : ''}">
+        <label><input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}> ${escapeHtml(t.name)}</label>
+        <div class="skin-badge">${escapeHtml(t.badge || '')}</div>
+        <div class="swatches">${swatches}</div>
+      </div>`;
+    }).join('\n');
+
+    const accentCards = accents().map((a) => {
+      const color = String(a.color || '').startsWith('var(') ? 'var(--accent)' : a.color;
+      return `<div class="skin-option${prefs.accent === a.id ? ' is-selected' : ''}">
+        <label><input type="radio" name="accent" value="${escapeHtml(a.id)}" ${prefs.accent === a.id ? 'checked' : ''}> ${escapeHtml(a.label)}</label>
+        <div class="swatches"><span class="swatch" style="background:${escapeHtml(color)}"></span></div>
+      </div>`;
+    }).join('\n');
+
+    const avatarCards = avatars().map((a) => {
+      const preview = avatarHtml({ name: user.name || user.email, avatar_id: a.id }, { size: '' });
+      return `<div class="skin-option${prefs.avatar_id === a.id ? ' is-selected' : ''}">
+        <label><input type="radio" name="avatar_id" value="${escapeHtml(a.id)}" ${prefs.avatar_id === a.id ? 'checked' : ''}> ${preview} ${escapeHtml(a.label)}</label>
+      </div>`;
+    }).join('\n');
+
+    const content = `
+      ${pageHeader('Settings', 'Make the workspace yours and set your study target.')}
+      ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+      <form method="post" action="/settings" class="stack">
+        <section class="panel">
+          <h2>Profile</h2>
+          <div class="row">
+            <label style="flex:2">Display name
+              <input type="text" name="name" value="${escapeHtml(user.name || '')}" maxlength="120" autocomplete="name">
+            </label>
+            <label style="flex:2">Email
+              <input type="text" value="${escapeHtml(user.email)}" disabled>
+            </label>
+          </div>
+          <p class="muted small">Avatar${user.avatar_url ? ' (Google photo in use — presets apply if you sign in with a password only)' : ''}</p>
+          <div class="skin-grid">${avatarCards}</div>
+        </section>
+
+        <section class="panel">
+          <h2>Theme</h2>
+          <div class="skin-grid">${themeCards}</div>
+          <h2 style="margin-top:1rem">Accent</h2>
+          <div class="skin-grid">${accentCards}</div>
+        </section>
+
+        <section class="panel">
+          <h2>Study plan</h2>
+          <div class="row">
+            <label>Target days
+              <input type="number" name="target_days" min="1" max="120" value="${Number(prefs.target_days) || 7}">
+            </label>
+            <label>Exam date (optional)
+              <input type="date" name="exam_date" value="${escapeHtml(prefs.exam_date || '')}">
+            </label>
+          </div>
+          <label class="checkbox"><input type="checkbox" name="auto_complete" value="1" ${prefs.auto_complete ? 'checked' : ''}> Auto-complete a lesson once every task is done and I score 80%+ on its quiz</label>
+        </section>
+
+        <div class="page-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
+      </form>
+
+      <section class="panel">
+        <div class="panel-row">
+          <h2>Email</h2>
+          ${user.email_verified_at
+            ? badge('Confirmed', 'ok')
+            : badge('Not confirmed', 'warn')}
+        </div>
+        ${user.email_verified_at
+          ? `<p class="muted small">Confirmed ${escapeHtml(String(user.email_verified_at).slice(0, 10))}.</p>`
+          : `<p class="muted small">We have not confirmed that ${escapeHtml(user.email)} really belongs to you.
+             Confirmation stops other people from signing in with your address.</p>
+             <form method="post" action="/resend-verification" class="inline-form">
+               <button class="btn btn-ghost" type="submit">Send confirmation link</button>
+             </form>`}
+      </section>
+
+      <section class="panel">
+        <h2>Password</h2>
+        <form method="post" action="/account/password" class="stack">
+          <label>Current password
+            <input type="password" name="current_password" autocomplete="current-password" maxlength="200" required>
+          </label>
+          <div class="row">
+            <label style="flex:1">New password
+              <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+            </label>
+            <label style="flex:1">Confirm new password
+              <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="200" required>
+            </label>
+          </div>
+          <p class="muted small">Changing your password signs out every other device.</p>
+          <div class="page-actions"><button class="btn btn-primary" type="submit">Change password</button></div>
+        </form>
+        <p class="muted small"><a href="/forgot-password">Forgot your password?</a></p>
+      </section>
+
+      <section class="panel">
+        <h2>Your data</h2>
+        <p class="muted small">Download everything this site holds about you — profile, progress, quiz
+        results and review history — as a single JSON file. Passwords and session keys are never included.</p>
+        <a class="btn btn-ghost" href="/account/export" download="certforge-export.json">Download my data</a>
+      </section>
+      <script src="/assets/app.js" defer></script>`;
+
+    sendHtml(res, layout({ title: 'Settings', user, active: 'settings', content }));
+  });
+
+  // ---- data export (GDPR-style "portability") --------------------------------------
+  router.get('/account/export', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const id = user.id;
+    const exportData = {
+      exported_at: new Date().toISOString(),
+      account: {
+        email: user.email, name: user.name, role: user.role, status: user.status,
+        created_at: null, email_verified_at: user.email_verified_at || null,
+      },
+      preferences: getPrefs(id),
+      enrollments: all(
+        `SELECT c.slug, c.title, e.created_at FROM enrollments e
+           JOIN courses c ON c.id = e.course_id WHERE e.user_id = ?`, id),
+      lesson_progress: all(
+        'SELECT lesson_id, completed, watched_pct, notes, updated_at FROM lesson_progress WHERE user_id = ?', id),
+      task_progress: all(
+        `SELECT t.id AS task_id, t.text, tp.done FROM task_progress tp
+           JOIN lesson_tasks t ON t.id = tp.task_id WHERE tp.user_id = ?`, id),
+      quiz_attempts: all(
+        `SELECT lesson_id, score, total, answers, created_at FROM quiz_attempts
+          WHERE user_id = ? ORDER BY id`, id),
+      flashcard_reviews: all(
+        'SELECT flashcard_id, known, level, reps, due_at, reviewed_at FROM flashcard_reviews WHERE user_id = ?', id),
+      habit_logs: all('SELECT habit_id, day, done FROM habit_logs WHERE user_id = ? ORDER BY day', id),
+      activity: all('SELECT day, minutes FROM activity WHERE user_id = ? ORDER BY day', id),
+    };
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'content-disposition': 'attachment; filename="certforge-export.json"',
+      'cache-control': 'no-store',
+    });
+    res.end(JSON.stringify(exportData, null, 2));
+  });
+
+  router.post('/settings', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const name = String(body.name || '').trim().slice(0, 120);
+    if (name) run('UPDATE users SET name = ? WHERE id = ?', name, user.id);
+
+    const themeIds = new Set(themes().map((t) => t.id));
+    const accentIds = new Set(accents().map((a) => a.id));
+    const avatarIds = new Set(avatars().map((a) => a.id));
+
+    let target = Math.round(Number(body.target_days) || 7);
+    target = Math.max(1, Math.min(120, target));
+    const examDateRaw = String(body.exam_date || '').trim();
+    const examDate = /^\d{4}-\d{2}-\d{2}$/.test(examDateRaw) ? examDateRaw : null;
+
+    savePrefs(user.id, {
+      theme: themeIds.has(body.theme) ? body.theme : 'firefox-dark',
+      accent: accentIds.has(body.accent) ? body.accent : 'default',
+      avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
+      target_days: target,
+      exam_date: examDate,
+      auto_complete: body.auto_complete ? 1 : 0,
+    });
+    redirect(res, safeSettingsNext(body.next) + '?ok=' + encodeURIComponent('Settings saved.'));
+  });
+
+  // ---- focus timer: log elapsed minutes into the same activity table ----
+  router.post('/activity', (req, res, { body }) => {
+    const user = currentUser(req);
+    if (!user) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
+      return;
+    }
+    const minutes = Math.max(0, Math.min(240, Math.round(Number(body.minutes) || 0)));
+    if (minutes) logActivity(user.id, minutes);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, minutes }));
+  });
+
+  // ---- daily habit check-ins ----
+  router.post('/habits/:id/toggle', (req, res, { params, body }) => {
+    const user = currentUser(req);
+    if (!user) {
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
+      return;
+    }
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(body.day || '')) ? String(body.day) : new Date().toISOString().slice(0, 10);
+    const value = body.done === true || body.done === 'true' || body.done === '1' ? 1 : 0;
+    setHabit(user.id, String(params.id), day, value);
+    if (value) logActivity(user.id, 2);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, done: !!value }));
+  });
+
+  // ---- widget toggle preferences ----------------------------------------------
+  router.post('/settings/widgets', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    saveWidgetPrefs(user.id, body);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
+  });
+}

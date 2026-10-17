@@ -1,0 +1,529 @@
+// Admin console: manage courses, modules, lessons, tasks, questions and users.
+
+import { approveUser, requireAdmin, setUserStatus } from '../auth.js';
+import { all, get, logAudit, recentAudit, run } from '../db.js';
+import { clientIp, rateSummary } from '../ratelimit.js';
+import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
+import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
+import { escapeHtml, redirect, sendHtml, slugify } from '../util.js';
+import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge } from '../views.js';
+
+function adminShell(res, req, user, title, content, active = 'admin') {
+  sendHtml(res, layout({ title, user, active, content }));
+}
+
+export function registerAdminRoutes(router) {
+  // ---- overview ---------------------------------------------------------------
+  router.get('/admin', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const url = new URL(req.url, 'http://localhost');
+    const courses = listCourses({ publishedOnly: false });
+    const users = all('SELECT id, email, name, role, status, created_at, last_seen_at FROM users ORDER BY id');
+    const pending = users.filter((u) => u.status === 'pending');
+    const counts = get(`SELECT
+        (SELECT COUNT(*) FROM courses) AS courses,
+        (SELECT COUNT(*) FROM lessons) AS lessons,
+        (SELECT COUNT(*) FROM questions) AS questions,
+        (SELECT COUNT(*) FROM users) AS users,
+        (SELECT COUNT(*) FROM flashcards) AS flashcards`);
+    const registrationMode = getRegistrationMode();
+
+    const courseRows = courses.map((c) => `
+      <tr>
+        <td><a href="/admin/courses/${c.id}">${escapeHtml(c.title)}</a></td>
+        <td>${c.published ? badge('Published', 'ok') : badge('Draft', 'neutral')}</td>
+        <td class="mono">${c.module_count}/${c.lesson_count}/${c.question_count}</td>
+        <td><a class="btn btn-ghost btn-sm" href="/admin/courses/${c.id}">Edit</a></td>
+      </tr>`).join('\n');
+
+    const userRows = users.map((u) => {
+      const isSelf = u.id === user.id;
+      return `
+      <tr>
+        <td>${escapeHtml(u.name || '—')}<div class="muted small">${escapeHtml(u.email)}</div></td>
+        <td>${badge(u.role, u.role === 'admin' ? 'exam' : 'neutral')} ${statusBadge(u.status)}</td>
+        <td class="muted small">${escapeHtml(u.last_seen_at || 'never')}</td>
+        <td class="admin-actions">
+          <form method="post" action="/admin/users/${u.id}/role" class="inline">
+            <input type="hidden" name="role" value="${u.role === 'admin' ? 'learner' : 'admin'}">
+            <button class="btn btn-ghost btn-sm" type="submit">Make ${u.role === 'admin' ? 'learner' : 'admin'}</button>
+          </form>
+          ${!isSelf && u.status === 'active' ? `<form method="post" action="/admin/users/${u.id}/status" class="inline">
+            <input type="hidden" name="status" value="suspended">
+            <button class="btn btn-ghost btn-sm" type="submit">Suspend</button>
+          </form>` : ''}
+          ${!isSelf && u.status === 'suspended' ? `<form method="post" action="/admin/users/${u.id}/status" class="inline">
+            <input type="hidden" name="status" value="active">
+            <button class="btn btn-ghost btn-sm" type="submit">Reactivate</button>
+          </form>` : ''}
+          ${u.id !== user.id ? `<form method="post" action="/admin/users/${u.id}/delete" class="inline" data-confirm="Delete this user and all their progress?"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>` : ''}
+        </td>
+      </tr>`;
+    }).join('\n');
+
+    const pendingPanel = pending.length ? `
+      <section class="panel">
+        <h2>Pending approvals <span class="badge badge-warn">${pending.length}</span></h2>
+        <table class="table compact"><thead><tr><th>User</th><th>Requested</th><th></th></tr></thead><tbody>
+          ${pending.map((u) => `
+            <tr>
+              <td>${escapeHtml(u.name || '—')}<div class="muted small">${escapeHtml(u.email)}</div></td>
+              <td class="muted small">${escapeHtml(u.created_at)}</td>
+              <td class="admin-actions">
+                <form method="post" action="/admin/users/${u.id}/approve" class="inline"><button class="btn btn-primary btn-sm" type="submit">Approve</button></form>
+                <form method="post" action="/admin/users/${u.id}/delete" class="inline" data-confirm="Reject and delete this request?"><button class="btn btn-danger btn-sm" type="submit">Reject</button></form>
+              </td>
+            </tr>`).join('\n')}
+        </tbody></table>
+      </section>` : '';
+
+    const modeOptions = REGISTRATION_MODES.map((m) =>
+      `<option value="${m}" ${registrationMode === m ? 'selected' : ''}>${escapeHtml(REGISTRATION_LABELS[m])}</option>`).join('');
+
+    const recentSecurity = recentAudit({ limit: 8 });
+    const auditPanel = `
+      <section class="panel">
+        <div class="panel-row">
+          <h2>Security log</h2>
+          <a class="btn btn-ghost btn-sm" href="/admin/security">View all</a>
+        </div>
+        ${recentSecurity.length
+          ? `<table class="table compact"><thead><tr><th>When</th><th>Action</th><th>Actor</th></tr></thead><tbody>
+              ${recentSecurity.map((r) => `<tr>
+                <td class="muted small">${escapeHtml(String(r.at).slice(5, 19))}</td>
+                <td class="small">${escapeHtml(r.action)}</td>
+                <td class="small">${escapeHtml(r.actor_email || '—')}</td>
+              </tr>`).join('\n')}
+            </tbody></table>`
+          : '<p class="muted">Nothing logged yet.</p>'}
+      </section>`;
+
+    const content = `
+      ${pageHeader('Admin', 'Manage content and people.', '<a class="btn btn-primary" href="/admin/courses/new">New course</a>')}
+      ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+      <div class="stat-row">
+        <div class="stat"><div class="stat-value">${counts.courses}</div><div class="stat-label">Courses</div></div>
+        <div class="stat"><div class="stat-value">${counts.lessons}</div><div class="stat-label">Lessons</div></div>
+        <div class="stat"><div class="stat-value">${counts.questions}</div><div class="stat-label">Questions</div></div>
+        <div class="stat"><div class="stat-value">${counts.flashcards}</div><div class="stat-label">Flashcards</div></div>
+        <div class="stat"><div class="stat-value">${counts.users}</div><div class="stat-label">Users</div></div>
+      </div>
+      ${pendingPanel}
+      <section class="panel">
+        <h2>Registration</h2>
+        <form method="post" action="/admin/settings/registration" class="inline-form">
+          <select name="mode">${modeOptions}</select>
+          <button class="btn btn-primary btn-sm" type="submit">Save</button>
+        </form>
+        <p class="muted small">Controls whether new accounts are usable immediately, queued for your approval, or disabled entirely.</p>
+      </section>
+      <section class="panel">
+        <h2>Courses</h2>
+        <table class="table compact"><thead><tr><th>Title</th><th>Status</th><th>Mod/Les/Q</th><th></th></tr></thead><tbody>${courseRows}</tbody></table>
+      </section>
+      <section class="panel">
+        <h2>Users</h2>
+        <table class="table compact"><thead><tr><th>User</th><th>Role / status</th><th>Last seen</th><th></th></tr></thead><tbody>${userRows}</tbody></table>
+      </section>
+      ${auditPanel}
+      <script src="/assets/app.js" defer></script>`;
+    adminShell(res, req, user, 'Admin', content);
+  });
+
+  // ---- security log ------------------------------------------------------------
+  router.get('/admin/security', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const url = new URL(req.url, 'http://localhost');
+    const filter = url.searchParams.get('action');
+    const rows = recentAudit({ limit: 200, action: filter });
+    const rate = rateSummary();
+
+    const actionKinds = [...new Set(rows.map((r) => r.action.split('.')[0]))];
+    const filters = [`<a class="chip${!filter ? ' is-active' : ''}" href="/admin/security">All</a>`,
+      ...actionKinds.map((k) => `<a class="chip${filter?.startsWith(k) ? ' is-active' : ''}" href="/admin/security?action=${encodeURIComponent(k)}">${escapeHtml(k)}</a>`)];
+
+    const body = rows.length
+      ? `<table class="table compact"><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Target</th><th>IP</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr>
+            <td class="muted small">${escapeHtml(String(r.at).slice(0, 19))}</td>
+            <td>${escapeHtml(r.action)}</td>
+            <td class="small">${escapeHtml(r.actor_email || '—')}</td>
+            <td class="small">${escapeHtml(r.target || '—')}</td>
+            <td class="mono small">${escapeHtml(r.ip || '—')}</td>
+          </tr>`).join('\n')}
+        </tbody></table>`
+      : '<p class="muted">Nothing logged yet. Sign-ins, failed sign-ins, registrations, password resets and role changes all land here.</p>';
+
+    const content = `
+      ${pageHeader('Security log', 'Who did what, and when.')}
+      <div class="stat-row">
+        <div class="stat"><div class="stat-value">${rows.length}</div><div class="stat-label">Events shown</div></div>
+        <div class="stat"><div class="stat-value">${rate.buckets}</div><div class="stat-label">Live rate-limit windows</div></div>
+        <div class="stat"><div class="stat-value">${get("SELECT COUNT(*) AS n FROM users WHERE locked_until > datetime('now')").n}</div><div class="stat-label">Locked accounts</div></div>
+      </div>
+      <section class="panel">
+        <div class="chip-row">${filters.join('')}</div>
+        ${body}
+      </section>`;
+    adminShell(res, req, user, 'Security log', content);
+  });
+
+  // ---- courses ---------------------------------------------------------------
+  router.get('/admin/courses/new', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const exams = listExams().map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.short_code)} — ${escapeHtml(e.name)}</option>`).join('');
+    const content = `
+      ${pageHeader('New course', 'Create a track to hold modules and lessons.')}
+      <form method="post" action="/admin/courses" class="stack panel">
+        <label>Title<input name="title" required></label>
+        <label>Summary<input name="summary" placeholder="One-line description"></label>
+        <label>Description<textarea name="description" rows="4"></textarea></label>
+        <label>Exam<select name="exam_id"><option value="">— none —</option>${exams}</select></label>
+        <label class="checkbox"><input type="checkbox" name="published" value="1" checked> Published</label>
+        <button class="btn btn-primary" type="submit">Create course</button>
+      </form>`;
+    adminShell(res, req, user, 'New course', content);
+  });
+
+  router.post('/admin/courses', (req, res, { body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const title = String(body.title || '').trim();
+    if (!title) return redirect(res, '/admin/courses/new');
+    let slug = slugify(title);
+    if (get('SELECT 1 AS x FROM courses WHERE slug = ?', slug)) slug += '-' + Date.now().toString(36).slice(-4);
+    const info = run(
+      `INSERT INTO courses(slug, exam_id, title, summary, description, published, created_by, position)
+       VALUES(?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM courses))`,
+      slug, body.exam_id || null, title, String(body.summary || ''), String(body.description || ''),
+      body.published ? 1 : 0, user.id,
+    );
+    redirect(res, `/admin/courses/${Number(info.lastInsertRowid)}`);
+  });
+
+  router.get('/admin/courses/:id', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const course = getCourse(Number(params.id));
+    if (!course) return adminShell(res, req, user, 'Not found', emptyState('Course not found', 'It may have been deleted.'), 'admin');
+    const modules = all('SELECT * FROM modules WHERE course_id = ? ORDER BY position, id', course.id);
+    const moduleBlocks = modules.map((m) => {
+      const lessons = all('SELECT l.id, l.title, (SELECT COUNT(*) FROM questions q WHERE q.lesson_id = l.id) AS qn FROM lessons l WHERE l.module_id = ? ORDER BY l.position, l.id', m.id);
+      return `<div class="admin-block">
+        <form method="post" action="/admin/modules/${m.id}" class="inline-form grow">
+          <input name="title" value="${escapeHtml(m.title)}" required>
+          <button class="btn btn-ghost btn-sm" type="submit">Save</button>
+        </form>
+        <form method="post" action="/admin/modules/${m.id}/delete" class="inline" data-confirm="Delete module and its lessons?"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
+        <ul class="admin-list">
+          ${lessons.map((l) => `<li>
+            <a href="/admin/lessons/${l.id}">${escapeHtml(l.title)}</a>
+            <span class="muted small">${l.qn} question${l.qn === 1 ? '' : 's'}</span>
+            <span class="admin-list-actions">
+              <form method="post" action="/admin/lessons/${l.id}/delete" class="inline" data-confirm="Delete this lesson?"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
+            </span>
+          </li>`).join('\n') || '<li class="muted">No lessons yet.</li>'}
+        </ul>
+        <form method="post" action="/admin/modules/${m.id}/lessons" class="inline-form">
+          <input name="title" placeholder="New lesson title" required>
+          <button class="btn btn-ghost btn-sm" type="submit">Add lesson</button>
+        </form>
+      </div>`;
+    }).join('\n');
+
+    const exams = listExams().map((e) => `<option value="${escapeHtml(e.id)}" ${course.exam_id === e.id ? 'selected' : ''}>${escapeHtml(e.short_code)} — ${escapeHtml(e.name)}</option>`).join('');
+
+    const content = `
+      ${pageHeader(course.title, 'Edit course, modules and lessons.', `<a class="btn btn-ghost" href="/courses/${encodeURIComponent(course.slug)}">View public page</a>`)}
+      <section class="panel">
+        <h2>Course details</h2>
+        <form method="post" action="/admin/courses/${course.id}" class="stack">
+          <label>Title<input name="title" value="${escapeHtml(course.title)}" required></label>
+          <label>Summary<input name="summary" value="${escapeHtml(course.summary)}"></label>
+          <label>Description<textarea name="description" rows="3">${escapeHtml(course.description)}</textarea></label>
+          <label>Exam<select name="exam_id"><option value="">— none —</option>${exams}</select></label>
+          <label class="checkbox"><input type="checkbox" name="published" value="1" ${course.published ? 'checked' : ''}> Published</label>
+          <button class="btn btn-primary" type="submit">Save course</button>
+        </form>
+        <form method="post" action="/admin/courses/${course.id}/delete" class="inline" data-confirm="Delete this course and everything in it?">
+          <button class="btn btn-danger" type="submit">Delete course</button>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>Modules &amp; lessons</h2>
+        ${moduleBlocks || '<p class="muted">No modules yet.</p>'}
+        <form method="post" action="/admin/courses/${course.id}/modules" class="inline-form">
+          <input name="title" placeholder="New module title" required>
+          <button class="btn btn-primary btn-sm" type="submit">Add module</button>
+        </form>
+      </section>
+      <script src="/assets/app.js" defer></script>`;
+    adminShell(res, req, user, 'Edit course', content);
+  });
+
+  router.post('/admin/courses/:id', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    run(
+      'UPDATE courses SET title = ?, summary = ?, description = ?, exam_id = ?, published = ? WHERE id = ?',
+      String(body.title || '').trim(), String(body.summary || ''), String(body.description || ''),
+      body.exam_id || null, body.published ? 1 : 0, Number(params.id),
+    );
+    redirect(res, `/admin/courses/${Number(params.id)}`);
+  });
+
+  router.post('/admin/courses/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    run('DELETE FROM courses WHERE id = ?', Number(params.id));
+    redirect(res, '/admin');
+  });
+
+  router.post('/admin/courses/:id/modules', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    run(
+      `INSERT INTO modules(course_id, title, position) VALUES(?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM modules WHERE course_id = ?))`,
+      Number(params.id), String(body.title || '').trim(), Number(params.id),
+    );
+    redirect(res, `/admin/courses/${Number(params.id)}`);
+  });
+
+  // ---- modules ---------------------------------------------------------------
+  router.post('/admin/modules/:id', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const mod = get('SELECT * FROM modules WHERE id = ?', Number(params.id));
+    if (!mod) return redirect(res, '/admin');
+    run('UPDATE modules SET title = ?, summary = ? WHERE id = ?', String(body.title || '').trim(), String(body.summary || ''), mod.id);
+    redirect(res, `/admin/courses/${mod.course_id}`);
+  });
+
+  router.post('/admin/modules/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const mod = get('SELECT * FROM modules WHERE id = ?', Number(params.id));
+    if (!mod) return redirect(res, '/admin');
+    run('DELETE FROM modules WHERE id = ?', mod.id);
+    redirect(res, `/admin/courses/${mod.course_id}`);
+  });
+
+  router.post('/admin/modules/:id/lessons', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const mod = get('SELECT * FROM modules WHERE id = ?', Number(params.id));
+    if (!mod) return redirect(res, '/admin');
+    const info = run(
+      `INSERT INTO lessons(module_id, title, position) VALUES(?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM lessons WHERE module_id = ?))`,
+      mod.id, String(body.title || '').trim(), mod.id,
+    );
+    redirect(res, `/admin/lessons/${Number(info.lastInsertRowid)}`);
+  });
+
+  // ---- lessons ---------------------------------------------------------------
+  router.get('/admin/lessons/:id', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const lesson = getLesson(Number(params.id));
+    if (!lesson) return adminShell(res, req, user, 'Not found', emptyState('Lesson not found', 'It may have been deleted.'));
+    const tasks = lessonTasks(lesson.id);
+    const questions = lessonQuestions(lesson.id);
+
+    const taskRows = tasks.map((t) => `<li><span>${escapeHtml(t.text)}</span>
+      <form method="post" action="/admin/tasks/${t.id}/delete" class="inline"><button class="btn btn-danger btn-sm" type="submit">✕</button></form></li>`).join('\n') || '<li class="muted">No tasks.</li>';
+
+    const questionRows = questions.map((q) => `<li class="q-admin">
+      <div>${escapeHtml(q.prompt)}</div>
+      <div class="muted small">Correct: ${escapeHtml(q.options[q.correct_index] ?? '—')}</div>
+      <form method="post" action="/admin/questions/${q.id}/delete" class="inline" data-confirm="Delete this question?"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>
+    </li>`).join('\n') || '<li class="muted">No questions.</li>';
+
+    const content = `
+      <div class="breadcrumb"><a href="/admin/courses/${lesson.course_id}">← ${escapeHtml(lesson.course_title)}</a></div>
+      ${pageHeader(lesson.title, `${lesson.course_title} · ${lesson.module_title}`)}
+      <section class="panel">
+        <h2>Lesson content</h2>
+        <form method="post" action="/admin/lessons/${lesson.id}" class="stack">
+          <label>Title<input name="title" value="${escapeHtml(lesson.title)}" required></label>
+          <label>Overview<textarea name="overview" rows="6">${escapeHtml(lesson.overview)}</textarea></label>
+          <label>Extra content<textarea name="content" rows="4">${escapeHtml(lesson.content)}</textarea></label>
+          <label>Video URL<input name="video_url" value="${escapeHtml(lesson.video_url || '')}" placeholder="https://www.youtube.com/watch?v=…"></label>
+          <div class="row">
+            <label>Reference URL<input name="doc_url" value="${escapeHtml(lesson.doc_url || '')}"></label>
+            <label>Reference label<input name="doc_label" value="${escapeHtml(lesson.doc_label || '')}"></label>
+            <label>Est. minutes<input name="est_minutes" type="number" min="0" value="${lesson.est_minutes ?? ''}"></label>
+          </div>
+          <button class="btn btn-primary" type="submit">Save lesson</button>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>Checklist tasks</h2>
+        <ul class="admin-list">${taskRows}</ul>
+        <form method="post" action="/admin/lessons/${lesson.id}/tasks" class="inline-form">
+          <input name="text" placeholder="New task" required>
+          <button class="btn btn-ghost btn-sm" type="submit">Add task</button>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>Questions</h2>
+        <ul class="admin-list">${questionRows}</ul>
+        <details>
+          <summary>Add a question</summary>
+          <form method="post" action="/admin/lessons/${lesson.id}/questions" class="stack">
+            <label>Prompt<textarea name="prompt" rows="2" required></textarea></label>
+            <div class="row">
+              <label>Option A<input name="option_a" required></label>
+              <label>Option B<input name="option_b" required></label>
+            </div>
+            <div class="row">
+              <label>Option C<input name="option_c"></label>
+              <label>Option D<input name="option_d"></label>
+            </div>
+            <label>Correct option
+              <select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select>
+            </label>
+            <label>Explanation<textarea name="explanation" rows="2"></textarea></label>
+            <button class="btn btn-primary" type="submit">Add question</button>
+          </form>
+        </details>
+      </section>
+      <script src="/assets/app.js" defer></script>`;
+    adminShell(res, req, user, 'Edit lesson', content);
+  });
+
+  router.post('/admin/lessons/:id', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    run(
+      `UPDATE lessons SET title = ?, overview = ?, content = ?, video_url = ?, doc_url = ?, doc_label = ?, est_minutes = ? WHERE id = ?`,
+      String(body.title || '').trim(), String(body.overview || ''), String(body.content || ''),
+      String(body.video_url || '') || null, String(body.doc_url || '') || null, String(body.doc_label || '') || null,
+      body.est_minutes ? Number(body.est_minutes) : null, Number(params.id),
+    );
+    redirect(res, `/admin/lessons/${Number(params.id)}`);
+  });
+
+  router.post('/admin/lessons/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const lesson = getLesson(Number(params.id));
+    run('DELETE FROM lessons WHERE id = ?', Number(params.id));
+    redirect(res, lesson ? `/admin/courses/${lesson.course_id}` : '/admin');
+  });
+
+  router.post('/admin/lessons/:id/tasks', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    run(
+      `INSERT INTO lesson_tasks(lesson_id, text, position) VALUES(?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM lesson_tasks WHERE lesson_id = ?))`,
+      Number(params.id), String(body.text || '').trim(), Number(params.id),
+    );
+    redirect(res, `/admin/lessons/${Number(params.id)}`);
+  });
+
+  router.post('/admin/tasks/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const task = get('SELECT * FROM lesson_tasks WHERE id = ?', Number(params.id));
+    run('DELETE FROM lesson_tasks WHERE id = ?', Number(params.id));
+    redirect(res, task ? `/admin/lessons/${task.lesson_id}` : '/admin');
+  });
+
+  router.post('/admin/lessons/:id/questions', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const options = ['option_a', 'option_b', 'option_c', 'option_d']
+      .map((k) => String(body[k] || '').trim())
+      .filter(Boolean);
+    if (!options.length || !String(body.prompt || '').trim()) return redirect(res, `/admin/lessons/${Number(params.id)}`);
+    const correct = Math.min(Math.max(0, Number(body.correct) || 0), options.length - 1);
+    run(
+      `INSERT INTO questions(lesson_id, prompt, options, correct_index, explanation, position, source)
+       VALUES(?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM questions WHERE lesson_id = ?), 'admin')`,
+      Number(params.id), String(body.prompt).trim(), JSON.stringify(options), correct,
+      String(body.explanation || ''), Number(params.id),
+    );
+    redirect(res, `/admin/lessons/${Number(params.id)}`);
+  });
+
+  router.post('/admin/questions/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const q = get('SELECT * FROM questions WHERE id = ?', Number(params.id));
+    run('DELETE FROM questions WHERE id = ?', Number(params.id));
+    redirect(res, q ? `/admin/lessons/${q.lesson_id}` : '/admin');
+  });
+
+  // ---- users -----------------------------------------------------------------
+  // Every action that changes someone else's access is written to the security log.
+  router.post('/admin/users/:id/role', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const target = get('SELECT * FROM users WHERE id = ?', Number(params.id));
+    if (!target) return redirect(res, '/admin');
+    const role = body.role === 'admin' ? 'admin' : 'learner';
+    if (target.role === 'admin' && role !== 'admin' && get('SELECT COUNT(*) AS n FROM users WHERE role = \'admin\'').n <= 1) {
+      return redirect(res, '/admin?err=' + encodeURIComponent('Cannot remove the last administrator.'));
+    }
+    run('UPDATE users SET role = ? WHERE id = ?', role, target.id);
+    logAudit({
+      actorId: user.id, actorEmail: user.email, action: 'admin.role_changed', target: target.email,
+      ip: clientIp(req), meta: { from: target.role, to: role },
+    });
+    redirect(res, '/admin');
+  });
+
+  router.post('/admin/users/:id/delete', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    if (Number(params.id) === user.id) return redirect(res, '/admin?err=' + encodeURIComponent('You cannot delete your own account.'));
+    const target = get('SELECT id, email, role FROM users WHERE id = ?', Number(params.id));
+    run('DELETE FROM users WHERE id = ?', Number(params.id));
+    logAudit({
+      actorId: user.id, actorEmail: user.email, action: 'admin.user_deleted', target: target?.email || params.id,
+      ip: clientIp(req), meta: { role: target?.role },
+    });
+    redirect(res, '/admin');
+  });
+
+  router.post('/admin/users/:id/approve', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const target = get('SELECT * FROM users WHERE id = ?', Number(params.id));
+    if (!target) return redirect(res, '/admin');
+    approveUser(target.id, user.id);
+    logAudit({ actorId: user.id, actorEmail: user.email, action: 'admin.user_approved', target: target.email, ip: clientIp(req) });
+    redirect(res, `/admin?ok=${encodeURIComponent(`${target.email} approved.`)}`);
+  });
+
+  router.post('/admin/users/:id/status', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const target = get('SELECT * FROM users WHERE id = ?', Number(params.id));
+    if (!target) return redirect(res, '/admin');
+    const status = body.status === 'suspended' ? 'suspended' : 'active';
+    if (target.id === user.id && status !== 'active') {
+      return redirect(res, '/admin?err=' + encodeURIComponent('You cannot suspend your own account.'));
+    }
+    if (target.role === 'admin' && status !== 'active' && get('SELECT COUNT(*) AS n FROM users WHERE role = \'admin\' AND status = \'active\'').n <= 1) {
+      return redirect(res, '/admin?err=' + encodeURIComponent('Cannot suspend the last active administrator.'));
+    }
+    setUserStatus(target.id, status);
+    redirect(res, `/admin?ok=${encodeURIComponent(`${target.email} is now ${status}.`)}`);
+  });
+
+  // ---- settings --------------------------------------------------------------
+  router.post('/admin/settings/registration', (req, res, { body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    try {
+      setRegistrationMode(String(body.mode || ''));
+      redirect(res, `/admin?ok=${encodeURIComponent('Registration mode updated.')}`);
+    } catch {
+      redirect(res, '/admin?err=' + encodeURIComponent('Unknown registration mode.'));
+    }
+  });
+}

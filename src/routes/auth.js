@@ -1,0 +1,672 @@
+﻿// Authentication routes: register / login / logout / Google Sign-In.
+//
+// Registration behaviour follows the "registration mode" setting:
+//   open      — new accounts are usable immediately
+//   approval  — new accounts wait for an administrator to approve them
+//   closed    — only administrators can create accounts
+// The very first account on an empty database always becomes an active administrator,
+// so a fresh install can never lock itself out.
+
+import {
+  clearLoginFailures, consumeToken, countUsers, createSession, currentUser, destroySession,
+  dummyVerify, findUserByEmail, findUserById, googleClientId, googleEnabled, isLocked, isValidEmail,
+  issueToken, lockoutMinutesRemaining, markEmailVerified, peekToken, pendingVerification,
+  recordLoginFailure, registerUser, requireUser, setPassword, upsertGoogleUser,
+  verifyGoogleCredential, verifyPassword,
+} from '../auth.js';
+import { all, get, logAudit } from '../db.js';
+import { clientIp, LIMITS, rateLimit, resetLimit } from '../ratelimit.js';
+import { absoluteUrl, mailIsDevOutbox, sendMail } from '../mail.js';
+import { getRegistrationMode } from '../settings.js';
+import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
+import { onboardingProgress, onboardingSteps } from '../components.js';
+import * as queries from '../queries.js';
+import { flashBlock, layout, pageHeader } from '../views.js';
+
+const MAX_NAME = 120;
+
+// Advisory by default, so a laptop install with no mail provider still works.
+// Set LMS_REQUIRE_EMAIL_VERIFICATION=1 on a public deployment to enforce it.
+const requireVerification = ['1', 'true', 'yes']
+  .includes(String(process.env.LMS_REQUIRE_EMAIL_VERIFICATION || '').toLowerCase());
+
+function authForm({ mode, next, ok, err, notice }) {
+  const isRegister = mode === 'register';
+  const firstRun = countUsers() === 0;
+  const registrationMode = getRegistrationMode();
+  const registrationBlocked = isRegister && !firstRun && registrationMode === 'closed';
+  const google = googleEnabled && !registrationBlocked
+    ? `<div class="oauth">
+         <div id="g_id_onload" data-client_id="${escapeHtml(googleClientId)}" data-callback="onGoogleCredential" data-auto_prompt="false"></div>
+         <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="${isRegister ? 'signup_with' : 'signin_with'}" data-shape="rectangular" data-width="320"></div>
+       </div>
+       <div class="divider"><span>or</span></div>`
+    : '';
+
+  const firstRunNotice = firstRun && isRegister
+    ? `<div class="notice">You are creating the first account — it will be an <strong>administrator</strong>.</div>`
+    : '';
+  const approvalNotice = !firstRun && isRegister && registrationMode === 'approval'
+    ? `<div class="notice">New accounts are reviewed before they can sign in.</div>`
+    : '';
+
+  const form = registrationBlocked
+    ? `<div class="notice">Registration is closed. Ask an administrator to create your account.</div>`
+    : `<form method="post" action="${isRegister ? '/register' : '/login'}" class="stack">
+        <input type="hidden" name="next" value="${escapeHtml(next)}">
+        ${isRegister ? `
+          <label>Display name
+            <input name="name" type="text" autocomplete="name" placeholder="Alex Rivera" maxlength="${MAX_NAME}" required>
+          </label>` : ''}
+        <label>Email
+          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        </label>
+        <label>Password
+          <input name="password" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" minlength="8" maxlength="200" placeholder="${isRegister ? 'At least 8 characters' : ''}" required>
+        </label>
+        <button class="btn btn-primary" type="submit">${isRegister ? 'Create account' : 'Sign in'}</button>
+      </form>`;
+
+  const content = `
+  <div class="auth-shell">
+    <div class="auth-card">
+      <h1>${isRegister ? 'Create your account' : 'Welcome back'}</h1>
+      ${firstRunNotice}
+      ${approvalNotice}
+      ${notice ? `<div class="notice">${escapeHtml(notice)}</div>` : ''}
+      ${flashBlock(ok, err)}
+      ${google}
+      ${form}
+      <p class="muted center">
+        ${isRegister
+          ? 'Already registered? <a href="/login">Sign in</a>'
+          : 'New here? <a href="/register">Create an account</a>'}
+      </p>
+      ${isRegister ? '' : '<p class="muted center small"><a href="/forgot-password">Forgot your password?</a></p>'}
+    </div>
+  </div>
+  ${googleEnabled && !registrationBlocked ? `<script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script nonce="{{nonce}}">
+    window.onGoogleCredential = async function (response) {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      const res = await fetch('/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': meta ? meta.content : '' },
+        body: JSON.stringify({ credential: response.credential, next: ${JSON.stringify(next)} }),
+      });
+      const data = await res.json();
+      if (data.ok) window.location.href = data.next || '/';
+      else alert(data.error || 'Google sign-in failed');
+    };
+  </script>` : ''}`;
+
+  return layout({ title: isRegister ? 'Sign up' : 'Sign in', user: null, content });
+}
+
+function pendingPage() {
+  const content = `
+  <div class="auth-shell">
+    <div class="auth-card">
+      <h1>Account created</h1>
+      <div class="notice">Thanks for signing up. An administrator needs to approve your account
+      before you can sign in. You will be able to use your email and password as soon as it is approved.</div>
+      <p class="muted center"><a href="/login">Back to sign in</a></p>
+    </div>
+  </div>`;
+  return layout({ title: 'Awaiting approval', user: null, content });
+}
+
+// ---- account recovery emails ------------------------------------------------------
+// Recovery must never reveal which addresses have accounts: every branch returns
+// the same page and the same status code.
+
+async function deliverResetLink(user) {
+  const token = issueToken(user.id, 'reset');
+  const url = absoluteUrl(`/reset-password?token=${encodeURIComponent(token)}`);
+  const result = await sendMail({
+    to: user.email,
+    subject: 'Reset your CertForge LMS password',
+    text: [
+      'Someone asked to reset the password for this CertForge LMS account.',
+      '',
+      'Open this link to choose a new password:',
+      url,
+      '',
+      'The link works once and expires in 1 hour.',
+      'If this was not you, no action is needed — your password has not changed.',
+    ].join('\n'),
+  });
+  return { ...result, url };
+}
+
+async function deliverVerification(user) {
+  const token = issueToken(user.id, 'verify');
+  const url = absoluteUrl(`/verify?token=${encodeURIComponent(token)}`);
+  const result = await sendMail({
+    to: user.email,
+    subject: 'Confirm your CertForge LMS email address',
+    text: [
+      'Welcome to CertForge LMS.',
+      '',
+      'Confirm this email address so we know it really belongs to you:',
+      url,
+      '',
+      'The link works once and expires in 7 days.',
+      'If you did not create this account you can ignore this message.',
+    ].join('\n'),
+  });
+  return { ...result, url };
+}
+
+// Shown instead of a real email when no mail provider is configured, so account
+// recovery still works on a laptop with nothing set up.
+function devLinkNotice(url) {
+  if (!mailIsDevOutbox || !url) return '';
+  return `<div class="notice">
+      <strong>Email is not configured yet</strong>, so the link is shown here instead of being sent.
+      It was also written to <code>data/outbox/</code>. Set <code>LMS_MAIL_API_URL</code> or
+      <code>LMS_SMTP_HOST</code> to send real email.
+      <div class="dev-link"><a href="${escapeHtml(url)}">${escapeHtml(url)}</a></div>
+    </div>`;
+}
+
+// The identical page returned whether or not the address exists.
+function neutralResetPage(devUrl, message = '') {
+  return layout({ title: 'Check your email', user: null, content: `
+    <div class="auth-shell"><div class="auth-card">
+      <h1>Check your email</h1>
+      <p class="muted">If that address has an account, a reset link is on its way.
+      The link works once and expires in 1 hour.</p>
+      ${message ? `<div class="flash flash-err">${escapeHtml(message)}</div>` : ''}
+      ${devLinkNotice(devUrl)}
+      <p class="center"><a href="/login">Back to sign in</a></p>
+    </div></div>` });
+}
+
+function expiredResetPage(message = 'Reset links work once and expire after an hour.') {
+  return layout({ title: 'Reset link expired', user: null, content: `
+    <div class="auth-shell"><div class="auth-card">
+      <h1>This link is no longer valid</h1>
+      <p class="muted">${escapeHtml(message)}</p>
+      <p class="center"><a class="btn btn-primary" href="/forgot-password">Request a new link</a></p>
+    </div></div>` });
+}
+
+export function registerAuthRoutes(router) {
+  router.get('/login', (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    sendHtml(res, authForm({ mode: 'login', next: safeNext(url.searchParams.get('next')), ok: url.searchParams.get('ok'), err: url.searchParams.get('err') }));
+  });
+
+  router.get('/pending', (req, res) => {
+    sendHtml(res, pendingPage());
+  });
+
+  // ---- password recovery ---------------------------------------------------------
+  // Every branch answers identically so this endpoint cannot be used to discover
+  // which email addresses have accounts.
+
+  router.get('/forgot-password', (req, res) => {
+    sendHtml(res, layout({ title: 'Reset password', user: null, content: `
+      <div class="auth-shell"><div class="auth-card">
+        <h1>Reset your password</h1>
+        <p class="muted">Enter your email address and we will send you a reset link.</p>
+        <form method="post" action="/forgot-password" class="stack">
+          <label>Email
+            <input name="email" type="email" autocomplete="email" maxlength="254" required>
+          </label>
+          <button class="btn btn-primary" type="submit">Send reset link</button>
+        </form>
+        <p class="muted center"><a href="/login">Back to sign in</a></p>
+      </div></div>` }));
+  });
+
+  router.post('/forgot-password', async (req, res, { body }) => {
+    const ip = clientIp(req);
+    const email = String(body.email || '').trim();
+    const limit = rateLimit(`reset:${ip}`, { limit: LIMITS.passwordReset, windowMs: LIMITS.resetWindowMs });
+    if (!limit.allowed) {
+      res.setHeader('retry-after', String(limit.retryAfter));
+      const mins = Math.ceil(limit.retryAfter / 60);
+      return sendHtml(res, neutralResetPage(null, `Too many requests. Try again in ${mins} minute(s).`), 429);
+    }
+
+    let devUrl = null;
+    if (isValidEmail(email)) {
+      const user = findUserByEmail(email);
+      // Only active accounts get a link; pending/suspended are ignored silently.
+      if (user && user.status === 'active') {
+        const result = await deliverResetLink(user);
+        devUrl = mailIsDevOutbox ? result.url : null;
+        logAudit({ actorId: user.id, actorEmail: user.email, action: 'password.reset_requested', target: email, ip });
+      }
+    }
+    return sendHtml(res, neutralResetPage(devUrl));
+  });
+
+  router.get('/reset-password', (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const token = url.searchParams.get('token') || '';
+    if (!peekToken(token, 'reset')) return sendHtml(res, expiredResetPage());
+    sendHtml(res, layout({ title: 'Choose a new password', user: null, content: `
+      <div class="auth-shell"><div class="auth-card">
+        <h1>Choose a new password</h1>
+        <p class="muted">Pick something you have not used here before.</p>
+        <form method="post" action="/reset-password" class="stack">
+          <input type="hidden" name="token" value="${escapeHtml(token)}">
+          <label>New password
+            <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+          </label>
+          <label>Confirm new password
+            <input name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+          </label>
+          <button class="btn btn-primary" type="submit">Set new password</button>
+        </form>
+      </div></div>` }));
+  });
+
+  router.post('/reset-password', (req, res, { body }) => {
+    const ip = clientIp(req);
+    const token = String(body.token || '');
+    const password = String(body.password || '');
+    const confirm = String(body.confirm || '');
+
+    const limit = rateLimit(`reset-try:${ip}`, { limit: LIMITS.passwordReset * 3, windowMs: LIMITS.resetWindowMs });
+    if (!limit.allowed) {
+      res.setHeader('retry-after', String(limit.retryAfter));
+      return sendHtml(res, expiredResetPage('Too many attempts. Wait a while before trying again.'), 429);
+    }
+
+    const fail = (msg) => sendHtml(res, layout({ title: 'Choose a new password', user: null, content: `
+      <div class="auth-shell"><div class="auth-card">
+        <h1>Choose a new password</h1>
+        <div class="flash flash-err">${escapeHtml(msg)}</div>
+        <p class="center"><a class="btn btn-primary" href="/forgot-password">Request a new link</a></p>
+      </div></div>` }), 400);
+
+    if (password.length < 8) return fail('Password must be at least 8 characters.');
+    if (password.length > 200) return fail('Password must be 200 characters or fewer.');
+    if (password !== confirm) return fail('The two passwords do not match.');
+
+    const userId = consumeToken(token, 'reset');
+    if (!userId) return fail('This reset link has expired or has already been used.');
+
+    setPassword(userId, password);
+    clearLoginFailures(userId);
+    // setPassword invalidated every session, including this browser's, so start a
+    // fresh one rather than bouncing the user back to the login form.
+    createSession(req, res, userId, req.headers['user-agent']);
+    logAudit({ actorId: userId, action: 'password.reset_completed', ip });
+    return redirect(res, '/?ok=password-changed');
+  });
+
+  // ---- email verification --------------------------------------------------------
+
+  router.get('/verify', (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const userId = consumeToken(url.searchParams.get('token') || '', 'verify');
+    if (userId) {
+      markEmailVerified(userId);
+      logAudit({ actorId: userId, action: 'email.verified', ip: clientIp(req) });
+      return redirect(res, '/?ok=email-verified');
+    }
+    sendHtml(res, layout({ title: 'Verification', user: null, content: `
+      <div class="auth-shell"><div class="auth-card">
+        <h1>This confirmation link is no longer valid</h1>
+        <p class="muted">Confirmation links work once and expire after 7 days.</p>
+        <p class="center"><a class="btn btn-primary" href="/settings">Open settings</a></p>
+      </div></div>` }));
+  });
+
+  router.post('/resend-verification', async (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!pendingVerification(user.id)) return redirect(res, '/?ok=already-verified');
+    const limit = rateLimit(`verify-send:${user.id}`, { limit: 3, windowMs: LIMITS.resetWindowMs });
+    if (!limit.allowed) return redirect(res, '/settings?err=' + encodeURIComponent('Too many requests. Try again later.'));
+
+    const result = await deliverVerification(findUserById(user.id));
+    logAudit({ actorId: user.id, actorEmail: user.email, action: 'email.verification_sent', ip: clientIp(req) });
+    if (mailIsDevOutbox) {
+      return sendHtml(res, layout({ title: 'Confirmation link', user, active: 'settings', content: `
+        ${pageHeader('Confirmation link', 'Email is not configured, so the link is shown here.')}
+        ${devLinkNotice(result.url)}
+        <a class="btn btn-primary" href="/settings">Back to settings</a>` }));
+    }
+    return redirect(res, '/?ok=verification-sent');
+  });
+
+  // ---- change password while signed in ---------------------------------------------
+
+  router.post('/account/password', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const ip = clientIp(req);
+    const limit = rateLimit(`pwchange:${user.id}`, { limit: 5, windowMs: LIMITS.windowMs });
+    const fail = (msg) => redirect(res, '/settings?err=' + encodeURIComponent(msg));
+    if (!limit.allowed) return fail('Too many attempts. Wait a few minutes.');
+
+    const current = String(body.current_password || '');
+    const password = String(body.password || '');
+    const confirm = String(body.confirm || '');
+    if (!verifyPassword(current, findUserById(user.id)?.password_hash)) return fail('Your current password is not correct.');
+    if (password.length < 8) return fail('New password must be at least 8 characters.');
+    if (password.length > 200) return fail('New password must be 200 characters or fewer.');
+    if (password !== confirm) return fail('The two passwords do not match.');
+
+    setPassword(user.id, password);
+    clearLoginFailures(user.id);
+    createSession(req, res, user.id, req.headers['user-agent']); // all sessions were revoked
+    logAudit({ actorId: user.id, actorEmail: user.email, action: 'password.changed', ip });
+    return redirect(res, '/settings?ok=' + encodeURIComponent('Password updated. Other devices were signed out.'));
+  });
+
+  router.get('/register', (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    sendHtml(res, authForm({ mode: 'register', next: safeNext(url.searchParams.get('next')), err: url.searchParams.get('err') }));
+  });
+
+  router.post('/register', (req, res, { body }) => {
+    const ip = clientIp(req);
+    const limit = rateLimit(`register:${ip}`, { limit: LIMITS.register, windowMs: LIMITS.registerWindowMs });
+    if (!limit.allowed) {
+      return sendHtml(res, authForm({ mode: 'register', next: '/', err: 'Too many sign-up attempts. Please try again later.' }), 429);
+    }
+
+    const email = String(body.email || '').trim();
+    const name = String(body.name || '').trim().slice(0, MAX_NAME);
+    const password = String(body.password || '');
+    const next = safeNext(body.next);
+    const fail = (msg, status = 400) => sendHtml(res, authForm({ mode: 'register', next, err: msg }), status);
+
+    const firstRun = countUsers() === 0;
+    const registrationMode = getRegistrationMode();
+    if (!firstRun && registrationMode === 'closed') {
+      return fail('Registration is closed. Ask an administrator to create your account.', 403);
+    }
+    if (!isValidEmail(email)) return fail('Please enter a valid email address.');
+    if (password.length < 8) return fail('Password must be at least 8 characters.');
+    if (password.length > 200) return fail('Password must be 200 characters or fewer.');
+
+    const status = firstRun ? 'active' : (registrationMode === 'open' ? 'active' : 'pending');
+    try {
+      const userId = registerUser({ email, name, password, role: firstRun ? 'admin' : 'learner', status });
+      logAudit({
+        actorId: userId, actorEmail: email, action: 'account.registered', target: email, ip,
+        meta: { status, role: firstRun ? 'admin' : 'learner' },
+      });
+
+      // Confirmation is advisory by default so a laptop install works with no
+      // mail configured; set LMS_REQUIRE_EMAIL_VERIFICATION=1 to enforce it.
+      if (status === 'active' && requireVerification) {
+        deliverVerification(findUserById(userId)).catch(() => {});
+      }
+
+      if (status !== 'active') return sendHtml(res, pendingPage());
+      createSession(req, res, userId, req.headers['user-agent']);
+      // FIX 2: Redirect to onboarding if user has no enrollments
+      const enrollmentCount = all('SELECT COUNT(*) AS n FROM enrollments WHERE user_id = ?', userId)[0]?.n || 0;
+      if (enrollmentCount === 0) {
+        return redirect(res, '/onboarding');
+      }
+      return redirect(res, next);
+    } catch (err) {
+      logAudit({ action: 'register.failed', target: email, ip, meta: { reason: err.message } });
+      return fail(err.message || 'Could not create the account.');
+    }
+  });
+
+  router.post('/login', (req, res, { body }) => {
+    const ip = clientIp(req);
+    const email = String(body.email || '').trim();
+    const password = String(body.password || '');
+    const next = safeNext(body.next);
+    const fail = (msg, status = 401) => sendHtml(res, authForm({ mode: 'login', next, err: msg }), status);
+
+    // Two windows: a loose per-IP cap and a strict per-IP+email cap.
+    const ipLimit = rateLimit(`login-ip:${ip}`, { limit: LIMITS.loginIp, windowMs: LIMITS.windowMs });
+    const accountLimit = rateLimit(`login-acct:${ip}:${email.toLowerCase()}`, { limit: LIMITS.loginAccount, windowMs: LIMITS.windowMs });
+    if (!ipLimit.allowed || !accountLimit.allowed) {
+      const retry = Math.max(ipLimit.retryAfter, accountLimit.retryAfter);
+      res.setHeader('retry-after', String(retry));
+      return fail(`Too many sign-in attempts. Try again in ${Math.ceil(retry / 60)} minute(s).`, 429);
+    }
+
+    const user = findUserByEmail(email);
+    if (!user) {
+      dummyVerify(password); // keep timing comparable to a real check
+      logAudit({ action: 'login.failed', target: email, ip, meta: { reason: 'unknown-account' } });
+      return fail('Incorrect email or password.');
+    }
+
+    // Account lockout: survives restarts and applies to any source IP, so it
+    // still bites when an attacker rotates addresses.
+    if (isLocked(user)) {
+      const mins = lockoutMinutesRemaining(user);
+      res.setHeader('retry-after', String(mins * 60));
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'login.locked', target: email, ip });
+      return fail(`Too many failed attempts. This account is locked for another ${mins} minute(s).`, 429);
+    }
+
+    if (!verifyPassword(password, user.password_hash)) {
+      recordLoginFailure(user.id);
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'login.failed', target: email, ip, meta: { reason: 'bad-password' } });
+      return fail('Incorrect email or password.');
+    }
+
+    if (user.status === 'pending') {
+      return sendHtml(res, pendingPage());
+    }
+    if (user.status === 'suspended') {
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'login.blocked', target: email, ip, meta: { reason: 'suspended' } });
+      return fail('This account has been suspended. Contact an administrator.');
+    }
+
+    clearLoginFailures(user.id);
+    resetLimit(`login-acct:${ip}:${email.toLowerCase()}`);
+    createSession(req, res, user.id, req.headers['user-agent']);
+    logAudit({ actorId: user.id, actorEmail: user.email, action: 'login.success', target: email, ip });
+    return redirect(res, next);
+  });
+
+  router.post('/logout', (req, res) => {
+    destroySession(req, res);
+    redirect(res, '/login');
+  });
+
+  // ---- FIX 2: Onboarding wizard ----
+  router.get('/onboarding', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const { onboardingExamList } = queries;
+    const exams = onboardingExamList();
+    const examItems = exams.map((e) => `
+      <label class="onboarding-exam-item">
+        <input type="radio" name="exam_id" value="${escapeHtml(e.id)}" required>
+        <div>
+          <div style="font-weight:600">${escapeHtml(e.name)}</div>
+          <div class="muted small">${escapeHtml(e.short_code || '')}${e.level ? ` · ${escapeHtml(e.level)}` : ''}</div>
+        </div>
+      </label>`).join('\n');
+
+    const content = `
+      <div class="onboarding-wizard">
+        <h1>Welcome to CertForge LMS</h1>
+        <p class="muted">Let's set up your study plan. This will take about 2 minutes.</p>
+        ${onboardingProgress(1)}
+        ${onboardingSteps(1)}
+        <div class="step-card">
+          <h2>Step 1: Choose your certification track</h2>
+          <p class="muted">Select the exam you're preparing for.</p>
+          <div class="onboarding-search">
+            <input type="search" id="onboardingSearch" placeholder="Search exams…" aria-label="Search exams">
+          </div>
+          <form method="post" action="/onboarding/exam" id="onboardingExamForm">
+            <div id="onboardingExamList">${examItems}</div>
+            <button class="btn btn-primary" type="submit">Continue</button>
+          </form>
+        </div>
+      </div>
+      <script src="/assets/app.js" defer></script>`;
+    sendHtml(res, layout({ title: 'Onboarding', user, active: 'settings', content }));
+  });
+
+  router.post('/onboarding/exam', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const examId = String(body.exam_id || '');
+    if (!examId) return redirect(res, '/onboarding');
+    const { onboardingDiagnosticQuestions } = queries;
+    const questions = onboardingDiagnosticQuestions(examId, 10);
+    if (!questions.length) return redirect(res, '/onboarding');
+
+    const content = `
+      <div class="onboarding-wizard">
+        <h1>Diagnostic assessment</h1>
+        <p class="muted">Answer 10 questions to gauge your current knowledge.</p>
+        ${onboardingProgress(2)}
+        ${onboardingSteps(2)}
+        <div class="step-card">
+          <h2>Step 2: Diagnostic questions</h2>
+          <form method="post" action="/onboarding/diagnostic" id="onboardingDiagnosticForm">
+            <input type="hidden" name="exam_id" value="${escapeHtml(examId)}">
+            ${questions.map((q, i) => `
+              <fieldset class="question" data-question="${q.id}">
+                <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
+                <div class="options">
+                  ${q.options.map((opt, oi) => `
+                    <label class="option">
+                      <input type="radio" name="q${q.id}" value="${oi}" required>
+                      <span class="option-key">${String.fromCharCode(65 + oi)}</span>
+                      <span>${escapeHtml(opt)}</span>
+                    </label>`).join('\n')}
+                </div>
+              </fieldset>`).join('\n')}
+            <button class="btn btn-primary" type="submit">Continue</button>
+          </form>
+        </div>
+      </div>
+      <script src="/assets/app.js" defer></script>`;
+    sendHtml(res, layout({ title: 'Onboarding — Diagnostic', user, active: 'settings', content }));
+  });
+
+  router.post('/onboarding/diagnostic', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const examId = String(body.exam_id || '');
+    if (!examId) return redirect(res, '/onboarding');
+
+    // Grade the diagnostic
+    const { onboardingDiagnosticQuestions } = queries;
+    const questions = onboardingDiagnosticQuestions(examId, 10);
+    let score = 0;
+    for (const q of questions) {
+      const chosen = Number(body[`q${q.id}`]);
+      if (chosen === q.correct_index) score++;
+    }
+
+    const content = `
+      <div class="onboarding-wizard">
+        <h1>Set your schedule</h1>
+        <p class="muted">You scored ${score}/${questions.length} on the diagnostic. Let's set up your study plan.</p>
+        ${onboardingProgress(3)}
+        ${onboardingSteps(3)}
+        <div class="step-card">
+          <h2>Step 3: Exam date & daily commitment</h2>
+          <form method="post" action="/onboarding/schedule" class="stack">
+            <input type="hidden" name="exam_id" value="${escapeHtml(examId)}">
+            <input type="hidden" name="diagnostic_score" value="${score}">
+            <label>Target exam date
+              <input type="date" name="exam_date" required>
+            </label>
+            <label>Daily study time (minutes)
+              <input type="number" name="daily_minutes" min="10" max="480" value="60" required>
+            </label>
+            <button class="btn btn-primary" type="submit">Continue</button>
+          </form>
+        </div>
+      </div>
+      <script src="/assets/app.js" defer></script>`;
+    sendHtml(res, layout({ title: 'Onboarding — Schedule', user, active: 'settings', content }));
+  });
+
+  router.post('/onboarding/schedule', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const examId = String(body.exam_id || '');
+    const examDate = String(body.exam_date || '');
+    const dailyMinutes = Math.max(10, Math.min(480, Number(body.daily_minutes) || 60));
+    if (!examId || !examDate) return redirect(res, '/onboarding');
+
+    // Save preferences
+    const { savePrefs } = queries;
+    savePrefs(user.id, { exam_date: examDate, target_days: 30 });
+
+    // Show study plan preview
+    const { onboardingStudyPlan } = queries;
+    const plan = onboardingStudyPlan(user.id, examId, examDate, dailyMinutes);
+
+    const content = `
+      <div class="onboarding-wizard">
+        <h1>Your study plan</h1>
+        <p class="muted">Here's your personalized plan based on your diagnostic and schedule.</p>
+        ${onboardingProgress(4)}
+        ${onboardingSteps(4)}
+        <div class="step-card">
+          <h2>Step 4: Study plan preview</h2>
+          ${plan ? `
+            <div class="stat-row">
+              <div class="stat"><div class="stat-value">${plan.daysUntilExam}</div><div class="stat-label">Days until exam</div></div>
+              <div class="stat"><div class="stat-value">${plan.dailyMinutes}m</div><div class="stat-label">Daily commitment</div></div>
+              <div class="stat"><div class="stat-value">${plan.lessonsPerDay}</div><div class="stat-label">Lessons per day</div></div>
+            </div>
+            <p class="muted">Total course workload: ${Math.round(plan.totalMinutes / 60 * 10) / 10} hours</p>
+          ` : '<p class="muted">Could not generate plan for this exam.</p>'}
+          <form method="post" action="/onboarding/complete">
+            <input type="hidden" name="exam_id" value="${escapeHtml(examId)}">
+            <button class="btn btn-primary" type="submit">Start studying</button>
+          </form>
+        </div>
+      </div>
+      <script src="/assets/app.js" defer></script>`;
+    sendHtml(res, layout({ title: 'Onboarding — Plan', user, active: 'settings', content }));
+  });
+
+  router.post('/onboarding/complete', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const examId = String(body.exam_id || '');
+    // Auto-enroll in the first course for this exam
+    if (examId) {
+      const { enroll } = queries;
+      const course = get('SELECT id FROM courses WHERE exam_id = ? LIMIT 1', examId);
+      if (course) enroll(user.id, course.id);
+    }
+    redirect(res, '/?ok=' + encodeURIComponent('Onboarding complete!'));
+  });
+
+  router.post('/auth/google', async (req, res, { body }) => {
+    const json = (status, payload) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
+    try {
+      const registrationMode = getRegistrationMode();
+      const firstRun = countUsers() === 0;
+      if (!firstRun && registrationMode === 'closed') {
+        return json(403, { ok: false, error: 'Registration is closed. Ask an administrator to create your account.' });
+      }
+      const payload = await verifyGoogleCredential(String(body.credential || ''));
+      const newUserStatus = firstRun ? 'active' : (registrationMode === 'open' ? 'active' : 'pending');
+      const user = upsertGoogleUser(payload, newUserStatus);
+      if (user.status === 'pending') {
+        return json(403, { ok: false, error: 'Your account is awaiting administrator approval.' });
+      }
+      if (user.status === 'suspended') {
+        return json(403, { ok: false, error: 'This account has been suspended.' });
+      }
+      createSession(req, res, user.id, req.headers['user-agent']);
+      return json(200, { ok: true, next: safeNext(body.next) });
+    } catch (err) {
+      return json(400, { ok: false, error: err.message });
+    }
+  });
+}
+

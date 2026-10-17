@@ -1,0 +1,371 @@
+[
+  {
+    "id": "cs_sc300",
+    "exam": "SC-300",
+    "title": "Case Study 1 (SC-300): Contoso Global Identity & Hybrid Zero Trust Modernization",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Contoso Ltd. is a global financial services firm with 18,000 employees across New York, London, and Tokyo. Contoso recently acquired Litware Inc. (2,500 users).<br><br><strong>Current Challenges:</strong> Contoso uses Microsoft Entra ID P2 for its primary tenant (<code>contoso.com</code>), synced from a single on-premises Active Directory forest via Microsoft Entra Connect Sync. Litware operates an isolated on-premises AD forest (<code>litware.local</code>) with no network connectivity or VPN tunnel to Contoso's corporate network.",
+      "environment": "<strong>Existing Identity & Application Environment:</strong><br>• <strong>Admin Delegation:</strong> 4 regional Global Administrators in New York occasionally modify membership of sensitive Tokyo compliance security groups by mistake.<br>• <strong>Applications:</strong> Contoso hosts an internal on-premises IIS web app (<code>https://claims.corp.contoso.com</code>) using Integrated Windows Authentication (IWA) and an Azure SQL Database.<br>• <strong>Partner Collaboration:</strong> External auditors from <code>fabrikam.com</code> (an Entra ID tenant) collaborate in Contoso SharePoint sites and complain about being prompted to register for MFA a second time in Contoso's tenant.",
+      "requirements": "<strong>Technical & Security Requirements:</strong><br>1. <strong>Litware Sync:</strong> Synchronize Litware's isolated AD forest into <code>contoso.com</code> without establishing cross-forest VPN connectivity, and remediate any <code>.local</code> UPN suffix errors first.<br>2. <strong>Tokyo Group Protection:</strong> Prevent even tenant-wide Global Administrators from modifying the <code>SG-Tokyo-Compliance</code> security group unless explicitly assigned a role scoped to Tokyo.<br>3. <strong>App Publishing:</strong> Publish <code>https://claims.corp.contoso.com</code> externally with seamless SSO without opening inbound firewall ports.<br>4. <strong>Admin Protection:</strong> Require FIDO2 Passkeys ONLY when an administrator edits or deletes a Conditional Access policy.",
+      "constraints": "<strong>Governance & Licensing Constraints:</strong><br>• All privileged Entra and Azure RBAC roles for the Cloud Security team (5 Entra roles + 3 Azure roles) must be activated together via a single Just-in-Time (JIT) approval request.<br>• External <code>fabrikam.com</code> auditors must automatically lose sign-in access and have their guest accounts deleted 30 days after their audit Access Package expires."
+    },
+    "questions": [
+      {
+        "id": "cs1_q1",
+        "q": "Which synchronization solution and pre-sync remediation tool should you use to onboard Litware's isolated Active Directory forest (`litware.local`) into `contoso.com`?",
+        "options": [
+          "Run IdFix to remediate `TOPLEVELDOMAIN` (`.local`) errors, and deploy Microsoft Entra Cloud Sync provisioning agents in Litware's forest",
+          "Deploy a second active Microsoft Entra Connect Sync server in Litware's forest pointing to `contoso.com`",
+          "Configure B2B Direct Connect with `litware.local`",
+          "Export users via CSV and import into Azure Key Vault"
+        ],
+        "correct": 0,
+        "explanation": "IdFix identifies `.local` (`TOPLEVELDOMAIN`) UPN errors prior to sync, and Microsoft Entra Cloud Sync supports syncing multiple disconnected AD forests into a single Entra tenant using lightweight cloud-managed agents."
+      },
+      {
+        "id": "cs1_q2",
+        "q": "How should you satisfy Requirement 2 (preventing tenant-wide Global Administrators from modifying `SG-Tokyo-Compliance`) and Requirement 4 (requiring FIDO2 Passkeys only when editing Conditional Access policies)?",
+        "options": [
+          "Place `SG-Tokyo-Compliance` in a Restricted Management Administrative Unit; configure Conditional Access Protected Actions bound to an Authentication Context requiring the `Phishing-resistant MFA` strength",
+          "Place `SG-Tokyo-Compliance` in a standard Dynamic Administrative Unit; enable Security Defaults",
+          "Apply an Azure `ReadOnly` resource lock to the Entra tenant; enable SMS MFA",
+          "Use Entitlement Management Connected Organizations and Terms of Use"
+        ],
+        "correct": 0,
+        "explanation": "Restricted Management Administrative Units block tenant-wide Global Admins from modifying protected groups, and Protected Actions + Authentication Context enforce Phishing-resistant MFA specifically when modifying Conditional Access policies."
+      },
+      {
+        "id": "cs1_q3",
+        "q": "How should you eliminate double MFA prompts for `fabrikam.com` external auditors AND ensure their guest accounts are automatically cleaned up when their engagement ends?",
+        "options": [
+          "Enable 'Trust multifactor authentication from Microsoft Entra tenants' in Inbound Cross-Tenant Access Settings for `fabrikam.com`, and assign them via an Entitlement Management Access Package configured to block sign-in and delete external users after 30 days",
+          "Exclude all Guest users from Conditional Access and manually delete guests every Friday",
+          "Convert `fabrikam.com` auditors to cloud-only Break-Glass accounts",
+          "Enable Seamless SSO on `fabrikam.com`"
+        ],
+        "correct": 0,
+        "explanation": "Cross-Tenant Inbound Trust Settings accept MFA claims from the partner's home tenant, and Entitlement Management external user lifecycle settings automatically block and delete guests when their last Access Package expires."
+      }
+    ]
+  },
+  {
+    "id": "cs_sc500",
+    "exam": "SC/AZ-500",
+    "title": "Case Study 2 (SC-500 / AZ-500): Fabrikam AI Foundry, Key Vault & Multicloud Security",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Fabrikam AI operates critical healthcare machine-learning workloads in Azure and AWS. They are deploying autonomous AI agents using Microsoft Foundry and Microsoft 365 Copilot.<br><br><strong>Current Challenges:</strong> Developers currently use Storage Account Access Keys (<code>Key1</code>) to read patient imaging blobs, and DBAs can view plaintext Social Security Numbers when querying the production Azure SQL Database.",
+      "environment": "<strong>Existing Cloud & AI Architecture:</strong><br>• <strong>Storage & Locks:</strong> A compliance officer applied a <code>ReadOnly</code> resource lock to <code>rg-patient-storage</code>, which broke a legacy web app that called <code>listKeys</code> via ARM.<br>• <strong>AI Endpoints:</strong> Multiple internal teams call Azure OpenAI / Microsoft Foundry models directly without token rate limits or prompt-injection guardrails.<br>• <strong>Compute:</strong> 30 production Azure VMs cannot tolerate any guest CPU overhead from vulnerability scanning agents.",
+      "requirements": "<strong>Security Engineering Requirements:</strong><br>1. <strong>Zero-Key Storage & CMK:</strong> Disable Shared Key access on <code>stpatientblobs</code>, use Customer-Managed Keys (CMK) in an RBAC-enabled Key Vault (<code>kv-fabrikam-sec</code>), and ensure even a malicious Key Vault Administrator cannot permanently purge deleted keys.<br>2. <strong>Confidential SQL:</strong> Ensure DBAs (<code>db_owner</code>) never see plaintext SSNs in Azure SQL while still supporting <code>LIKE</code> and range queries.<br>3. <strong>AI Governance:</strong> Enforce central token-per-minute throttling and content safety guardrails on Microsoft Foundry endpoints, and analyze the blast radius of Microsoft Entra Agent IDs.<br>4. <strong>Agentless VM Scanning:</strong> Scan all 30 VMs for CVEs and plaintext secrets with 0% guest VM CPU impact.",
+      "constraints": "<strong>SIEM & Backup Constraints:</strong><br>• Collect Windows Security Event IDs <code>4624</code>, <code>4625</code>, and <code>1102</code> into Microsoft Sentinel using the modern Azure Monitor Agent (AMA).<br>• Prevent a compromised Subscription Owner from disabling Soft Delete on the Azure Recovery Services Vault."
+    },
+    "questions": [
+      {
+        "id": "cs2_q1",
+        "q": "To satisfy Requirement 1 (CMK encryption for `stpatientblobs` using RBAC-enabled `kv-fabrikam-sec` and preventing permanent key destruction), which role and Key Vault settings must you configure?",
+        "options": [
+          "Assign `Key Vault Crypto Service Encryption User` to the Storage Account's Managed Identity on `kv-fabrikam-sec`, and enable both Soft-Delete and Purge Protection",
+          "Assign `Key Vault Contributor` to the Storage Account and enable Soft-Delete only",
+          "Assign `Key Vault Secrets User` and apply a `ReadOnly` lock to the storage account",
+          "Store the CMK in a plaintext Azure Tag"
+        ],
+        "correct": 0,
+        "explanation": "`Key Vault Crypto Service Encryption User` grants the least-privilege `get`, `wrapKey`, and `unwrapKey` permissions for CMK, while Soft-Delete + Purge Protection prevents even a Key Vault Admin from permanently purging keys."
+      },
+      {
+        "id": "cs2_q2",
+        "q": "Which combination satisfies Requirement 2 (hiding SQL SSNs from DBAs while supporting `LIKE` queries) and Requirement 3 (central AI throttling/guardrails for Microsoft Foundry + Entra Agent ID blast radius)?",
+        "options": [
+          "Always Encrypted with Secure Enclaves for Azure SQL; AI Gateway in Azure API Management (APIM) for Microsoft Foundry; Microsoft Defender XDR for Entra Agent ID blast radius analysis",
+          "Dynamic Data Masking (DDM) for Azure SQL; Azure Traffic Manager for Foundry; IdFix for Agent ID",
+          "Transparent Data Encryption (TDE) for Azure SQL; NSG port 443 block for Foundry",
+          "SQL Server Audit for Azure SQL; Exchange Mail Flow rules for Foundry"
+        ],
+        "correct": 0,
+        "explanation": "DBAs bypass Dynamic Data Masking and TDE, so Always Encrypted with Secure Enclaves is required. APIM provides the AI Gateway for Microsoft Foundry, and Defender XDR models Entra Agent ID blast radius."
+      },
+      {
+        "id": "cs2_q3",
+        "q": "How should you satisfy Requirement 4 (0% guest CPU CVE/secret scanning on VMs) and the Backup Constraint (preventing a Subscription Owner from disabling Soft Delete on the Recovery Services Vault)?",
+        "options": [
+          "Enable Agentless Scanning in Defender for Servers / Defender CSPM (out-of-band disk snapshot analysis), and configure Multi-User Authorization (MUA) using a Resource Guard in a separate subscription",
+          "Install the legacy Log Analytics MMA agent on all 30 VMs, and assign the Reader role to the Subscription Owner",
+          "Reboot VMs into WinPE nightly, and enable Dynamic Data Masking",
+          "Use Defender EASM and SharePoint Preservation Hold Library"
+        ],
+        "correct": 0,
+        "explanation": "Agentless scanning analyzes disk snapshots out-of-band with zero guest CPU impact, and Resource Guard enforces Multi-User Authorization (MUA) across subscriptions for Azure Backup."
+      }
+    ]
+  },
+  {
+    "id": "cs_ms102",
+    "exam": "MS-102",
+    "title": "Case Study 3 (MS-102): Litware Enterprise M365, Defender XDR & Purview Compliance",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Litware Corp. (12,000 users) is deploying Microsoft 365 E5, Microsoft Defender XDR, Microsoft Purview, and Microsoft 365 Copilot across its global workforce.<br><br><strong>Current Challenges:</strong> Litware legal counsel requires strict immutable retention for SEC financial filings, while the CISO is concerned that M365 Copilot will summarize sensitive board merger documents.",
+      "environment": "<strong>Existing M365 & Defender Environment:</strong><br>• <strong>Mail Protection:</strong> Users belong to overlapping groups scoped to the Standard Preset Security Policy, Strict Preset Security Policy, and a Custom Safe Attachments policy.<br>• <strong>Endpoints:</strong> 500 contractors access SharePoint Online from unmanaged personal Windows laptops.<br>• <strong>Incident Queue:</strong> Automated Investigation and Response (AIR) playbooks have flagged 6 suspicious files on corporate endpoints that are waiting for human approval.",
+      "requirements": "<strong>Enterprise Admin & Compliance Requirements:</strong><br>1. <strong>Immediate Email Body Delivery:</strong> Deliver incoming email bodies immediately while attachments are detonated in a sandbox.<br>2. <strong>Contractor Browser Control:</strong> Allow contractors on unmanaged laptops to view SharePoint files in the browser, but block downloads and copy/paste in real time.<br>3. <strong>SEC Immutable Records:</strong> Mark final SEC filings so that NO ONE—not even a Global Administrator—can remove the label or shorten the retention period.<br>4. <strong>Copilot Guardrails:</strong> Prevent Microsoft 365 Copilot from summarizing any document labeled <code>Highly Confidential — M&A</code>.",
+      "constraints": "<strong>Retention Conflict Scenario:</strong><br>Financial spreadsheets in the <code>Finance-emea</code> SharePoint site are subject to **Policy A** (Retain for 7 years, then delete) and **Policy B** (Delete after 2 years)."
+    },
+    "questions": [
+      {
+        "id": "cs3_q1",
+        "q": "How should you satisfy Requirement 1 (immediate email body delivery during attachment detonation) and Requirement 2 (blocking real-time downloads on unmanaged contractor laptops)?",
+        "options": [
+          "Configure Safe Attachments with `Dynamic Delivery`; configure a Conditional Access policy with `Use Conditional Access App Control` paired with a Defender for Cloud Apps Session Policy blocking downloads",
+          "Configure Safe Attachments with `Replace`; configure an Azure NSG blocking port 443",
+          "Configure Safe Links with `Monitor`; enable Self-Service Password Reset",
+          "Disable Exchange Online Protection and use Purview Activity Explorer"
+        ],
+        "correct": 0,
+        "explanation": "`Dynamic Delivery` delivers the email body with a placeholder while detonating attachments, and Conditional Access App Control + Defender for Cloud Apps Session Policies block real-time browser downloads on unmanaged devices."
+      },
+      {
+        "id": "cs3_q2",
+        "q": "How do you satisfy Requirement 3 (immutable SEC records that even Global Admins cannot remove) and Requirement 4 (preventing M365 Copilot from summarizing `Highly Confidential — M&A` files)?",
+        "options": [
+          "Run `Set-RegulatoryComplianceUI $true` and apply a Purview Retention Label that marks items as a **Regulatory Record**; create a Purview DLP policy scoped to the **Microsoft 365 Copilot and Copilot Chat** location matching the `Highly Confidential — M&A` sensitivity label",
+          "Apply a standard Purview `Record` label; block port 443 on the firewall",
+          "Enable SharePoint Versioning; disable Microsoft Teams",
+          "Use IdFix and Entra Connect Health"
+        ],
+        "correct": 0,
+        "explanation": "A `Regulatory Record` retention label cannot be removed or shortened even by a Global Admin, and a Purview DLP policy scoped to the `Microsoft 365 Copilot` location prevents Copilot from summarizing files with specified sensitivity labels."
+      },
+      {
+        "id": "cs3_q3",
+        "q": "Based on the **Retention Conflict Scenario** (Policy A = Retain 7 years then delete; Policy B = Delete after 2 years), what happens to a financial spreadsheet at the 2-year mark, and where do you approve the pending AIR actions?",
+        "options": [
+          "The spreadsheet is retained for the full 7 years (because 'Retention always wins over deletion' and 'Longest retention period wins'); pending AIR actions are approved in the **Action Center** (`security.microsoft.com/action-center` -> Pending tab)",
+          "The spreadsheet is deleted at 2 years; pending AIR actions are approved in the M365 Billing page",
+          "The spreadsheet is deleted immediately; pending AIR actions are approved in Azure Key Vault",
+          "Both policies cancel out; pending AIR actions are approved in IdFix"
+        ],
+        "correct": 0,
+        "explanation": "Rule 1 of Purview Retention states that retention always wins over deletion, and Rule 2 states longest retention wins (7 years). Pending AIR remediation actions are approved in the Defender XDR Action Center."
+      }
+    ]
+  },
+  {
+    "id": "cs_sc200",
+    "exam": "SC-200",
+    "title": "Case Study 4 (SC-200): Woodgrove Financial 24/7 Cloud SOC Modernization",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Woodgrove Bank operates a 24/7 Security Operations Center (SOC) managing 4,000 hybrid servers and 25,000 corporate endpoints across Azure, AWS, and on-premises data centers.<br><br><strong>Current Challenges:</strong> Tier-1 analysts are overwhelmed by alert fatigue, and threat hunters lack unified KQL correlation between Windows endpoint process telemetry and multi-cloud infrastructure alerts.",
+      "environment": "<strong>SOC Architecture:</strong><br>• <strong>SIEM:</strong> Microsoft Sentinel deployed on an Azure Log Analytics workspace with the Content Hub solutions for Microsoft Defender XDR and Windows Security Events installed.<br>• <strong>Endpoints:</strong> Workstations run Windows 11 with Microsoft Defender for Endpoint (MDE) in Semi-automated remediation mode.<br>• <strong>Staffing:</strong> 8 Tier-1 analysts need least-privilege RBAC to manage incidents and run playbooks without modifying connector settings.",
+      "requirements": "<strong>Security Operations Requirements:</strong><br>1. <strong>Event Collection:</strong> Ingest Windows Security Event IDs <code>4624</code> (logon), <code>4625</code> (failed logon), and <code>4688</code> (process creation) using Azure Monitor Agent (AMA).<br>2. <strong>Least-Privilege Role:</strong> Assign Tier-1 analysts the minimum role to triage/close incidents and trigger playbooks without editing analytics rules.<br>3. <strong>Incident Triage:</strong> Review and approve pending Automated Investigation and Response (AIR) remediation actions.",
+      "constraints": "<strong>Automation Constraints:</strong><br>Automation Rules triggering Logic App Playbooks must execute with the <code>Microsoft Sentinel Automation Contributor</code> role on the playbook resource group."
+    },
+    "questions": [
+      {
+        "id": "cs4_q1",
+        "q": "Which Microsoft Sentinel mechanism and query syntax should you use to collect ONLY Event IDs 4624, 4625, and 4688 from Windows servers via the Azure Monitor Agent (AMA)?",
+        "options": [
+          "Configure a Data Collection Rule (DCR) with an XPath filter expression: `Security!*[System[(EventID=4624 or EventID=4625 or EventID=4688)]]`",
+          "Enable Azure Activity Log diagnostic settings on the subscription",
+          "Install legacy MMA agent on all domain controllers",
+          "Configure an NSG port 443 outbound rule"
+        ],
+        "correct": 0,
+        "explanation": "The Azure Monitor Agent (AMA) uses Data Collection Rules (DCRs) with XPath filtering to ingest specific Windows Event IDs into Microsoft Sentinel."
+      },
+      {
+        "id": "cs4_q2",
+        "q": "Which built-in role follows least privilege for Woodgrove's Tier-1 SOC analysts who need to manage incidents and run playbooks without editing Sentinel connectors or analytics rules?",
+        "options": [
+          "Microsoft Sentinel Responder",
+          "Microsoft Sentinel Reader",
+          "Microsoft Sentinel Contributor",
+          "Global Administrator"
+        ],
+        "correct": 0,
+        "explanation": "`Microsoft Sentinel Responder` allows triaging, assigning, changing status of incidents, and running playbooks, without grant permission to alter connectors or rules."
+      }
+    ]
+  },
+  {
+    "id": "cs_sc100",
+    "exam": "SC-100",
+    "title": "Case Study 5 (SC-100): Tailwind Traders Global Zero Trust Enterprise Architecture",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Tailwind Traders is a multinational e-commerce company operating across Azure, AWS, and Microsoft 365. They are implementing a corporate-wide Zero Trust architecture.<br><br><strong>Current Challenges:</strong> Recent audit identified data overexposure in SharePoint Online and unmitigated attack paths connecting internet-facing VMs to privileged Key Vault secrets.",
+      "environment": "<strong>Enterprise Topology:</strong><br>• <strong>Identity:</strong> Microsoft Entra ID P2 with Conditional Access and Privileged Identity Management (PIM).<br>• <strong>Cloud Workloads:</strong> Azure Virtual Machines and AKS clusters monitored by Microsoft Defender for Cloud.<br>• <strong>Governance:</strong> Central security team enforces Microsoft Cloud Security Benchmark (MCSB) compliance.",
+      "requirements": "<strong>Cybersecurity Architecture Requirements:</strong><br>1. <strong>Zero Trust Guardrails:</strong> Apply Verify Explicitly, Use Least Privileged Access, and Assume Breach across all pillars.<br>2. <strong>AI Security:</strong> Secure autonomous Microsoft Entra Agent IDs and analyze their blast radius in Defender XDR.<br>3. <strong>Backup Protection:</strong> Prevent compromised Subscription Owners from tampering with Azure Backup soft delete settings.",
+      "constraints": "<strong>Regulatory Constraints:</strong><br>SEC 17a-4 immutable retention for financial records, and Multi-User Authorization (MUA) for critical cloud infrastructure actions."
+    },
+    "questions": [
+      {
+        "id": "cs5_q1",
+        "q": "Which architectural capability prevents a rogue Subscription Owner from disabling Soft Delete on the Azure Recovery Services Vault in Tailwind Traders?",
+        "options": [
+          "Multi-User Authorization (MUA) using a Resource Guard located in a separate, dedicated security subscription",
+          "Azure Dynamic Data Masking",
+          "Azure Bastion Developer tier",
+          "Entra Seamless SSO"
+        ],
+        "correct": 0,
+        "explanation": "Multi-User Authorization (MUA) with a Resource Guard in a separate subscription prevents a single subscription owner from modifying critical backup settings without secondary approval."
+      },
+      {
+        "id": "cs5_q2",
+        "q": "Which Microsoft solution allows Tailwind Traders to model lateral movement attack paths toward critical crown-jewel assets across cloud, identity, and endpoints?",
+        "options": [
+          "Microsoft Security Exposure Management",
+          "Azure Traffic Manager",
+          "Exchange Online Mail Flow Rules",
+          "Microsoft Purview Content Explorer"
+        ],
+        "correct": 0,
+        "explanation": "Microsoft Security Exposure Management unifies asset discovery, critical asset tagging, and attack path modeling across Microsoft Defender XDR."
+      }
+    ]
+  },
+  {
+    "id": "cs_md102",
+    "exam": "MD-102",
+    "title": "Case Study 6 (MD-102): Northwind Traders Modern Endpoint & Intune Deployment",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Northwind Traders is modernizing endpoint management for 5,000 remote employees using Windows 11 laptops, macOS, and mobile devices.<br><br><strong>Current Challenges:</strong> IT currently images laptops manually via USB, and personal devices access corporate data without application data protection.",
+      "environment": "<strong>Endpoint Environment:</strong><br>• <strong>Cloud Management:</strong> Microsoft Intune tenant with Microsoft Entra join configured for Windows Autopilot.<br>• <strong>Protection:</strong> Microsoft Defender for Endpoint (MDE) and Microsoft Purview Endpoint DLP.<br>• <strong>Identity:</strong> Entra ID P1 with Intune device compliance policies.",
+      "requirements": "<strong>Endpoint Administration Requirements:</strong><br>1. <strong>Zero-Touch Deployment:</strong> Ship laptops directly to users and provision them automatically via Windows Autopilot user-driven mode.<br>2. <strong>MAM Protection:</strong> Prevent corporate document copying from Outlook/Teams into personal apps on unmanaged mobile devices without full device enrollment.<br>3. <strong>Tamper Resistance:</strong> Block local admins from disabling real-time antivirus protection.",
+      "constraints": "<strong>Policy Constraints:</strong><br>Devices must meet compliance baseline (BitLocker enabled, firewall active, secure boot) before granting Conditional Access."
+    },
+    "questions": [
+      {
+        "id": "cs6_q1",
+        "q": "How should Northwind Traders protect corporate data on personal (BYOD) iOS and Android smartphones without requiring users to enroll their full device into Intune MDM?",
+        "options": [
+          "Deploy Microsoft Intune App Protection Policies (MAM) with Conditional Access requiring an app protection policy",
+          "Format the personal phones and install Windows 11",
+          "Disable Multifactor Authentication",
+          "Create an Azure Resource Lock on the mobile carrier"
+        ],
+        "correct": 0,
+        "explanation": "Intune App Protection Policies (MAM without enrollment) enforce encryption, DLP (blocking copy/paste to personal apps), and PIN protection on mobile apps without managing the entire personal device."
+      },
+      {
+        "id": "cs6_q2",
+        "q": "Which Windows feature must be enabled in Microsoft Defender for Endpoint to prevent local administrators from disabling real-time protection or turning off antivirus services?",
+        "options": [
+          "Tamper Protection",
+          "Dynamic Delivery",
+          "Always Encrypted",
+          "Seamless SSO"
+        ],
+        "correct": 0,
+        "explanation": "Tamper Protection locks down Defender Antivirus and EDR settings on Windows endpoints so even local administrators cannot disable them."
+      }
+    ]
+  },
+  {
+    "id": "cs_ms700_721",
+    "exam": "MS-700",
+    "title": "Case Study 7 (MS-700 / MS-721): Alpine Ski Resorts Global Teams Voice & Rooms",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Alpine Ski Resorts manages 15 resort locations worldwide with 3,000 frontline staff and 500 corporate users.<br><br><strong>Current Challenges:</strong> Legacy PBX telephone systems are expiring, and cross-resort communications require seamless PSTN calling and meeting rooms.",
+      "environment": "<strong>Communications Topology:</strong><br>• <strong>Tenancy:</strong> Microsoft 365 E5 with Teams Phone System licenses.<br>• <strong>Telephony:</strong> Session Border Controllers (SBCs) deployed at major resorts for Direct Routing paired with Operator Connect for remote offices.<br>• <strong>Meeting Spaces:</strong> 25 Microsoft Teams Rooms on Windows deployed in conference spaces.",
+      "requirements": "<strong>Collaboration & Voice Requirements:</strong><br>1. <strong>Direct Routing:</strong> Connect on-premises SBCs over SIP with TLS port 5061 and configure Voice Routing Policies.<br>2. <strong>Media QoS:</strong> Configure Quality of Service (QoS) port ranges and DSCP markings (EF 46) on corporate networks for Teams audio.<br>3. <strong>Cross-Tenant Channels:</strong> Enable external partners to collaborate in Teams Shared Channels without guest invitations.",
+      "constraints": "<strong>Network Constraints:</strong><br>Audio latency must stay below 100ms, and emergency calling (E911) must report dynamic user locations."
+    },
+    "questions": [
+      {
+        "id": "cs7_q1",
+        "q": "Which Microsoft Entra feature must be configured between Alpine Ski Resorts and external partners to enable Teams Shared Channels without creating guest user objects in the directory?",
+        "options": [
+          "B2B Direct Connect (configured mutually under Cross-Tenant Access Settings)",
+          "B2B Collaboration with email OTP",
+          "Azure Active Directory Federation Services (AD FS)",
+          "Microsoft Entra Connect Cloud Sync"
+        ],
+        "correct": 0,
+        "explanation": "Teams Shared Channels rely on B2B Direct Connect configured in Cross-Tenant Access Settings, establishing mutual trust without creating guest accounts in either directory."
+      },
+      {
+        "id": "cs7_q2",
+        "q": "When optimizing corporate networks for Microsoft Teams audio media traffic under MS-721, which DSCP marking and traffic class is standard for real-time audio streams?",
+        "options": [
+          "DSCP 46 (Expedited Forwarding - EF)",
+          "DSCP 0 (Best Effort)",
+          "DSCP 10 (AF11)",
+          "DSCP 56 (CS7)"
+        ],
+        "correct": 0,
+        "explanation": "Microsoft recommends DSCP 46 (Expedited Forwarding / EF) for Teams audio media traffic to ensure prioritized queueing and minimal jitter across network routers."
+      }
+    ]
+  },
+  {
+    "id": "cs_mb230",
+    "exam": "MB-230",
+    "title": "Case Study 8 (MB-230): Contoso Health Customer Service & Copilot Studio Omnichannel",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Contoso Health operates a patient care contact center handling 20,000 inquiries daily across chat, voice, email, and portal channels.<br><br><strong>Current Challenges:</strong> Inquiries are routed manually, leading to missed SLA resolution targets and inconsistent response quality.",
+      "environment": "<strong>Platform Architecture:</strong><br>• <strong>Application:</strong> Dynamics 365 Customer Service Enterprise with Omnichannel for Customer Service.<br>• <strong>AI:</strong> Microsoft Copilot Studio virtual agent handles frontline symptom triage.<br>• <strong>Knowledge:</strong> 500 published knowledge articles in Customer Service Hub.",
+      "requirements": "<strong>Functional Consultant Requirements:</strong><br>1. <strong>Unified Routing:</strong> Route incoming high-priority pediatric cases automatically to queues matching agent skills and capacity.<br>2. <strong>Service Level Agreements:</strong> Enforce 15-minute first response and 2-hour resolution SLAs with automated warning notifications.<br>3. <strong>Generative AI:</strong> Enable Copilot Studio to answer customer questions dynamically from verified knowledge base articles.",
+      "constraints": "<strong>Operational Constraints:</strong><br>Cases must escalate automatically to supervisor queues when SLA warning thresholds are breached."
+    },
+    "questions": [
+      {
+        "id": "cs8_q1",
+        "q": "In Dynamics 365 Customer Service (MB-230), which component of Unified Routing analyzes incoming case attributes and matches them to agent skill sets and available capacity?",
+        "options": [
+          "Work classification rulesets paired with Route-to-queue rulesets",
+          "Azure Network Watcher packet capture",
+          "Exchange Online Mail Flow connector",
+          "Purview Retention Label"
+        ],
+        "correct": 0,
+        "explanation": "Unified Routing in Dynamics 365 Customer Service uses Work Classification rulesets (to add skills/severity) and Route-to-Queue rulesets to distribute work items based on capacity and skill match."
+      },
+      {
+        "id": "cs8_q2",
+        "q": "How should Contoso Health configure Service Level Agreements (SLAs) in Dynamics 365 Customer Service to trigger an automated email warning 30 minutes before a resolution deadline is breached?",
+        "options": [
+          "Configure SLA KPI Instances with Warning Actions and Failure Actions linked to Power Automate flows",
+          "Apply a ReadOnly resource lock to the case",
+          "Enable BitLocker on the server",
+          "Create a DNS CNAME record"
+        ],
+        "correct": 0,
+        "explanation": "SLAs in Dynamics 365 Customer Service use SLA Items and KPI instances that trigger configured Warning Actions and Failure Actions via Power Automate."
+      }
+    ]
+  },
+  {
+    "id": "cs_az900_sc900",
+    "exam": "AZ-900",
+    "title": "Case Study 9 (AZ-900 / SC-900): Relecloud Public Sector Cloud & Security Core",
+    "tabs": {
+      "overview": "<strong>Organization Overview:</strong> Relecloud is transitioning public sector citizen services from on-premises hardware to Microsoft Azure and Microsoft 365.<br><br><strong>Current Challenges:</strong> Stakeholders need clear understanding of cloud shared responsibility, cost governance, and foundational Zero Trust identity security.",
+      "environment": "<strong>Cloud Architecture:</strong><br>• <strong>Infrastructure:</strong> Azure IaaS Virtual Machines and Azure App Service (PaaS).<br>• <strong>SaaS:</strong> Microsoft 365 for government productivity and collaboration.<br>• <strong>Identity:</strong> Microsoft Entra ID Free upgrading to Entra ID P1.",
+      "requirements": "<strong>Foundational Requirements:</strong><br>1. <strong>Shared Responsibility:</strong> Identify security obligations retained by Relecloud versus Microsoft across IaaS, PaaS, and SaaS.<br>2. <strong>Governance:</strong> Prevent deployment of unapproved VM sizes and enforce resource tagging automatically.<br>3. <strong>Identity Defense:</strong> Replace weak passwords with modern authentication methods.",
+      "constraints": "<strong>Compliance Constraints:</strong><br>Data must reside strictly within sovereign domestic regions (e.g., US Gov or EU Data Boundary)."
+    },
+    "questions": [
+      {
+        "id": "cs9_q1",
+        "q": "In the cloud Shared Responsibility model (tested on AZ-900 and SC-900), who is ALWAYS responsible for data classification, identity and access management, and endpoint devices regardless of cloud model (IaaS, PaaS, or SaaS)?",
+        "options": [
+          "The Customer (Organization)",
+          "The Cloud Service Provider (Microsoft)",
+          "The Hardware Manufacturer",
+          "The Internet Service Provider"
+        ],
+        "correct": 0,
+        "explanation": "Across all cloud deployment models (IaaS, PaaS, SaaS, and on-premises), the customer ALWAYS retains full responsibility for information and data, devices/endpoints, and identity/access management."
+      },
+      {
+        "id": "cs9_q2",
+        "q": "Which Azure service allows Relecloud to enforce organizational standards, prevent deployment of non-compliant resources (e.g. unallowed VM SKUs), and audit compliance at the subscription or management group scope?",
+        "options": [
+          "Azure Policy",
+          "Azure Traffic Manager",
+          "Windows Hello for Business",
+          "Microsoft 365 Dynamic Delivery"
+        ],
+        "correct": 0,
+        "explanation": "Azure Policy enforces organizational standards and assesses compliance at scale across Azure subscriptions and management groups."
+      }
+    ]
+  }
+]

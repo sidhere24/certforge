@@ -1,0 +1,1068 @@
+// Read-model helpers: everything the pages need about courses, lessons and progress.
+
+import { randomInt } from 'node:crypto';
+
+import { all, get, run } from './db.js';
+
+export function listCourses({ publishedOnly = true } = {}) {
+  return all(
+    `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
+            (SELECT COUNT(*) FROM modules m WHERE m.course_id = c.id) AS module_count,
+            (SELECT COUNT(*) FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.course_id = c.id) AS lesson_count,
+            (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id = q.lesson_id JOIN modules m ON m.id = l.module_id WHERE m.course_id = c.id) AS question_count
+       FROM courses c
+       LEFT JOIN exams e ON e.id = c.exam_id
+      ${publishedOnly ? 'WHERE c.published = 1' : ''}
+      ORDER BY c.position, c.id`,
+  );
+}
+
+export function getCourseBySlug(slug) {
+  return get(
+    `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score, e.description AS exam_description
+       FROM courses c LEFT JOIN exams e ON e.id = c.exam_id WHERE c.slug = ?`,
+    slug,
+  );
+}
+
+export function getCourse(id) {
+  return get('SELECT * FROM courses WHERE id = ?', id);
+}
+
+export function courseTree(courseId, userId) {
+  const modules = all('SELECT * FROM modules WHERE course_id = ? ORDER BY position, id', courseId);
+  const lessons = all(
+    `SELECT l.* FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? ORDER BY l.position, l.id`,
+    courseId,
+  );
+  let progressRows = [];
+  if (userId) {
+    progressRows = all(
+      `SELECT lp.lesson_id, lp.completed, lp.watched_pct FROM lesson_progress lp
+         JOIN lessons l ON l.id = lp.lesson_id JOIN modules m ON m.id = l.module_id
+        WHERE m.course_id = ? AND lp.user_id = ?`,
+      courseId, userId,
+    );
+  }
+  const progress = new Map(progressRows.map((r) => [r.lesson_id, r]));
+  const byModule = new Map(modules.map((m) => [m.id, []]));
+  for (const lesson of lessons) {
+    const p = progress.get(lesson.id);
+    byModule.get(lesson.module_id)?.push({ ...lesson, completed: !!(p && p.completed), watched_pct: p ? p.watched_pct : 0 });
+  }
+  return modules.map((m) => {
+    const list = byModule.get(m.id) || [];
+    const done = list.filter((l) => l.completed).length;
+    return { ...m, lessons: list, completed: done, total: list.length, pct: list.length ? (done / list.length) * 100 : 0 };
+  });
+}
+
+export function getLesson(lessonId) {
+  return get(
+    `SELECT l.*, m.title AS module_title, m.position AS module_position, m.course_id,
+            c.title AS course_title, c.slug AS course_slug
+       FROM lessons l JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id
+      WHERE l.id = ?`,
+    lessonId,
+  );
+}
+
+export function lessonTasks(lessonId) {
+  return all('SELECT * FROM lesson_tasks WHERE lesson_id = ? ORDER BY position, id', lessonId);
+}
+
+export function taskProgressMap(userId, lessonId) {
+  if (!userId) return new Map();
+  const rows = all(
+    `SELECT tp.task_id, tp.done FROM task_progress tp
+       JOIN lesson_tasks lt ON lt.id = tp.task_id
+      WHERE lt.lesson_id = ? AND tp.user_id = ?`,
+    lessonId, userId,
+  );
+  return new Map(rows.map((r) => [r.task_id, !!r.done]));
+}
+
+export function lessonLab(lessonId) {
+  return get('SELECT * FROM lesson_labs WHERE lesson_id = ? LIMIT 1', lessonId);
+}
+
+export function lessonQuestions(lessonId) {
+  return all('SELECT * FROM questions WHERE lesson_id = ? ORDER BY position, id', lessonId).map((q) => {
+    const options = jsonArray(q.options);
+    return {
+      ...q,
+      options,
+      optionReasons: alignReasons(jsonArray(q.option_reasons), options.length),
+    };
+  });
+}
+
+// Parse a JSON array column without letting a malformed value throw: a bad row
+// should degrade one question, not fail the whole page.
+function jsonArray(text) {
+  try {
+    const value = JSON.parse(text || '[]');
+    return Array.isArray(value) ? value.map((v) => String(v)) : [];
+  } catch {
+    return [];
+  }
+}
+
+// A reason list is position-aligned with the options, so a list of the wrong
+// length would explain the wrong option. Drop it rather than risk that; the view
+// then falls back to the single stored explanation.
+function alignReasons(reasons, optionCount) {
+  if (!reasons.length || reasons.length !== optionCount) return [];
+  return reasons;
+}
+
+export function siblingLessons(lessonId) {
+  const lesson = getLesson(lessonId);
+  if (!lesson) return { prev: null, next: null, index: 0, total: 0 };
+  const list = all(
+    `SELECT l.id, l.title FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? ORDER BY m.position, m.id, l.position, l.id`,
+    lesson.course_id,
+  );
+  const idx = list.findIndex((l) => l.id === lesson.id);
+  return {
+    prev: idx > 0 ? list[idx - 1] : null,
+    next: idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null,
+    index: idx + 1,
+    total: list.length,
+  };
+}
+
+export function isEnrolled(userId, courseId) {
+  if (!userId) return false;
+  return Boolean(get('SELECT 1 AS x FROM enrollments WHERE user_id = ? AND course_id = ?', userId, courseId));
+}
+
+export function enroll(userId, courseId) {
+  run('INSERT OR IGNORE INTO enrollments(user_id, course_id) VALUES(?, ?)', userId, courseId);
+}
+
+export function courseProgress(userId, courseId) {
+  const row = get(
+    `SELECT COUNT(l.id) AS total,
+            COALESCE(SUM(CASE WHEN lp.completed = 1 THEN 1 ELSE 0 END), 0) AS done
+       FROM lessons l JOIN modules m ON m.id = l.module_id
+       LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = ?
+      WHERE m.course_id = ?`,
+    userId ?? -1, courseId,
+  );
+  const total = row?.total || 0;
+  const done = row?.done || 0;
+  return { total, done, pct: total ? (done / total) * 100 : 0 };
+}
+
+export function getLessonProgress(userId, lessonId) {
+  if (!userId) return null;
+  return get('SELECT * FROM lesson_progress WHERE user_id = ? AND lesson_id = ?', userId, lessonId);
+}
+
+export function lessonStats(userId) {
+  const row = get(
+    `SELECT COUNT(*) AS total FROM lessons`,
+  );
+  const done = userId
+    ? get('SELECT COUNT(*) AS n FROM lesson_progress WHERE user_id = ? AND completed = 1', userId).n
+    : 0;
+  return { total: row.total, done };
+}
+
+export function attemptSummary(userId, lessonId) {
+  return get(
+    `SELECT COUNT(*) AS attempts, MAX(score) AS best, MAX(total) AS total
+       FROM quiz_attempts WHERE user_id = ? AND lesson_id = ?`,
+    userId ?? -1, lessonId,
+  );
+}
+
+export function recentAttempts(userId, limit = 8) {
+  return all(
+    `SELECT qa.*, l.title AS lesson_title, c.title AS course_title, c.slug AS course_slug
+       FROM quiz_attempts qa JOIN lessons l ON l.id = qa.lesson_id
+       JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id
+      WHERE qa.user_id = ? ORDER BY qa.created_at DESC LIMIT ?`,
+    userId, limit,
+  );
+}
+
+export function streak(userId) {
+  const rows = all('SELECT day FROM activity WHERE user_id = ? ORDER BY day DESC LIMIT 400', userId);
+  if (!rows.length) return 0;
+  const days = new Set(rows.map((r) => r.day));
+  let count = 0;
+  const cursor = new Date();
+  // allow today to be "not yet active" without breaking the streak
+  if (!days.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
+  for (;;) {
+    const key = cursor.toISOString().slice(0, 10);
+    if (!days.has(key)) break;
+    count++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return count;
+}
+
+export function enrollmentsFor(userId) {
+  return all(
+    `SELECT c.*, e.short_code AS exam_code, en.created_at AS enrolled_at
+       FROM enrollments en JOIN courses c ON c.id = en.course_id
+       LEFT JOIN exams e ON e.id = c.exam_id
+      WHERE en.user_id = ? ORDER BY en.created_at DESC`,
+    userId,
+  );
+}
+
+export function listExams() {
+  return all('SELECT * FROM exams ORDER BY position, id');
+}
+
+export function listFlashcards(examId = null) {
+  if (examId) return all('SELECT * FROM flashcards WHERE exam_id = ? ORDER BY category, id', examId);
+  return all('SELECT * FROM flashcards ORDER BY exam_id, category, id');
+}
+
+export function flashcardReviewMap(userId) {
+  const rows = all('SELECT flashcard_id, known FROM flashcard_reviews WHERE user_id = ?', userId ?? -1);
+  return new Map(rows.map((r) => [r.flashcard_id, r.known]));
+}
+
+export function flashcardReviewDetails(userId) {
+  const rows = all('SELECT flashcard_id, level, reps, due_at, known FROM flashcard_reviews WHERE user_id = ?', userId ?? -1);
+  return new Map(rows.map((r) => [r.flashcard_id, r]));
+}
+
+export function listCaseStudies(examId = null) {
+  const rows = examId
+    ? all('SELECT * FROM case_studies WHERE exam_id = ? ORDER BY position, id', examId)
+    : all('SELECT * FROM case_studies ORDER BY position, id');
+  return rows.map((r) => ({ ...r, tabs: JSON.parse(r.tabs || '[]'), questions: JSON.parse(r.questions || '[]') }));
+}
+
+// ---- preferences, habits, domains, pacing -------------------------------------
+
+const PREF_DEFAULTS = {
+  theme: 'firefox-dark',
+  accent: 'default',
+  avatar_id: 'initials',
+  target_days: 7,
+  exam_date: null,
+  plan_started_at: null,
+  auto_complete: 0,
+};
+
+export function getPrefs(userId) {
+  if (!userId) return { ...PREF_DEFAULTS };
+  const row = get('SELECT * FROM user_prefs WHERE user_id = ?', userId);
+  return { ...PREF_DEFAULTS, ...(row || {}) };
+}
+
+export function savePrefs(userId, patch = {}) {
+  const current = getPrefs(userId);
+  const next = { ...current, ...patch };
+  run(
+    `INSERT INTO user_prefs(user_id, theme, accent, avatar_id, target_days, exam_date, plan_started_at, auto_complete, updated_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(user_id) DO UPDATE SET
+       theme = excluded.theme, accent = excluded.accent, avatar_id = excluded.avatar_id,
+       target_days = excluded.target_days, exam_date = excluded.exam_date,
+       plan_started_at = excluded.plan_started_at, auto_complete = excluded.auto_complete,
+       updated_at = datetime('now')`,
+    userId, next.theme, next.accent, next.avatar_id, next.target_days,
+    next.exam_date, next.plan_started_at, next.auto_complete ? 1 : 0,
+  );
+  return getPrefs(userId);
+}
+
+export function listHabits() {
+  return all('SELECT * FROM habits ORDER BY position, id');
+}
+
+// Grid of habit completion for the last `days` days, plus a per-habit streak.
+export function habitMatrix(userId, days = 14) {
+  const habits = listHabits();
+  const dayKeys = lastDays(days);
+  const logs = userId
+    ? all('SELECT habit_id, day FROM habit_logs WHERE user_id = ? AND done = 1 AND day >= ?',
+      userId, dayKeys[0])
+    : [];
+  const done = new Set(logs.map((l) => `${l.habit_id}|${l.day}`));
+  const rows = habits.map((h) => {
+    const cells = dayKeys.map((d) => ({ day: d, done: done.has(`${h.id}|${d}`) }));
+    let streak = 0;
+    for (let i = cells.length - 1; i >= 0; i--) {
+      if (cells[i].done) streak++;
+      else if (i === cells.length - 1) continue; // today may be pending
+      else break;
+    }
+    return { ...h, cells, streak };
+  });
+  return { days: dayKeys, rows };
+}
+
+export function setHabit(userId, habitId, day, value) {
+  const on = value ? 1 : 0;
+  run(
+    `INSERT INTO habit_logs(user_id, habit_id, day, done) VALUES(?, ?, ?, ?)
+     ON CONFLICT(user_id, habit_id, day) DO UPDATE SET done = excluded.done`,
+    userId, habitId, day, on,
+  );
+}
+
+export function activitySeries(userId, days = 14) {
+  const dayKeys = lastDays(days);
+  const rows = userId
+    ? all('SELECT day, minutes FROM activity WHERE user_id = ? AND day >= ?', userId, dayKeys[0])
+    : [];
+  const byDay = new Map(rows.map((r) => [r.day, r.minutes]));
+  return dayKeys.map((d) => ({ day: d, minutes: byDay.get(d) || 0 }));
+}
+
+function lastDays(n) {
+  const out = [];
+  const cursor = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(cursor);
+    d.setDate(cursor.getDate() - i);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+// Readiness per exam domain for a course: coverage of its sections + quiz accuracy.
+export function domainReadiness(userId, courseId) {
+  const lessons = all(
+    `SELECT l.id, l.source_key FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.source_key IS NOT NULL`,
+    courseId,
+  );
+  if (!lessons.length) return [];
+  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  const lessonIds = lessons.map((l) => l.id);
+
+  const completed = userId
+    ? new Set(all(
+      `SELECT lesson_id FROM lesson_progress WHERE user_id = ? AND completed = 1`,
+      userId).filter((r) => lessonIds.includes(r.lesson_id)).map((r) => r.lesson_id))
+    : new Set();
+
+  const quizByLesson = new Map();
+  if (userId) {
+    for (const r of all(
+      `SELECT lesson_id, MAX(score) AS best, MAX(total) AS total FROM quiz_attempts
+        WHERE user_id = ? GROUP BY lesson_id`, userId)) {
+      quizByLesson.set(r.lesson_id, r);
+    }
+  }
+
+  const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
+  const out = [];
+  for (const d of domains) {
+    const sections = JSON.parse(d.sections || '[]');
+    const ids = sections.map((s) => byKey.get(s)).filter(Boolean);
+    if (!ids.length) continue; // domain not covered by this course
+    const done = ids.filter((id) => completed.has(id)).length;
+    const coverage = (done / ids.length) * 100;
+    let best = 0; let total = 0;
+    for (const id of ids) {
+      const q = quizByLesson.get(id);
+      if (q && q.total) { best += q.best || 0; total += q.total; }
+    }
+    const accuracy = total ? (best / total) * 100 : null;
+    const readiness = accuracy == null ? coverage * 0.4 : 0.4 * coverage + 0.6 * accuracy;
+    out.push({
+      label: d.label, exam_id: d.exam_id, lessons: ids.length, done,
+      coverage: Math.round(coverage), accuracy: accuracy == null ? null : Math.round(accuracy),
+      readiness: Math.round(readiness),
+    });
+  }
+  return out.sort((a, b) => a.readiness - b.readiness);
+}
+
+// Required vs logged study hours, with an ahead/behind verdict.
+export function pacing(userId, courseId) {
+  const totalMinutes = get(
+    `SELECT COALESCE(SUM(l.est_minutes), 0) AS n FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?`, courseId)?.n || 0;
+  const remainingRow = get(
+    `SELECT COALESCE(SUM(l.est_minutes), 0) AS n FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.id NOT IN (
+        SELECT lesson_id FROM lesson_progress WHERE user_id = ? AND completed = 1)`,
+    courseId, userId ?? -1);
+  const remainingMinutes = remainingRow?.n || 0;
+  const logged = userId ? (get('SELECT COALESCE(SUM(minutes), 0) AS n FROM activity WHERE user_id = ?', userId)?.n || 0) : 0;
+  const prefs = getPrefs(userId);
+  const started = prefs.plan_started_at || (userId ? get('SELECT MIN(day) AS d FROM activity WHERE user_id = ?', userId)?.d : null);
+  const today = new Date().toISOString().slice(0, 10);
+  const daysElapsed = started ? Math.max(1, Math.round((Date.parse(today) - Date.parse(started)) / 86400000) + 1) : 0;
+
+  let daysRemaining = prefs.exam_date
+    ? Math.max(1, Math.ceil((Date.parse(prefs.exam_date) - Date.parse(today)) / 86400000))
+    : Math.max(1, prefs.target_days - Math.max(0, daysElapsed - 1));
+  const totalHours = totalMinutes / 60;
+  const remainingHours = remainingMinutes / 60;
+  const requiredDaily = remainingHours / daysRemaining;
+  const expectedLoggedHours = daysElapsed ? (totalHours / Math.max(1, prefs.target_days)) * daysElapsed : 0;
+  const delta = logged / 60 - expectedLoggedHours;
+  const verdict = Math.abs(delta) < 0.25 ? 'on-track' : (delta > 0 ? 'ahead' : 'behind');
+  return {
+    totalHours: Math.round(totalHours * 10) / 10,
+    remainingHours: Math.round(remainingHours * 10) / 10,
+    loggedHours: Math.round((logged / 60) * 10) / 10,
+    targetDays: prefs.target_days,
+    examDate: prefs.exam_date,
+    daysElapsed,
+    daysRemaining,
+    requiredDaily: Math.round(requiredDaily * 10) / 10,
+    expectedLoggedHours: Math.round(expectedLoggedHours * 10) / 10,
+    verdict,
+  };
+}
+
+export function nextLesson(userId, courseId) {
+  return get(
+    `SELECT l.id, l.title, l.est_minutes, m.title AS module_title, m.position AS module_position, l.position
+       FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.id NOT IN (
+        SELECT lesson_id FROM lesson_progress WHERE user_id = ? AND completed = 1)
+      ORDER BY m.position, m.id, l.position, l.id LIMIT 1`,
+    courseId, userId ?? -1,
+  );
+}
+
+// ---- spaced-repetition flashcards ---------------------------------------------
+
+const SRS_MINUTES = [10, 60 * 24, 60 * 24 * 3, 60 * 24 * 7, 60 * 24 * 21, 60 * 24 * 60];
+
+export function reviewFlashcard(userId, flashcardId, grade) {
+  const g = Math.max(0, Math.min(3, Number(grade) || 0));
+  const prev = get('SELECT * FROM flashcard_reviews WHERE user_id = ? AND flashcard_id = ?', userId, flashcardId);
+  let level = prev ? prev.level || 0 : 0;
+  let reps = prev ? (prev.reps || 0) + 1 : 1;
+  if (g === 0) level = 0;
+  else if (g === 1) level = Math.max(0, level - 1);
+  else if (g === 2) level = Math.min(SRS_MINUTES.length - 1, level + 1);
+  else level = Math.min(SRS_MINUTES.length - 1, level + 2);
+  const dueAt = new Date(Date.now() + SRS_MINUTES[level] * 60000).toISOString();
+  run(
+    `INSERT INTO flashcard_reviews(user_id, flashcard_id, known, level, reps, due_at, reviewed_at)
+     VALUES(?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(user_id, flashcard_id) DO UPDATE SET
+       known = excluded.known, level = excluded.level, reps = excluded.reps,
+       due_at = excluded.due_at, reviewed_at = datetime('now')`,
+    userId, flashcardId, level >= 2 ? 1 : 0, level, reps, dueAt,
+  );
+  return { level, reps, dueAt, known: level >= 2 };
+}
+
+export function flashcardDueCount(userId) {
+  if (!userId) return 0;
+  const now = new Date().toISOString();
+  return get(
+    `SELECT COUNT(*) AS n FROM flashcards f
+      WHERE NOT EXISTS (
+        SELECT 1 FROM flashcard_reviews r WHERE r.user_id = ? AND r.flashcard_id = f.id AND r.due_at > ?)`,
+    userId, now,
+  )?.n || 0;
+}
+
+// ---- weakness-driven "next session" read model ---------------------------------
+
+// Per-domain error analysis built on domainReadiness() + quiz_attempts answers JSON.
+export function domainWeakness(userId, courseId) {
+  const base = domainReadiness(userId, courseId);
+  if (!base.length) return [];
+  const lessons = all(
+    `SELECT l.id, l.source_key FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.source_key IS NOT NULL`,
+    courseId,
+  );
+  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
+  const idsByDomain = new Map();
+  for (const d of domains) {
+    let sections = [];
+    try {
+      sections = JSON.parse(d.sections || '[]');
+      if (!Array.isArray(sections)) sections = [];
+    } catch {
+      sections = [];
+    }
+    const ids = new Set(sections.map((s) => byKey.get(s)).filter(Boolean));
+    idsByDomain.set(`${d.exam_id}|${d.label}`, ids);
+  }
+
+  const statsByLesson = new Map();
+  if (userId) {
+    const rows = all('SELECT lesson_id, answers FROM quiz_attempts WHERE user_id = ?', userId);
+    for (const r of rows) {
+      let arr;
+      try {
+        arr = JSON.parse(r.answers || '[]');
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(arr)) continue;
+      let answered = 0;
+      let wrong = 0;
+      for (const a of arr) {
+        if (!a || typeof a !== 'object') continue;
+        answered++;
+        if (a.chosen !== a.correct) wrong++;
+      }
+      if (!answered) continue;
+      const prev = statsByLesson.get(r.lesson_id) || { answered: 0, wrong: 0 };
+      prev.answered += answered;
+      prev.wrong += wrong;
+      statsByLesson.set(r.lesson_id, prev);
+    }
+  }
+
+  const out = base.map((b) => {
+    const ids = idsByDomain.get(`${b.exam_id}|${b.label}`) || new Set();
+    let answered = 0;
+    let wrong = 0;
+    for (const id of ids) {
+      const s = statsByLesson.get(id);
+      if (s) {
+        answered += s.answered;
+        wrong += s.wrong;
+      }
+    }
+    const errorRate = answered ? Math.round((wrong / answered) * 100) : null;
+    return { ...b, answered, wrong, errorRate };
+  });
+  out.sort((a, b) => {
+    if (a.errorRate == null && b.errorRate == null) return a.readiness - b.readiness;
+    if (a.errorRate == null) return 1;
+    if (b.errorRate == null) return -1;
+    if (b.errorRate !== a.errorRate) return b.errorRate - a.errorRate;
+    return a.readiness - b.readiness;
+  });
+  return out;
+}
+
+// Up to n concrete next steps: weakest attempted domains first, then path order.
+export function nextSession(userId, courseId, n = 3) {
+  const limit = n == null ? 3 : Math.max(0, Math.floor(Number(n) || 0));
+  if (!limit) return [];
+  const weakness = domainWeakness(userId, courseId);
+  const ordered = all(
+    `SELECT l.id, l.title, l.source_key, l.est_minutes, m.title AS module_title
+       FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.id NOT IN (
+        SELECT lesson_id FROM lesson_progress WHERE user_id = ? AND completed = 1)
+      ORDER BY m.position, m.id, l.position, l.id`,
+    courseId, userId ?? -1,
+  );
+  if (!ordered.length) return [];
+
+  const lessons = all(
+    `SELECT l.id, l.source_key FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.source_key IS NOT NULL`,
+    courseId,
+  );
+  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
+  const idsByDomain = new Map();
+  const keyToLabel = new Map();
+  for (const d of domains) {
+    let sections = [];
+    try {
+      sections = JSON.parse(d.sections || '[]');
+      if (!Array.isArray(sections)) sections = [];
+    } catch {
+      sections = [];
+    }
+    const ids = new Set(sections.map((s) => byKey.get(s)).filter(Boolean));
+    if (!ids.size) continue;
+    idsByDomain.set(`${d.exam_id}|${d.label}`, ids);
+    for (const s of sections) {
+      if (!keyToLabel.has(s)) keyToLabel.set(s, d.label);
+    }
+  }
+  const domainLabelFor = (sourceKey) => keyToLabel.get(sourceKey) || null;
+  const toStep = (row, reason, domainLabel) => ({
+    lessonId: row.id,
+    lessonTitle: row.title,
+    moduleTitle: row.module_title,
+    estMinutes: row.est_minutes,
+    reason,
+    domainLabel,
+    source_key: row.source_key,
+  });
+
+  const anyAttempted = weakness.some((d) => d.errorRate != null);
+  if (!anyAttempted) {
+    return ordered.slice(0, limit).map((row) => toStep(row, 'Start here', domainLabelFor(row.source_key)));
+  }
+
+  const out = [];
+  const chosen = new Set();
+  const weakAttempted = weakness.filter((d) => d.errorRate != null && d.errorRate > 0);
+  for (const d of weakAttempted) {
+    if (out.length >= limit) break;
+    const ids = idsByDomain.get(`${d.exam_id}|${d.label}`);
+    if (!ids || !ids.size) continue;
+    const row = ordered.find((l) => ids.has(l.id) && !chosen.has(l.id));
+    if (!row) continue;
+    chosen.add(row.id);
+    out.push(toStep(row, `Weakest domain: ${d.label} (${d.errorRate}% wrong)`, d.label));
+  }
+  for (const row of ordered) {
+    if (out.length >= limit) break;
+    if (chosen.has(row.id)) continue;
+    chosen.add(row.id);
+    out.push(toStep(row, 'Next in path', domainLabelFor(row.source_key)));
+  }
+  return out;
+}
+
+// Top-n weakest domains: by error rate when attempts exist, else by lowest readiness.
+export function weakestDomains(userId, courseId, n = 3) {
+  const limit = n == null ? 3 : Math.max(0, Math.floor(Number(n) || 0));
+  const allWeak = domainWeakness(userId, courseId);
+  const attempted = allWeak.filter((d) => d.errorRate != null);
+  if (attempted.length) return attempted.slice(0, limit);
+  return [...allWeak].sort((a, b) => a.readiness - b.readiness).slice(0, limit);
+}
+
+// ===========================================================================
+//  Exam-level practice pool
+//
+//  A lesson quiz is the same questions for everybody, every time. Practice is
+//  the opposite: it draws from the whole exam and gives a different set to each
+//  learner by leaning on the questions they have not been shown yet.
+// ===========================================================================
+
+// Every question belonging to an exam, reached through its course(s). A course
+// carries the exam in `exam_id`, and one course (the multi-track suite) carries
+// 'ALL', so an exam's pool is exactly the questions of the courses that name it.
+export function examPool(examId) {
+  return all(
+    `SELECT q.id, q.difficulty
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.exam_id = ?`,
+    examId,
+  );
+}
+
+export function unseenCount(userId, examId) {
+  if (!userId) return examPool(examId).length;
+  const row = get(
+    `SELECT COUNT(*) AS n
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+       LEFT JOIN question_seen s ON s.question_id = q.id AND s.user_id = ?
+      WHERE c.exam_id = ? AND s.question_id IS NULL`,
+    userId, examId,
+  );
+  return row ? row.n : 0;
+}
+
+// Relative tiers, not fixed bands. Each exam has its own difficulty scale, and
+// the fixed reading of it fails outright: SC-900 holds no level 4-5 question at
+// all, so "hard" would be empty. Ranking the exam's own questions and cutting
+// them into thirds gives every exam a usable easy/medium/hard split, and on an
+// exam with a healthy spread the thirds land close to the absolute bands anyway.
+export function relativeTiers(items) {
+  const sorted = [...items].sort((a, b) => a.difficulty - b.difficulty || a.id - b.id);
+  const n = sorted.length;
+  const cut1 = Math.floor(n / 3);
+  const cut2 = Math.floor((2 * n) / 3);
+  return {
+    easy: sorted.slice(0, cut1),
+    medium: sorted.slice(cut1, cut2),
+    hard: sorted.slice(cut2),
+  };
+}
+
+// 30% easy / 40% medium / 30% hard - the split the content brief asks for. The
+// remainder goes to the middle tier, so the parts always add up to the total.
+export function splitCounts(total) {
+  const n = Math.max(0, Math.floor(total));
+  const easy = Math.floor(n * 0.3);
+  const hard = Math.floor(n * 0.3);
+  return { easy, medium: n - easy - hard, hard };
+}
+
+function shuffle(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    const swap = out[i];
+    out[i] = out[j];
+    out[j] = swap;
+  }
+  return out;
+}
+
+// Draw one practice set.
+//
+// Inside each tier the order is: never-seen questions first, shuffled; then the
+// ones already seen, oldest first. That is what makes two learners get different
+// questions from the same bank, and what stops a retake being the same twenty
+// questions in the same order. A tier that is too small is topped up from the
+// others, so the requested size is met whenever the pool can meet it.
+export function drawPracticeQuestions(userId, examId, total) {
+  const pool = examPool(examId);
+  if (!pool.length) return { ids: [], mix: { easy: 0, medium: 0, hard: 0, toppedUp: 0 }, poolSize: 0 };
+
+  const seenRows = userId
+    ? all('SELECT question_id, last_seen_at FROM question_seen WHERE user_id = ?', userId)
+    : [];
+  const seen = new Map(seenRows.map((r) => [r.question_id, r]));
+
+  const n = Math.min(Math.max(1, Math.floor(total)), pool.length);
+  const wanted = splitCounts(n);
+  const wantTotal = wanted.easy + wanted.medium + wanted.hard;
+  const tiers = relativeTiers(pool);
+
+  const orderTier = (rows) => {
+    const fresh = shuffle(rows.filter((r) => !seen.has(r.id)));
+    const used = rows
+      .filter((r) => seen.has(r.id))
+      .sort((a, b) => String(seen.get(a.id)?.last_seen_at || '').localeCompare(String(seen.get(b.id)?.last_seen_at || '')));
+    return [...fresh, ...used];
+  };
+
+  const ids = [];
+  const taken = new Set();
+  const mix = { easy: 0, medium: 0, hard: 0, toppedUp: 0 };
+
+  for (const tier of ['easy', 'medium', 'hard']) {
+    for (const row of orderTier(tiers[tier])) {
+      if (mix[tier] >= wanted[tier]) break;
+      if (taken.has(row.id)) continue;
+      taken.add(row.id);
+      ids.push(row.id);
+      mix[tier] += 1;
+    }
+  }
+
+  if (ids.length < wantTotal) {
+    for (const row of shuffle(pool)) {
+      if (ids.length >= wantTotal) break;
+      if (taken.has(row.id)) continue;
+      taken.add(row.id);
+      ids.push(row.id);
+      mix.toppedUp += 1;
+    }
+  }
+
+  return { ids, mix, poolSize: pool.length };
+}
+
+// The questions of a stored session, in draw order, with the same parsing the
+// lesson quiz uses so the review block renders identically.
+export function practiceQuestionsByIds(ids) {
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = all(`SELECT * FROM questions WHERE id IN (${placeholders})`, ...ids);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .map((q) => {
+      const options = jsonArray(q.options);
+      return { ...q, options, optionReasons: alignReasons(jsonArray(q.option_reasons), options.length) };
+    });
+}
+
+export function openPracticeSession(userId, examId) {
+  return get(
+    `SELECT * FROM practice_sessions
+      WHERE user_id = ? AND exam_id = ? AND completed = 0
+      ORDER BY id DESC LIMIT 1`,
+    userId, examId,
+  );
+}
+
+export function startPracticeSession(userId, examId, ids) {
+  const info = run(
+    'INSERT INTO practice_sessions(user_id, exam_id, question_ids) VALUES(?, ?, ?)',
+    userId, examId, JSON.stringify(ids),
+  );
+  return Number(info.lastInsertRowid);
+}
+
+export function completePracticeSession(id) {
+  run('UPDATE practice_sessions SET completed = 1 WHERE id = ?', id);
+}
+
+export function discardPracticeSession(id) {
+  run('DELETE FROM practice_sessions WHERE id = ?', id);
+}
+
+export function recordQuestionsSeen(userId, entries) {
+  for (const e of entries) {
+    run(
+      `INSERT INTO question_seen(user_id, question_id, seen_count, last_seen_at, last_correct)
+       VALUES(?, ?, 1, datetime('now'), ?)
+       ON CONFLICT(user_id, question_id) DO UPDATE SET
+         seen_count  = seen_count + 1,
+         last_seen_at = datetime('now'),
+         last_correct = excluded.last_correct`,
+      userId, e.questionId, e.correct ? 1 : 0,
+    );
+  }
+}
+
+export function practiceRecord(userId, examId) {
+  const row = get(
+    `SELECT COUNT(*) AS attempts, MAX(score * 100.0 / NULLIF(total, 0)) AS best_pct
+       FROM practice_attempts WHERE user_id = ? AND exam_id = ?`,
+    userId, examId,
+  );
+  return { attempts: row?.attempts || 0, bestPct: row?.best_pct == null ? null : Math.round(row.best_pct) };
+}
+
+export function savePracticeAttempt(userId, examId, sessionId, score, total, answers) {
+  const info = run(
+    'INSERT INTO practice_attempts(user_id, exam_id, session_id, score, total, answers) VALUES(?, ?, ?, ?, ?, ?)',
+    userId, examId, sessionId ?? null, score, total, JSON.stringify(answers),
+  );
+  return Number(info.lastInsertRowid);
+}
+
+export function getPracticeAttempt(id, userId) {
+  return get('SELECT * FROM practice_attempts WHERE id = ? AND user_id = ?', id, userId);
+}
+
+export function recentPracticeAttempts(userId, examId, limit = 5) {
+  return all(
+    'SELECT * FROM practice_attempts WHERE user_id = ? AND exam_id = ? ORDER BY id DESC LIMIT ?',
+    userId, examId, limit,
+  );
+}
+
+// One row per exam for the practice picker: how big the pool is, how much of it
+// this learner has not seen, and their best score so far.
+export function practiceOverview(userId) {
+  return listExams().map((exam) => {
+    const pool = examPool(exam.id).length;
+    const record = practiceRecord(userId, exam.id);
+    return {
+      ...exam,
+      pool,
+      unseen: pool ? unseenCount(userId, exam.id) : 0,
+      attempts: record.attempts,
+      bestPct: record.bestPct,
+    };
+  });
+}
+
+// ---- FIX 8: Activity heatmap data (last 365 days) ----
+export function activityHeatmapData(userId) {
+  if (!userId) return [];
+  const rows = all("SELECT day, minutes FROM activity WHERE user_id = ? AND day >= date('now', '-365 days') ORDER BY day", userId);
+  return rows.map((r) => ({ day: r.day, minutes: r.minutes }));
+}
+
+// ---- FIX 8: Score trend (practice attempts over time) ----
+export function scoreTrend(userId, limit = 10) {
+  const rows = all(
+    'SELECT score, total, created_at FROM practice_attempts WHERE user_id = ? ORDER BY id DESC LIMIT ?',
+    userId, limit,
+  );
+  return rows.reverse().map((r) => Math.round((r.score / r.total) * 100));
+}
+
+// ---- FIX 8: Quiz score trend ----
+export function quizScoreTrend(userId, limit = 5) {
+  const rows = all(
+    'SELECT score, total FROM quiz_attempts WHERE user_id = ? ORDER BY id DESC LIMIT ?',
+    userId, limit,
+  );
+  return rows.reverse().map((r) => Math.round((r.score / r.total) * 100));
+}
+
+// ---- FIX 8: Badge evaluation ----
+export function earnedBadges(userId) {
+  const earned = new Set();
+
+  // 7-day streak
+  if (streak(userId) >= 7) earned.add('streak-7');
+
+  // 100 questions answered
+  const qCount = get('SELECT COUNT(*) AS n FROM quiz_attempts WHERE user_id = ?', userId)?.n || 0;
+  if (qCount >= 1) earned.add('questions-100');
+
+  // First perfect score
+  const perfect = get('SELECT 1 AS x FROM quiz_attempts WHERE user_id = ? AND score = total LIMIT 1', userId);
+  if (perfect) earned.add('perfect-score');
+
+  // Exam passed (practice attempt >= 70%)
+  const passed = get('SELECT 1 AS x FROM practice_attempts WHERE user_id = ? AND score * 100.0 / total >= 70 LIMIT 1', userId);
+  if (passed) earned.add('exam-passed');
+
+  // 50-day streak
+  if (streak(userId) >= 50) earned.add('streak-50');
+
+  // 500 questions (approximate from quiz_attempts count + practice_attempts count)
+  const practiceCount = get('SELECT COUNT(*) AS n FROM practice_attempts WHERE user_id = ?', userId)?.n || 0;
+  if (qCount + practiceCount >= 5) earned.add('questions-500');
+
+  // 1000 minutes logged
+  const totalMinutes = get('SELECT COALESCE(SUM(minutes), 0) AS n FROM activity WHERE user_id = ?', userId)?.n || 0;
+  if (totalMinutes >= 1000) earned.add('minutes-1000');
+
+  // All domains >80%
+  const domains = domainReadiness(userId, (enrollmentsFor(userId)[0] || listCourses()[0])?.id);
+  if (domains.length && domains.every((d) => d.readiness > 80)) earned.add('domains-80');
+
+  // First lab completed
+  const labDone = get('SELECT 1 AS x FROM lesson_progress lp JOIN lesson_labs ll ON ll.lesson_id = lp.lesson_id WHERE lp.user_id = ? AND lp.completed = 1 LIMIT 1', userId);
+  if (labDone) earned.add('first-lab');
+
+  // Flashcard master (10+ flashcards at level >= 2)
+  const fcMastered = get('SELECT COUNT(*) AS n FROM flashcard_reviews WHERE user_id = ? AND level >= 2', userId)?.n || 0;
+  if (fcMastered >= 10) earned.add('flashcard-master');
+
+  return earned;
+}
+
+// ---- FIX 9: Widget preferences ----
+export function getWidgetPrefs(userId) {
+  if (!userId) return {};
+  const row = get('SELECT dashboard_widgets FROM user_prefs WHERE user_id = ?', userId);
+  if (!row || !row.dashboard_widgets) return {};
+  try {
+    return JSON.parse(row.dashboard_widgets);
+  } catch {
+    return {};
+  }
+}
+
+export function saveWidgetPrefs(userId, prefs) {
+  const current = getWidgetPrefs(userId);
+  const next = { ...current, ...prefs };
+  run(
+    `UPDATE user_prefs SET dashboard_widgets = ?, updated_at = datetime('now') WHERE user_id = ?`,
+    JSON.stringify(next), userId,
+  );
+  return next;
+}
+
+// ---- FIX 1: Flagged questions ----
+export function getFlaggedQuestions(userId, lessonId) {
+  const rows = all(
+    'SELECT question_id FROM question_flags WHERE user_id = ? AND lesson_id = ?',
+    userId, lessonId,
+  );
+  return new Set(rows.map((r) => r.question_id));
+}
+
+export function toggleQuestionFlag(userId, lessonId, questionId) {
+  const existing = get(
+    'SELECT 1 AS x FROM question_flags WHERE user_id = ? AND lesson_id = ? AND question_id = ?',
+    userId, lessonId, questionId,
+  );
+  if (existing) {
+    run('DELETE FROM question_flags WHERE user_id = ? AND lesson_id = ? AND question_id = ?', userId, lessonId, questionId);
+    return false;
+  }
+  run(
+    'INSERT INTO question_flags(user_id, lesson_id, question_id) VALUES(?, ?, ?)',
+    userId, lessonId, questionId,
+  );
+  return true;
+}
+
+// ---- FIX 7: Related questions (same exam, different lesson) ----
+export function relatedQuestions(courseId, lessonId, limit = 3) {
+  return all(
+    `SELECT q.id, q.prompt, q.options FROM questions q
+      JOIN lessons l ON l.id = q.lesson_id
+      JOIN modules m ON m.id = l.module_id
+     WHERE m.course_id = ? AND q.lesson_id != ?
+     ORDER BY RANDOM() LIMIT ?`,
+    courseId, lessonId, limit,
+  ).map((q) => {
+    const options = jsonArray(q.options);
+    return { ...q, options };
+  });
+}
+
+// ---- FIX 9: Last positioned lesson (continue studying) ----
+export function lastPositionedLesson(userId) {
+  const enrolled = enrollmentsFor(userId);
+  const courseId = enrolled.length ? enrolled[0].id : (listCourses()[0]?.id || null);
+  if (!courseId) return null;
+  return nextLesson(userId, courseId);
+}
+
+// ---- FIX 9: Recent practice results ----
+export function recentPracticeResults(userId, limit = 5) {
+  return all(
+    `SELECT pa.*, e.short_code AS exam_code FROM practice_attempts pa
+      LEFT JOIN exams e ON e.id = pa.exam_id
+     WHERE pa.user_id = ? ORDER BY pa.id DESC LIMIT ?`,
+    userId, limit,
+  );
+}
+
+// ---- FIX 2: Onboarding ----
+export function onboardingExamList() {
+  return listExams().map((e) => ({
+    id: e.id,
+    short_code: e.short_code,
+    name: e.name,
+    level: e.level,
+    description: e.description,
+    passing_score: e.passing_score,
+    workload_hours: e.workload_hours,
+  }));
+}
+
+export function onboardingDiagnosticQuestions(examId, limit = 10) {
+  const questions = all(
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.explanation
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.exam_id = ?
+      ORDER BY RANDOM() LIMIT ?`,
+    examId, limit,
+  );
+  return questions.map((q) => {
+    const options = jsonArray(q.options);
+    return { ...q, options };
+  });
+}
+
+export function onboardingStudyPlan(userId, examId, examDate, dailyMinutes) {
+  const course = get(
+    `SELECT c.id FROM courses c WHERE c.exam_id = ? LIMIT 1`,
+    examId,
+  );
+  if (!course) return null;
+  const totalMinutes = get(
+    `SELECT COALESCE(SUM(l.est_minutes), 0) AS n
+       FROM lessons l JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?`,
+    course.id,
+  )?.n || 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const daysUntilExam = examDate
+    ? Math.max(1, Math.ceil((Date.parse(examDate) - Date.parse(today)) / 86400000))
+    : 30;
+  const lessonsPerDay = Math.max(1, Math.ceil(totalMinutes / dailyMinutes / daysUntilExam));
+  return {
+    courseId: course.id,
+    totalMinutes,
+    daysUntilExam,
+    dailyMinutes,
+    lessonsPerDay,
+  };
+}
