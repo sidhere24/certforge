@@ -85,6 +85,36 @@ try {
   Write-Host "Watchdog registration failed: $($_.Exception.Message.Trim())"
 }
 
+# 7b. Auto-save: commit code changes and snapshot the database every 5 minutes.
+#     Change-detecting, so when nothing has changed it exits almost immediately.
+#     Without this, a fresh clone would have the server and the watchdog but no
+#     saving, which is the one thing the user asked never to have to think about.
+$asTask   = 'CertForgeAutoSave'
+$asScript = Join-Path $proj 'tools\autosave.mjs'
+Stop-ScheduledTask       -TaskName $asTask -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName $asTask -Confirm:$false -ErrorAction SilentlyContinue
+
+$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
+if (-not $nodeExe) { $nodeExe = 'C:\Program Files\nodejs\node.exe' }
+
+$asAction = New-ScheduledTaskAction -Execute 'powershell.exe' `
+  -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "& ''{0}'' ''{1}''"' -f $nodeExe, $asScript) `
+  -WorkingDirectory $proj
+
+$asTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
+$asTrigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) `
+  -RepetitionInterval (New-TimeSpan -Minutes 5) `
+  -RepetitionDuration (New-TimeSpan -Days 3650)).Repetition
+
+try {
+  Register-ScheduledTask -TaskName $asTask -Action $asAction -Trigger $asTrigger `
+    -Settings $wdSettings -Description 'CertForge LMS auto-save (commits code, snapshots the database)' -Force | Out-Null
+  $rep = (Get-ScheduledTask -TaskName $asTask).Triggers[0].Repetition.Interval
+  Write-Host "Registered auto-save task '$asTask' (every 5 minutes; interval readback: $rep)."
+} catch {
+  Write-Host "Auto-save registration failed: $($_.Exception.Message.Trim())"
+}
+
 # 8. Remove any duplicate startup-folder shortcut so only one instance can start.
 $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\CertForgeLMS.lnk'
 if (Test-Path $lnk) { Remove-Item $lnk -Force; Write-Host "Removed duplicate startup shortcut." }
