@@ -315,6 +315,7 @@ incoming/                 material produced outside the repo, awaiting conversio
 research/                 one research record per exam: outline, topic frequency, sources
 docs/
   CONTENT_FORMAT.md       the import contract + what the validator enforces
+  AGENT_CONTENT_RUN.md  unattended build prompt for an OpenCode agent (runner or browser mode)
   AI_CONTENT_PROMPT.md    the copy-paste prompt for one exam (generate, repair)
   EXAM_AFTER_EXAM_PROMPT.md  the chat campaign: exam after exam, one word per turn
   KNOWLEDGE_BANK_PROMPT.md  the campaign prompt for every exam, Gemini + generic
