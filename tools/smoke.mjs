@@ -5,6 +5,11 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Imported so the checks can ask the app's own read model what should be on the page,
+// rather than restating the rule here and drifting from it. Importing src/db.js only
+// defines where the database is; it does not open one until a query runs.
+import { domainReadiness, enrollmentsFor, listCourses } from '../src/queries.js';
+
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const DB_PATH = path.resolve('data/lms.db');
@@ -250,7 +255,19 @@ check('POST flashcard review', r.status === 200 && r.text.includes('"ok":true'))
 // --- insights + study core ---
 r = await req('GET', '/progress');
 check('insights page renders', r.status === 200 && r.text.includes('Insights'));
-check('insights shows domain readiness', r.text.includes('Domain readiness') && r.text.includes('Domain'));
+// The domain-readiness panel is rendered only when the learner's primary course has a
+// domain whose section keys match that course's lessons. Only 5 of the 53 exams have
+// exam_domains rows at all, so asserting the heading on its own failed roughly one run
+// in three. Ask the app's own functions what the page should do, so the test cannot
+// drift from the rule it is checking.
+{
+  const user = (() => { const d = db(); try { return d.prepare('SELECT id FROM users WHERE email = ?').get(email); } finally { d.close(); } })();
+  const enrolled = user ? enrollmentsFor(user.id) : [];
+  const primary = enrolled[0] || listCourses()[0] || null;
+  const expected = user && primary ? domainReadiness(user.id, primary.id).length : 0;
+  check(`insights ${expected ? 'shows' : 'correctly omits'} domain readiness (${primary ? primary.title.slice(0, 34) : 'no course'}, ${expected} mapped domain(s))`,
+    expected > 0 ? r.text.includes('Domain readiness') : !r.text.includes('Domain readiness'));
+}
 check('insights shows the habit matrix', r.text.includes('Daily habits'));
 
 r = await req('GET', '/');
@@ -359,15 +376,31 @@ check('the next draw holds back what was already seen', reused < 10, `reused ${r
 r = await req('GET', '/courses/sc-200-security-operations-analyst');
 check('SC-200 course page renders', r.status === 200 && r.text.includes('Sentinel'));
 
+const sc900Id = (() => {
+  const d = db();
+  try { return d.prepare('SELECT id FROM courses WHERE slug = ?').get('sc-900-security-compliance-identity-fundamentals')?.id ?? null; } finally { d.close(); }
+})();
+
+// Enrol in SC-900 so it is the learner's most recent course, then check that the readiness
+// panel really does appear. SC-900 is one of only three courses whose lessons map onto
+// exam_domains, so this is the positive half of the check made earlier on /progress; without
+// it that earlier check would pass even if the panel never rendered for anyone.
+r = await req('POST', `/courses/${sc900Id}/enroll`, { form: { next: '/progress' } });
+check('enrolling in the SC-900 course succeeds', r.status === 303);
+
 r = await req('GET', '/progress');
 {
   const d = db();
   const n900 = d.prepare("SELECT COUNT(*) AS n FROM exam_domains WHERE exam_id = 'SC-900'").get().n;
   const n200 = d.prepare("SELECT COUNT(*) AS n FROM exam_domains WHERE exam_id = 'SC-200'").get().n;
   const k900 = d.prepare("SELECT COUNT(*) AS n FROM lessons l JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id WHERE c.slug = 'sc-900-security-compliance-identity-fundamentals' AND l.source_key IS NOT NULL").get().n;
+  const user = d.prepare('SELECT id FROM users WHERE email = ?').get(email);
   d.close();
   check('SC-900 + SC-200 domains are seeded', n900 === 4 && n200 === 4, `SC-900:${n900} SC-200:${n200}`);
   check('authored lessons carry source keys', k900 === 12, `got ${k900}`);
+  const mapped = user ? domainReadiness(user.id, sc900Id).length : 0;
+  check(`insights shows domain readiness for SC-900 (${mapped} mapped domain(s))`,
+    mapped > 0 && r.text.includes('Domain readiness'), `mapped=${mapped}`);
 }
 
 // --- admin ---

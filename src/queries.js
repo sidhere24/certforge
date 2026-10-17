@@ -212,7 +212,12 @@ export function enrollmentsFor(userId) {
     `SELECT c.*, e.short_code AS exam_code, en.created_at AS enrolled_at
        FROM enrollments en JOIN courses c ON c.id = en.course_id
        LEFT JOIN exams e ON e.id = c.exam_id
-      WHERE en.user_id = ? ORDER BY en.created_at DESC`,
+      WHERE en.user_id = ?
+      -- created_at has one-second resolution, and the Insights page treats the first row
+      -- as "your primary course". Without an id tiebreak, two enrollments made in the
+      -- same second come back in an arbitrary order, so that page could show one course
+      -- on one load and a different course on the next.
+      ORDER BY en.created_at DESC, en.id DESC`,
     userId,
   );
 }

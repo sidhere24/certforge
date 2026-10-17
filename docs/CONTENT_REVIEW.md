@@ -207,3 +207,41 @@ while this review was running.
   questions.
 * Whether the content agent's in-flight work (SAP-C02 was written while I measured) is
   finished.
+
+---
+
+## 10. Domain mapping: measured coverage (added 2026-10-17)
+
+`exam_domains` is the table behind the **Domain readiness** panel on Insights. It had
+never been counted, and the count changes what the panel means:
+
+| Measurement | Value |
+|---|---|
+| exams in the database | 53 |
+| exams with any `exam_domains` row | **5** — MS-102, SC-200, SC-300, SC-500, SC-900 |
+| `exam_domains` rows | 20 |
+| rows carrying a `weight` | **0** |
+| courses whose lessons actually map onto a domain | **3 of 53** — ALL suite (12 domains), SC-200 (4), SC-900 (4) |
+
+`domainReadiness()` matches a domain to a course by comparing the domain's `sections`
+(a list of study-plan keys such as `d1s1`) with the course's `lessons.source_key`. A
+domain that matches nothing is dropped, and the panel is not rendered at all when the
+list is empty. So for **50 of 53 courses the panel is correctly absent**, not broken.
+
+Three exams have domain rows that their own course cannot reach:
+
+* **SC-300** — its domains reference master-course section keys (`d1s1`, `d2s1`, …) while
+  the SC-300 lessons were imported with `source_key` NULL, so nothing lines up.
+* **MS-102** and **SC-500** — same shape: rows exist, the course's lessons do not carry
+  the keys the rows name.
+
+The ALL suite course maps 12 domains because its lessons keep the master section keys,
+which is why readiness appears there and on SC-200/SC-900 and nowhere else.
+
+**Not fixed here**, because it is a content-mapping decision rather than a bug with one
+right answer: either the sections in `exam_domains` are re-pointed at the keys the
+course's lessons actually have, or the lessons are given the keys the domains name. The
+second is what the seed files control; the first is what a reseed would do. Until then,
+readiness is a working feature with three courses of data behind it, and `weight` is
+unused — nothing reads it.
+
