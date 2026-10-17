@@ -22,7 +22,9 @@ export function registerStudyRoutes(router) {
     const prefs = getPrefs(user.id);
     const url = new URL(req.url, 'http://localhost');
 
-    const themeCards = themes().map((t) => {
+    // Present 5 primary designs as selectable themes (instead of just color changes on fixed Studio 6)
+    const primaryThemeCount = 5;
+    const themeCards = themes().slice(0, primaryThemeCount).map((t) => {
       const swatches = (t.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
       return `<div class="skin-option${prefs.theme === t.id ? ' is-selected' : ''}">
         <label><input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}> ${escapeHtml(t.name)}</label>
