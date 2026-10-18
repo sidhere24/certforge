@@ -132,6 +132,25 @@ manage Microsoft Entra identity and access (25–30%), 3 = Manage security and t
 by using Microsoft Defender XDR (30–35%), 4 = Manage compliance by using Microsoft
 Purview (10–15%).
 
+## SC-500 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Secure access to resources by using Microsoft Entra ID | done | 30 |
+| 1.2 | Secure secrets and keys by using Azure Key Vault | done | 30 |
+| 1.3 | Implement governance to enforce security and regulatory compliance | done | 30 |
+| 2.1 | Implement security for storage accounts | done | 30 |
+| 2.2 | Implement security for databases | done | 29 (1 deduped vs an earlier exam) |
+| 2.3 | Implement security for Azure network services | done | 30 |
+| 3.1 | Implement security for AI | done | 29 (1 deduped vs an earlier exam) |
+| 3.2 | Implement security for servers and virtual machines | done | 30 |
+| 3.3 | Implement security for application platform services | done | 31 |
+| 4.1 | Manage security posture by using Defender for Cloud | done | 30 |
+| 4.2 | Implement activity and event collection in Microsoft Sentinel | done | 30 |
+| 4.3 | Implement Microsoft Security Copilot | done | 35 |
+
+Modules: 1 = Manage identity, access, and governance (20–25%), 2 = Secure storage, databases, and networking (25–30%), 3 = Secure compute (20–25%), 4 = Manage and monitor security posture (20–25%).
+
 ## Queue
 
 `data/content-queue.json` lists 52 exams; 0 are marked built in
