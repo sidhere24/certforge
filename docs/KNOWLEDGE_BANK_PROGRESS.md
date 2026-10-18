@@ -10,11 +10,13 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **MS-721** (Microsoft 365 Collaboration Communications Systems Engineer), in progress.
-- **MB-230 is complete**: 10 lessons, 317 questions, validator 0 errors / 0 warnings.
-- **MS-700 is complete**: 12 lessons, 360 questions, validator 0 errors / 0 warnings.
-- MS-721 lessons in the file: 1.1. Still generating: 2.1, 3.1, 3.2, 3.3, 4.1, 4.2.
-- Next exam after MS-721: **SC-100** (objective list captured).
+- Current exam: **SC-100** (Microsoft Cybersecurity Architect), in progress.
+- **MB-230 complete**: 10 lessons, 317 questions (0 errors, 0 warnings).
+- **MS-700 complete**: 12 lessons, 360 questions (0 errors, 0 warnings).
+- **MS-721 complete**: 7 lessons, 208 questions (0 errors, 0 warnings).
+- Combined gate: 885 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json`.
+- Next exam after SC-100: objectives already captured for MD-102 and MS-102.
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -50,6 +52,18 @@ experience and routing (25–30%), 3 = Extend Customer Service (15–20%).
 | 3.2 | Manage phone numbers and services for Teams Phone | done | 30 |
 | 4.1 | Monitor and report on Teams | done | 30 |
 | 4.2 | Troubleshoot audio, video, and client issues | done | 30 |
+
+## MS-721 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Plan Teams meetings | done | 30 |
+| 2.1 | Configure and manage meetings, webinars, and town halls | done | 30 |
+| 3.1 | Plan Teams Phone and PSTN connectivity | done | 30 |
+| 3.2 | Design call flows | done | 29 (1 deduped vs MS-700) |
+| 3.3 | Plan and design Direct Routing | done | 30 |
+| 4.1 | Plan Teams Rooms and device solutions | done | 30 |
+| 4.2 | Manage Teams Rooms and devices | done | 29 (1 deduped vs MS-700) |
 
 ## Queue
 
