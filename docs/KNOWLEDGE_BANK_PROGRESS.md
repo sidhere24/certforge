@@ -10,15 +10,16 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **MS-102** (Microsoft 365 Certified: Administrator Expert), in progress.
+- Current exam: **SC-500** (Microsoft Certified: Cloud and AI Security Engineer Associate), in progress.
 - **MB-230 complete**: 10 lessons, 317 questions.
 - **MS-700 complete**: 12 lessons, 360 questions.
 - **MS-721 complete**: 7 lessons, 208 questions.
 - **SC-100 complete**: 9 lessons, 270 questions.
 - **MD-102 complete**: 13 lessons, 390 questions.
-- Combined gate: 1,545 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json`.
-- Next exam after MS-102: see `data/content-queue.json`.
+- **MS-102 complete**: 12 lessons, 359 questions.
+- Combined gate: 1,904 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json`.
+- Next exam: **SC-500** (see `data/content-queue.json`), then SC-401, AZ-900, SC-200, SC-300, SC-900, …
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -108,22 +109,22 @@ Modules: 1 = Prepare infrastructure for devices (20–25%), 2 = Manage and maint
 devices (25–30%), 3 = Protect devices (15–20%), 4 = Manage and secure applications
 (15–20%), 5 = Optimize endpoint operations (10–15%).
 
-## MS-102 roadmap (maps 1:1 to the skills measured, 4 domains) — IN PROGRESS
+## MS-102 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
 
 | Lesson | Official objective | Status | Questions |
 |---|---|---|---|
-| 1.1 | Implement and manage a Microsoft 365 tenant | drafting | – |
-| 1.2 | Manage users and groups | drafting | – |
-| 1.3 | Manage roles and role groups | drafting | – |
-| 2.1 | Implement and manage identity synchronization | drafting | – |
-| 2.2 | Implement and manage authentication | drafting | – |
-| 2.3 | Implement and manage secure access | drafting | – |
-| 3.1 | Review and respond to security reports and alerts in Defender XDR | drafting | – |
-| 3.2 | Implement and manage email and collaboration protection (Defender for Office 365) | drafting | – |
-| 3.3 | Implement and manage endpoint protection (Defender for Endpoint) | drafting | – |
-| 3.4 | Implement and manage Microsoft Defender for Cloud Apps | drafting | – |
-| 4.1 | Implement Purview information protection and data lifecycle management | drafting | – |
-| 4.2 | Implement Purview data loss prevention | drafting | – |
+| 1.1 | Implement and manage a Microsoft 365 tenant | done | 30 |
+| 1.2 | Manage users and groups | done | 30 |
+| 1.3 | Manage roles and role groups | done | 30 |
+| 2.1 | Implement and manage identity synchronization | done | 30 |
+| 2.2 | Implement and manage authentication | done | 30 |
+| 2.3 | Implement and manage secure access | done | 30 |
+| 3.1 | Review and respond to security reports and alerts in Defender XDR | done | 30 |
+| 3.2 | Implement and manage email and collaboration protection (Defender for Office 365) | done | 30 |
+| 3.3 | Implement and manage endpoint protection (Defender for Endpoint) | done | 30 |
+| 3.4 | Implement and manage Microsoft Defender for Cloud Apps | done | 30 |
+| 4.1 | Implement Purview information protection and data lifecycle management | done | 29 (1 deduped vs an earlier exam) |
+| 4.2 | Implement Purview data loss prevention | done | 30 |
 
 Modules: 1 = Deploy and manage a Microsoft 365 tenant (25–30%), 2 = Implement and
 manage Microsoft Entra identity and access (25–30%), 3 = Manage security and threats
