@@ -68,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCatalog();
   setupLessonNotes();
   setupWidgetToggles();
+  setupReferral();
   setupSessionCountdown();
   setupSwipeGestures();
 });
@@ -550,6 +551,40 @@ function setupWidgetToggles() {
       // Save preference
       await postJson('/settings/widgets', { [widget]: !isOff });
     });
+  });
+}
+
+// ---- referral code: mint on first use, copy after that ----
+function setupReferral() {
+  const btn = document.getElementById('referral-generate');
+  const input = document.getElementById('referral-code');
+  if (!btn || !input) return;
+  const note = document.getElementById('referral-note');
+
+  btn.addEventListener('click', async () => {
+    // A code already on screen means the useful action is to copy it.
+    if (input.value) {
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast('Referral code copied.');
+      } catch {
+        input.select();
+        toast('Press Ctrl+C to copy your code.');
+      }
+      return;
+    }
+
+    btn.disabled = true;
+    const data = await postJson('/settings/referral', {});
+    btn.disabled = false;
+    if (data.ok && data.code) {
+      input.value = data.code;
+      btn.textContent = 'Copy code';
+      if (note) note.textContent = '0 uses so far.';
+      toast('Your referral code is ready.');
+    } else {
+      toast(data.error || 'Could not create a code.');
+    }
   });
 }
 
