@@ -38,11 +38,14 @@
 //  Providers:
 //      --provider gemini   (default)  needs GEMINI_API_KEY
 //      --provider openai               needs OPENAI_API_KEY and OPENAI_BASE_URL
+//      --provider openrouter           needs OPENROUTER_API_KEY; any OpenRouter chat
+//                                      model, open-weight by default (deepseek-v4-pro)
 //
 //  Nothing is imported into the database unless you pass --import.
 // ===========================================================================
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -77,7 +80,11 @@ function arg(name, fallback) {
 }
 
 const provider = String(arg('provider', process.env.GENERATE_PROVIDER || 'gemini')).toLowerCase();
-const model = String(arg('model', process.env.GENERATE_MODEL || (provider === 'gemini' ? 'gemini-2.5-pro' : 'gpt-4o')));
+// Free-tier default: a :free model costs nothing (this key allows 50 free requests a
+// day). Pass --model deepseek/deepseek-v4-pro once the account has credits for higher
+// quality; nothing else changes.
+const DEFAULT_MODELS = { gemini: 'gemini-2.5-pro', openrouter: 'nvidia/nemotron-3-ultra-550b-a55b:free', openai: 'gpt-4o' };
+const model = String(arg('model', process.env.GENERATE_MODEL || DEFAULT_MODELS[provider] || 'gpt-4o'));
 const maxBatches = Number(arg('max-batches', 120));
 const resume = Boolean(arg('resume', false));
 const doImport = Boolean(arg('import', false));
@@ -336,11 +343,51 @@ async function callOpenAI(history) {
   return out;
 }
 
+// The key normally comes from the environment. An unattended or scheduled run may
+// not inherit the user environment, so fall back to a small file kept OUTSIDE the
+// repository (never committed) at ~/.certforge/openrouter.key.
+function openRouterKey() {
+  const fromEnv = String(process.env.OPENROUTER_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    return String(fs.readFileSync(path.join(os.homedir(), '.certforge', 'openrouter.key'), 'utf8')).trim();
+  } catch {
+    return '';
+  }
+}
+
+async function callOpenRouter(history) {
+  const key = openRouterKey();
+  if (!key) throw new Error('OPENROUTER_API_KEY is not set (environment or ~/.certforge/openrouter.key)');
+  const base = (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+  // OpenRouter speaks the same chat-completions shape as OpenAI. The HTTP-Referer
+  // and X-Title headers are optional attribution, not required for the call.
+  const body = { model, messages: history, temperature, max_tokens: maxOutputTokens };
+  const res = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${key}`,
+      'HTTP-Referer': process.env.OPENROUTER_SITE_URL || 'https://github.com/sidhere24/certforge',
+      'X-Title': process.env.OPENROUTER_SITE_NAME || 'CertForge knowledge bank',
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new HttpError(res.status, text.slice(0, 400));
+  const data = JSON.parse(text);
+  const out = data?.choices?.[0]?.message?.content || '';
+  if (!out) throw new Error('empty response: ' + JSON.stringify(data).slice(0, 300));
+  return out;
+}
+
 class HttpError extends Error {
   constructor(status, body) { super(`HTTP ${status}: ${body}`); this.status = status; }
 }
 
-const callModel = provider === 'gemini' ? callGemini : callOpenAI;
+const callModel = provider === 'gemini' ? callGemini
+  : provider === 'openrouter' ? callOpenRouter
+  : callOpenAI;
 
 // --- waiting for tokens to come back ---------------------------------------
 
