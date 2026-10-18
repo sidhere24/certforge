@@ -10,13 +10,14 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **SC-100** (Microsoft Cybersecurity Architect), in progress.
-- **MB-230 complete**: 10 lessons, 317 questions (0 errors, 0 warnings).
-- **MS-700 complete**: 12 lessons, 360 questions (0 errors, 0 warnings).
-- **MS-721 complete**: 7 lessons, 208 questions (0 errors, 0 warnings).
-- Combined gate: 885 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json`.
-- Next exam after SC-100: objectives already captured for MD-102 and MS-102.
+- Current exam: **MD-102** (Microsoft 365 Certified: Endpoint Administrator), in progress.
+- **MB-230 complete**: 10 lessons, 317 questions.
+- **MS-700 complete**: 12 lessons, 360 questions.
+- **MS-721 complete**: 7 lessons, 208 questions.
+- **SC-100 complete**: 9 lessons, 270 questions.
+- Combined gate: 1,155 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json`.
+- Next exam after MD-102: **MS-102** (objectives already captured).
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -64,6 +65,25 @@ experience and routing (25–30%), 3 = Extend Customer Service (15–20%).
 | 3.3 | Plan and design Direct Routing | done | 30 |
 | 4.1 | Plan Teams Rooms and device solutions | done | 30 |
 | 4.2 | Manage Teams Rooms and devices | done | 29 (1 deduped vs MS-700) |
+
+## SC-100 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Design a security strategy and architecture baseline | done | 30 |
+| 1.2 | Design resiliency and continuity against ransomware | done | 30 |
+| 2.1 | Design security operations | done | 30 |
+| 2.2 | Design identity and access security | done | 30 |
+| 2.3 | Design compliance and data governance | done | 30 |
+| 3.1 | Design network and infrastructure security | done | 30 |
+| 3.2 | Design security for compute, storage, and hybrid and multicloud | done | 30 |
+| 4.1 | Design application and DevOps security | done | 30 |
+| 4.2 | Design data security and protection | done | 30 |
+
+Modules: 1 = Design solutions that align with security best practices and priorities
+(20–25%), 2 = Design security operations, identity, and compliance capabilities
+(25–30%), 3 = Design security solutions for infrastructure (25–30%), 4 = Design
+security solutions for applications and data (20–25%).
 
 ## Queue
 
