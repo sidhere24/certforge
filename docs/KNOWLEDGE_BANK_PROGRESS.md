@@ -108,6 +108,28 @@ Modules: 1 = Prepare infrastructure for devices (20–25%), 2 = Manage and maint
 devices (25–30%), 3 = Protect devices (15–20%), 4 = Manage and secure applications
 (15–20%), 5 = Optimize endpoint operations (10–15%).
 
+## MS-102 roadmap (maps 1:1 to the skills measured, 4 domains) — IN PROGRESS
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Implement and manage a Microsoft 365 tenant | drafting | – |
+| 1.2 | Manage users and groups | drafting | – |
+| 1.3 | Manage roles and role groups | drafting | – |
+| 2.1 | Implement and manage identity synchronization | drafting | – |
+| 2.2 | Implement and manage authentication | drafting | – |
+| 2.3 | Implement and manage secure access | drafting | – |
+| 3.1 | Review and respond to security reports and alerts in Defender XDR | drafting | – |
+| 3.2 | Implement and manage email and collaboration protection (Defender for Office 365) | drafting | – |
+| 3.3 | Implement and manage endpoint protection (Defender for Endpoint) | drafting | – |
+| 3.4 | Implement and manage Microsoft Defender for Cloud Apps | drafting | – |
+| 4.1 | Implement Purview information protection and data lifecycle management | drafting | – |
+| 4.2 | Implement Purview data loss prevention | drafting | – |
+
+Modules: 1 = Deploy and manage a Microsoft 365 tenant (25–30%), 2 = Implement and
+manage Microsoft Entra identity and access (25–30%), 3 = Manage security and threats
+by using Microsoft Defender XDR (30–35%), 4 = Manage compliance by using Microsoft
+Purview (10–15%).
+
 ## Queue
 
 `data/content-queue.json` lists 52 exams; 0 are marked built in
