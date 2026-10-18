@@ -3066,6 +3066,620 @@
               "source": "Microsoft Learn: Security for Azure SQL databases"
             }
           ]
+        },
+        {
+          "title": "2.3 Implement security for Azure network services",
+          "overview": "This lesson covers the controls Azure gives you for securing virtual networks, VPNs, and private platform access: network security groups, application security groups, Azure Virtual Network Manager, Virtual WAN, private endpoints, Azure Firewall, and Network Watcher. You learn which control belongs where, which one wins when two policies disagree, and how to prove what is actually in force. Every fact comes from the lesson fact sheet, so the mental model maps directly onto what the exam asks.",
+          "content": "## In one line\nAzure network security is layered: NSGs and ASGs filter traffic locally, Azure Virtual Network Manager enforces a central baseline, Azure Firewall inspects what flows through the hub, private endpoints keep PaaS traffic on the private network, and Network Watcher shows which rule really applied.\n\n## Why this exists\nVirtual networks, VPN connections, and platform-as-a-service resources each expose a different surface, so no single control covers them all. Microsoft therefore splits the job: something filters traffic, something centralises policy, something keeps traffic private, and something proves the outcome. The exam tests which control belongs where, and which policy wins when two of them disagree.\n\n## The mental model\nThink in four layers, in this order:\n\n1. **Local filtering** - a network security group on a subnet or a network interface, with application security groups keeping the rules readable.\n2. **Central policy** - Azure Virtual Network Manager network groups with a security configuration, whose security admin rules outrank the local NSG rules.\n3. **Inspection and privacy** - Azure Firewall in the hub with NAT, network, and application rules, plus private endpoints and Private Link services for private access.\n4. **Verification** - Network Watcher, whose effective security rules show the rule that actually permits or denies traffic.\n\nWhen two controls collide, remember the single precedence fact: a security admin rule takes precedence over the NSG rules on the virtual networks in scope.\n\n## Everything you need to know, in order\n1. A network security group filters network traffic with inbound and outbound security rules, each with a priority, a source and destination, a port and protocol, and an allow or deny action.\n2. The lowest-numbered matching rule wins.\n3. NSGs are associated with a subnet or a network interface, and only the rules that apply to the traffic are evaluated.\n4. An application security group groups network interfaces so an NSG rule can name the group as source or destination instead of listing IP addresses, which keeps rules readable and avoids rule churn when addresses change.\n5. Azure Virtual Network Manager centrally manages virtual networks across subscriptions with network groups that define which virtual networks are in scope, including membership populated dynamically.\n6. A security configuration applies security admin rules centrally to enforce, audit, or allow traffic.\n7. A security admin rule takes precedence over the NSG rules on the virtual networks - that is how an organisation enforces a baseline it cannot have overridden locally.\n8. A new virtual network is brought under the organisation baseline when it joins the network group, rather than when someone remembers to configure it.\n9. Azure Virtual WAN provides a managed hub-and-spoke networking service, and its security is implemented by securing the hub, for example routing traffic through Azure Firewall, rather than by managing each spoke connection separately.\n10. Security for VPN connections covers site-to-site, point-to-site, and ExpressRoute connections: the IPsec and IKE policy, the authentication method for the client, such as a certificate or Microsoft Entra ID for point-to-site, and the gateway configuration.\n11. Microsoft Entra Private Access provides zero-trust access to private resources by publishing internal applications as app segments and applying Conditional Access, so a user reaches a private resource without a traditional network-level VPN.\n12. A private endpoint assigns a private IP address from a virtual network to a platform-as-a-service resource, so traffic to that resource stays on the private network and public access can be disabled.\n13. Azure Private Link services extend the same idea in the other direction: an organisation publishes its own service behind a standard load balancer so consumers in other virtual networks or tenants can reach it through a private endpoint, with connection approval controlling who is allowed to connect.\n14. Private DNS zones are part of the design, because an endpoint relies on the name resolving to the private address.\n15. Azure Firewall is a managed, cloud-based network security service that protects virtual network resources with NAT rules, network rules, and application rules.\n16. Azure Firewall provides threat intelligence-based filtering that can alert on or deny traffic to and from known malicious IP addresses and domains.\n17. Azure Firewall SKUs differ in capability: higher tiers add intrusion detection and prevention and TLS inspection, so the SKU is chosen against the requirement rather than by default.\n18. Azure Network Watcher provides diagnostics that answer questions about the network, and effective security rules are evaluated with its NSG diagnostics, so the administrator sees the actual rule that permits or denies traffic, not the rule they believe should apply.\n\n## Exam traps to avoid\n- Lowest priority in Azure means the lowest number: the rule numbered lower beats the rule numbered higher when both match.\n- A security admin rule beats an NSG rule on the networks in scope; it is not the other way round.\n- An application security group is a naming convenience for NSG rules: it groups interfaces so addresses do not have to be listed, which keeps rules readable and avoids churn when addresses change.\n- Virtual WAN security is implemented by securing the hub, for example routing traffic through Azure Firewall, not by configuring every spoke connection on its own.\n- A private endpoint is for consuming Azure PaaS privately; a Private Link service is for publishing your own service behind a standard load balancer to consumers in other virtual networks or tenants.\n- Private DNS zones matter because the endpoint name must resolve to the private address; dropping them breaks the design.\n- Threat intelligence-based filtering is an Azure Firewall capability; higher firewall SKUs are what add intrusion detection and prevention and TLS inspection.\n- Effective security rules come from Network Watcher NSG diagnostics and show what is actually in force, which is not the same as the rule you believe you wrote.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/security/fundamentals/network-best-practices",
+          "doc_label": "Microsoft Learn: Security for Azure network services",
+          "est_minutes": 40,
+          "tasks": [
+            "Create a network security group with two inbound rules at different priorities, add an application security group, register two network interfaces in that group, then associate the NSG with a subnet and confirm that the rule naming the group matches traffic without any IP addresses listed.",
+            "Use Azure Network Watcher NSG diagnostics to view the effective security rules on a network interface, find the actual rule that permits or denies a test connection, and compare it with the rule you expected to apply.",
+            "Create a private endpoint for a platform-as-a-service resource in a virtual network, link the matching private DNS zone so the name resolves to the private address, disable public access to the resource, and verify traffic stays on the private network."
+          ],
+          "interview": [
+            {
+              "q": "Two policies both match the same inbound packet: an NSG rule on the subnet and a security admin rule from an Azure Virtual Network Manager security configuration. Which one wins, and why?",
+              "a": "The security admin rule wins, because a security admin rule takes precedence over the NSG rules on the virtual networks in scope. That precedence is exactly what lets an organisation enforce a centrally defined baseline that local NSG settings cannot override.",
+              "why": "Tests whether the learner knows the policy precedence between central Virtual Network Manager rules and local NSG rules."
+            },
+            {
+              "q": "Why would you group network interfaces into an application security group instead of listing IP addresses in each NSG rule?",
+              "a": "Because an application security group lets the NSG rule name the group as its source or destination, which keeps the rules readable and avoids rule churn whenever the underlying addresses change.",
+              "why": "Tests the practical purpose of application security groups rather than raw rule syntax."
+            },
+            {
+              "q": "A user needs access to an internal application from a device, and the organisation does not want a traditional network-level VPN. What do you use, and how is access controlled?",
+              "a": "You use Microsoft Entra Private Access, which publishes internal applications as app segments and applies Conditional Access, giving zero-trust access to the private resource without a network-level VPN.",
+              "why": "Tests knowledge of zero-trust private access and where Conditional Access fits."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Azure Firewall policy rule creation with rule collections",
+              "whatToShow": "The Azure Firewall policy interface showing the three rule types - NAT rules, network rules, and application rules - plus the threat intelligence-based filtering setting that alerts on or denies traffic to known malicious IP addresses and domains.",
+              "source": "https://learn.microsoft.com/en-us/azure/security/fundamentals/network-best-practices"
+            },
+            {
+              "caption": "Network Watcher effective security rules for a network interface",
+              "whatToShow": "The Network Watcher NSG diagnostics blade listing the effective security rules in priority order, with one rule highlighted as the actual rule that permits or denies the tested traffic.",
+              "source": "https://learn.microsoft.com/en-us/azure/security/fundamentals/network-best-practices"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "In a network security group, how is the winner chosen when several rules match the same traffic?",
+              "options": [
+                "The lowest-numbered priority rule wins",
+                "The most recently created rule wins",
+                "The rule with the narrowest port wins",
+                "The first rule alphabetically by name wins"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Each NSG rule carries a priority, and the lowest-numbered matching rule wins, so evaluation order is decided by the priority number rather than by creation date, port width, or name.",
+              "optionReasons": [
+                "Correct: priority decides, and the lowest-numbered matching rule wins",
+                "Wrong: creation time plays no part in NSG evaluation",
+                "Wrong: port range size does not break a tie between matching rules",
+                "Wrong: rule names have no role in the order rules are applied"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "A network security group is associated with which two kinds of Azure network objects?",
+              "options": [
+                "A virtual network and a public IP address",
+                "A subnet and a network interface",
+                "A load balancer and a firewall",
+                "A DNS zone and a peering link"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "NSGs are associated with a subnet or a network interface, and once attached only the rules that apply to the traffic are evaluated.",
+              "optionReasons": [
+                "Wrong: a virtual network or public IP address is not listed as an NSG association target",
+                "Correct: an NSG attaches to a subnet or to a network interface",
+                "Wrong: a load balancer or firewall is not where an NSG is associated",
+                "Wrong: a DNS zone or peering link is not an NSG association target"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What does an application security group allow an NSG rule to do?",
+              "options": [
+                "Evaluate only the rules that apply to the traffic",
+                "Take the lowest priority number automatically",
+                "Name a group of interfaces instead of listing IP addresses",
+                "Attach the NSG to a subnet without configuration"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "An application security group groups network interfaces so an NSG rule can name the group as source or destination instead of listing IP addresses, which keeps rules readable and avoids churn when addresses change.",
+              "optionReasons": [
+                "Wrong: selective evaluation is a property of NSG attachment, not of application security groups",
+                "Wrong: an application security group does not change the priority number of a rule",
+                "Correct: the rule names the group rather than listing individual IP addresses",
+                "Wrong: subnet attachment of an NSG is configured separately from any group"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What does a private endpoint assign to a platform-as-a-service resource?",
+              "options": [
+                "A public IP address with restricted routing",
+                "A dedicated ExpressRoute circuit",
+                "A new subnet reserved for Azure",
+                "A private IP address from a virtual network"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "A private endpoint assigns a private IP address from a virtual network to the PaaS resource, so traffic stays on the private network and public access can be disabled.",
+              "optionReasons": [
+                "Wrong: the design moves traffic away from public addressing rather than adding one",
+                "Wrong: an ExpressRoute circuit is a connectivity option, not what an endpoint assigns",
+                "Wrong: an endpoint uses addressing in an existing virtual network, not a reserved subnet",
+                "Correct: the endpoint takes a private IP address from a virtual network"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Which set lists the three rule types Azure Firewall uses to protect virtual network resources?",
+              "options": [
+                "NAT rules, network rules, application rules",
+                "Priority rules, port rules, protocol rules",
+                "Subnet rules, interface rules, peering rules",
+                "Application rules, DNS rules, routing rules"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Azure Firewall protects virtual network resources with NAT rules, network rules, and application rules.",
+              "optionReasons": [
+                "Correct: the three Azure Firewall rule types are NAT, network, and application rules",
+                "Wrong: priority and port are attributes of NSG rules, not Azure Firewall rule types",
+                "Wrong: subnet and interface concepts belong to NSG association, not firewall rule types",
+                "Wrong: DNS and routing are not among the three firewall rule types"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What does threat intelligence-based filtering in Azure Firewall do?",
+              "options": [
+                "Audits NSG rules across every subnet in a subscription",
+                "Alerts on or denies traffic to known malicious addresses",
+                "Resolves private names to their internal addresses",
+                "Groups network interfaces so rules stay readable"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Threat intelligence-based filtering can alert on or deny traffic to and from known malicious IP addresses and domains.",
+              "optionReasons": [
+                "Wrong: auditing NSG rules is not the job of threat intelligence filtering",
+                "Correct: it alerts on or denies traffic to and from known malicious IP addresses and domains",
+                "Wrong: name resolution to private addresses is handled by private DNS zones",
+                "Wrong: grouping interfaces is the purpose of an application security group"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Which Network Watcher capability shows the actual rule that permits or denies a packet?",
+              "options": [
+                "Connection monitoring between virtual networks",
+                "Topology capture for a resource group",
+                "Effective security rules evaluation",
+                "Routing diagnostics for a local gateway"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Effective security rules are evaluated with Network Watcher NSG diagnostics, so the administrator sees the actual rule that permits or denies traffic rather than the rule they believe should apply.",
+              "optionReasons": [
+                "Wrong: connection monitoring reports reachability, not the matching NSG rule",
+                "Wrong: topology capture shows layout rather than which rule matched",
+                "Correct: NSG diagnostics evaluate effective security rules to reveal the actual rule",
+                "Wrong: gateway routing checks do not report the NSG rule that decided the packet"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "In Microsoft Entra Private Access, what is published so users can reach internal applications?",
+              "options": [
+                "Site-to-site tunnels with IPsec policies",
+                "Private endpoints in every spoke network",
+                "Security admin rules on each virtual network",
+                "App segments with Conditional Access applied"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Microsoft Entra Private Access publishes internal applications as app segments and applies Conditional Access, giving zero-trust access without a traditional network-level VPN.",
+              "optionReasons": [
+                "Wrong: site-to-site tunnels with IPsec belong to VPN connection security",
+                "Wrong: private endpoints address PaaS consumption, not user access to internal apps",
+                "Wrong: security admin rules come from Azure Virtual Network Manager policy",
+                "Correct: internal applications are published as app segments with Conditional Access"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "How does a security admin rule interact with the NSG rules on the virtual networks in scope?",
+              "options": [
+                "It takes precedence over those NSG rules",
+                "It applies only in networks that have no NSG",
+                "It merges into the lowest-priority NSG rule",
+                "It runs only after every NSG rule allows traffic"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A security admin rule takes precedence over the NSG rules on the virtual networks, which is how an organisation enforces a baseline it cannot have overridden locally.",
+              "optionReasons": [
+                "Correct: a security admin rule takes precedence over the NSG rules on the networks",
+                "Wrong: the rule applies across the network group regardless of local NSG presence",
+                "Wrong: central rules do not merge into local rules; they outrank them",
+                "Wrong: the central rule is evaluated ahead of local NSG rules, not after them"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Why are private DNS zones part of a private endpoint design?",
+              "options": [
+                "They publish the service to consumers in other tenants",
+                "They let the endpoint name resolve to the private address",
+                "They replace the NSG rules on the endpoint subnet",
+                "They assign the private address from the virtual network"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Private DNS zones are part of the design because an endpoint relies on the name resolving to the private address.",
+              "optionReasons": [
+                "Wrong: cross-tenant consumption is handled by a Private Link service",
+                "Correct: the endpoint relies on the name resolving to the private address",
+                "Wrong: NSG rules on the subnet continue to apply alongside private DNS",
+                "Wrong: the private IP address is assigned by the private endpoint itself"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What is the main benefit of dynamic membership for a network group in Azure Virtual Network Manager?",
+              "options": [
+                "Local NSG rules drop to a lower priority number",
+                "Spokes stop routing traffic through the hub firewall",
+                "New virtual networks come under the baseline automatically",
+                "Private endpoints are created for every member"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "With dynamic membership, a new virtual network is brought under the organisation baseline when it joins the network group, rather than when someone remembers to configure it.",
+              "optionReasons": [
+                "Wrong: network group membership does not rewrite NSG priority numbers",
+                "Wrong: hub routing through Azure Firewall is a Virtual WAN design choice, unrelated to membership",
+                "Correct: membership brings new networks under the baseline as soon as they join",
+                "Wrong: dynamic membership does not provision private endpoints for members"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Why does using an application security group reduce maintenance on NSG rules?",
+              "options": [
+                "It blocks traffic that fails a Conditional Access check",
+                "It assigns fresh private addresses to each interface",
+                "It lowers the priority of every rule it appears in",
+                "Addresses can change while the rule still names the group"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Because the rule names the group instead of listing IP addresses, changing addresses do not force edits to the rule, which is what avoids rule churn.",
+              "optionReasons": [
+                "Wrong: Conditional Access belongs to Microsoft Entra Private Access, not to NSG rules",
+                "Wrong: a group records interfaces; it does not hand out new private addresses",
+                "Wrong: a group does not change the priority number of the rules it appears in",
+                "Correct: the rule names the group, so address changes do not force rule edits"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "In Azure Virtual WAN, where is security implemented for the hub-and-spoke design?",
+              "options": [
+                "By securing the hub, for example routing through Azure Firewall",
+                "On each spoke connection as a separate configuration",
+                "In the private DNS zone linked to the hub",
+                "Through dynamic membership of a network group"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Virtual WAN security is implemented by securing the hub, for example by routing traffic through Azure Firewall, rather than by managing each spoke connection separately.",
+              "optionReasons": [
+                "Correct: securing the hub, such as routing traffic through Azure Firewall, is the model",
+                "Wrong: managing each spoke connection separately is the approach Virtual WAN replaces",
+                "Wrong: private DNS zones support private endpoints rather than hub security",
+                "Wrong: network group membership belongs to Azure Virtual Network Manager"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Which three elements make up security for VPN connections?",
+              "options": [
+                "Peering order, subnet mask, route weight",
+                "IPsec and IKE policy, client authentication, gateway configuration",
+                "App segments, Conditional Access, private DNS",
+                "NAT rules, network rules, application rules"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Security for VPN connections covers site-to-site, point-to-site, and ExpressRoute connections through the IPsec and IKE policy, the client authentication method, and the gateway configuration.",
+              "optionReasons": [
+                "Wrong: peering order and route weight are routing concerns, not VPN security settings",
+                "Correct: IPsec and IKE policy, client authentication, and gateway configuration",
+                "Wrong: app segments and Conditional Access belong to Microsoft Entra Private Access",
+                "Wrong: those three are Azure Firewall rule types, not VPN security elements"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "How does an organisation let consumers in other virtual networks reach a service it hosts?",
+              "options": [
+                "Assign a private endpoint to each consumer load balancer",
+                "Add a security admin rule to each consumer network group",
+                "Publish it behind a standard load balancer as a Private Link service",
+                "Expose the service through threat intelligence filtering"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Azure Private Link services let an organisation publish its own service behind a standard load balancer so consumers in other virtual networks or tenants can reach it through a private endpoint, with connection approval controlling who may connect.",
+              "optionReasons": [
+                "Wrong: private endpoints sit with consumers of a service, not on their load balancers",
+                "Wrong: security admin rules govern allowed traffic, not service publication",
+                "Correct: the service is published behind a standard load balancer as a Private Link service",
+                "Wrong: threat intelligence filtering blocks known malicious traffic rather than publishing services"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What drives the choice of Azure Firewall SKU?",
+              "options": [
+                "The number of network groups in the manager",
+                "The priority of the lowest NSG rule in use",
+                "The authentication method used by point-to-site clients",
+                "Whether intrusion prevention and TLS inspection are needed"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Azure Firewall SKUs differ in capability, with higher tiers adding intrusion detection and prevention and TLS inspection, so the SKU is chosen against the requirement rather than by default.",
+              "optionReasons": [
+                "Wrong: network group count belongs to Azure Virtual Network Manager scoping",
+                "Wrong: NSG rule priority has no bearing on firewall tier selection",
+                "Wrong: point-to-site authentication is part of VPN connection security",
+                "Correct: higher tiers add intrusion detection and prevention and TLS inspection"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "When is an NSG rule considered during packet evaluation?",
+              "options": [
+                "When it applies to that traffic and direction",
+                "When its priority number is the highest in the NSG",
+                "When the packet originates from any public address",
+                "When the rule names an application security group"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "NSGs evaluate only the rules that apply to the traffic, and among the matching rules the lowest-numbered one wins.",
+              "optionReasons": [
+                "Correct: only the rules that apply to that traffic are evaluated",
+                "Wrong: the highest priority number is the weakest position in an NSG",
+                "Wrong: source address alone does not decide which rules are considered",
+                "Wrong: naming a group is optional and does not trigger evaluation"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Which approach gives a user access to a private resource without a traditional network-level VPN?",
+              "options": [
+                "A site-to-site connection with an IPsec policy",
+                "Microsoft Entra Private Access with app segments",
+                "A security admin rule on the user subnet",
+                "An application security group on the interface"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Microsoft Entra Private Access provides zero-trust access to private resources by publishing internal applications as app segments and applying Conditional Access, so the user reaches the resource without a traditional network-level VPN.",
+              "optionReasons": [
+                "Wrong: site-to-site VPN is exactly the traditional network-level approach",
+                "Correct: app segments plus Conditional Access deliver access without a network VPN",
+                "Wrong: a security admin rule controls allowed traffic, not user sign-in access",
+                "Wrong: an application security group only labels interfaces for NSG rules"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Which authentication methods does the lesson give for point-to-site VPN clients?",
+              "options": [
+                "A private endpoint or a public IP address",
+                "A network group or a security configuration",
+                "A certificate or Microsoft Entra ID",
+                "A NAT rule or an application rule"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Security for VPN connections includes the authentication method for the client, for example a certificate or Microsoft Entra ID for point-to-site.",
+              "optionReasons": [
+                "Wrong: addressing objects are not client authentication methods",
+                "Wrong: network groups and security configurations belong to Virtual Network Manager",
+                "Correct: the example methods for point-to-site are a certificate or Microsoft Entra ID",
+                "Wrong: NAT and application rules are Azure Firewall rule types"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "An organisation wants a centrally enforced baseline that takes priority over local NSG rules. Which mechanism fits?",
+              "options": [
+                "Dynamic membership of a network group",
+                "Threat intelligence filtering on the firewall",
+                "Effective security rules in Network Watcher",
+                "A security configuration with security admin rules"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A security configuration applies security admin rules centrally, and a security admin rule takes precedence over the NSG rules on the virtual networks in scope.",
+              "optionReasons": [
+                "Wrong: dynamic membership scopes which networks are included but sets no rules",
+                "Wrong: threat intelligence filtering blocks known malicious traffic rather than setting a baseline",
+                "Wrong: effective security rules report what applies instead of enforcing anything",
+                "Correct: a security configuration applies security admin rules that outrank NSG rules"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "What does a private endpoint let an organisation do to the public access of a PaaS resource?",
+              "options": [
+                "Disable it so traffic stays on the private network",
+                "Route it through Azure Firewall application rules",
+                "Audit it with effective security rules",
+                "Group it under an application security group"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A private endpoint assigns a private IP address from a virtual network to the PaaS resource, so traffic to that resource stays on the private network and public access can be disabled.",
+              "optionReasons": [
+                "Correct: traffic stays private and public access can be disabled",
+                "Wrong: firewall application rules govern outbound traffic, not PaaS public access",
+                "Wrong: effective security rules describe NSG outcomes rather than PaaS exposure",
+                "Wrong: application security groups label interfaces for NSG rules, not PaaS endpoints"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "An administrator expects an inbound rule to allow traffic, but packets are dropped. Which tool shows the rule actually in force?",
+              "options": [
+                "Azure Virtual Network Manager security configuration",
+                "Network Watcher NSG diagnostics for effective security rules",
+                "Azure Firewall threat intelligence-based filtering",
+                "Microsoft Entra Private Access app segments"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Effective security rules evaluated with Network Watcher NSG diagnostics show the actual rule that permits or denies traffic, not the rule the administrator believes should apply.",
+              "optionReasons": [
+                "Wrong: a security configuration defines central policy rather than diagnosing a packet",
+                "Correct: NSG diagnostics reveal the effective rule that decided the packet",
+                "Wrong: threat intelligence filtering blocks known malicious addresses and does not explain NSG outcomes",
+                "Wrong: app segments publish internal applications for user access, not for rule diagnosis"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Interface addresses in an NSG rule keep changing as machines are replaced. Which change most reduces maintenance?",
+              "options": [
+                "Raising the rule to the lowest priority number",
+                "Converting the rule into a security admin rule",
+                "Grouping the interfaces as an application security group",
+                "Mapping the rule to a private endpoint address"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An application security group groups interfaces so the rule names the group instead of listing IP addresses, which avoids rule churn when addresses change.",
+              "optionReasons": [
+                "Correct: naming a group of interfaces means address changes need no rule edits",
+                "Wrong: a security admin rule changes who wins a conflict, not how addresses are listed",
+                "Wrong: moving to a lower priority number changes precedence, not the address list",
+                "Wrong: private endpoints assign one private address to a PaaS resource, not to replace interface lists"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "A new subscription must inherit a traffic baseline without extra configuration steps. Which design meets the need?",
+              "options": [
+                "Attach an NSG to every new subnet by hand",
+                "Publish each service behind a standard load balancer",
+                "Enable TLS inspection on the hub firewall",
+                "Place networks in a group under a security configuration"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Network groups define which virtual networks are in scope, membership can be populated dynamically, and a security configuration applies security admin rules centrally, so a new virtual network is brought under the baseline when it joins the network group.",
+              "optionReasons": [
+                "Correct: a network group plus a security configuration applies the baseline centrally as networks join",
+                "Wrong: publishing services behind a load balancer is for consumer access, not baseline enforcement",
+                "Wrong: TLS inspection is a higher firewall tier capability, not a baseline mechanism",
+                "Wrong: manual NSG attachment is the per-network approach the design replaces"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "A partner in another tenant must reach your service privately, and you must approve who connects. Which setup matches?",
+              "options": [
+                "Your service behind a standard load balancer as a Private Link service",
+                "A private endpoint on the partner virtual network to your PaaS resource",
+                "A site-to-site VPN with certificate authentication",
+                "A network group with dynamic membership across tenants"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Azure Private Link services let an organisation publish its own service behind a standard load balancer so consumers in other virtual networks or tenants can reach it through a private endpoint, with connection approval controlling who is allowed to connect.",
+              "optionReasons": [
+                "Wrong: a private endpoint is how consumers connect, but it is not what you publish as the provider",
+                "Correct: publishing behind a standard load balancer with connection approval fits the requirement",
+                "Wrong: a site-to-site VPN is network-level connectivity, not service publication with approval",
+                "Wrong: network groups scope Virtual Network Manager policy rather than expose a service"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Leadership requires inspection of encrypted traffic and intrusion prevention. Which firewall decision matches?",
+              "options": [
+                "Choose any SKU and add threat intelligence filtering",
+                "Choose a higher SKU that adds IDPS and TLS inspection",
+                "Use application rules only at the lowest priority",
+                "Rely on NSG port rules on the workload subnet"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Azure Firewall SKUs differ in capability, and higher tiers add intrusion detection and prevention and TLS inspection, so the SKU is chosen against the requirement rather than by default.",
+              "optionReasons": [
+                "Wrong: threat intelligence filtering alerts on or denies known malicious addresses, not encrypted traffic",
+                "Correct: higher firewall tiers are what add intrusion detection and prevention plus TLS inspection",
+                "Wrong: application rules control permitted destinations and do not inspect TLS",
+                "Wrong: NSG port rules filter traffic but do not decrypt or inspect it"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Users need internal apps on their devices with no VPN client, gated by Conditional Access. Which configuration?",
+              "options": [
+                "Point-to-site VPN with Microsoft Entra ID authentication",
+                "A private endpoint for each internal application",
+                "Entra Private Access publishing app segments",
+                "A security admin rule allowing the user subnet"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Microsoft Entra Private Access publishes internal applications as app segments and applies Conditional Access, so the user reaches the private resource without a traditional network-level VPN.",
+              "optionReasons": [
+                "Correct: app segments with Conditional Access give access with no VPN client",
+                "Wrong: private endpoints address PaaS reachability from a virtual network, not user sign-in",
+                "Wrong: point-to-site VPN still installs a network-level connection on the device",
+                "Wrong: a security admin rule permits traffic flows rather than authenticating users"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "Every virtual network joining a network group must pick up a non-overridable baseline with no local setup. Which combination delivers this?",
+              "options": [
+                "Dynamic membership plus NSG rules on each interface",
+                "Security configuration plus threat intelligence filtering",
+                "App segments plus Conditional Access per virtual network",
+                "Dynamic membership plus security admin rules in a security configuration"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Dynamic membership brings a new virtual network into the network group automatically, and the security configuration applies security admin rules that take precedence over the NSG rules on those networks, so the baseline lands without local steps and cannot be overridden locally.",
+              "optionReasons": [
+                "Correct: dynamic membership scopes the networks and security admin rules outrank local NSGs",
+                "Wrong: threat intelligence filtering blocks known malicious addresses but sets no baseline",
+                "Wrong: app segments and Conditional Access govern user access, not virtual network policy",
+                "Wrong: NSG rules on interfaces are the local policy that gets overridden, not the baseline"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "A managed hub-and-spoke needs central blocking of traffic to known malicious destinations across all spokes. Which placement fits?",
+              "options": [
+                "Azure Firewall in the hub with threat intelligence filtering",
+                "An NSG on each spoke subnet with the lowest priority",
+                "A private endpoint on each spoke for the firewall",
+                "An application security group spanning every spoke"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Virtual WAN security is implemented by securing the hub, for example routing traffic through Azure Firewall, and threat intelligence-based filtering alerts on or denies traffic to and from known malicious IP addresses and domains.",
+              "optionReasons": [
+                "Wrong: a private endpoint does not inspect or block malicious destinations",
+                "Correct: hub firewall placement plus threat intelligence filtering matches both the hub model and the blocking need",
+                "Wrong: per-subnet NSGs are local rules and would repeat the policy on every spoke",
+                "Wrong: an application security group only names interfaces for NSG rules"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            },
+            {
+              "prompt": "A PaaS workload must keep traffic private, its own service must be consumable across tenants with approval, and names must resolve correctly. Which design covers all three?",
+              "options": [
+                "Private DNS zones, dynamic network groups, and app segments",
+                "A private endpoint, a Private Link service, and private DNS zones",
+                "Threat intelligence filtering, a site-to-site VPN, and NSG rules",
+                "A security configuration, TLS inspection, and effective security rules"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "A private endpoint keeps PaaS traffic on the private network with public access disabled, a Private Link service publishes your own service behind a standard load balancer with connection approval for consumers in other virtual networks or tenants, and private DNS zones make the endpoint name resolve to the private address.",
+              "optionReasons": [
+                "Wrong: dynamic membership and app segments cover scoping and rule naming, not private publication",
+                "Correct: private endpoint, Private Link service, and private DNS zones answer all three requirements",
+                "Wrong: these cover threat blocking and connectivity, not private PaaS access or name resolution",
+                "Wrong: these cover central policy and verification rather than private consumption of the service"
+              ],
+              "source": "Microsoft Learn: Security for Azure network services"
+            }
+          ]
         }
       ]
     },
@@ -3665,6 +4279,620 @@
                 "Office 365 protection secures mail and files delivery, not AI service workloads."
               ],
               "source": "Microsoft Learn: Security for AI and Microsoft Copilot"
+            }
+          ]
+        },
+        {
+          "title": "3.2 Implement security for servers and virtual machines",
+          "overview": "This lesson covers how server and VM security is implemented in Azure: disk and host encryption with platform-managed or customer-managed keys, Azure Bastion and Just-in-Time access to remove standing remote access, Azure Arc and Defender for Servers for hybrid and multicloud machines, agentless scanning, Trusted Launch, and Azure Machine Configuration.",
+          "content": "## In one line\nServer and VM security is built from four moves: encrypt the disks and the host, remove standing remote access with Bastion and JIT, extend Defender for Servers coverage to every machine with Arc and agentless scanning, and lock the platform down with Trusted Launch and Machine Configuration.\n\n## Why this exists\nVirtual machines are the most exposed compute in most estates: they hold data disks, they listen on management ports, and they run in more places than Azure alone. If a disk's storage is exposed, if RDP sits open waiting to be found, or if an on-premises server is invisible to Azure policy, the same attack works everywhere. Implementing server security means the machine is unreadable when stolen, unreachable when idle, assessed whether or not an agent can run, and kept on its intended configuration.\n\n## The mental model\nThink in layers from the outside in. First the network path: Azure Bastion carries RDP and SSH through the Azure portal over TLS, so the VM needs no public IP and no exposed management port, and Just-in-Time VM access keeps those ports locked by default, opening them only for a requested, approved, time-limited window from a source the requester specifies. Second the coverage boundary: Azure Arc projects a server that sits on-premises, in another cloud, or at the edge into Azure as an Arc-enabled resource, so Azure Policy, monitoring, and security apply to it, and those machines are onboarded to Defender for Servers so one protection plan covers every machine; where an agent cannot be deployed, the workload must not be touched, or the machine is not running, agentless scanning assesses the VM from outside the guest. Third the machine itself: Trusted Launch provides Secure Boot to block untrusted boot code, a virtual Trusted Platform Module (vTPM) for measured boot and key protection, and integrity monitoring to detect changes to the boot chain, and which of these are available depends on the security type chosen for the VM. Finally, disk encryption makes the OS and data disks unreadable if the underlying storage is exposed, with keys that are either platform-managed or customer-managed in a key vault for control of rotation and revocation, plus encryption applied at the host so data is encrypted at a layer the guest OS does not see, while Azure Machine Configuration audits and applies the organisation's configuration so a server keeps the settings it was meant to have.\n\n## Everything you need to know, in order\n1. Disk encryption makes a VM's operating system and data disks unreadable if the underlying storage is exposed.\n2. The organisation chooses who holds the key: keys can be platform-managed, or customer-managed and held in a key vault, which gives control over rotation and revocation.\n3. Encryption is also applied at the host, so data is encrypted at a layer the guest operating system does not see.\n4. Azure Bastion lets administrators reach a VM over RDP or SSH through the Azure portal over TLS.\n5. Because Bastion is used, the VM does not need a public IP address or an exposed management port.\n6. Just-in-time (JIT) VM access locks a VM's management ports by default.\n7. A port is opened only for a requested, approved, time-limited window, from a source the requester specifies.\n8. Bastion and JIT together remove standing remote access, so no management port is left open waiting to be found.\n9. Azure Arc projects a server outside Azure (on-premises, another cloud, or edge) into Azure as an Arc-enabled resource.\n10. Arc-enabled servers are then covered by Azure Policy, monitoring, and security.\n11. Servers are onboarded to Defender for Servers in Defender for Cloud, including hybrid and multicloud scenarios, so one plan covers every machine.\n12. Defender for Servers settings are configured, including vulnerability scanning and endpoint detection and response (EDR), so machines are assessed for weaknesses and monitored for attack.\n13. Agentless scanning scans VMs from outside the guest, so no agent is installed on them.\n14. Agentless scanning matters where agents cannot be deployed, where the workload must not be touched, or where a machine is not running, because it is still assessed.\n15. Trusted Launch provides Secure Boot, which blocks untrusted boot code.\n16. Trusted Launch provides a virtual Trusted Platform Module (vTPM) for measured boot and key protection.\n16. Trusted Launch provides integrity monitoring to detect changes to the boot chain.\n18. The security type of the VM is chosen to match the requirement, because the available security features depend on it.\n19. Azure Machine Configuration enforces the security configuration of Azure-managed servers by auditing and applying the organisation's configuration on the machine.\n\n## Exam traps to avoid\n- Do not confuse the two key options: platform-managed keys mean Microsoft holds them; customer-managed keys in a key vault are what give you control over rotation and revocation.\n- Bastion and JIT solve different halves of the same problem: Bastion removes the public IP and exposed port by carrying RDP/SSH over the portal; JIT keeps the ports locked and opens them only for an approved, time-limited window.\n- Agentless scanning is not a replacement for EDR: Defender for Servers configures both vulnerability scanning and EDR, while agentless scanning is the option for machines that cannot or must not run an agent.\n- Trusted Launch features are not generic: Secure Boot blocks untrusted boot code, vTPM provides measured boot and key protection, and integrity monitoring detects boot-chain changes, and all of this depends on the VM's security type.\n- Arc is the projection mechanism, not the protection plan: Arc puts the non-Azure server into Azure; onboarding to Defender for Servers is what extends the protection plan to it.\n- Azure Machine Configuration enforces settings; it is not a vulnerability scanner or an EDR agent.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-servers-introduction",
+          "doc_label": "Microsoft Learn: Security for servers and virtual machines",
+          "est_minutes": 40,
+          "tasks": [
+            "Open a test VM in Defender for Cloud, enable Just-in-Time VM access, then request and approve a two-hour RDP window from your own source IP, and confirm the management port stays locked outside that window.",
+            "Deploy an Azure Bastion instance into the VM's virtual network, remove the VM's public IP address, and start an RDP session to the VM entirely through the Azure portal over TLS.",
+            "Onboard a subscription to the Defender for Servers plan, turn on vulnerability scanning and EDR, register one on-premises server as an Arc-enabled resource, and apply an Azure Machine Configuration policy that audits a required security setting on it."
+          ],
+          "interview": [
+            {
+              "q": "How do Azure Bastion and Just-in-time VM access work together to remove standing remote access?",
+              "a": "Azure Bastion lets administrators reach a virtual machine over RDP or SSH through the Azure portal over TLS, so the machine does not need a public IP address or an exposed management port. Just-in-time VM access keeps the management ports locked by default and opens one only for a requested, approved, time-limited window from a source the requester specifies. Together, no management port is left open waiting to be found.",
+              "why": "Tests whether the candidate can distinguish the two controls and explain how they complement each other rather than treating either as a complete solution."
+            },
+            {
+              "q": "A server runs in another cloud and cannot have an agent installed. How do you still give it policy coverage and vulnerability assessment?",
+              "a": "You use Azure Arc to project the server into Azure as an Arc-enabled resource, so Azure policy, monitoring, and security apply to it, and you onboard it to Defender for Servers in Defender for Cloud so the same protection plan covers it. Because an agent cannot be deployed, agentless scanning assesses the machine from outside the guest, which also covers it while it is not running.",
+              "why": "Tests the hybrid and multicloud path: Arc for projection, Defender for Servers for the plan, and agentless scanning as the no-agent assessment option."
+            },
+            {
+              "q": "What does Trusted Launch provide, and what determines which of those features a virtual machine can use?",
+              "a": "Trusted Launch provides Secure Boot to block untrusted boot code, a virtual Trusted Platform Module (vTPM) for measured boot and key protection, and integrity monitoring to detect changes to the boot chain. The security type of the virtual machine is chosen to match the requirement, because the available security features depend on that security type.",
+              "why": "Tests recall of the three Trusted Launch components and the dependency of those features on the VM's chosen security type."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Defender for Cloud server protection plan with Just-in-time VM access enabled",
+              "whatToShow": "The Defender for Cloud workspace and server settings blade showing the plan on, with the JIT access toggle for a virtual machine enabled and the management-port policy listed as locked by default.",
+              "source": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-servers-introduction"
+            },
+            {
+              "caption": "Trusted Launch VM configuration showing Secure Boot, vTPM and integrity monitoring",
+              "whatToShow": "The virtual machine's security type set to Trusted Launch with the Secure Boot and vTPM options enabled, alongside the integrity monitoring setting that detects changes to the boot chain.",
+              "source": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-servers-introduction"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which component of Trusted Launch blocks untrusted boot code at startup?",
+              "options": [
+                "Secure Boot",
+                "vTPM attestation",
+                "Integrity monitoring",
+                "Host-layer encryption"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Secure Boot is the Trusted Launch feature that blocks untrusted boot code from running during startup.",
+              "optionReasons": [
+                "Correct: Secure Boot validates boot components and blocks untrusted boot code.",
+                "vTPM provides measured boot and key protection, not boot-code blocking.",
+                "Integrity monitoring detects changes to the boot chain after boot, it does not block code.",
+                "Host-layer encryption protects data at rest beneath the guest OS, not the boot process."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which key option gives the organisation direct control over key rotation and revocation?",
+              "options": [
+                "Platform-managed keys",
+                "Customer keys in key vault",
+                "Storage-service keys",
+                "Guest-managed keys"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Customer-managed keys held in a key vault give the organisation control over rotation and revocation of the disk encryption keys.",
+              "optionReasons": [
+                "Platform-managed keys are held by Microsoft, so rotation and revocation are not under the organisation's control.",
+                "Correct: keys the organisation manages in a key vault are rotated and revoked by the organisation.",
+                "Storage-service keys protect storage account access, they are not the disk encryption key option described.",
+                "Guest-managed keys is not the option that gives key vault based control over rotation and revocation."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "What does Azure Bastion provide so that a VM does not need a public IP address?",
+              "options": [
+                "A VPN tunnel to the subnet",
+                "A private endpoint per subnet",
+                "Portal RDP and SSH over TLS",
+                "A host-based firewall rule"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Azure Bastion lets administrators reach a VM over RDP or SSH through the Azure portal over TLS, removing the need for a public IP or an exposed management port.",
+              "optionReasons": [
+                "A VPN tunnel gives network connectivity, it does not replace a public IP for portal-based RDP and SSH.",
+                "A private endpoint exposes a PaaS service privately; it is not the remote access path for VMs.",
+                "Correct: Bastion carries RDP and SSH through the Azure portal over TLS.",
+                "A host firewall rule still requires a listening management port and a network path to reach it."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which Azure feature projects an on-premises server into Azure so Azure Policy and security apply to it?",
+              "options": [
+                "Azure Stack HCI",
+                "Azure Monitor Agent",
+                "Defender for Servers",
+                "Azure Arc"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Azure Arc projects a server outside Azure as an Arc-enabled resource, after which Azure policy, monitoring, and security apply to it.",
+              "optionReasons": [
+                "Azure Stack HCI is a hyperconverged infrastructure product, not the projection feature.",
+                "The Azure Monitor Agent collects telemetry from a machine; it does not project it into Azure.",
+                "Defender for Servers is the protection plan applied after a machine is onboarded, not the projection feature.",
+                "Correct: Azure Arc is the projection mechanism that makes a non-Azure server an Arc-enabled resource."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Just-in-time VM access keeps management ports in which default state?",
+              "options": [
+                "Locked until access is requested",
+                "Open to trusted source ranges",
+                "Closed after every sign-in",
+                "Filtered by Microsoft only"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "JIT VM access locks management ports by default; they open only for a requested, approved, time-limited window from a source the requester specifies.",
+              "optionReasons": [
+                "Correct: ports are locked by default and opened only for an approved, time-limited window.",
+                "Being open to trusted ranges at all times is the standing access that JIT removes.",
+                "Ports are not cycled closed after each sign-in; they close when the approved window ends.",
+                "JIT filtering is based on the requester's specified source, not on a Microsoft-only filter."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which Trusted Launch feature provides measured boot and key protection?",
+              "options": [
+                "Secure Boot validation",
+                "Virtual TPM",
+                "Integrity monitoring",
+                "Security type selection"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The virtual Trusted Platform Module (vTPM) in Trusted Launch provides measured boot and key protection.",
+              "optionReasons": [
+                "Secure Boot blocks untrusted boot code; it is not the measured boot and key protection component.",
+                "Correct: the vTPM supplies measured boot and key protection.",
+                "Integrity monitoring detects changes to the boot chain rather than providing key protection.",
+                "The security type is the VM setting that determines available features, not a feature itself."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which service audits and applies the organisation's configuration on Azure-managed servers?",
+              "options": [
+                "Azure Arc onboarding",
+                "Agentless scanning",
+                "Machine Configuration",
+                "JIT VM access"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Azure Machine Configuration audits and applies the organisation's configuration on the machine so a server keeps the settings it was meant to have.",
+              "optionReasons": [
+                "Azure Arc onboarding projects a server into Azure; it does not apply configuration settings.",
+                "Agentless scanning assesses vulnerabilities and exposed secrets from outside the guest.",
+                "Correct: Azure Machine Configuration audits and applies configuration on the machine.",
+                "JIT VM access manages management-port windows, it does not enforce configuration."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "What allows agentless scanning to assess a virtual machine that is turned off?",
+              "options": [
+                "An agent installed at the host layer",
+                "A guest-level log collector",
+                "A scheduled guest restart",
+                "Scanning from outside the guest"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Agentless scanning scans VMs from outside the guest, so a machine is still assessed for vulnerabilities and exposed secrets even when it is not running.",
+              "optionReasons": [
+                "Agentless scanning installs no agent at any layer of the virtual machine.",
+                "A guest-level collector could not run on a machine that is powered off.",
+                "Restarting the guest would not enable an agent-based scan and would disturb the workload.",
+                "Correct: scanning from outside the guest works regardless of the machine's power state."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Where are the Defender for Servers plans configured for both Azure and hybrid machines?",
+              "options": [
+                "Defender for Cloud",
+                "Azure Arc inventory",
+                "Key Vault policies",
+                "Network security groups"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Servers are onboarded to Defender for Servers in Defender for Cloud, including hybrid and multicloud scenarios, so the same plan covers every machine.",
+              "optionReasons": [
+                "Correct: Defender for Cloud is where servers are onboarded to Defender for Servers plans.",
+                "Arc inventory lists Arc-enabled resources; it is not where protection plans are configured.",
+                "Key Vault policies govern keys and secrets, not server protection plans.",
+                "Network security groups filter traffic; they do not host Defender plans."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Encryption applied at the host layer protects data in a way that which layer cannot see?",
+              "options": [
+                "The Azure fabric layer",
+                "The guest OS",
+                "The storage account",
+                "The key vault service"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Host-level encryption encrypts data at a layer beneath the guest, so the guest operating system does not see the unencrypted data.",
+              "optionReasons": [
+                "The Azure fabric layer sits below the host and is part of the platform that performs the encryption.",
+                "Correct: host encryption is applied at a layer the guest operating system does not see.",
+                "The storage account holds the encrypted disks; the exposure it risks is what encryption addresses.",
+                "The key vault service stores keys; it is not the layer being shielded from the data."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "An administrator wants RDP access to a VM without any management port exposed on the VM. What should be implemented?",
+              "options": [
+                "Just-in-time access alone",
+                "Agentless scanning",
+                "Azure Bastion",
+                "Machine Configuration"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Azure Bastion provides RDP and SSH through the Azure portal over TLS, so the VM needs no public IP and no exposed management port.",
+              "optionReasons": [
+                "JIT still uses the management ports; it only opens them for approved, time-limited windows.",
+                "Agentless scanning assesses a machine; it provides no interactive RDP path.",
+                "Correct: Bastion removes the need for a public IP or an exposed management port.",
+                "Machine Configuration enforces settings and does not provide remote access."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which combination removes standing remote access to a virtual machine's management ports?",
+              "options": [
+                "Bastion and agentless scanning",
+                "Arc and Machine Configuration",
+                "Secure Boot and vTPM",
+                "Bastion and JIT VM access"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Bastion removes the public IP and exposed port, and JIT keeps management ports locked by default, so together no port is left open waiting to be found.",
+              "optionReasons": [
+                "Agentless scanning assesses machines but does not manage remote access paths.",
+                "Arc and Machine Configuration cover projection and configuration enforcement, not access.",
+                "Secure Boot and vTPM are Trusted Launch boot-protection features.",
+                "Correct: Bastion plus JIT VM access is the pairing that removes standing remote access."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A workload must not be touched and an agent cannot be deployed. Which capability still assesses the machine?",
+              "options": [
+                "Agentless scanning",
+                "EDR through Defender",
+                "Guest configuration audits",
+                "JIT access windows"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Agentless scanning scans VMs from outside the guest, which is exactly the case where agents cannot be deployed or the workload must not be touched.",
+              "optionReasons": [
+                "Correct: agentless scanning assesses vulnerabilities and exposed secrets without an agent.",
+                "EDR runs through an endpoint agent, which cannot be deployed here.",
+                "Guest configuration audits execute inside the guest, touching the workload.",
+                "JIT windows manage ports; they perform no vulnerability assessment."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which Trusted Launch component detects changes to the boot chain?",
+              "options": [
+                "Secure Boot",
+                "Integrity monitoring",
+                "vTPM",
+                "Machine Configuration"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Integrity monitoring, part of Trusted Launch, detects changes to the boot chain of a virtual machine.",
+              "optionReasons": [
+                "Secure Boot blocks untrusted boot code at startup rather than detecting later changes.",
+                "Correct: integrity monitoring is the component that detects boot-chain changes.",
+                "The vTPM provides measured boot and key protection, not change detection.",
+                "Machine Configuration audits guest configuration settings, not the boot chain."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A server in another cloud needs Azure Policy and security coverage. What is projected into Azure first?",
+              "options": [
+                "A virtual network gateway",
+                "A JIT access request",
+                "An Arc-enabled server",
+                "A Bastion host instance"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Azure Arc projects the outside-Azure server into Azure as an Arc-enabled resource, which is what allows policy, monitoring, and security to apply to it.",
+              "optionReasons": [
+                "A virtual network gateway connects networks; it does not project a server into Azure.",
+                "A JIT access request opens a management port on a VM; it is unrelated to projection.",
+                "Correct: the server becomes an Arc-enabled resource projected into Azure.",
+                "A Bastion host provides portal-based RDP and SSH, not Azure resource projection."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which choice determines which security features a virtual machine can use?",
+              "options": [
+                "The VM's resource group",
+                "The chosen encryption key",
+                "The OS disk size",
+                "The VM's security type"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The security type of the virtual machine is chosen to match the requirement because the available security features depend on it.",
+              "optionReasons": [
+                "The resource group is an organisational container and does not gate security features.",
+                "The encryption key choice governs key custody, not which platform features are available.",
+                "Disk size affects capacity and performance, not the availability of security features.",
+                "Correct: the VM's security type determines which security features are available."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which pair of capabilities is configured within the Defender for Servers settings?",
+              "options": [
+                "Scanning and EDR",
+                "Bastion and JIT",
+                "Secure Boot and vTPM",
+                "Key rotation policies"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Defender for Servers settings are configured including vulnerability scanning and endpoint detection and response (EDR), so machines are assessed and monitored.",
+              "optionReasons": [
+                "Correct: vulnerability scanning and EDR are the configured Defender for Servers capabilities.",
+                "Bastion and JIT are network access controls configured outside Defender for Servers settings.",
+                "Secure Boot and vTPM are Trusted Launch features of the VM itself.",
+                "Key rotation is handled through the key vault for customer-managed keys."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which mechanism keeps a server aligned with the organisation's intended settings over time?",
+              "options": [
+                "Just-in-time access",
+                "Machine Configuration",
+                "Azure Bastion",
+                "Agentless scanning"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Azure Machine Configuration audits and applies the organisation's configuration on the machine, so a server keeps the settings it was meant to have.",
+              "optionReasons": [
+                "JIT access controls management-port windows and does not maintain configuration state.",
+                "Correct: Machine Configuration audits and applies the intended configuration.",
+                "Bastion provides secure remote access and does not apply configuration baselines.",
+                "Agentless scanning reports vulnerabilities and secrets; it does not apply configuration."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Why does JIT VM access ask the requester to specify a source?",
+              "options": [
+                "To pick the VM size",
+                "To rotate the keys",
+                "To limit the port to a source",
+                "To enable Arc onboarding"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The management port is opened only for a requested, approved, time-limited window from a source the requester specifies, so the opening is restricted to that source.",
+              "optionReasons": [
+                "VM sizing is set when the machine is created and is unrelated to a JIT request.",
+                "Key rotation is controlled through the key vault, not through an access request.",
+                "Correct: the specified source limits which addresses can use the opened port.",
+                "Arc onboarding registers a server into Azure and is unrelated to JIT requests."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "What does storing encryption keys in a key vault add beyond platform-managed keys?",
+              "options": [
+                "Automatic host-level encryption",
+                "Larger OS disk capacity",
+                "Faster VM provisioning",
+                "Control over key rotation"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Customer-managed keys held in a key vault give the organisation control over rotation and revocation of the keys protecting its disks.",
+              "optionReasons": [
+                "Host-layer encryption is applied independently of which party holds the keys.",
+                "Disk capacity is unrelated to the choice of key custody.",
+                "Provisioning speed is not affected by whether keys are platform or customer managed.",
+                "Correct: key vault held keys give control over rotation and revocation."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A review finds an RDP port open to the internet on a VM. Which pairing removes both the public exposure and the standing open port?",
+              "options": [
+                "Bastion with JIT VM access",
+                "Agentless scanning with EDR",
+                "Arc with Machine Configuration",
+                "Secure Boot with vTPM"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Bastion removes the public IP and exposed management port by carrying RDP over the portal, and JIT keeps the port locked by default, opening it only for an approved, time-limited window.",
+              "optionReasons": [
+                "Correct: Bastion addresses the public exposure and JIT removes the standing open port.",
+                "Scanning and EDR detect weaknesses and attacks but do not close the network path.",
+                "Arc and Machine Configuration cover projection and configuration, not exposure of ports.",
+                "Secure Boot and vTPM protect the boot chain and say nothing about network exposure."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Some machines cannot run agents and one is usually powered off. Which capability still assesses all of them?",
+              "options": [
+                "EDR through Defender for Servers",
+                "Agentless scanning",
+                "Guest configuration via Arc",
+                "JIT VM access enforcement"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Agentless scanning assesses VMs from outside the guest, so machines without agents and machines that are not running are still assessed for vulnerabilities and exposed secrets.",
+              "optionReasons": [
+                "EDR requires an agent on the endpoint, which these machines cannot run.",
+                "Correct: agentless scanning needs no agent and works on machines that are not running.",
+                "Guest configuration runs inside the guest, which excludes powered-off machines.",
+                "JIT enforcement manages port windows; it performs no vulnerability assessment."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which pair from Trusted Launch addresses boot-code trust and boot-chain change detection?",
+              "options": [
+                "vTPM with machine configuration audits",
+                "Bastion with JIT access windows",
+                "Secure Boot with integrity monitoring",
+                "Arc with agentless scanning"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Secure Boot blocks untrusted boot code, giving boot-code trust, and integrity monitoring detects changes to the boot chain; both are Trusted Launch features.",
+              "optionReasons": [
+                "vTPM supplies measured boot and key protection, and Machine Configuration is not a Trusted Launch feature.",
+                "Bastion and JIT are remote-access controls with no role in boot integrity.",
+                "Correct: Secure Boot establishes boot-code trust and integrity monitoring detects boot-chain changes.",
+                "Arc and agentless scanning cover projection and assessment, not boot integrity."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "On-premises servers must be assessed and monitored like Azure VMs. Which action extends coverage to them?",
+              "options": [
+                "Enable Bastion and JIT access plans",
+                "Store keys in a key vault",
+                "Turn on Trusted Launch only",
+                "Defender for Servers onboarding"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Servers, including hybrid and multicloud ones, are onboarded to Defender for Servers in Defender for Cloud so the same protection plan covers every machine rather than only the Azure ones.",
+              "optionReasons": [
+                "Bastion and JIT secure access to Azure VMs and do not extend a protection plan off-premises.",
+                "Key vault keys protect disks; they do not onboard machines into a protection plan.",
+                "Trusted Launch applies to Azure VMs with a compatible security type, not to on-premises servers.",
+                "Correct: onboarding to Defender for Servers extends the plan to hybrid and multicloud machines."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Which statement best matches the role of agentless scanning in the estate?",
+              "options": [
+                "It assesses VMs without a guest agent",
+                "It replaces the need for a security type",
+                "It installs an agent in the host layer",
+                "It opens ports for JIT windows"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Agentless scanning scans virtual machines from outside the guest, so machines are assessed for vulnerabilities and exposed secrets without an agent being installed on them.",
+              "optionReasons": [
+                "Correct: it assesses machines without installing an agent in the guest.",
+                "The VM security type still determines which features are available, with or without scanning.",
+                "No agent is installed at any layer; that is the defining trait of agentless scanning.",
+                "Port windows for JIT are managed by JIT VM access, not by scanning."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A VM's underlying storage is exposed. Which control keeps its operating system and data disks unreadable?",
+              "options": [
+                "Host-only encryption of the OS disk",
+                "Disk encryption of OS and data disks",
+                "JIT access with an approved source",
+                "Arc-based policy assignment"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Disk encryption is implemented so that a VM's operating system and data disks are unreadable if the underlying storage is exposed.",
+              "optionReasons": [
+                "Encrypting only the OS disk leaves the data disks readable if storage is exposed.",
+                "Correct: disk encryption covers both OS and data disks against storage exposure.",
+                "JIT access restricts management ports; it does not protect data at rest in storage.",
+                "An Arc-based policy assignment governs configuration and does not encrypt exposed disks."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A branch-office server needs the same policy, monitoring, and vulnerability coverage as Azure VMs. Which sequence is correct?",
+              "options": [
+                "Enable JIT, then onboard to Defender, then use Bastion",
+                "Onboard to Defender, then set a security type, then vTPM",
+                "Project via Arc, then onboard to Defender for Servers",
+                "Configure agentless scanning and skip any onboarding"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The server is first projected into Azure as an Arc-enabled resource so Azure policy, monitoring, and security apply, and then onboarded to Defender for Servers so the protection plan covers it.",
+              "optionReasons": [
+                "JIT and Bastion secure access to Azure VMs and do not give a branch server coverage.",
+                "Security type and vTPM are Azure VM boot features and come before any onboarding relevance, not after.",
+                "Correct: Arc projection puts the server in Azure, then Defender onboarding gives it the protection plan.",
+                "Agentless scanning alone gives assessment but skipping onboarding leaves the plan and EDR unconfigured."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A VM needs both measured boot evidence and detection of boot-chain changes. Which configuration satisfies both?",
+              "options": [
+                "Trusted Launch with secure boot only",
+                "A VM with Bastion and JIT access",
+                "An Arc-enabled VM with configuration policy enforcement",
+                "Trusted Launch with vTPM and integrity monitoring"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Measured boot and key protection come from the vTPM and detection of boot-chain changes comes from integrity monitoring, both of which are Trusted Launch features selected through the VM's security type.",
+              "optionReasons": [
+                "Secure Boot alone blocks untrusted boot code but provides no measured boot evidence or change detection.",
+                "Bastion and JIT secure remote access and have nothing to do with boot integrity.",
+                "Arc and configuration policy enforce settings but do not provide boot integrity features.",
+                "Correct: Trusted Launch with vTPM gives measured boot and integrity monitoring detects boot-chain changes."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "A regulated VM needs no public IP, no standing RDP, boot integrity evidence, and enforced configuration. Which set meets all four?",
+              "options": [
+                "Bastion, JIT, Trusted Launch, Machine Config",
+                "Agentless scanning, Arc, EDR, and key rotation",
+                "JIT VM access, disk encryption, Arc, and Bastion",
+                "Trusted Launch, Arc, Bastion, agentless scanning"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Bastion removes the public IP, JIT keeps RDP locked outside approved windows, Trusted Launch provides the boot integrity features, and Machine Configuration enforces the intended settings.",
+              "optionReasons": [
+                "Correct: these four together satisfy no public IP, no standing RDP, boot integrity, and configuration enforcement.",
+                "Scanning, Arc, EDR, and key rotation cover assessment and keys but leave remote access and boot integrity unaddressed.",
+                "This set has no boot integrity evidence and no configuration enforcement for the platform settings.",
+                "This set lacks JIT for the no-standing-RDP requirement and Machine Configuration for enforced settings."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
+            },
+            {
+              "prompt": "Servers in other clouds must follow the same baseline as Azure VMs, and one lab VM cannot run agents. Which combination addresses both?",
+              "options": [
+                "Machine configuration plus EDR coverage",
+                "Arc onboarding plus agentless scanning",
+                "Bastion plus JIT VM access windows",
+                "Trusted Launch plus customer keys"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "Arc onboarding projects the non-Azure servers into Azure so the baseline applies, and agentless scanning assesses the lab VM from outside the guest without an agent.",
+              "optionReasons": [
+                "Machine configuration and EDR apply to covered machines but do not project non-Azure servers or handle agentless cases.",
+                "Correct: Arc brings the servers under the baseline and agentless scanning covers the machine that cannot run agents.",
+                "Bastion and JIT secure access paths and do nothing for baseline coverage or agentless assessment.",
+                "Trusted Launch and customer-managed keys protect the VM and its keys, not cross-cloud coverage."
+              ],
+              "source": "Microsoft Learn: Security for servers and virtual machines"
             }
           ]
         },
@@ -4298,6 +5526,1240 @@
                 "Waiting until images run in the cluster defeats the goal of identifying problems before deployment."
               ],
               "source": "Microsoft Learn: Security for application platform services"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Manage and monitor security posture",
+      "summary": "Defender for Cloud, Microsoft Sentinel, and Security Copilot.",
+      "lessons": [
+        {
+          "title": "4.1 Manage security posture by using Defender for Cloud",
+          "overview": "This lesson covers how Defender for Cloud is used to manage security posture across Azure, AWS, and Google Cloud Platform. It walks through the Defender CSPM plan and its capabilities (agentless scanning, attack path analysis, Cloud Security Explorer, and data-aware posture), compliance evaluation on the Regulatory Compliance dashboard, and the per-resource-type workload protection plans with their own detection and cost.",
+          "content": "## In one line\nDefender for Cloud is the single place to manage security posture across Azure, AWS, and GCP: the Defender CSPM plan finds risks beyond misconfigurations, the Regulatory Compliance dashboard measures you against frameworks, and workload protection plans protect the resource types you actually run.\n\n## Why this exists\nAn organisation rarely runs only Azure, and a flat list of misconfiguration findings does not tell you which weakness an attacker would actually use. The exam expects you to know which Defender for Cloud capability answers which question: posture beyond findings (Defender CSPM), standing against a standard (Regulatory Compliance), and protection per workload type (workload protection plans), all with deliberate cost decisions.\n\n## The mental model\nThink in three layers plus a connection layer. Posture management is the Defender CSPM plan: agentless scanning for machines, attack path analysis for chained weaknesses reaching critical assets, the Cloud Security Explorer for querying the security graph, and data-aware posture for sensitive data and exposed secrets. Compliance measurement is the Regulatory Compliance dashboard, where standards assigned to the environment are made up of controls assessed by recommendations. Workload protection is enabled and configured per resource type, and each plan carries its own threat detection and its own cost. The connection layer brings AWS, GCP, and hybrid environments into the same view, with Defender Vulnerability Management settings for Azure VMs and Defender EASM for the external attack surface.\n\n## Everything you need to know, in order\n1. The Defender CSPM plan in Microsoft Defender for Cloud secures enterprise-built, multicloud, or hybrid cloud environments, including Azure, Amazon Web Services (AWS), and Google Cloud Platform (GCP).\n2. Defender CSPM goes beyond a list of findings: it provides AGENTLESS SCANNING for machines, ATTACK PATH ANALYSIS that shows how weaknesses can be chained to reach critical assets, and the CLOUD SECURITY EXPLORER for querying the security graph.\n3. Data-aware posture capabilities discover sensitive data in the estate and scan for exposed SECRETS, so a risk that is not a misconfiguration, such as an exposed credential or an overexposed data store, is found as well.\n4. Defender for Cloud evaluates compliance against security frameworks on the REGULATORY COMPLIANCE dashboard, so the organisation sees its standing against a standard rather than assembling evidence by hand.\n5. Standards are assigned to the environment: built-in standards cover common frameworks, and a custom standard can be defined where the organisation has its own requirements.\n6. Each standard is made up of controls assessed by recommendations.\n7. The compliance view drills into control level, showing which resources fail a control and what action closes it, and the assessment can be exported for reporting.\n8. WORKLOAD PROTECTION PLANS are enabled and configured per resource type in Defender for Cloud, for example servers, containers, storage, databases, app service, and key vault, plus the newer plans for resource types such as AI services and APIs.\n9. Foundational posture assessment and the higher Defender CSPM capability are separate from the workload protection plans, so the organisation enables the plans for the workloads it actually runs rather than all of them.\n10. Each plan carries its own threat detection and its own cost, so the decision to enable it is made deliberately.\n11. Hybrid cloud and multicloud environments are connected to Defender for Cloud, including AWS and GCP, so the posture and protection of non-Azure workloads are managed in the same place.\n12. MICROSOFT DEFENDER VULNERABILITY MANAGEMENT settings are configured for Azure VMs, so machines are assessed for vulnerabilities and the findings appear with the other recommendations.\n13. MICROSOFT DEFENDER EXTERNAL ATTACK SURFACE MANAGEMENT (EASM) discovers unprotected assets and vulnerabilities, which is how the organisation learns what is exposed to the internet before an attacker does.\n\n## Exam traps to avoid\n- Defender CSPM is not a workload protection plan. It is a separate, higher posture capability that sits apart from foundational posture assessment.\n- A list of findings is never the whole answer for posture: chained risk is attack path analysis, graph questions are Cloud Security Explorer, and exposed credentials and sensitive data are data-aware posture.\n- Compliance lives on the Regulatory Compliance dashboard, not on Secure Score: a standard is made up of controls, and controls are assessed by recommendations.\n- Workload protection plans are enabled per resource type, and each carries its own threat detection and its own cost, so enabling everything is rarely the deliberate answer the exam wants.\n- EASM is about the external attack surface: unknown assets exposed to the internet, not internal misconfigurations or compliance failures.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-cloud-introduction",
+          "doc_label": "Microsoft Learn: Security posture management with Defender for Cloud",
+          "est_minutes": 40,
+          "tasks": [
+            "In the Defender for Cloud portal, enable the Defender CSPM plan for a subscription, then open Cloud Security Explorer and run a query against the security graph for machines with high-severity findings.",
+            "Connect an AWS account or a GCP project using the environment connectors in Defender for Cloud, then confirm the connected resources appear in the same inventory, recommendations, and Regulatory Compliance dashboard as the Azure resources.",
+            "Open the Regulatory Compliance dashboard, select a built-in standard, drill into a failing control to identify which resources fail it and what action closes it, then export the assessment for reporting."
+          ],
+          "interview": [
+            {
+              "q": "How do you find risks in Defender for Cloud that a plain list of misconfiguration findings would miss?",
+              "a": "I use the Defender CSPM plan rather than reading a findings list. Agentless scanning covers machines without needing an agent, attack path analysis shows how weaknesses can be chained to reach a critical asset so I fix the exploitable path first, and the Cloud Security Explorer lets me query the security graph directly. The data-aware posture capabilities also discover sensitive data and scan for exposed secrets, which surfaces risks like an exposed credential or an overexposed data store that are not misconfigurations at all.",
+              "why": "Tests whether the learner can map each Defender CSPM capability to the class of risk it reveals."
+            },
+            {
+              "q": "How is compliance measured and reported in Defender for Cloud?",
+              "a": "Compliance is evaluated on the Regulatory Compliance dashboard against security frameworks. Built-in standards cover common frameworks, and a custom standard can be defined where the organisation has its own requirements; standards are assigned to the environment, and each standard is made up of controls assessed by recommendations. I drill into a control to see which resources fail it and what action closes it, and I export the assessment for reporting rather than assembling evidence by hand.",
+              "why": "Tests the standards, controls, and recommendations hierarchy and where reporting actually happens."
+            },
+            {
+              "q": "How do you decide which workload protection plans to enable, and how does that relate to Defender CSPM?",
+              "a": "Defender CSPM and foundational posture assessment are separate from the workload protection plans, so posture management is enabled independently of them. The plans themselves are enabled and configured per resource type, such as servers, containers, storage, databases, app service, and key vault, including the newer plans for AI services and APIs. Because each plan carries its own threat detection and its own cost, I enable plans for the workloads the organisation actually runs rather than enabling all of them.",
+              "why": "Tests whether the learner understands plan separation, per-resource-type scope, and the cost trade-off."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Attack path analysis in Defender CSPM",
+              "whatToShow": "Defender for Cloud showing an attack path diagram that chains weaknesses from an entry point to a critical asset, with Cloud Security Explorer query results alongside it.",
+              "source": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-cloud-introduction"
+            },
+            {
+              "caption": "Control-level drill-down on the Regulatory Compliance dashboard",
+              "whatToShow": "The Regulatory Compliance dashboard with a framework standard selected, a failing control expanded to list the resources that fail it and the action that closes it, with the export option visible.",
+              "source": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-cloud-introduction"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which Defender for Cloud plan secures multicloud and hybrid environments including Azure, AWS, and GCP?",
+              "options": [
+                "Defender CSPM",
+                "Defender for Servers",
+                "Defender for Containers",
+                "Defender for Storage"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The Defender CSPM plan secures enterprise-built, multicloud, or hybrid environments including Azure, AWS, and GCP.",
+              "optionReasons": [
+                "Correct. Defender CSPM is the plan that covers multicloud and hybrid environments including AWS and GCP.",
+                "Defender for Servers is a workload protection plan scoped to servers, not a multicloud posture plan.",
+                "Defender for Containers is a workload protection plan scoped to container workloads.",
+                "Defender for Storage is a workload protection plan scoped to storage accounts."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "On which dashboard does Defender for Cloud evaluate compliance against security frameworks?",
+              "options": [
+                "Secure Score dashboard",
+                "Regulatory Compliance dashboard",
+                "Recommendations dashboard",
+                "Inventory dashboard"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Defender for Cloud evaluates compliance against security frameworks on the Regulatory Compliance dashboard.",
+              "optionReasons": [
+                "Secure Score reflects configuration posture progress, not evaluation against compliance frameworks.",
+                "Correct. The Regulatory Compliance dashboard is where compliance against security frameworks is evaluated.",
+                "Recommendations list actions to improve posture but are not the framework compliance view.",
+                "Inventory lists connected resources, not their standing against a framework."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What is each compliance standard made up of?",
+              "options": [
+                "Alerts grouped by severity level",
+                "Policies assigned per subscription",
+                "Controls assessed by recommendations",
+                "Workbooks exported to Log Analytics"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Each standard is made up of controls assessed by recommendations.",
+              "optionReasons": [
+                "Alerts are grouped by severity for detection purposes, not for framework compliance structure.",
+                "Policies assign standards to environments, but they are not the building blocks of a standard.",
+                "Correct. A standard is made up of controls, and those controls are assessed by recommendations.",
+                "Workbooks are reporting artifacts, not components of a compliance standard."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What does agentless scanning in Defender CSPM provide?",
+              "options": [
+                "Real-time blocking of exploit attempts on machines",
+                "Automatic patching of vulnerable machines",
+                "Threat detection for container registries",
+                "Scanning of machines without installing an agent"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Defender CSPM provides agentless scanning for machines, meaning machines are scanned without installing an agent.",
+              "optionReasons": [
+                "Real-time blocking is a protection behavior, not what agentless scanning provides.",
+                "Automatic patching is not a capability described for agentless scanning.",
+                "Container registry threat detection belongs to a workload protection plan, not agentless scanning.",
+                "Correct. Agentless scanning scans machines without the need to install an agent on them."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Which Defender CSPM capability lets you query the security graph?",
+              "options": [
+                "Cloud Security Explorer",
+                "Attack Path Analysis",
+                "Secure Score",
+                "Regulatory Compliance export"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The Cloud Security Explorer is the Defender CSPM capability for querying the security graph.",
+              "optionReasons": [
+                "Correct. The Cloud Security Explorer exists for querying the security graph.",
+                "Attack Path Analysis visualises chained weaknesses to critical assets rather than running graph queries.",
+                "Secure Score summarises posture progress and does not query the security graph.",
+                "Regulatory Compliance export produces a compliance report, not graph query results."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What does attack path analysis in Defender CSPM show you?",
+              "options": [
+                "A compliance score against each security framework",
+                "How weaknesses can be chained to reach critical assets",
+                "The monthly cost of each enabled protection plan",
+                "A list of every connected multicloud account"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Attack path analysis shows how weaknesses can be chained to reach critical assets.",
+              "optionReasons": [
+                "Framework scoring is handled by the Regulatory Compliance dashboard, not attack paths.",
+                "Correct. Attack path analysis shows how weaknesses can be chained to reach critical assets.",
+                "Plan cost is visible in plan settings, not in an attack path view.",
+                "Connected accounts are listed in environment settings, not on an attack path."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "How are workload protection plans enabled in Defender for Cloud?",
+              "options": [
+                "Per subscription across every resource type",
+                "Per compliance standard and its controls",
+                "Per resource type such as servers or storage",
+                "Per connected multicloud environment only"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Workload protection plans are enabled and configured per resource type, for example servers, containers, storage, databases, app service, and key vault.",
+              "optionReasons": [
+                "Subscription-wide enabling of every resource type is not how the plans are scoped.",
+                "Standards and controls belong to compliance measurement, not plan enablement.",
+                "Correct. Workload protection plans are enabled and configured per resource type.",
+                "Plans apply per resource type, not only to connected multicloud environments."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What does Microsoft Defender EASM discover?",
+              "options": [
+                "Misconfigured storage accounts inside a virtual network",
+                "Compliance failures against a custom standard",
+                "Exposed secrets committed to application code",
+                "Unprotected assets and vulnerabilities exposed to the internet"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Microsoft Defender External Attack Surface Management discovers unprotected assets and vulnerabilities, showing what is exposed to the internet.",
+              "optionReasons": [
+                "Internal misconfiguration of storage accounts is found through posture recommendations, not EASM.",
+                "Control failures appear on the Regulatory Compliance dashboard, not through EASM discovery.",
+                "Exposed secrets are surfaced by data-aware posture capabilities in Defender CSPM.",
+                "Correct. Defender EASM discovers unprotected assets and vulnerabilities on the external attack surface."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Where are Microsoft Defender Vulnerability Management settings configured in this lesson?",
+              "options": [
+                "For Azure virtual machines",
+                "For AWS EC2 instances only",
+                "For GCP Compute Engine instances",
+                "For containers in Azure Kubernetes Service"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Microsoft Defender Vulnerability Management settings are configured for Azure VMs, so machines are assessed for vulnerabilities and findings appear with the other recommendations.",
+              "optionReasons": [
+                "Correct. Defender Vulnerability Management settings are configured for Azure VMs.",
+                "The lesson scopes Defender Vulnerability Management settings to Azure VMs, not AWS instances.",
+                "GCP Compute Engine instances are not the scope given for these settings.",
+                "Container assessment is handled by container-focused plans, not these settings."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What do the data-aware posture capabilities scan for besides sensitive data?",
+              "options": [
+                "Open network ports on machines",
+                "Exposed secrets",
+                "Disabled diagnostic settings",
+                "Overprovisioned virtual CPUs"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Data-aware posture capabilities discover sensitive data in the estate and scan for exposed secrets.",
+              "optionReasons": [
+                "Open ports are network exposure findings, not what data-aware posture scans for.",
+                "Correct. Alongside sensitive data, data-aware posture capabilities scan for exposed secrets.",
+                "Diagnostic setting gaps are configuration recommendations, unrelated to data-aware posture.",
+                "CPU overprovisioning is a cost concern, not a data-aware posture finding."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "An organisation wants risks that are not misconfigurations, such as exposed credentials, to be found. Which capability covers this?",
+              "options": [
+                "Attack Path Analysis",
+                "The Regulatory Compliance dashboard",
+                "Data-aware posture capabilities",
+                "Foundational posture assessment"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Data-aware posture capabilities discover sensitive data and scan for exposed secrets, so risks that are not misconfigurations are found as well.",
+              "optionReasons": [
+                "Attack path analysis chains existing weaknesses but does not itself discover exposed credentials.",
+                "The compliance dashboard measures standing against standards, not credential exposure.",
+                "Correct. Data-aware posture capabilities find exposed secrets and sensitive data, which are not misconfigurations.",
+                "Foundational posture assessment covers baseline posture, not data-aware discovery of credentials."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Which clouds can be connected to Defender for Cloud alongside Azure?",
+              "options": [
+                "Oracle Cloud and Azure Stack HCI",
+                "AWS and Microsoft 365 workloads",
+                "Google Cloud Platform and System Center VMM",
+                "AWS and Google Cloud Platform"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Hybrid and multicloud environments are connected to Defender for Cloud, including Amazon Web Services (AWS) and Google Cloud Platform (GCP).",
+              "optionReasons": [
+                "Oracle Cloud and Azure Stack HCI are not the connected clouds named in this lesson.",
+                "Microsoft 365 workloads are not the multicloud connector scope described here.",
+                "System Center VMM is a management tool, not a connected cloud platform in this context.",
+                "Correct. AWS and GCP are the clouds connected to Defender for Cloud alongside Azure."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Why is the decision to enable workload protection plans made deliberately?",
+              "options": [
+                "Each plan carries its own threat detection and its own cost",
+                "They replace the Regulatory Compliance dashboard entirely",
+                "They can only be enabled one per subscription",
+                "They require every cloud to be connected first"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Each plan carries its own threat detection and its own cost, so the enablement decision is made deliberately.",
+              "optionReasons": [
+                "Correct. Each plan carries its own threat detection and its own cost, so enablement is a deliberate choice.",
+                "Workload plans do not replace the Regulatory Compliance dashboard, which remains for framework standing.",
+                "Plans are enabled per resource type, not limited to one plan per subscription.",
+                "Connecting multicloud environments is not a prerequisite stated for enabling plans."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Where do the findings from Microsoft Defender Vulnerability Management appear?",
+              "options": [
+                "In a standalone vulnerability portal",
+                "With the other Defender for Cloud recommendations",
+                "Only inside Azure Monitor workbooks",
+                "In the Cloud Security Explorer results only"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Defender Vulnerability Management settings are configured for Azure VMs so machines are assessed, and the findings appear with the other recommendations.",
+              "optionReasons": [
+                "Findings are surfaced within Defender for Cloud rather than in a separate portal.",
+                "Correct. Vulnerability findings appear with the other Defender for Cloud recommendations.",
+                "Workbooks can visualise data, but findings are not confined to Azure Monitor workbooks.",
+                "Cloud Security Explorer queries the security graph but is not the home of vulnerability findings."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "How does Defender CSPM relate to the workload protection plans?",
+              "options": [
+                "It replaces each workload plan it covers",
+                "It is the lowest tier of every workload plan",
+                "It is a separate capability from the workload plans",
+                "It is enabled per resource type like the plans"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Foundational posture assessment and the higher Defender CSPM capability are separate from the workload protection plans.",
+              "optionReasons": [
+                "Workload plans coexist with Defender CSPM rather than being replaced by it.",
+                "Defender CSPM is described as the higher capability, not the lowest tier of a plan.",
+                "Correct. Defender CSPM and foundational posture assessment are separate from the workload protection plans.",
+                "Defender CSPM is a posture plan, not something enabled per resource type like the workload plans."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Which pair names newer workload protection plan types?",
+              "options": [
+                "Servers and storage",
+                "Containers and databases",
+                "App service and key vault",
+                "AI services and APIs"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Workload protection plans exist for resource types including servers, containers, storage, databases, app service, and key vault, plus the newer plans for AI services and APIs.",
+              "optionReasons": [
+                "Servers and storage are long-standing plan types, not the newer ones.",
+                "Containers and databases are established plan types in the same list.",
+                "App service and key vault are also established plan types, not the newer additions.",
+                "Correct. AI services and APIs are called out as the newer workload protection plans."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "When is a custom compliance standard appropriate?",
+              "options": [
+                "When the organisation has its own requirements",
+                "When a built-in standard covers a common framework",
+                "When only AWS workloads are in scope",
+                "When agentless scanning is disabled on machines"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Built-in standards cover common frameworks, and a custom standard can be defined where the organisation has its own requirements.",
+              "optionReasons": [
+                "Correct. A custom standard is defined where the organisation has its own requirements.",
+                "If a built-in standard already covers the framework, a custom standard is not needed.",
+                "Multicloud connectivity does not determine whether a custom standard is used.",
+                "Agentless scanning has no bearing on how compliance standards are defined."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What does the control-level drill-down on the compliance view show?",
+              "options": [
+                "The price of each enabled protection plan",
+                "Which resources fail a control and what action closes it",
+                "The attack path to each critical asset",
+                "The secrets discovered in each repository"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The compliance view drills into control level, showing which resources fail a control and what action closes it.",
+              "optionReasons": [
+                "Plan pricing is visible in plan settings, not in a compliance control view.",
+                "Correct. The drill-down shows which resources fail a control and what action closes it.",
+                "Attack paths are shown by attack path analysis, not by compliance drill-down.",
+                "Secret discovery belongs to data-aware posture, not the compliance view."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Which capability should you use instead of reading a flat list of findings when you want to see exploitable chains?",
+              "options": [
+                "Agentless scanning",
+                "The Regulatory Compliance dashboard",
+                "Attack Path Analysis",
+                "Defender Vulnerability Management settings"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Defender CSPM goes beyond a list of findings, and attack path analysis is the capability that shows how weaknesses can be chained to reach critical assets.",
+              "optionReasons": [
+                "Agentless scanning collects machine data but does not present chained exploitable paths.",
+                "The compliance dashboard measures framework standing, not exploit chains.",
+                "Correct. Attack path analysis is the capability that shows chained weaknesses reaching critical assets.",
+                "Vulnerability Management settings assess machines and surface findings, not chains."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "What problem does Microsoft Defender EASM solve for the organisation?",
+              "options": [
+                "It patches internet-facing machines automatically",
+                "It exports compliance evidence for auditors",
+                "It connects AWS and GCP accounts to Defender for Cloud",
+                "It shows what is exposed to the internet before an attacker finds it"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Defender EASM discovers unprotected assets and vulnerabilities, which is how the organisation learns what is exposed to the internet before an attacker does.",
+              "optionReasons": [
+                "EASM discovers exposure; automatic patching of exposed machines is not its described role.",
+                "Compliance evidence export is a Regulatory Compliance dashboard capability.",
+                "Connecting cloud accounts is done through environment connectors, not EASM.",
+                "Correct. EASM shows what is exposed to the internet before an attacker does."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "How are built-in compliance standards handled in Defender for Cloud?",
+              "options": [
+                "They cover common frameworks and are assigned to the environment",
+                "They are created per customer with custom controls",
+                "They are enabled only after connecting AWS and GCP",
+                "They replace the workload protection plans in each subscription"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Standards are assigned to the environment, and built-in standards cover common frameworks.",
+              "optionReasons": [
+                "Correct. Built-in standards cover common frameworks and are assigned to the environment.",
+                "Per-customer creation with custom controls describes a custom standard, not a built-in one.",
+                "Built-in standards do not require multicloud connectors to be assigned.",
+                "Standards measure compliance and do not replace workload protection plans."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "A team needs to prioritise which weaknesses to fix first because an attacker could chain them to reach a critical asset. Which capability should they use?",
+              "options": [
+                "Cloud Security Explorer",
+                "Attack Path Analysis",
+                "Agentless scanning",
+                "Regulatory Compliance export"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Attack path analysis shows how weaknesses can be chained to reach critical assets, which is exactly the prioritisation the team needs.",
+              "optionReasons": [
+                "Cloud Security Explorer queries the security graph but does not present the chained path itself.",
+                "Correct. Attack path analysis reveals chained weaknesses leading to critical assets for prioritisation.",
+                "Agentless scanning gathers machine data without an agent, not prioritised attack chains.",
+                "Compliance export produces a report for auditors, not exploit-chain prioritisation."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Security wants one place to see posture for workloads running in Azure, AWS, and GCP. What should they do?",
+              "options": [
+                "Enable a separate posture product in each cloud",
+                "Export each cloud's findings into a spreadsheet",
+                "Connect the AWS and GCP connectors to Defender for Cloud",
+                "Enable Defender for Servers in every subscription"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Hybrid and multicloud environments including AWS and GCP are connected to Defender for Cloud, so non-Azure workloads are managed in the same place.",
+              "optionReasons": [
+                "Running separate products per cloud defeats the single-place posture view Defender for Cloud provides.",
+                "Manual spreadsheet export is the by-hand evidence assembly Defender for Cloud avoids.",
+                "Correct. Connecting the AWS and GCP connectors brings those workloads into the same posture view.",
+                "Defender for Servers is a workload plan for servers, not a multicloud posture connection."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "A regulated company must measure itself against a framework it wrote internally, not a public one. What should it build?",
+              "options": [
+                "A workload protection plan for each resource type",
+                "An attack path for each internal requirement",
+                "A secrets scan across every code repository",
+                "A custom standard with its own controls"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A custom standard can be defined where the organisation has its own requirements, and it is made up of controls assessed by recommendations.",
+              "optionReasons": [
+                "Workload plans provide threat detection per resource type, not compliance measurement of an internal framework.",
+                "Attack paths prioritise chained risk; they are not built from framework requirements.",
+                "Secrets scanning is a data-aware posture capability, not a compliance framework.",
+                "Correct. A custom standard is defined for the organisation's own requirements and is made up of its controls."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "An auditor asks for the organisation's standing against a standard and evidence of the failing resources. Where do you go?",
+              "options": [
+                "The Regulatory Compliance dashboard with a control drill-down",
+                "The Cloud Security Explorer query view",
+                "The EASM discovered-assets inventory",
+                "The workload protection plan settings"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Compliance against frameworks is evaluated on the Regulatory Compliance dashboard, the control drill-down shows which resources fail a control, and the assessment can be exported for reporting.",
+              "optionReasons": [
+                "Correct. The Regulatory Compliance dashboard shows standing and drills into failing resources, and it exports for reporting.",
+                "Cloud Security Explorer answers graph queries, not standing against a compliance standard.",
+                "EASM inventories external exposure, not compliance standing or failing resources.",
+                "Plan settings configure threat detection per resource type, not framework evidence."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "You want to assess machines for vulnerabilities without deploying an agent. Which Defender for Cloud capability fits?",
+              "options": [
+                "Enabling every workload protection plan",
+                "Agentless scanning in Defender CSPM",
+                "A custom compliance standard with controls",
+                "Exporting the Regulatory Compliance assessment"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Agentless scanning for machines is a Defender CSPM capability, so machines are scanned without installing an agent.",
+              "optionReasons": [
+                "Enabling every workload plan adds cost and detection per resource type, not agent-free machine scanning.",
+                "Correct. Agentless scanning in Defender CSPM scans machines without installing an agent.",
+                "A custom standard measures compliance with internal requirements, it does not scan machines.",
+                "Exporting the assessment produces a compliance report, unrelated to machine scanning."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "Which pairing correctly matches a Defender for Cloud capability to what it discovers?",
+              "options": [
+                "Cloud Security Explorer - internet-exposed unknown assets",
+                "Attack Path Analysis - compliance control failures",
+                "Defender EASM - unprotected assets and vulnerabilities",
+                "Agentless scanning - custom standard controls"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Defender EASM discovers unprotected assets and vulnerabilities, which is how the organisation learns what is exposed to the internet.",
+              "optionReasons": [
+                "Cloud Security Explorer queries the security graph; internet-exposed unknown assets are EASM's job.",
+                "Attack path analysis shows chained weaknesses to critical assets, not compliance control failures.",
+                "Correct. Defender EASM discovers unprotected assets and vulnerabilities on the external attack surface.",
+                "Agentless scanning scans machines; custom standard controls belong to the compliance dashboard."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "A CISO wants agentless machine scanning, attack path analysis, and security graph queries across a multicloud estate. Which single plan should be enabled?",
+              "options": [
+                "Defender for Cloud Apps",
+                "Defender for Servers",
+                "Defender for Containers",
+                "Defender CSPM"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Agentless scanning, attack path analysis, and the Cloud Security Explorer for security graph queries are all Defender CSPM capabilities across Azure, AWS, and GCP.",
+              "optionReasons": [
+                "Defender for Cloud Apps targets SaaS application posture and threats, not multicloud machine scanning and attack paths.",
+                "Defender for Servers is a workload plan for servers, without the CSPM posture capability set described.",
+                "Defender for Containers protects container workloads, not the estate-wide posture capabilities requested.",
+                "Correct. Defender CSPM provides agentless scanning, attack path analysis, and Cloud Security Explorer across multicloud."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "An organisation enables Defender CSPM and one workload plan for each workload it runs. Which statement best describes the resulting coverage?",
+              "options": [
+                "Posture management plus per-plan threat detection and cost",
+                "Automatic protection for every resource type in every cloud",
+                "Compliance evidence assembled by hand for each framework",
+                "Attack paths limited to connected AWS and GCP accounts"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Defender CSPM provides the posture capability, and each workload protection plan carries its own threat detection and its own cost, so coverage follows the plans deliberately enabled.",
+              "optionReasons": [
+                "Correct. Posture management sits alongside workload plans, each with its own threat detection and its own cost.",
+                "Only the resource types with plans enabled are covered, not every resource type automatically.",
+                "The Regulatory Compliance dashboard removes the need to assemble evidence by hand.",
+                "Attack path analysis is a Defender CSPM capability and is not limited to AWS and GCP accounts."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            },
+            {
+              "prompt": "A security team wants to find internet-exposed unknown assets, then the chained paths attackers could take, then leaked credentials in the estate. Which sequence of capabilities is the best fit?",
+              "options": [
+                "Run agentless scanning for exposure, Cloud Security Explorer for chains, and EASM for secrets",
+                "Run EASM for exposure, attack path analysis for chains, and data-aware posture for secrets",
+                "Run attack path analysis for exposure, EASM for chains, and agentless scanning for secrets",
+                "Run Cloud Security Explorer for exposure, data-aware posture for chains, and attack path analysis for secrets"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "EASM discovers unprotected assets and vulnerabilities exposed to the internet, attack path analysis shows how weaknesses can be chained to reach critical assets, and data-aware posture scans for exposed secrets.",
+              "optionReasons": [
+                "Agentless scanning does not discover internet exposure, and EASM does not scan for secrets.",
+                "Correct. EASM maps the external exposure, attack path analysis shows the chains, and data-aware posture finds the secrets.",
+                "Attack path analysis works on known weaknesses rather than discovering exposure, and agentless scanning does not find secrets.",
+                "Cloud Security Explorer queries the graph rather than discovering exposure, and data-aware posture does not show attack chains."
+              ],
+              "source": "Microsoft Learn: Security posture management with Defender for Cloud"
+            }
+          ]
+        },
+        {
+          "title": "4.2 Implement activity and event collection in Microsoft Sentinel",
+          "overview": "This lesson covers how Microsoft Sentinel gets the data it needs: the Log Analytics workspace it runs on, the roles and scoping that decide who sees it, the content hub solutions and data connectors that bring events in, and the Syslog, CEF, and Windows event collection mechanisms. It also covers custom tables, automation rules and playbooks, data retention, and reading Microsoft Purview audit in Defender XDR.",
+          "content": "## In one line\nMicrosoft Sentinel works on the activity and event data held in the Log Analytics workspace it is enabled on, so collecting data is a deliberate act: pick the workspace, connect sources through data connectors or Syslog/CEF or Windows event collection rules, and shape what arrives with custom tables, retention, and RBAC.\n\n## Why this exists\nA SIEM is only as good as the data you feed it. If events from your Azure resources, your appliances, and your Windows machines do not land in the workspace, the analytics rules and investigations have nothing to run on. If the workspace is chosen carelessly, the data model, the retention period, and who can see which data are all wrong from day one.\n\n## The mental model\n- One resource, two jobs: the Log Analytics workspace with Sentinel enabled is both the data store and the SIEM itself.\n- A flow, not a flood: events travel from a source, through a connector or a collection mechanism the organisation deploys, into tables, and on to analytics rules and investigations.\n- Content is packaged: the content hub delivers solutions with connectors, rules, workbooks, playbooks, and parsers, instead of building each part by hand.\n- People matter as much as data: Azure RBAC roles and scoping decide which team sees and acts on which data.\n\n## Everything you need to know, in order\n1. The activity and event data Microsoft Sentinel works with is stored in a Log Analytics workspace that has Microsoft Sentinel enabled. The data store and the SIEM are the same resource.\n2. Workspaces are created and connected deliberately, because the choice of workspace decides the data model, the retention, and who can see which data.\n3. Role assignments in Microsoft Sentinel use Azure RBAC. Built-in roles include Microsoft Sentinel Reader, Microsoft Sentinel Responder, and Microsoft Sentinel Contributor, so an analyst who triages incidents does not need administrator rights.\n4. Access can be scoped to a resource or a workspace, so a team sees only the data it is responsible for.\n5. Content hub solutions package what a data source needs: data connectors, analytics rules, workbooks, playbooks, and parsers. A solution is installed and updated from the content hub rather than built by hand.\n6. Microsoft data connectors for Azure resources are configured and used so the organisation's own Azure activity and resource data flows into the workspace.\n7. Connectors exist for Microsoft services and for third-party products. The data a connector brings is what the analytics rules and investigations run on.\n8. Syslog and Common Event Format (CEF) event collection is implemented and configured so network and security appliances that emit those formats send their events to the workspace through the collection mechanism the organisation deploys.\n9. Windows security events are collected by using data collection rules (DCRs), which decide which events are gathered, and Windows Event Forwarding (WEF) is used to forward events from many machines to a collector, so collection does not depend on installing software on every host by hand.\n10. The rule decides the events, so the organisation collects what it will investigate rather than everything.\n11. Custom log tables are created in the workspace to store ingested data that does not fit a built-in table, so a unique source still lands in a table that can be queried.\n12. Automation rules and playbooks work together: an automation rule orchestrates what happens to an incident (for example assigning it or running a playbook), and a playbook is the automated workflow that performs the action.\n13. Data retention in the Sentinel data stores is implemented so data is kept for the interactive period the organisation needs and then for long-term retention where the requirement is longer, rather than being deleted when the default period ends.\n14. Microsoft Purview audit is queried in Microsoft Defender XDR, so the audit record from the Microsoft 365 services is available alongside the security data instead of only in the compliance tool.\n\n## Exam traps to avoid\n- Mixing up the two automation pieces: the automation rule orchestrates the incident (assign it, run a playbook); the playbook is the workflow that performs the action.\n- Thinking Sentinel data lives in a separate database or storage account. It lives in the Log Analytics workspace with Sentinel enabled.\n- Assuming Microsoft Purview audit is only available in the compliance tool. It is queried in Defender XDR so the audit record sits next to the security data.\n- Treating Windows event collection as one mechanism. The data collection rule decides which events are gathered; Windows Event Forwarding moves events from many machines to a collector. Both are needed.\n- Forgetting that the workspace choice decides the data model, the retention, and visibility. It is a design decision, not a checkbox.\n- Inventing extra built-in roles. The named ones are Reader, Responder, and Contributor.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/sentinel/overview",
+          "doc_label": "Microsoft Learn: Activity and event collection in Microsoft Sentinel",
+          "est_minutes": 40,
+          "tasks": [
+            "Enable Microsoft Sentinel on a Log Analytics workspace and connect a Microsoft data connector for Azure resources so the organisation's own Azure activity and resource data flows into the workspace.",
+            "Install a Content Hub solution from the content hub, turn on its data connector, and run one of its queries to confirm connector data is landing in a table that analytics rules can use.",
+            "Create a data collection rule for Windows security events that selects only the events you will investigate, then configure Windows Event Forwarding from several test machines to a collector machine."
+          ],
+          "interview": [
+            {
+              "q": "Where does Microsoft Sentinel store the data it analyses, and why does the workspace choice matter?",
+              "a": "Sentinel stores its data in the Log Analytics workspace that has Microsoft Sentinel enabled, so the data store and the SIEM are the same resource. The workspace choice matters because it decides the data model, the retention period, and who can see which data, so workspaces are created and connected deliberately.",
+              "why": "Tests whether the candidate understands that the workspace is both the data store and the SIEM and that it is a design decision."
+            },
+            {
+              "q": "Explain the difference between an automation rule and a playbook in Microsoft Sentinel.",
+              "a": "An automation rule orchestrates what happens to an incident, for example assigning it to an analyst or running a playbook. A playbook is the automated workflow that actually performs the action. The rule decides when and on which incidents, and the playbook does the work.",
+              "why": "Tests the ability to separate orchestration from execution, a common exam and on-the-job confusion."
+            },
+            {
+              "q": "How would you collect Windows security events from many machines without installing software on every host, while gathering only the events you will investigate?",
+              "a": "I would use Windows Event Forwarding to forward events from the many machines to a collector, so no software is installed on every host by hand, and I would use a data collection rule to decide which forwarded events are actually gathered into the workspace. That way the organisation collects what it will investigate rather than everything.",
+              "why": "Tests whether the candidate can combine WEF and data collection rules into one working design."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Content hub showing a solution and its data connector",
+              "whatToShow": "The Microsoft Sentinel Content hub page with a solution selected, showing its data connector status, workbooks, and rules that arrived with the install.",
+              "source": "https://learn.microsoft.com/en-us/azure/sentinel/overview"
+            },
+            {
+              "caption": "Data collection rule for Windows security events",
+              "whatToShow": "A data collection rule configuration screen for Windows security event logs, showing the event selectors that decide which events are gathered.",
+              "source": "https://learn.microsoft.com/en-us/azure/sentinel/overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Where does Microsoft Sentinel store the activity and event data it analyses?",
+              "options": [
+                "A Log Analytics workspace with Sentinel",
+                "A dedicated Azure SQL Database instance",
+                "A Microsoft 365 compliance archive vault",
+                "An Azure Blob storage container archive"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The data store and the SIEM are the same resource: a Log Analytics workspace with Microsoft Sentinel enabled holds the activity and event data.",
+              "optionReasons": [
+                "Correct: the Log Analytics workspace with Sentinel enabled is the data store and the SIEM in one.",
+                "Azure SQL Database is not the Sentinel data store; the workspace holds the tables.",
+                "The Microsoft 365 compliance archive stores compliance content, not Sentinel event data.",
+                "Blob storage is not where Sentinel activity and event data is analysed."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which built-in role fits an analyst who only needs to triage incidents?",
+              "options": [
+                "Microsoft Sentinel Contributor",
+                "Microsoft Sentinel Responder",
+                "Microsoft Sentinel Reader",
+                "Microsoft Sentinel Administrator"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Responder is the built-in role for handling incidents, so a triaging analyst does not need the rights of an administrator.",
+              "optionReasons": [
+                "Contributor can create and manage content, which is more rights than triage alone needs.",
+                "Correct: Responder covers triaging and working incidents without administrator rights.",
+                "Reader can view content but cannot act on and work through incidents.",
+                "Administrator is not one of the built-in Sentinel roles named for this work."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which built-in role covers building content and managing the Sentinel service?",
+              "options": [
+                "Microsoft Sentinel Responder",
+                "Microsoft Sentinel Reader",
+                "Microsoft Sentinel Contributor",
+                "Microsoft Sentinel Operator"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Contributor is the built-in role for creating and editing content and managing the service among the named Sentinel roles.",
+              "optionReasons": [
+                "Responder is scoped to handling incidents, not building and managing content.",
+                "Reader is view-only and cannot build or manage anything.",
+                "Correct: Contributor grants the content-building and management rights.",
+                "Operator is not one of the built-in Sentinel roles named in the model."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "In Microsoft Sentinel, Azure RBAC access can be scoped to what?",
+              "options": [
+                "Any individual analytics rule",
+                "A single Sentinel incident",
+                "One specific content-hub solution",
+                "A resource or a workspace"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Access in Sentinel can be scoped to a resource or a workspace, so a team sees only the data it is responsible for.",
+              "optionReasons": [
+                "Analytics rules are not scoping targets for Sentinel role assignments.",
+                "Incidents are worked objects, not scopes you assign roles to.",
+                "Content-hub solutions are packages, not access scopes.",
+                "Correct: role assignments scope to a resource or a workspace level."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "What does a Content Hub solution package for a data source?",
+              "options": [
+                "Connectors, rules, workbooks, playbooks, parsers",
+                "Connectors, rules, workbooks, playbooks, templates",
+                "Connectors, rules, dashboards, agent installers",
+                "Workbooks, playbooks, and parser SQL files"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A solution in the content hub packages the data connectors, analytics rules, workbooks, playbooks, and parsers a data source needs.",
+              "optionReasons": [
+                "Correct: the five parts are connectors, analytics rules, workbooks, playbooks, and parsers.",
+                "Templates are not listed as part of a solution; parsers are part of the package.",
+                "Agent installers are not what a solution packages, and it omits parsers.",
+                "It misses the data connectors, which are central to what a solution delivers."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Where are Content Hub solutions installed and updated from?",
+              "options": [
+                "Manually importing JSON files rule by rule",
+                "From the content hub, not built by hand",
+                "The Azure Marketplace virtual machine gallery",
+                "Each connector configuration page individually"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A solution is installed and updated from the content hub rather than built by hand.",
+              "optionReasons": [
+                "Hand-importing files is exactly the by-hand building the content hub replaces.",
+                "Correct: installation and updates come from the content hub.",
+                "The virtual machine gallery is for images, not for installing and updating solutions.",
+                "Per-connector pages manage a connector, not the installation of whole solutions."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which connectors bring the organisation's own Azure activity and resource data into the workspace?",
+              "options": [
+                "Third-party security appliance connectors",
+                "Windows security events connectors",
+                "Data connectors for Azure resources",
+                "Microsoft Purview audit connectors"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Microsoft data connectors for Azure resources are configured so the organisation's own Azure activity and resource data flows in.",
+              "optionReasons": [
+                "Third-party appliance connectors bring third-party device events, not Azure resource data.",
+                "Those connectors gather Windows security events, not Azure activity data.",
+                "Correct: the Microsoft data connectors for Azure resources feed Azure activity and resource data.",
+                "The Purview connector handles Microsoft 365 audit records, not Azure resources."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Your firewall emits Syslog and CEF events that must land in the workspace. What do you configure?",
+              "options": [
+                "Install a monitoring agent directly on the appliance",
+                "Forward events into a custom table manually",
+                "Enable Windows Event Forwarding on the device",
+                "Use the deployed Syslog/CEF collection mechanism"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Syslog and CEF collection is implemented so appliances that emit those formats send events through the collection mechanism the organisation deploys.",
+              "optionReasons": [
+                "Appliances of this kind do not take a monitoring agent; the collection mechanism handles them.",
+                "Manual uploads into a table are not the collection mechanism for live Syslog/CEF events.",
+                "Windows Event Forwarding forwards Windows events, not appliance Syslog/CEF events.",
+                "Correct: Syslog and CEF events flow in through the organisation's deployed collection mechanism."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which mechanism decides which Windows security events are gathered?",
+              "options": [
+                "Data collection rules (DCRs)",
+                "Syslog subscription script bundles",
+                "CEF forwarder policy files",
+                "Content hub parser templates"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Windows security events are collected by using data collection rules, which decide which events are gathered.",
+              "optionReasons": [
+                "Correct: the data collection rule decides which Windows security events are gathered.",
+                "Syslog subscriptions are for Syslog sources, not for choosing Windows security events.",
+                "CEF forwarder policies relate to CEF appliance events, not Windows event selection.",
+                "Parsers shape queried data; they do not decide which events are collected."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Windows events must flow from many machines to a collector with no per-host software, gathering only the events you need. Which design does this?",
+              "options": [
+                "Install agents on every host, collect all events",
+                "WEF plus a data collection rule filtering events",
+                "Syslog subscriptions on each Windows host",
+                "A custom log table with manual monthly imports"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Windows Event Forwarding forwards events from many machines to a collector without installing software on every host, and the data collection rule decides which events are gathered.",
+              "optionReasons": [
+                "Per-host agents contradict the no-per-host-software requirement and collect everything.",
+                "Correct: WEF forwards from many machines to a collector, and the DCR selects the events.",
+                "Syslog is the appliance format, not the mechanism for Windows machine event forwarding.",
+                "Manual imports negate live collection and do not solve forwarding from many machines."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "What is the purpose of a custom log table in the workspace?",
+              "options": [
+                "To accelerate built-in KQL query performance",
+                "To archive closed incident records",
+                "To store data that fits no built-in table",
+                "To exclude noisy third-party sources"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Custom log tables store ingested data that does not fit a built-in table, so a unique source still lands in a queryable table.",
+              "optionReasons": [
+                "Custom tables add storage targets, not query speed for existing built-in tables.",
+                "Selective filtering, if configured, uses collection choices rather than a custom table.",
+                "Correct: they hold ingested data with no matching built-in table, keeping it queryable.",
+                "Custom tables receive data; they do not exclude sources from collection."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "How do an automation rule and a playbook differ in Sentinel?",
+              "options": [
+                "Two names for the same workflow engine",
+                "The rule performs actions; the playbook assigns",
+                "Playbooks trigger rules when incidents open",
+                "Rule orchestrates; playbook performs actions"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The automation rule orchestrates what happens to an incident, and the playbook is the automated workflow that performs the action.",
+              "optionReasons": [
+                "They are two different pieces: one orchestrates, the other executes the workflow.",
+                "This reverses the roles; the rule orchestrates and the playbook performs.",
+                "Automation rules run playbooks; playbooks do not trigger the rules.",
+                "Correct: the automation rule orchestrates the incident and the playbook does the action."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "What does an automation rule do in Microsoft Sentinel?",
+              "options": [
+                "Orchestrates an incident, like assigning it",
+                "Stores raw event data inside a custom log table",
+                "Selects the events a DCR gathers",
+                "Archives past data in long-term retention"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "An automation rule orchestrates what happens to an incident, for example assigning it to an analyst or running a playbook.",
+              "optionReasons": [
+                "Correct: orchestrating incident handling, such as assignment or playbook runs, is its job.",
+                "Raw event storage is a tables concern, not what an automation rule does.",
+                "Event selection for collection is decided by data collection rules, not by this rule.",
+                "Retention settings control data lifetime, not automated incident handling."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Why is data retention implemented in the Microsoft Sentinel data stores?",
+              "options": [
+                "To remove older records on a fixed schedule",
+                "Keep data interactive, then long-term",
+                "To copy all data to an external store",
+                "To duplicate the workspace every day"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Retention is implemented so data is kept for the interactive period the organisation needs and then for long-term retention where the requirement is longer.",
+              "optionReasons": [
+                "Removing records on a schedule is the deletion the retention policy sets out to avoid.",
+                "Correct: keep the interactive period needed, then long-term retention for longer needs.",
+                "External copies are not the retention model; retention life ends up in long-term retention.",
+                "Daily duplication is not part of how Sentinel retention is implemented."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Where is the Microsoft Purview audit record queried?",
+              "options": [
+                "In the Purview compliance tool alone",
+                "In the Sentinel content hub",
+                "In Microsoft Defender XDR",
+                "In Azure Monitor dashboards"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Microsoft Purview audit is queried in Defender XDR so the audit record is available alongside the security data.",
+              "optionReasons": [
+                "Querying it only in the compliance tool is exactly the limitation Defender XDR removes.",
+                "The content hub lists solutions and connectors, not the Purview audit record.",
+                "Correct: Purview audit is queried in Microsoft Defender XDR.",
+                "Azure Monitor dashboards are not the place the audit record is queried."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Why use Defender XDR to reach the Microsoft Purview audit record?",
+              "options": [
+                "It converts audit entries into incidents",
+                "It accelerates Sentinel query response times",
+                "It replaces the compliance tool entirely",
+                "So audit records sit beside security data"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "So the audit record from the Microsoft 365 services is available alongside the security data instead of only in the compliance tool.",
+              "optionReasons": [
+                "Audit queries do not turn audit entries into Sentinel incidents by themselves.",
+                "Defender XDR is about record availability, not about speeding up query responses.",
+                "It adds access; it does not retire the compliance tool.",
+                "Correct: the audit record sits next to security data rather than only in the compliance tool."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "The choice of which workspace you connect Sentinel to decides what?",
+              "options": [
+                "The model, retention, and visibility",
+                "The pricing tier of the workspace alone",
+                "The permitted connector list alone",
+                "The number of analytics rules allowed"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The choice of workspace decides the data model, the retention, and who can see which data.",
+              "optionReasons": [
+                "Correct: the data model, the retention, and who can see which data follow from the workspace.",
+                "Pricing tier is one setting, not the full set of effects the workspace choice has.",
+                "Connectors attach to the workspace, but the connector list is not what the choice decides.",
+                "There is no stated analytics rule count limit tied to the workspace choice."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "A SOC team should see only the data it is responsible for. What configuration enforces this?",
+              "options": [
+                "Contributor at subscription for every analyst",
+                "Scoping roles to resource or workspace",
+                "Shared workspace without RBAC scoping",
+                "PIM activation for the whole team"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Access can be scoped to a resource or a workspace, so a team sees only the data it is responsible for.",
+              "optionReasons": [
+                "Subscription-wide Contributor gives broad rights, not a limited data view.",
+                "Correct: scope role assignments to a resource or workspace for a limited view.",
+                "No scoping is the opposite of limiting a team to its own data.",
+                "Eligibility activation manages sign-in risk, not per-team data visibility."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "How do the Sentinel SIEM and its data store relate?",
+              "options": [
+                "Sentinel reads from a separate database",
+                "The SIEM mirrors its own store daily",
+                "They are the same resource",
+                "They are kept fully independent"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The activity and event data Sentinel works with is stored in a Log Analytics workspace with Sentinel enabled, so the data store and the SIEM are the same resource.",
+              "optionReasons": [
+                "There is no separate database Sentinel reads from; the workspace is the store.",
+                "Mirroring implies two resources, but there is only the one workspace resource.",
+                "Correct: the workspace with Sentinel enabled is both the store and the SIEM.",
+                "Independence would mean two resources; the design is one shared resource."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "On what do the analytics rules and investigations run?",
+              "options": [
+                "The content hub catalogue",
+                "The playbook workflow definition files",
+                "The DCR schema templates",
+                "The connector-provided event data"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The data a connector brings is what the analytics rules and investigations run on.",
+              "optionReasons": [
+                "The catalogue lists available content; rules run on data, not on the catalogue.",
+                "Playbook definitions drive automation, not the event data behind detections.",
+                "DCR schemas shape collection, which is not the data the rules query.",
+                "Correct: analytics rules and investigations run on the event data connectors bring in."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which of these is a built-in Microsoft Sentinel role?",
+              "options": [
+                "Microsoft Sentinel Reader",
+                "Microsoft Sentinel Administrator",
+                "Microsoft Sentinel Operator",
+                "Microsoft Sentinel Analyst"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The built-in Sentinel roles include Microsoft Sentinel Reader, Microsoft Sentinel Responder, and Microsoft Sentinel Contributor.",
+              "optionReasons": [
+                "Correct: Reader is one of the built-in Sentinel roles.",
+                "Administrator is not among the built-in Sentinel roles named in the model.",
+                "Operator is a plausible-sounding name but is not a built-in Sentinel role here.",
+                "Analyst is a job title, not one of the built-in Sentinel role names."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which role lets a user work incidents and also create content such as rules and workbooks?",
+              "options": [
+                "Microsoft Sentinel Reader",
+                "Microsoft Sentinel Contributor",
+                "Microsoft Sentinel Responder",
+                "Microsoft Sentinel Administrator"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Contributor is the role that adds content creation and management rights on top of what incident handling needs.",
+              "optionReasons": [
+                "Reader is view-only and cannot create content or act on incidents.",
+                "Correct: Contributor covers content creation and management of the service.",
+                "Responder covers incident handling but not broad content creation rights.",
+                "Administrator is not the built-in role named for content work in the model."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Two SOC teams need different retention and separate data visibility. What determines those outcomes?",
+              "options": [
+                "Separate pricing tiers per analytics rule",
+                "The role each analyst is assigned",
+                "The deliberate workspace choice",
+                "The connectors each team owns"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Workspaces are created and connected deliberately because the workspace decision sets the data model, the retention, and who can see which data.",
+              "optionReasons": [
+                "Pricing tiers are not attached to individual analytics rules.",
+                "Roles gate actions, but retention and data model follow from the workspace decision.",
+                "Correct: the deliberate workspace choice decides the model, retention, and visibility.",
+                "Connector ownership brings data in; it does not set retention or visibility."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "What is the automated workflow that performs an action on an incident?",
+              "options": [
+                "The automation rule itself",
+                "The workspace's retention policy",
+                "The data collection rule (DCR)",
+                "The linked playbook"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "A playbook is the automated workflow that performs the action; the automation rule orchestrates when it runs.",
+              "optionReasons": [
+                "The automation rule orchestrates incidents; it is not the workflow that performs actions.",
+                "The retention policy governs data lifetime, not incident actions.",
+                "The DCR selects collected events; it does nothing to incidents.",
+                "Correct: the playbook is the automated workflow that performs the action."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "A playbook exists but incidents are not auto-assigned to analysts. What is missing?",
+              "options": [
+                "An automation rule to run it",
+                "A brand new custom log table",
+                "A different Log Analytics workspace",
+                "A workspace-level retention change"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The automation rule orchestrates what happens to an incident, such as assigning it or running a playbook, so that rule is the missing piece.",
+              "optionReasons": [
+                "Correct: without the automation rule, nothing orchestrates running the playbook.",
+                "A custom log table stores unusual data; it does not trigger playbooks.",
+                "A new workspace rebuilds the store; it would not fire the playbook either.",
+                "Retention governs how long data lives, not incident handling."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "What do connectors do in Microsoft Sentinel?",
+              "options": [
+                "They write the analytics rules",
+                "They bring in source event data",
+                "They run playbooks on incidents",
+                "They manage role assignments"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Connectors exist for Microsoft services and third-party products, and the data a connector brings is what analytics rules and investigations run on.",
+              "optionReasons": [
+                "Rules are authored by analysts and delivered via solutions, not written by connectors.",
+                "Correct: connectors bring Microsoft-service and third-party event data into the workspace.",
+                "Playbooks run through automation orchestrated when incidents fire, not by connectors.",
+                "Role assignments are Azure RBAC, unrelated to what connectors do."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "The organisation wants to collect only what it will investigate. Which design does that?",
+              "options": [
+                "Ingest everything every source emits",
+                "One-time manual exports from consoles",
+                "Rules that select events to collect",
+                "Default retention across all sources"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The rule decides the events, so the organisation collects what it will investigate rather than everything.",
+              "optionReasons": [
+                "Ingesting everything is precisely the over-collection the design avoids.",
+                "Manual exports are not the repeated, selective collection design described.",
+                "Correct: data collection rules decide the events, so only needed events gather.",
+                "Retention governs how long collected data stays, not what gets collected."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "If retention is not implemented, what happens to data when the default period ends?",
+              "options": [
+                "Kept indefinitely by default",
+                "Moved to long-term retention by default",
+                "Copied into Purview audit storage",
+                "Deleted when the default period ends"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Retention is implemented rather than being left to deletion, so data is kept for the interactive period and then long-term where the requirement is longer.",
+              "optionReasons": [
+                "Default behaviour ending in indefinite keeping is what retention work is there to change.",
+                "Automatic move to long-term is the outcome of the long-term configuration, not the default.",
+                "Purview audit storage is a separate compliance record, not Sentinel data storage.",
+                "Correct: without implemented retention, data is deleted when the default period ends."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Role assignments in Microsoft Sentinel use which mechanism?",
+              "options": [
+                "Azure RBAC with built-in roles",
+                "Local Sentinel permission groups",
+                "Microsoft Entra directory roles",
+                "Per-connector permission matrices"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Role assignments in Microsoft Sentinel use Azure RBAC, with built-in roles such as Reader, Responder, and Contributor.",
+              "optionReasons": [
+                "Correct: Sentinel role assignments run through Azure RBAC built-in roles.",
+                "Sentinel does not maintain its own local permission groups for roles.",
+                "Directory roles exist, but Sentinel role assignments are Azure RBAC scoped, not Entra roles.",
+                "Connectors are data sources; they do not carry per-connector permission lists."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
+            },
+            {
+              "prompt": "Which sources have data connectors available in Microsoft Sentinel?",
+              "options": [
+                "Only first-party Microsoft services",
+                "Microsoft and third-party sources",
+                "Only third-party device appliances",
+                "Only Microsoft Entra ID sources"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Connectors exist for the Microsoft services and for third-party products.",
+              "optionReasons": [
+                "Microsoft-only coverage is the gap that third-party product connectors fill.",
+                "Correct: connectors span Microsoft services and third-party products.",
+                "Appliance-only coverage misses the Microsoft service connectors.",
+                "Restricting to Entra ID is far narrower than the connector catalogue."
+              ],
+              "source": "Microsoft Learn: Activity and event collection in Microsoft Sentinel"
             }
           ]
         }
