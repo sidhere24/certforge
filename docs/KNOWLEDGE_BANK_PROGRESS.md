@@ -10,14 +10,15 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **MD-102** (Microsoft 365 Certified: Endpoint Administrator), in progress.
+- Current exam: **MS-102** (Microsoft 365 Certified: Administrator Expert), in progress.
 - **MB-230 complete**: 10 lessons, 317 questions.
 - **MS-700 complete**: 12 lessons, 360 questions.
 - **MS-721 complete**: 7 lessons, 208 questions.
 - **SC-100 complete**: 9 lessons, 270 questions.
-- Combined gate: 1,155 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json`.
-- Next exam after MD-102: **MS-102** (objectives already captured).
+- **MD-102 complete**: 13 lessons, 390 questions.
+- Combined gate: 1,545 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json`.
+- Next exam after MS-102: see `data/content-queue.json`.
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -84,6 +85,28 @@ Modules: 1 = Design solutions that align with security best practices and priori
 (20–25%), 2 = Design security operations, identity, and compliance capabilities
 (25–30%), 3 = Design security solutions for infrastructure (25–30%), 4 = Design
 security solutions for applications and data (20–25%).
+
+## MD-102 roadmap (maps 1:1 to the skills measured, 5 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Add devices to Microsoft Entra ID | done | 30 |
+| 1.2 | Enroll devices to Microsoft Intune | done | 30 |
+| 1.3 | Implement identity and compliance | done | 30 |
+| 2.1 | Deploy and upgrade Windows clients by using cloud-based tools | done | 30 |
+| 2.2 | Plan and implement device configuration profiles | done | 30 |
+| 2.3 | Implement Intune Suite add-on capabilities | done | 30 |
+| 2.4 | Perform remote actions on devices | done | 30 |
+| 3.1 | Configure endpoint security | done | 30 |
+| 3.2 | Manage device updates | done | 30 |
+| 4.1 | Deploy and update apps | done | 30 |
+| 4.2 | Plan and implement app protection and app configuration policies | done | 30 |
+| 5.1 | Automate management tasks | done | 30 |
+| 5.2 | Monitor and optimize health | done | 30 |
+
+Modules: 1 = Prepare infrastructure for devices (20–25%), 2 = Manage and maintain
+devices (25–30%), 3 = Protect devices (15–20%), 4 = Manage and secure applications
+(15–20%), 5 = Optimize endpoint operations (10–15%).
 
 ## Queue
 
