@@ -35,6 +35,11 @@ export const DEFAULT_AVATAR = 'initials';
 // instead of flashing the wrong colour. Only a plain hex is allowed here — the
 // value goes into a meta tag, not a stylesheet.
 const THEME_COLORS = {
+  'pro': '#f5f6f8',
+  'campus': '#f7f5ff',
+  'arcade': '#0a0718',
+  'balance': '#0a0c11',
+  'zen': '#fbfaf7',
   'studio-light': '#f8f7f4',
   'studio-dark': '#16181a',
   'firefox-light': '#f0f0f4',

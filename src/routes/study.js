@@ -22,16 +22,23 @@ export function registerStudyRoutes(router) {
     const prefs = getPrefs(user.id);
     const url = new URL(req.url, 'http://localhost');
 
-    // Present 5 primary designs as selectable themes (instead of just color changes on fixed Studio 6)
-    const primaryThemeCount = 5;
-    const themeCards = themes().slice(0, primaryThemeCount).map((t) => {
+    // Six design directions: five layouts plus the Studio default. These are real
+    // design choices — palette, corner radius, reading voice — not colour swaps
+    // of one fixed design.
+    const renderThemeCard = (t) => {
       const swatches = (t.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
       return `<div class="skin-option${prefs.theme === t.id ? ' is-selected' : ''}">
         <label><input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}> ${escapeHtml(t.name)}</label>
         <div class="skin-badge">${escapeHtml(t.badge || '')}</div>
         <div class="swatches">${swatches}</div>
       </div>`;
-    }).join('\n');
+    };
+    const allThemes = themes();
+    const primaryThemeCount = 6;
+    const themeCards = allThemes.slice(0, primaryThemeCount).map(renderThemeCard).join('\n');
+    // Older colour-only themes stay reachable, but collapsed, so a theme saved
+    // before the six directions existed is never hidden or silently dropped.
+    const legacyThemeCards = allThemes.slice(primaryThemeCount).map(renderThemeCard).join('\n');
 
     const accentCards = accents().map((a) => {
       const color = String(a.color || '').startsWith('var(') ? 'var(--accent)' : a.color;
@@ -68,8 +75,9 @@ export function registerStudyRoutes(router) {
 
         <section class="panel">
           <h2>Theme</h2>
-          <p class="muted small">Studio is the default and is light. Dark is available; your pick is saved to your account and applied on every device.</p>
+          <p class="muted small">Six design directions. Studio is the default; the other five change layout, corners and reading voice too, not just colour. Your pick is saved to your account and applied on every device.</p>
           <div class="skin-grid">${themeCards}</div>
+          ${legacyThemeCards ? `<details class="more-themes"><summary>More colour themes</summary><div class="skin-grid">${legacyThemeCards}</div></details>` : ''}
           <h2 style="margin-top:1rem">Accent</h2>
           <div class="skin-grid">${accentCards}</div>
         </section>

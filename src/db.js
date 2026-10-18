@@ -338,7 +338,7 @@ CREATE TABLE IF NOT EXISTS referral_codes (
   usage_count INTEGER NOT NULL DEFAULT 0,
   used_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
   used_at     TEXT,
-  expires_at  TEXT NOT NULL DEFAULT (datetime('now', '+' + 365 * 24 * 60 * 60 || ' days')),
+  expires_at  TEXT NOT NULL DEFAULT (datetime('now', '+365 days')),
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_codes_code ON referral_codes(code);
@@ -399,10 +399,6 @@ function migrate(database) {
   database.exec("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL;");
   database.exec('DELETE FROM rate_counters WHERE reset_at < ' + Date.now() + ';');
   database.exec("DELETE FROM sessions WHERE expires_at < datetime('now');")
-
-  // Ensure new tables exist in older databases (CREATE TABLE IF NOT EXISTS is safe to repeat).
-  database.exec(`CREATE TABLE IF NOT EXISTS referral_codes (...)`);
-  database.exec(`CREATE TABLE IF NOT EXISTS discount_applications (...)`);
 }
 
 function addColumnIfMissing(database, table, column, definition) {
