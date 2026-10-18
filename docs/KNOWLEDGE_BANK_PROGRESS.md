@@ -10,7 +10,7 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **SC-200** (Microsoft Certified: Security Operations Analyst Associate), in progress.
+- Current exam: **SC-300** (Microsoft Certified: Identity and Access Administrator Associate), in progress.
 - **MB-230 complete**: 10 lessons, 317 questions.
 - **MS-700 complete**: 12 lessons, 360 questions.
 - **MS-721 complete**: 7 lessons, 208 questions.
@@ -20,9 +20,10 @@ Source of truth for what to write: the **official vendor study guide** for each 
 - **SC-500 complete**: 12 lessons, 364 questions.
 - **SC-401 complete**: 9 lessons, 270 questions.
 - **AZ-900 complete**: 11 lessons, 335 questions.
-- Combined gate: 2,873 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json seed/courses/sc-500.json seed/courses/sc-401.json seed/courses/az-900.json`.
-- Next exam: **SC-200** (see `data/content-queue.json`), then SC-300, SC-900, …
+- **SC-200 complete**: 9 lessons, 269 questions.
+- Combined gate: 3,142 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json seed/courses/sc-500.json seed/courses/sc-401.json seed/courses/az-900.json seed/courses/sc-200.json`.
+- Next exam: **SC-300** (see `data/content-queue.json`), then SC-900, …
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -188,6 +189,22 @@ loss prevention and retention (30–35%), 3 = Manage risks, alerts, and activiti
 | 3.4 | Describe monitoring tools in Azure | done | 30 |
 
 Modules: 1 = Describe cloud concepts (25–30%), 2 = Describe Azure architecture and services (35–40%), 3 = Describe Azure management and governance (30–35%).
+
+## SC-200 roadmap (maps 1:1 to the skills measured, 3 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Configure automation for Microsoft Defender XDR and Microsoft Sentinel | done | 30 |
+| 1.2 | Configure the Microsoft Sentinel SIEM and platform | done | 30 |
+| 1.3 | Ingest data into the Microsoft Sentinel SIEM and platform | done | 30 |
+| 1.4 | Configure detections | done | 30 |
+| 2.1 | Respond to alerts and incidents in Microsoft Defender XDR | done | 30 |
+| 2.2 | Respond to alerts and incidents in Microsoft Defender for Endpoint | done | 30 |
+| 2.3 | Investigate Microsoft 365 activities to identify threats | done | 29 (1 deduped vs an earlier exam) |
+| 3.1 | Detect threats by using Microsoft Defender XDR | done | 30 |
+| 3.2 | Detect threats by using the Microsoft Sentinel platform | done | 30 |
+
+Modules: 1 = Manage a security operations environment (40–45%), 2 = Respond to security incidents (35–40%), 3 = Perform threat hunting (20–25%).
 
 ## Queue
 
