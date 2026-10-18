@@ -5,7 +5,7 @@ import { currentUser, requireUser } from '../auth.js';
 import { all, logActivity, run } from '../db.js';
 import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
-  generateReferralCode, applyDiscount, BAND_PRICES_MINOR,
+  generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo,
 } from '../queries.js';
 import { accents, avatars, avatarHtml, themes, DEFAULT_THEME } from '../appearance.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -55,6 +55,11 @@ export function registerStudyRoutes(router) {
         <label><input type="radio" name="avatar_id" value="${escapeHtml(a.id)}" ${prefs.avatar_id === a.id ? 'checked' : ''}> ${preview} ${escapeHtml(a.label)}</label>
       </div>`;
     }).join('\n');
+
+    const referralInfo = getReferralInfo(user.id);
+    const refCode = (referralInfo.codes[0] || {}).code || '';
+    const refUses = referralInfo.totalUsages;
+    const refUsesLabel = `${refUses} use${refUses === 1 ? '' : 's'} so far.`;
 
     const content = `
       ${pageHeader('Settings', 'Make the workspace yours and set your study target.')}
@@ -113,6 +118,19 @@ export function registerStudyRoutes(router) {
              <form method="post" action="/resend-verification" class="inline-form">
                <button class="btn btn-ghost" type="submit">Send confirmation link</button>
              </form>`}
+      </section>
+
+      <section class="panel">
+        <h2>Referrals</h2>
+        <p class="muted small">Share your code. A learner's first purchase gets <strong>10% off</strong>;
+        every purchase after that gets <strong>5% off</strong>.</p>
+        <div class="row">
+          <label style="flex:2">Your referral code
+            <input type="text" id="referral-code" value="${escapeHtml(refCode)}" placeholder="No code yet" readonly>
+          </label>
+          <button type="button" class="btn btn-primary" id="referral-generate" style="align-self:flex-end">${refCode ? 'Copy code' : 'Generate my code'}</button>
+        </div>
+        <p class="muted small" id="referral-note">${refCode ? escapeHtml(refUsesLabel) : 'Generate a code to start sharing.'}</p>
       </section>
 
       <section class="panel">

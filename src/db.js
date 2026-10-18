@@ -261,7 +261,7 @@ CREATE INDEX IF NOT EXISTS idx_habit_logs_user_day ON habit_logs(user_id, day);
 
 CREATE TABLE IF NOT EXISTS user_prefs (
   user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  theme         TEXT NOT NULL DEFAULT 'firefox-dark',
+  theme         TEXT NOT NULL DEFAULT 'studio-light',
   accent        TEXT NOT NULL DEFAULT 'default',
   avatar_id     TEXT NOT NULL DEFAULT 'initials',
   target_days   INTEGER NOT NULL DEFAULT 7,

@@ -251,7 +251,7 @@ export function listCaseStudies(examId = null) {
 // ---- preferences, habits, domains, pacing -------------------------------------
 
 const PREF_DEFAULTS = {
-  theme: 'firefox-dark',
+  theme: 'studio-light',
   accent: 'default',
   avatar_id: 'initials',
   target_days: 7,
@@ -1265,7 +1265,13 @@ export function generateReferralCode(userId) {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const code = randomCode();
     if (get('SELECT 1 AS x FROM referral_codes WHERE code = ?', code)) continue;
-    run('INSERT INTO referral_codes(user_id, code) VALUES(?, ?)', userId, code);
+    // Expiry is set explicitly rather than leaned on as a column default: an
+    // older database carries an early, broken default expression, and the
+    // INSERT must succeed on those too.
+    run(
+      "INSERT INTO referral_codes(user_id, code, expires_at) VALUES(?, ?, datetime('now', '+365 days'))",
+      userId, code,
+    );
     return code;
   }
   throw new Error('Could not allocate a unique referral code.');

@@ -87,7 +87,7 @@ export function currentUser(req) {
   const row = get(
     `SELECT u.id, u.email, u.name, u.role, u.status, u.avatar_url, u.email_verified_at,
             u.locked_until, u.failed_logins, s.expires_at,
-            COALESCE(p.theme, 'firefox-dark')   AS theme,
+            COALESCE(p.theme, 'studio-light')   AS theme,
             COALESCE(p.accent, 'default')       AS accent,
             COALESCE(p.avatar_id, 'initials')   AS avatar_id
        FROM sessions s JOIN users u ON u.id = s.user_id
