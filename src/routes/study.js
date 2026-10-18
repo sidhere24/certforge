@@ -5,8 +5,9 @@ import { currentUser, requireUser } from '../auth.js';
 import { all, logActivity, run } from '../db.js';
 import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
+  generateReferralCode, applyDiscount, BAND_PRICES_MINOR,
 } from '../queries.js';
-import { accents, avatars, avatarHtml, themes } from '../appearance.js';
+import { accents, avatars, avatarHtml, themes, DEFAULT_THEME } from '../appearance.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, flashBlock, layout, pageHeader } from '../views.js';
 
@@ -197,7 +198,7 @@ export function registerStudyRoutes(router) {
     const examDate = /^\d{4}-\d{2}-\d{2}$/.test(examDateRaw) ? examDateRaw : null;
 
     savePrefs(user.id, {
-      theme: themeIds.has(body.theme) ? body.theme : 'firefox-dark',
+      theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
       accent: accentIds.has(body.accent) ? body.accent : 'default',
       avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
       target_days: target,
@@ -242,7 +243,8 @@ export function registerStudyRoutes(router) {
   });
 
   // ---- referral codes ----
-  router.post('/settings/referral', (req, res, { user }) => {
+  router.post('/settings/referral', (req, res) => {
+    const user = currentUser(req);
     if (!user) {
       res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
       return;
@@ -252,17 +254,23 @@ export function registerStudyRoutes(router) {
   });
 
   // ---- discount applications ----
-  router.post('/settings/discount', (req, res, { user }) => {
+  router.post('/settings/discount', (req, res, { body }) => {
+    const user = currentUser(req);
     if (!user) {
       res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Sign in first' }));
       return;
     }
-    const { examId } = req.body || {};
+    const { examId, band } = body || {};
     if (!examId) {
       res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'examId required' }));
       return;
     }
-    const info = applyDiscount(user.id, examId);
+    const wanted = band || 'A';
+    if (!BAND_PRICES_MINOR[wanted]) {
+      res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: `Unknown price band: ${wanted}` }));
+      return;
+    }
+    const info = applyDiscount(user.id, examId, wanted);
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, ...info }));
   });
 }
