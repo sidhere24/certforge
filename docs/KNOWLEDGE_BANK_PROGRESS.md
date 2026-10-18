@@ -10,16 +10,17 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **SC-500** (Microsoft Certified: Cloud and AI Security Engineer Associate), in progress.
+- Current exam: **SC-401** (Microsoft Certified: Information Protection and Compliance Administrator Associate), in progress.
 - **MB-230 complete**: 10 lessons, 317 questions.
 - **MS-700 complete**: 12 lessons, 360 questions.
 - **MS-721 complete**: 7 lessons, 208 questions.
 - **SC-100 complete**: 9 lessons, 270 questions.
 - **MD-102 complete**: 13 lessons, 390 questions.
 - **MS-102 complete**: 12 lessons, 359 questions.
-- Combined gate: 1,904 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json`.
-- Next exam: **SC-500** (see `data/content-queue.json`), then SC-401, AZ-900, SC-200, SC-300, SC-900, …
+- **SC-500 complete**: 12 lessons, 364 questions.
+- Combined gate: 2,268 questions, 0 duplicates, all reason arrays aligned, 0 errors under
+  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json seed/courses/sc-500.json`.
+- Next exam: **SC-401** (see `data/content-queue.json`), then AZ-900, SC-200, SC-300, SC-900, …
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
