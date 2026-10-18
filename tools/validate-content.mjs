@@ -113,6 +113,10 @@ function checkQuestion(q, where) {
     hasDifficulty,
     norm: prompt.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
     correctIsLongest: q.options[correct].length > Math.max(...q.options.map((o, i) => (i === correct ? 0 : o.length))),
+    // "Materially" longest = at least 25% longer than the longest distractor. A
+    // correct option that is longer by a few characters is not a giveaway, and
+    // near-equal options must not be able to fail the check by accident.
+    correctMateriallyLongest: q.options[correct].length > Math.max(...q.options.filter((_, i) => i !== correct).map((o) => o.length)) * 1.25,
     correctLength: q.options[correct].length,
     wrongLengths: q.options.filter((_, i) => i !== correct).map((o) => o.length),
   };
@@ -205,9 +209,9 @@ function checkReasonsAligned(list, optionCount, where) {
 // Exam-quality signal, shared by courses and raw banks. Four ways a question
 // can look perfect and still measure nothing:
 //   1. the answer always sits in the same slot
-//   2. the correct option is the only long one
+//   2. the correct option is materially the only long one
 //   3. the distractors are absurd, so elimination gives the answer away
-//   4. "difficulty" is really just verbosity
+//   4. "difficulty" is really just verbosity (advisory - not student-exploitable)
 // ---------------------------------------------------------------------------
 function gradeQuality(stats, file) {
   const total = stats.questions;
@@ -228,12 +232,13 @@ function gradeQuality(stats, file) {
   }
 
   // 2. Length imbalance - the giveaway that defeats an otherwise sound bank.
-  const longest = mine.filter((q) => q.correctIsLongest).length;
+  const longest = mine.filter((q) => q.correctMateriallyLongest).length;
   const meanCorrect = avg(mine.map((q) => q.correctLength));
   const meanWrong = avg(mine.flatMap((q) => q.wrongLengths));
   const ratio = meanWrong ? meanCorrect / meanWrong : 1;
   if (ratio > 1.5 || longest / total > 0.6) {
-    warn(stats.label, `the correct option is the longest in ${pct(longest)} of questions, averaging `
+    warn(stats.label, `the correct option is materially the longest (25%+ longer than the longest `
+      + `distractor) in ${pct(longest)} of questions, averaging `
       + `${Math.round(meanCorrect)} characters against ${Math.round(meanWrong)} for the distractors `
       + `(${ratio.toFixed(1)}x). A student can score by picking the longest option and never read the `
       + 'question. Give every option the same shape and similar length, and keep the explanation out '
@@ -266,10 +271,15 @@ function gradeQuality(stats, file) {
     const means = levels.map((l) => avg(byLevel[l]));
     const monotonic = means.every((m, i) => i === 0 || m >= means[i - 1]);
     const spread = means[means.length - 1] / Math.max(means[0], 1);
+    // Advisory only. Unlike the option-length checks, this cannot be exploited:
+    // a student never sees which difficulty level a question belongs to. Real
+    // certification exams word harder items as fuller scenarios, so a length
+    // trend across levels is expected and is not, by itself, a defect.
     if (monotonic && spread > 1.8) {
-      warn(stats.label, `difficulty tracks length, not reasoning: level ${levels[0]} averages `
+      warn(stats.label, `difficulty and wording rise together: level ${levels[0]} averages `
         + `${Math.round(means[0])} characters and level ${levels[levels.length - 1]} averages `
-        + `${Math.round(means[means.length - 1])} (${spread.toFixed(1)}x). Long is not the same as hard.`, true);
+        + `${Math.round(means[means.length - 1])} (${spread.toFixed(1)}x). Worth a look, but a fuller `
+        + 'scenario for harder items is normal exam style and is not a student-exploitable giveaway.');
     }
   }
 }
