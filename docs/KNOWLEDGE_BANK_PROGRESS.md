@@ -10,11 +10,11 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **MS-700** (Microsoft 365 Teams Administrator Associate), in progress.
+- Current exam: **MS-721** (Microsoft 365 Collaboration Communications Systems Engineer), in progress.
 - **MB-230 is complete**: 10 lessons, 317 questions, validator 0 errors / 0 warnings.
-- MS-700 lessons in the file: 1.1, 1.2, 1.3, 1.5, 2.2, 2.3, 4.1. Still generating:
-  1.4, 2.1, 3.1, 3.2, 4.2.
-- Next exam after MS-700: **MS-721** (lesson plan written at `kb/plan-ms-721.md`).
+- **MS-700 is complete**: 12 lessons, 360 questions, validator 0 errors / 0 warnings.
+- MS-721 lessons in the file: 1.1. Still generating: 2.1, 3.1, 3.2, 3.3, 4.1, 4.2.
+- Next exam after MS-721: **SC-100** (objective list captured).
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -34,22 +34,22 @@ Source of truth for what to write: the **official vendor study guide** for each 
 Modules: 1 = Manage cases in Customer Service (51–55%), 2 = Configure representative
 experience and routing (25–30%), 3 = Extend Customer Service (15–20%).
 
-## MS-700 roadmap (maps 1:1 to the skills measured, 4 domains) — IN PROGRESS
+## MS-700 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
 
-| Lesson | Official objective | Status |
-|---|---|---|
-| 1.1 | Plan network settings for Teams | done |
-| 1.2 | Manage security and compliance settings for Teams | done |
-| 1.3 | Plan and implement governance for Teams | done |
-| 1.4 | Configure and manage external collaboration | generating |
-| 1.5 | Manage Teams clients and devices | done |
-| 2.1 | Create and manage teams | generating |
-| 2.2 | Manage channels and chats | done |
-| 2.3 | Manage apps for Teams | done |
-| 3.1 | Manage meetings and events | generating |
-| 3.2 | Manage phone numbers and services for Teams Phone | generating |
-| 4.1 | Monitor and report on Teams | done |
-| 4.2 | Troubleshoot audio, video, and client issues | generating |
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Plan network settings for Teams | done | 30 |
+| 1.2 | Manage security and compliance settings for Teams | done | 30 |
+| 1.3 | Plan and implement governance for Teams | done | 30 |
+| 1.4 | Configure and manage external collaboration | done | 30 |
+| 1.5 | Manage Teams clients and devices | done | 30 |
+| 2.1 | Create and manage teams | done | 30 |
+| 2.2 | Manage channels and chats | done | 30 |
+| 2.3 | Manage apps for Teams | done | 30 |
+| 3.1 | Manage meetings and events | done | 30 |
+| 3.2 | Manage phone numbers and services for Teams Phone | done | 30 |
+| 4.1 | Monitor and report on Teams | done | 30 |
+| 4.2 | Troubleshoot audio, video, and client issues | done | 30 |
 
 ## Queue
 
