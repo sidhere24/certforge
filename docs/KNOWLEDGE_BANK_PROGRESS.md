@@ -334,3 +334,6 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - Polish line (space-bunny): gcp-pcs -> gcp-pdo -> gcp-ace -> ccnp-ent -> gcp-pde -> gcp-pcmle.
 - Rule: verify every build independently (strict + probes) before considering it built; set replace=false before dispatch; never edit queue-state (runner owns it).
 - USER RULE (standing): space-bunny-free is reserved for the POLISH line only — never assign it builds while a polish backlog exists. All builds go to beam / longcat / mimo / nemotron / deepseek. After the backlog drains (gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent, gcp-pde, gcp-pcmle), every new non-gold build (beam/longcat/mimo/deepseek/nemotron output) is auto-queued for space-bunny polish instead of freeing it for building.
+- ccie-ent (nemotron) banked: 179 Q, verified, difficulty re-spread 35/53/12/0 -> 30/38/22/10 (lenRatio 1.43 -> polish backlog). nemotron proven 1/1, slow-but-real.
+- space-bunny polish SWARM active (4 concurrent: gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent); remaining backlog: gcp-pde, gcp-pcmle, ccie-ent. Ground truth: gcp-cdl-gcp-cdl.json does NOT exist (stale full-run artifact from a pre-cleanup snapshot); no doubled files anywhere.
+- Dispatched: nemotron -> AZ-500. Mimo on AZ-204, beam on gcp-cdl, longcat on ccnp-cyb, deepseek on gcp-adp.
