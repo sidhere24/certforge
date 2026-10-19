@@ -15,7 +15,7 @@ const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'raw', 'MICRO
 const known = new Set();
 for (const e of catalog) for (const k of [e.id, e.code, e.shortCode]) if (k) known.add(String(k).toUpperCase());
 
-const files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json')).sort();
+const files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.')).sort();
 let parseFails = 0, unknownExam = 0, dupOptions = 0, dupPrompts = 0, totalQ = 0;
 const problems = [];
 

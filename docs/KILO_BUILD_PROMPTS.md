@@ -133,7 +133,7 @@ After every turn, run and report:
 
 ---
 
-## 4. ABAP with SAP NetWeaver 7.5 (C_TAW12) → `seed/courses/sap-abap.json`
+## 4. SAP Back-End Developer - ABAP Cloud (C_ABAPD) → `seed/courses/sap-abapd.json`
 
 ```
 Work on the real project at C:\CertForge (absolute paths only - ignore your
@@ -141,12 +141,13 @@ own local folder).
 
 Read C:\CertForge\docs\EXAM_BUILD_SPEC.md first - it is the contract.
 
-BUILD: ABAP with SAP NetWeaver 7.5 (SAP certification C_TAW12)
-  FILE: C:\CertForge\seed\courses\sap-abap.json   (create it - it does not exist)
-Use SAP Learning's CURRENT official objectives for C_TAW12 (learning.sap.com)
-- the ABAP workbench, data types, internal tables, Open SQL, modularization,
-  ALV and the dictionary - and SAP's own documentation for every fact.
-Confirm the certification is still offered before you start.
+BUILD: SAP Certified Associate - Back-End Developer - ABAP Cloud (SAP certification C_ABAPD)
+  FILE: C:\CertForge\seed\courses\sap-abapd.json   (create it - it does not exist)
+Use SAP Learning's CURRENT official objectives for C_ABAPD (learning.sap.com):
+core ABAP principles, the ABAP Cloud programming model with Eclipse ADT, data
+modelling and persistence, RAP and OData, and development and testing in
+ABAP Cloud. Use SAP's own documentation for every fact. NOTE: the older
+C_TAW12_750 exam was retired by SAP on 31 July 2023 - do not build that one.
 
 Turn 1: fetch the official objectives, list the topics with weights, report the
 plan, and start topic 1. Turn 2 onwards: ONE topic per turn.
@@ -162,13 +163,13 @@ Rules:
   transaction codes. No leaked exam material.
 - Write the file back after every topic. Write ONLY valid JSON - never prose
   before or after the JSON.
-- Keep the top-level keys with slug = "sap-abap" and exam = "SAP-ABAP". Touch
+- Keep the top-level keys with slug = "sap-abapd" and exam = "SAP-ABAPD". Touch
   no other file, never touch data\content-queue*.json, do not run git.
 
 After every turn, run and report:
   cd /d C:\CertForge
-  node tools\validate-content.mjs seed\courses\sap-abap.json --strict
-  node tools\gold-check.mjs seed\courses\sap-abap.json
+  node tools\validate-content.mjs seed\courses\sap-abapd.json --strict
+  node tools\gold-check.mjs seed\courses\sap-abapd.json
 ```
 
 ---
@@ -228,7 +229,7 @@ After every turn, run and report:
   62-question stub.
 - **CCNP Collaboration (350-801)** — a full CCNP track with a clean slate.
 - **SF-APPB** — Salesforce's app-builder path, high demand, nothing built.
-- **SAP-ABAP** — the SAP track's core technical exam, nothing built.
+- **SAP-ABAPD** — the SAP track's current ABAP exam (C_ABAPD). The older C_TAW12_750 was retired by SAP on 31 July 2023, so that is what we build instead.
 - **SAP-C03** — the *current* AWS pro flagship (SAP-C02's last day was
   16 Nov 2026), and it is the version with the new AI/resilience content.
 

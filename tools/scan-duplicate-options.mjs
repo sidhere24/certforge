@@ -6,7 +6,7 @@ import path from 'node:path';
 const COURSES = path.join(process.cwd(), 'seed', 'courses');
 let files = 0, questions = 0, problems = 0;
 
-for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json')).sort()) {
+for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json') && !x.includes('.baseline.')).sort()) {
   const j = JSON.parse(fs.readFileSync(path.join(COURSES, f), 'utf8'));
   files += 1;
   for (const m of j.modules || []) {

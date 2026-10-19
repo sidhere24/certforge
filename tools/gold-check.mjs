@@ -66,7 +66,7 @@ const args = process.argv.slice(2);
 const onlyPending = args.includes('--pending');
 let files = args.filter((a) => !a.startsWith('--'));
 if (!files.length || args.includes('--all')) {
-  files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json'))
+  files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.'))
     .map((f) => path.join(COURSES, f));
 }
 

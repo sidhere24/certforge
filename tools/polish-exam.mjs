@@ -296,6 +296,41 @@ function restoreDriftedAnswers(def, baseline) {
   return restored;
 }
 
+
+// Restore questions whose options are duplicated, from the baseline copy.
+function repairDuplicates(def, baseline) {
+  if (!baseline) return 0;
+  const flat = (j) => {
+    const out = [];
+    for (const m of j.modules || []) for (const l of m.lessons || []) for (const q of l.questions || []) out.push(q);
+    return out;
+  };
+  const now = flat(def);
+  const then = flat(baseline);
+  let fixed = 0;
+  now.forEach((q, i) => {
+    const seen = new Set();
+    let dup = false;
+    for (const o of q.options || []) {
+      const key = String(o).trim().toLowerCase();
+      if (seen.has(key)) { dup = true; break; }
+      seen.add(key);
+    }
+    if (!dup) return;
+    const o = then[i];
+    if (!o || !Array.isArray(o.options)) return;
+    const oseen = new Set();
+    for (const opt of o.options) {
+      const key = String(opt).trim().toLowerCase();
+      if (oseen.has(key)) return; // the baseline is broken too - leave it alone
+      oseen.add(key);
+    }
+    Object.assign(q, o);
+    fixed += 1;
+  });
+  return fixed;
+}
+
 function metrics(questions) {
   const p = questions.map((q) => String(q.prompt || '').length);
   const e = questions.map((q) => String(q.explanation || '').length);
@@ -317,13 +352,14 @@ const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 // snapshot it now so a later pass can still tell what the original said.
 const baselinePath = BASELINE_ARG
   ? (path.isAbsolute(BASELINE_ARG) ? BASELINE_ARG : path.join(process.cwd(), BASELINE_ARG))
-  : FILE + '.baseline.json';
+  : path.join(path.dirname(path.dirname(FILE)), 'incoming', 'work', 'baselines', path.basename(FILE) + '.baseline.json');
 let baseline = null;
 if (fs.existsSync(baselinePath)) {
   try { baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')); } catch { baseline = null; }
 }
 if (!baseline && !BASELINE_ARG) {
   try {
+    fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
     fs.writeFileSync(baselinePath, fs.readFileSync(FILE, 'utf8'));
     baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
     console.log(`baseline snapshot: ${baselinePath}`);
@@ -411,6 +447,13 @@ if (!DRY) {
     }
   });
   if (dupes.length) {
+    // Repair rather than just report: a question with two identical options is
+    // broken, so it goes back to the baseline wording.
+    const fixed = repairDuplicates(def, baseline);
+    if (fixed) {
+      console.log(`   repaired ${fixed} question(s) with duplicated options from the baseline`);
+      fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\\n`, 'utf8');
+    }
     console.log(`\n!! ${dupes.length} question(s) have two identical options (duplicated options in the file you just wrote):`);
     for (const d of dupes) console.log(`   #${d.i + 1} "${d.text}"`);
     console.log('   repair: node tools\\restore-duplicated-questions.mjs <file> <pre-polish snapshot>');

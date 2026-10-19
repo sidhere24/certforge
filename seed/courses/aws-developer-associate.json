@@ -1522,289 +1522,274 @@
           "content": "**What this is and why it matters:** Sensitive-data questions test where a secret lives, when it is transformed, and who may see it. Classification drives the handling rules, so the exam usually starts by making you name the category before you pick the control.\\n\\n**Decision rules a candidate must hold:**\\n- **Classification:** individually identifiable health data is PHI (diagnoses, treatments, records); PII is the broader category of personal identifiers; PCI is payment card data. Pick the most specific true category.\\n- **Storage tier:** hardcoding in the package is always the worst answer. Environment variables are encrypted at rest by default but require a redeploy to change and are visible to anyone with console access - use them only for non-secret config. Parameter Store holds config and small secrets (cheap, no rotation). Secrets Manager is the answer whenever the question mentions automatic rotation or cross-account sharing. Anything above Parameter Store's size limit moves to S3.\\n- **Transformations:** sanitization encodes or strips dangerous characters at input/output (anti-injection); masking hides portions of a value in place (last four digits pattern); tokenization replaces a value with a reversible mapping that must itself be protected.\\n- **Logs:** mask or remove fields BEFORE the logger call - deletion, archiving, subscription filters, and encryption of the log group all happen after the exposure.\\n- **Multi-tenant:** isolation comes from scoping the data key itself - a tenant-scoped DynamoDB partition key, a per-tenant S3 key prefix enforced by a policy condition, or separate accounts reached with STS assume-role. Encryption, capacity, streams, and tags do not isolate tenants.\\n- **Cross-account secrets:** a resource policy on the secret allows the second account, and the caller's IAM policy must grant the action - the same two-layer pattern as KMS keys.\\n\\n**Worked example:** A health app receives patient records (PHI). A Lambda fetches the DB password from Secrets Manager at runtime (rotation enabled), HTML-encodes any user input before rendering, writes logs with email addresses masked at the logger call, stores records in DynamoDB under a tenant-prefixed partition key, and reveals full values only through an approved, audited lookup that decrypts the token mapping with KMS.\\n\\n**Exam traps:**\\n- Choosing Parameter Store when the question says the value rotates automatically.\\n- Believing Lambda environment variables are plaintext because they look plain in the console.\\n- 'Fixing' PII in logs by shortening retention or encrypting the log group.\\n- Treating a single shared CMK or DynamoDB Streams as tenant isolation.\\n- Copying a secret into the consumer account instead of granting cross-account access.",
           "questions": [
             {
-              "prompt": "A telemedicine backend stores patient diagnoses and treatment records. How is this data classified?",
+              "prompt": "A hospital’s telehealth platform stores patient diagnoses, treatment records, and identifiers in a clinical database. The operations team needs to choose the data classification that drives applicable privacy controls. Which category best describes this information?",
               "options": [
-                "PCI-regulated data",
-                "PHI",
-                "PII in every case",
+                "Payment card industry data (PCI)",
+                "Protected health information (PHI)",
+                "Personally identifiable information in every case",
                 "Ordinary application telemetry"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Individually identifiable health data is PHI, the most specific category, and it triggers the strictest handling rules.",
+              "explanation": "Diagnoses and treatment records tied to an individual are protected health information (PHI). That is more specific than general PII and carries healthcare privacy obligations. PCI applies to payment card data, while ordinary telemetry lacks the clinical and identification context present here.",
               "optionReasons": [
-                "Wrong: PCI covers payment card data, not clinical records.",
-                "Correct: diagnoses and treatment records are protected health information.",
-                "Wrong: PII is the broader set; medical records specifically are PHI.",
-                "Wrong: clinical records carry obligations ordinary telemetry does not."
-              ],
-              "source": "AWS docs - Amazon Macie (data classification)"
+                "Wrong: PCI applies to payment card data, while diagnoses and treatment records concern clinical care and privacy.",
+                "Correct: Diagnoses and treatment records are protected health information and are subject to HIPAA privacy safeguards.",
+                "Wrong: PII is broader, but clinical records are specifically classified as protected health information.",
+                "Wrong: Clinical records are not ordinary telemetry; they require appropriate privacy, access control, and retention measures."
+              ]
             },
             {
-              "prompt": "Lambda environment variables holding configuration are encrypted at rest by default with what?",
+              "prompt": "An application stores nonsecret settings and database configuration in Lambda environment variables. The security reviewer asks which AWS encryption mechanism protects these values at rest by default and whether a customer managed KMS key can provide additional control.",
               "options": [
-                "No encryption at all",
-                "Client-side AES you apply first",
-                "A PGP key pair you upload",
-                "An AWS managed KMS key"
+                "No server-side encryption is applied",
+                "Client-side AES encryption performed by the application",
+                "A customer-uploaded PGP key pair",
+                "An AWS managed KMS key for Lambda"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Lambda encrypts environment variables at rest with service AWS managed keys, and a customer managed key can be selected for stricter control.",
+              "explanation": "Lambda encrypts environment variables at rest using an AWS managed KMS key by default. Teams needing greater control can configure a customer managed KMS key. The no-encryption choice is false, client-side AES is not required, and uploaded PGP keys are not part of the service's encryption model.",
               "optionReasons": [
-                "Wrong: values are always encrypted at rest in Lambda's service bucket.",
-                "Wrong: nothing client-side is required; encryption is automatic.",
-                "Wrong: PGP keys play no role in Lambda configuration storage.",
-                "Correct: Lambda encrypts stored environment variables with an AWS managed key."
-              ],
-              "source": "AWS docs - Lambda environment variables"
+                "Wrong: Lambda applies server-side encryption to stored environment variables, so the no-encryption choice is inaccurate.",
+                "Wrong: Lambda uses an AWS managed KMS key for encryption at rest, with a customer managed key available for control.",
+                "Wrong: Client-side AES is an application choice, not the default mechanism protecting Lambda environment variables.",
+                "Correct: Uploaded PGP keys are not used by Lambda to encrypt environment variables and do not provide this protection."
+              ]
             },
             {
-              "prompt": "A function must read a database password that rotates every 30 days. Which storage pattern fits?",
+              "prompt": "A Lambda function must read a database password that changes every 30 days. The developer needs a storage pattern that supports scheduled rotation, lets the function retrieve the current credential, and avoids placing the password in application code or deployment artifacts. Which option fits?",
               "options": [
-                "Parameter Store standard tier string",
-                "An SSM document applied at deploy",
-                "A hardcoded value in the package",
-                "Secrets Manager with rotation"
+                "SSM Parameter Store, standard tier string parameter",
+                "An SSM document invoked during deployment",
+                "A hardcoded password stored in the deployment package",
+                "AWS Secrets Manager with scheduled rotation"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Secrets Manager stores the credential and rotates it on schedule with a rotation Lambda, so consumers always fetch the current version.",
+              "explanation": "Secrets Manager stores the credential and supports scheduled rotation through a rotation Lambda for supported secret types. The application retrieves the current secret instead of embedding a password. Standard Parameter Store stores values without this rotation workflow, while SSM documents automate actions on managed nodes.",
               "optionReasons": [
-                "Wrong: Parameter Store stores values but offers no rotation workflow.",
-                "Wrong: SSM documents run commands, they do not manage credentials.",
-                "Wrong: a hardcoded value forces a redeploy for every rotation.",
-                "Correct: Secrets Manager natively rotates credentials on a schedule."
-              ],
-              "source": "AWS docs - Rotating secrets with AWS Secrets Manager"
+                "Wrong: Standard Parameter Store strings can hold configuration, but this option provides no built-in credential rotation workflow.",
+                "Wrong: Secrets Manager supports scheduled credential rotation, allowing the function to retrieve the current rotated secret value.",
+                "Wrong: An SSM document is intended to automate actions on managed nodes, not to store and rotate a database password.",
+                "Correct: A password embedded in a package does not track a 30-day rotation cycle and would require rebuilding the artifact."
+              ]
             },
             {
-              "prompt": "An ECS container on Fargate must call a third-party API with a secret key. Where should the key live?",
+              "prompt": "A container running on ECS Fargate must call a third-party API with a secret key. The platform team must keep the credential out of the container image, Dockerfile, and source repository while allowing ECS to provide it when the task starts. Where should the key live?",
               "options": [
-                "An environment variable baked into the image",
-                "The task definition's plain text field",
-                "A build argument in the Dockerfile",
-                "Secrets Manager, injected at task start"
+                "An environment variable embedded in the container image",
+                "A plain-text field in the ECS task definition",
+                "A Docker build argument retained in image history",
+                "AWS Secrets Manager, injected when the task starts"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Task definitions reference secrets from Secrets Manager and ECS injects them at container start, keeping them out of images and source.",
+              "explanation": "ECS tasks on Fargate can reference a Secrets Manager secret in the task definition, with ECS injecting its value at container startup. This avoids placing the key in an image, Dockerfile, or source code. Plain-text task definition fields remain visible to principals with task configuration access.",
               "optionReasons": [
-                "Wrong: values baked into an image ship to every registry consumer.",
-                "Wrong: plain text fields in task definitions expose the value to all read access.",
-                "Wrong: Dockerfile build args persist in image history.",
-                "Correct: ECS injects Secrets Manager values at task startup."
-              ],
-              "source": "AWS docs - ECS secrets injection (AWS Secrets Manager)"
+                "Wrong: A value baked into an image can be exposed to anyone who obtains or inspects that image.",
+                "Wrong: ECS can reference a Secrets Manager secret and inject its value into the container when the task starts.",
+                "Wrong: A plain-text task definition field exposes the secret to principals who can view the task configuration.",
+                "Correct: Dockerfile build arguments can persist in image history and are not a secure substitute for a managed secret."
+              ]
             },
             {
-              "prompt": "A search page renders user-supplied query strings into HTML. Which fix prevents script injection?",
+              "prompt": "A search page renders user-supplied query strings inside HTML. A security engineer must prevent injected markup from executing as browser-side script without changing the page’s query behavior or adding database-specific protections. Which remediation should the developer apply?",
               "options": [
-                "HTML-encode output before rendering",
-                "Restrict the route to GET requests",
-                "Switch the responses to gzip encoding",
-                "Parameterize every SQL statement in the query"
+                "Contextual HTML-encode rendered output",
+                "Restrict the search route to GET requests",
+                "Apply gzip compression to the HTTP response",
+                "Parameterize all SQL statements in the search query"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Output encoding neutralizes embedded scripts at render time; the other options address different vulnerability classes or nothing at all.",
+              "explanation": "HTML-encoding untrusted values before rendering converts markup into text that the browser displays rather than executes as script. A GET-only route does not neutralize malicious content, and gzip changes transfer size rather than interpretation. Parameterized SQL protects database queries but does not sanitize HTML output.",
               "optionReasons": [
-                "Correct: output encoding prevents injected markup from executing.",
-                "Wrong: the HTTP verb does not stop a stored payload from rendering.",
-                "Wrong: compression affects transfer size, never payload behavior.",
-                "Wrong: parameterization stops SQL injection, not browser-side scripts."
-              ],
-              "source": "AWS Security Pillar whitepaper - input validation"
+                "Correct: HTML-encoding untrusted output prevents embedded markup from being interpreted as executable script in the page.",
+                "Wrong: Restricting the HTTP method does not neutralize script content that is already present in rendered output.",
+                "Wrong: Gzip compression reduces transfer size but does not change how a browser interprets the returned HTML.",
+                "Wrong: SQL parameterization prevents SQL injection, but it does not sanitize output that reaches the browser."
+              ]
             },
             {
-              "prompt": "Support engineers must spot a customer's card in transaction logs without exposing it fully. What should the code write?",
+              "prompt": "A support engineer must identify a customer’s payment card in transaction logs while minimizing exposure. Which value should the application write to the log record?",
               "options": [
-                "A truncated prefix and the expiry",
-                "Only the last four digits, rest masked",
-                "The full card number, encrypted at rest",
-                "An unsalted hash of the number"
+                "Write a masked card prefix with its expiration date",
+                "Retain only the card’s last four digits",
+                "Store the complete card number with encryption at rest",
+                "Record an unsalted hash of the card number"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Masking all but the last four digits is the standard pattern: enough to correlate a record, not enough to use it.",
+              "explanation": "PCI DSS permits storage of a truncated card number when the first 12 to 14 digits are masked. Keeping only the last four digits supports identification without retaining the full PAN; a visible prefix still exposes prohibited digits.",
               "optionReasons": [
-                "Wrong: a prefix plus expiry still yields usable card details.",
-                "Correct: the last-four mask identifies the card without exposing it.",
-                "Wrong: logging the full number violates minimization even if encrypted.",
-                "Wrong: an unsalted hash of card numbers is reversible by enumeration."
-              ],
-              "source": "AWS docs - Protecting data in AWS"
+                "Wrong: a visible card prefix and expiration date expose digits that must be masked under PCI DSS.",
+                "Correct: retaining only the last four digits permits support correlation without exposing the full PAN.",
+                "Wrong: encrypting a logged card number reduces exposure at rest but retains the complete PAN unnecessarily.",
+                "Wrong: an unsalted hash of a card number is vulnerable to enumeration because card numbers have a limited value space."
+              ]
             },
             {
-              "prompt": "A shared DynamoDB table serves 200 tenants. Which change most directly prevents cross-tenant reads?",
+              "prompt": "A shared DynamoDB table stores records for 200 tenants. The team needs a query design that reduces cross-tenant reads while keeping the application’s authorization checks aligned with its data model. What should it use?",
               "options": [
-                "Enable backup recovery with point-in-time restore",
-                "Enable DynamoDB Streams on the table",
-                "Server-side encryption with a customer key",
-                "Tenant-scoped partition key enforced in queries"
+                "Point-in-time recovery for the shared table",
+                "DynamoDB Streams for change processing",
+                "Server-side encryption using a customer key",
+                "A tenant-scoped partition key used in queries"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Scoping the partition key to the tenant makes an unscoped query impossible by construction, which is the isolation lever in DynamoDB.",
+              "explanation": "A tenant-scoped partition key lets application queries include the authorized tenant identifier, aligning data access with authorization checks. Encryption protects data at rest, while recovery and Streams do not create tenant-level query boundaries.",
               "optionReasons": [
-                "Wrong: backups restore data, they isolate nothing during queries.",
-                "Wrong: Streams emit change records, they add no access boundary.",
-                "Wrong: encryption at rest protects against offline access, not queries.",
-                "Correct: a tenant partition key scopes every query to one tenant."
-              ],
-              "source": "AWS docs - DynamoDB security"
+                "Wrong: point-in-time recovery restores table data but does not separate tenant access during normal queries.",
+                "Wrong: DynamoDB Streams publish change records for downstream processing but do not enforce tenant access boundaries.",
+                "Wrong: server-side encryption protects stored data at rest rather than preventing cross-tenant query results.",
+                "Correct: a tenant-scoped partition key lets authorized queries constrain results to the intended tenant."
+              ]
             },
             {
-              "prompt": "Each tenant's private documents land in one S3 bucket. Which combination isolates them per tenant?",
+              "prompt": "Several tenants store private documents in one Amazon S3 bucket. The security team wants an IAM design that associates each tenant with its own object path while using a single bucket. Which approach is appropriate?",
               "options": [
-                "Versioning plus lifecycle rules per tenant",
-                "One bucket policy statement per object",
-                "Prefix per tenant, enforced by policy",
-                "Default encryption with a single CMK"
+                "Apply versioning and lifecycle rules for each tenant",
+                "Create a separate bucket policy statement for every object",
+                "Require a tenant prefix and restrict it in policy",
+                "Encrypt the bucket with one shared customer key"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "A per-tenant key prefix combined with a policy condition that fixes the prefix scopes each caller's access to exactly their path.",
+              "explanation": "Using a distinct object-key prefix for each tenant, then restricting IAM permissions to the applicable prefix, establishes tenant boundaries in one bucket. Versioning, lifecycle management, and shared encryption do not by themselves limit access paths.",
               "optionReasons": [
-                "Wrong: lifecycle and versioning manage retention, not access.",
-                "Wrong: per-object statements are unmanageable and wrong-granular.",
-                "Correct: prefix scoping plus a policy condition enforces tenant boundaries.",
-                "Wrong: one shared CMK encrypts everything but isolates no prefix."
-              ],
-              "source": "AWS S3 docs - Granting access based on object prefix"
+                "Wrong: versioning and lifecycle rules manage retained object versions and storage behavior, not tenant access paths.",
+                "Wrong: a bucket policy statement for every object creates excessive administration without a scalable prefix model.",
+                "Correct: requiring tenant-specific prefixes in IAM conditions restricts callers to their designated object paths.",
+                "Wrong: a shared customer key protects data at rest but does not isolate one tenant’s prefixes from another."
+              ]
             },
             {
-              "prompt": "Lambda logs currently include customer email addresses. What is the first remediation?",
+              "prompt": "An AWS Lambda function writes customer email addresses to its CloudWatch log events. Security testing identifies the sensitive values in the function output. What should the developer change first to reduce this exposure?",
               "options": [
-                "Add a subscription filter to Kinesis",
-                "Ship all logs to S3 Glacier instead",
-                "Mask the fields before the log call",
-                "Delete the CloudWatch log group daily"
+                "Add a CloudWatch Logs subscription to Kinesis Data Streams",
+                "Archive the existing log group to Amazon S3 Glacier",
+                "Redact the email values before invoking the log call",
+                "Delete the affected CloudWatch log group each day"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Redaction must happen where the value is emitted; everything downstream only relocates or hides data that was already exposed.",
+              "explanation": "The application should remove or mask sensitive values before creating the log event, stopping new exposure at its source. Subscription, archival, and deletion change where data goes or how long it remains, but do not redact it.",
               "optionReasons": [
-                "Wrong: subscription filters copy records without redacting them.",
-                "Wrong: archiving still stores the addresses, just more slowly.",
-                "Correct: masking at the log call stops the exposure at its source.",
-                "Wrong: deletion after writing leaves the data readable until removed."
-              ],
-              "source": "AWS docs - AWS Lambda logging best practices"
+                "Wrong: a subscription filter copies log events to another destination without removing sensitive email values.",
+                "Wrong: archival relocates the logs to lower-cost storage while continuing to retain the exposed addresses.",
+                "Correct: redacting the values before the log call prevents new email addresses from entering log events.",
+                "Wrong: daily deletion limits retention after exposure but leaves the addresses visible in the interval."
+              ]
             },
             {
-              "prompt": "A 10 MB JSON configuration is shared by 50 microservices and updated monthly. Where should it live?",
+              "prompt": "Fifty microservices need to read the same 10 MB JSON configuration that changes monthly. The file is too large for their current parameter service, and services should avoid maintaining separate copies. Where should the team store it?",
               "options": [
-                "Amazon S3 with local caching",
-                "AWS Secrets Manager secret string",
-                "SSM Parameter Store standard tier",
-                "Environment variables on every function"
+                "Store the file in Amazon S3 and cache it locally",
+                "Place the JSON value in AWS Secrets Manager",
+                "Create a standard-tier SSM Parameter Store entry",
+                "Deploy the JSON as environment variables in each service"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "The size far exceeds Parameter Store and Secrets Manager limits, so the object belongs in S3 with each service caching it locally.",
+              "explanation": "Amazon S3 supports objects far larger than 10 MB, making it appropriate for this shared configuration. Services can retrieve the object and cache it locally. Secrets Manager and standard Parameter Store have much smaller value-size limits.",
               "optionReasons": [
-                "Correct: S3 holds objects of this size and services cache them after fetch.",
-                "Wrong: secret strings are capped far below 10 MB.",
-                "Wrong: standard tier parameters are capped at 4 KB.",
-                "Wrong: per-service variables mean fifty drifting copies of one file."
-              ],
-              "source": "AWS docs - Parameter Store quotas"
+                "Correct: a Secrets Manager secret string has a maximum size of 64 KB, which is below the configuration’s size.",
+                "Wrong: a standard-tier Parameter Store value is limited to 4 KB and cannot accommodate the 10 MB file.",
+                "Wrong: Amazon S3 supports the required object size, and services can cache the shared configuration locally.",
+                "Wrong: environment variables duplicate the configuration across services and introduce update and drift concerns."
+              ]
             },
             {
-              "prompt": "Enabling rotation for an RDS secret in Secrets Manager requires what additional piece?",
+              "prompt": "A company stores database credentials in AWS Secrets Manager and wants automatic rotation for an Amazon RDS instance. Which additional component must be configured so the secret can be rotated?",
               "options": [
-                "A nightly restart of the DB instance",
-                "Manually updating each consumer app",
+                "Restarting the DB instance nightly",
+                "Updating consumer applications manually",
                 "A rotation Lambda with DB access",
-                "Enabling rotation inside RDS itself"
+                "Enabling rotation within Amazon RDS"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Secrets Manager runs rotation through a rotation Lambda that must connect to the database, typically inside the database's VPC.",
+              "explanation": "Secrets Manager performs rotation through a rotation Lambda that connects to the database, typically from inside its VPC. Restarting the instance or updating consumers does not rotate credentials, and RDS has no separate rotation switch.",
               "optionReasons": [
-                "Wrong: restarting an instance changes no credentials.",
-                "Wrong: manual consumer updates are the opposite of automated rotation.",
-                "Correct: a rotation Lambda performs the credential change workflow.",
-                "Wrong: RDS has no switch that rotates the master credential."
-              ],
-              "source": "AWS docs - Rotating RDS credentials with Secrets Manager"
+                "Wrong: Restarting the DB instance may interrupt service but does not generate or replace its credentials.",
+                "Wrong: Manually updating consumers adds work but does not configure the automatic rotation workflow.",
+                "Correct: A rotation Lambda with DB access executes the credential rotation steps against the RDS instance.",
+                "Wrong: Enabling rotation inside Amazon RDS is not a control for rotating a Secrets Manager secret."
+              ]
             },
             {
-              "prompt": "A security team must find credit card numbers accidentally stored in S3 objects. Which service does this natively?",
+              "prompt": "A security team discovers that customer credit card numbers may have been uploaded to objects in an Amazon S3 bucket. Which AWS service should it use to discover and classify this sensitive data natively?",
               "options": [
-                "AWS Config rules",
+                "Amazon Macie",
                 "Amazon Macie",
                 "Amazon Inspector",
                 "CloudWatch Logs Insights"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Macie uses machine learning and pattern matching to discover sensitive data such as card numbers inside S3 objects.",
+              "explanation": "Amazon Macie uses machine learning and pattern matching to discover sensitive data, including credit card numbers, in Amazon S3 objects. Config checks configurations, Inspector checks workloads, and Logs Insights searches log events rather than object contents.",
               "optionReasons": [
-                "Wrong: Config evaluates resource configuration compliance, not object contents.",
-                "Correct: Macie is the sensitive-data discovery service for S3.",
-                "Wrong: Inspector scans workloads for software vulnerabilities.",
-                "Wrong: Logs Insights queries log data, not stored documents."
-              ],
-              "source": "AWS docs - Amazon Macie (sensitive data discovery)"
+                "Wrong: AWS Config rules evaluate resource configuration and compliance, not sensitive data inside object content.",
+                "Correct: Amazon Macie natively discovers and classifies sensitive data such as payment card numbers in S3.",
+                "Wrong: Amazon Inspector focuses on vulnerabilities and operational security findings in supported compute workloads.",
+                "Wrong: CloudWatch Logs Insights queries existing log events and does not scan Amazon S3 objects for sensitive data."
+              ]
             },
             {
-              "prompt": "A SaaS platform must keep each tenant's data in a separate AWS account while code runs once. Which design?",
+              "prompt": "A SaaS application must keep each tenant's records in that tenant's own AWS account while one deployed application serves all tenants. Which architecture provides the required account-level data boundary?",
               "options": [
-                "Store tenant identifiers as resource tags",
-                "Assume a role in each tenant account",
-                "Encrypt all tenants with one CMK",
-                "Replicate the data into every AWS Region"
+                "Using tenant resource tags",
+                "Assuming a role in each tenant account",
+                "Encrypting all tenants with one CMK",
+                "Replicating data across AWS Regions"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "A single deployment assumes a scoped role in the tenant's account through STS, so data never leaves its account boundary.",
+              "explanation": "A single application can use AWS STS to assume a appropriately scoped role in each tenant account, placing access and data within the account boundary. Tags, one shared CMK, and replication do not create separate AWS accounts.",
               "optionReasons": [
-                "Wrong: tags label resources but cannot separate data access.",
-                "Correct: STS assume-role per account is the account-isolation pattern.",
-                "Wrong: one shared CMK gives every tenant the same key boundary.",
-                "Wrong: Regions are a residency choice, not tenant isolation."
-              ],
-              "source": "AWS docs - Cross-account access with IAM roles"
+                "Wrong: Tenant resource tags label resources for organization but do not establish separate accounts or access boundaries.",
+                "Correct: Assuming a role in each tenant account through STS is the standard account-isolation pattern.",
+                "Wrong: Encrypting every tenant with one CMK shares a key boundary and does not isolate data into separate accounts.",
+                "Wrong: Replicating data across AWS Regions changes deployment geography but does not create tenant account isolation."
+              ]
             },
             {
-              "prompt": "A microservice in account B must read a secret stored in account A. What must be configured?",
+              "prompt": "A microservice running in AWS account B must read a secret stored in AWS account A. Which configuration permits the cross-account read while applying both resource-based and identity-based access controls?",
               "options": [
-                "Attach the secret directly to the caller's role",
                 "Secret resource policy plus caller IAM",
-                "Copy the secret into account B at deploy",
-                "Enable RAM sharing for the organization"
+                "Secret resource policy plus caller IAM",
+                "Copy the secret into account B",
+                "Enable AWS RAM for the organization"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Both layers must allow the access: a resource policy on the secret in account A names account B, and B's identity policy grants the secret read action.",
+              "explanation": "Cross-account access to a secret requires a secret resource policy in account A and an IAM identity policy in account B. The resource policy grants account B access, while the caller policy allows the specific read action on the secret.",
               "optionReasons": [
-                "Wrong: roles hold policies; secrets are separate resources, not attachments.",
-                "Correct: resource policy plus identity policy is the two-layer cross-account grant.",
-                "Wrong: copying creates a second copy that drifts from the original.",
-                "Wrong: RAM is not the mechanism for granting secret access."
-              ],
-              "source": "AWS docs - Cross-account access to secrets"
+                "Wrong: A role can reference permissions, but the secret is a separate resource and is not attached directly to it.",
+                "Correct: A secret resource policy plus caller IAM provides the required two-layer cross-account access grant.",
+                "Wrong: Copying the secret into account B creates another secret that can drift and expands the sensitive data footprint.",
+                "Wrong: AWS RAM shares supported resources but is not the access-control mechanism for granting a secret read."
+              ]
             },
             {
-              "prompt": "Analytics needs stable identifiers for customer emails while support can reveal them under approval. Which pattern?",
+              "prompt": "An analytics team needs stable pseudonymous identifiers for customer email addresses, while authorized support staff must recover the original values after approval. Which design should the logging pipeline use?",
               "options": [
-                "Keep only the first two characters of each address",
-                "Delay ingestion by 24 hours before review",
-                "Encrypt the entire log group with one key",
-                "Tokenize; mapping stored in an encrypted vault"
+                "Keeping only the first two characters",
+                "Delaying ingestion by 24 hours",
+                "Encrypting the log group with one key",
+                "Tokenizing with an encrypted mapping vault"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Tokenization gives analytics a stable non-identifying value while the reversible mapping is protected by encryption and released only under approval.",
+              "explanation": "Tokenization replaces each email with a stable pseudonymous token while a protected mapping retains the reversible value. Analytics can join on the token, and authorized support can retrieve the original email through an approved, encrypted mapping workflow.",
               "optionReasons": [
-                "Wrong: truncation is lossy, so support could never recover the address.",
-                "Wrong: delaying ingestion changes timing, not exposure inside the log.",
-                "Wrong: encrypting the log group hides it from outsiders, not from log readers.",
-                "Correct: tokens are stable and non-identifying; the encrypted mapping restores the value on approval."
-              ],
-              "source": "AWS docs - AWS Key Management Service (data protection)"
+                "Wrong: Keeping only the first two characters loses information, so the complete email address cannot be recovered reliably.",
+                "Wrong: Delaying ingestion changes when events arrive but does not replace or protect sensitive values inside the log.",
+                "Wrong: Encrypting the log group with one key may protect storage but does not make values non-identifying for log readers.",
+                "Correct: Tokenizing with an encrypted mapping vault provides stable identifiers and controlled, approved recovery."
+              ]
             }
           ]
         }
@@ -1828,7 +1813,7 @@
           "content": "**What this is and why it matters:** Deployment questions on this exam often fail for a simple reason - the artifact was wrong. Candidates who can decide what goes in the package, what stays out, and where environment differences live convert whole clusters of questions quickly.\\n\\n**Decision rules a candidate must hold:**\\n- **What the package contains:** the function code plus its third-party dependencies. The SAM CLI's build step installs dependencies into the artifact directory, so nothing is fetched at runtime - Lambda runtimes provide the SDK and standard library only. Native binaries or large dependency trees push the artifact toward a container image in ECR instead of a zip.\\n- **What stays out:** environment-specific values, credentials, and build tooling. Build once, then inject configuration per environment at deploy time; separate per-environment builds multiply drift.\\n- **Layout:** template.yaml at the project root, a CodeUri directory per function, one folder per service in a monorepo so services version and deploy independently. Templates, code, and the buildspec live in the repository; zips, caches, and credentials do not.\\n- **Shared code:** a helper library used by many functions is published as a Lambda layer version; sharing across accounts adds a layer version policy granting the second account.\\n- **Resources:** Lambda CPU scales with the memory setting; Fargate vCPU comes from the task definition's cpu value; Lambda /tmp (ephemeral storage, up to 10 GB) is a separate knob from memory.\\n- **Environment config:** values that differ per environment and change without code releases belong in AWS AppConfig - configuration profiles can be schema-validated before rollout, deployed with strategies, and reverted automatically when a CloudWatch alarm fires.\\n\\n**Worked example:** A Python service imports a PyPI library and needs 3 GB of scratch space. CI runs sam build (dependencies installed into .aws-sam/build), packages a container image, pushes it to ECR, and the pipeline deploys the same artifact to staging and prod. Feature flags live in an AppConfig profile per environment with a JSON-schema validator and an alarm-based rollback; the SAM template, function code, and buildspec sit in one folder per service in the repository.\\n\\n**Exam traps:**\\n- Assuming Lambda installs npm or PyPI packages at runtime.\\n- Building a separate package per environment instead of injecting config.\\n- Expecting a memory increase to enlarge /tmp.\\n- Choosing a bigger zip when the dependency tree calls for a container image.\\n- Editing feature flags in the template and redeploying the stack when AppConfig exists.",
           "questions": [
             {
-              "prompt": "A Python Lambda imports a third-party library. What does sam build do with the dependency?",
+              "prompt": "A Python Lambda function uses a package listed in requirements.txt, and the team needs the deployment package to include it. What does `sam build` do with the dependency without manual download steps or runtime installation?",
               "options": [
                 "Leaves it for Lambda to install at runtime",
                 "Installs it into the build artifact",
@@ -1837,17 +1822,16 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "sam build resolves and installs declared dependencies into the artifact directory so the deployed package is self-contained.",
+              "explanation": "The SAM build process resolves declared Python dependencies and installs them into the build artifact directory. This produces a deployable package that includes the library, rather than relying on runtime installation or manual packaging.",
               "optionReasons": [
-                "Wrong: Lambda runtimes install nothing; the package must be complete.",
-                "Correct: the build step bundles installed dependencies into the artifact.",
-                "Wrong: layers are created explicitly, never as a build side effect.",
-                "Wrong: dependency resolution is automatic from the manifest."
-              ],
-              "source": "AWS docs - AWS SAM build command"
+                "Wrong: Lambda does not install declared package dependencies at runtime; the deployment artifact must contain them.",
+                "Correct: `sam build` resolves declared dependencies and installs them into the build artifact for deployment.",
+                "Wrong: SAM build does not automatically convert dependencies into Lambda layers; layers require explicit configuration.",
+                "Wrong: The build reads the dependency manifest and handles the download, so no manual CodeUri step is needed."
+              ]
             },
             {
-              "prompt": "Where do the SAM CLI and its default project layout expect the infrastructure definition?",
+              "prompt": "A developer starts from the standard SAM project scaffold and runs CLI commands from the project directory. Where does the SAM CLI and its default project layout expect the infrastructure definition to be stored before local deployment?",
               "options": [
                 "A cfn folder inside every function directory",
                 "template.yaml at the project root",
@@ -1856,17 +1840,16 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "The SAM CLI discovers template.yaml in the working directory root and resolves each function's CodeUri relative to it.",
+              "explanation": "The default SAM project places the infrastructure template in `template.yaml` at the project root. The CLI discovers that file from the project directory and resolves function paths relative to it; a per-function `cfn` folder does not follow this layout.",
               "optionReasons": [
-                "Wrong: templates belong at the root, not duplicated per function.",
-                "Correct: template.yaml at the root is the SAM convention.",
-                "Wrong: CLI templates are project files, not machine-local config.",
-                "Wrong: console stacks drift from source-controlled templates."
-              ],
-              "source": "AWS docs - SAM template anatomy"
+                "Wrong: A per-function cfn folder is not part of the default SAM layout and is not where the root template belongs.",
+                "Correct: `template.yaml` at the project root is the default location expected by the SAM CLI.",
+                "Wrong: `config.json` is not the default SAM infrastructure template and may be stored outside the project.",
+                "Wrong: A manually created console stack is not the source-controlled project definition used by the SAM CLI."
+              ]
             },
             {
-              "prompt": "A Lambda function's native binaries make a zip impractical. What is the best packaging option?",
+              "prompt": "A Lambda function includes native binaries and its dependency tree makes a ZIP archive exceed practical deployment limits. Which packaging approach is the best fit for deploying the function without changing the runtime architecture?",
               "options": [
                 "A container image pushed to ECR",
                 "An EC2 AMI baked with the runtime",
@@ -1875,36 +1858,34 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Lambda container images support up to 10 GB and ship native binaries and full dependency trees without zip limits.",
+              "explanation": "A Lambda container image supports an image size of up to 10 GB and can include native binaries with their dependencies. Simply uploading a larger ZIP does not bypass the ZIP deployment size limit, while an AMI or mounted file system does not package the function.",
               "optionReasons": [
-                "Correct: container images carry large native dependency trees cleanly.",
-                "Wrong: an AMI runs on EC2, not as a Lambda artifact.",
-                "Wrong: zip deployments are capped regardless of upload method.",
-                "Wrong: a mounted file system adds latency and does not package code."
-              ],
-              "source": "AWS docs - Lambda container image support"
+                "Correct: A container image in ECR can package native binaries and a large dependency tree for Lambda deployment.",
+                "Wrong: An AMI is an EC2 compute image and is not a supported Lambda deployment artifact.",
+                "Wrong: A larger ZIP upload still must comply with Lambda's deployment package size limit.",
+                "Wrong: A mounted shared file system provides data at runtime but does not package the function and its dependencies."
+              ]
             },
             {
-              "prompt": "Lambda CPU allocation is controlled by which setting?",
+              "prompt": "A Lambda function needs additional processing capacity, but the team can adjust only the function's configuration in the deployment. Which function setting controls the CPU allocation available to it during execution?",
               "options": [
                 "The execution role's policy count",
                 "The function's timeout value",
                 "The VPC's subnet count",
-                "Memory size (CPU scales with it)"
+                "Memory size, which scales CPU with it"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Lambda allocates CPU in proportion to configured memory, so raising memory is the only lever for more processing power.",
+              "explanation": "Lambda allocates CPU in proportion to configured memory, so the memory setting also controls available processing power. Timeout limits execution duration, while the execution role, VPC subnets, and policy counts govern permissions or networking rather than compute capacity.",
               "optionReasons": [
-                "Wrong: IAM policies grant permissions, never compute.",
-                "Wrong: timeout limits duration, not processing speed.",
-                "Wrong: subnets affect networking, not CPU allocation.",
-                "Correct: CPU shares are proportional to the memory configuration."
-              ],
-              "source": "AWS docs - Lambda function configuration (memory and CPU)"
+                "Wrong: The execution role's IAM policies control permissions, and their count does not determine the function's CPU allocation.",
+                "Wrong: The timeout setting limits how long the function may run, but it does not determine processing power.",
+                "Wrong: VPC subnet count affects network placement and capacity, not the CPU allocated to a Lambda function.",
+                "Correct: Lambda CPU capacity is allocated in proportion to the function's configured memory size."
+              ]
             },
             {
-              "prompt": "Feature-flag values must change without rebuilding code. Where should they live?",
+              "prompt": "A production service must update feature-flag values without rebuilding or redeploying its application code, and the team wants managed validation and staged rollout. Where should those values live for retrieval by the running service?",
               "options": [
                 "A public S3 bucket URL",
                 "Constants compiled into the package",
@@ -1913,204 +1894,193 @@
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "AppConfig holds configuration that deploys independently of code, with validation, staged rollout, and automatic rollback.",
+              "explanation": "AWS AppConfig stores configuration independently of application code, supporting validation, staged deployment, and rollback. A public S3 URL may expose values and lacks AppConfig's managed rollout controls, while compiled constants require a new build.",
               "optionReasons": [
-                "Wrong: a public bucket exposes flags and offers no rollout control.",
-                "Wrong: compiled constants require a rebuild and redeploy to change.",
-                "Correct: AppConfig delivers config changes without a code deployment.",
-                "Wrong: template defaults mean a stack update per change."
-              ],
-              "source": "AWS docs - AWS AppConfig"
+                "Wrong: A public S3 URL can expose feature flags and does not provide AppConfig's validation or staged rollout.",
+                "Wrong: Constants compiled into the deployment package require a rebuild and redeployment to change their values.",
+                "Correct: AWS AppConfig delivers configuration changes to running applications without requiring a code deployment.",
+                "Wrong: A CloudFormation default remains part of the infrastructure update process and is not intended for managed feature flags."
+              ]
             },
             {
-              "prompt": "Which set belongs in a service's deployment repository?",
+              "prompt": "A platform engineer is setting up a deployment repository for a new AWS service. The team wants source control to contain every input required to build and release the service, while excluding generated files and sensitive credentials. Which set belongs in the repository?",
               "options": [
-                "The SAM CLI binary and runtimes",
-                "Only the compiled deployment artifacts",
-                "Template, code, and buildspec",
-                "Local AWS credentials and keys"
+                "The SAM CLI binary and required runtime packages",
+                "Only compiled deployment outputs",
+                "The deployment template, source code, and buildspec",
+                "Local AWS access keys and signing certificates"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Everything needed to reproduce a deployment - template, source, build definition - belongs in source control; outputs and credentials do not.",
+              "explanation": "A deployment repository should contain the infrastructure template, application source, and build definition needed to reproduce a release. The SAM CLI and runtimes are environment tooling, compiled outputs are generated later, and credentials should remain outside the repository.",
               "optionReasons": [
-                "Wrong: tooling is installed by the build environment, not committed.",
-                "Wrong: artifacts are build outputs and drift from source.",
-                "Correct: template, source, and buildspec make deployments reproducible.",
-                "Wrong: credentials in a repository are a security defect."
-              ],
-              "source": "AWS docs - AWS CodeBuild build specification reference"
+                "Wrong: The template, source code, and buildspec provide the inputs needed to reproduce a deployment consistently.",
+                "Wrong: The SAM CLI and runtimes are installed or provided by the build environment rather than application sources.",
+                "Correct: Compiled outputs are generated artifacts that can drift from the committed source and build definitions.",
+                "Wrong: Access keys and certificates are sensitive credentials and should be managed outside source control."
+              ]
             },
             {
-              "prompt": "Five services share one repository. Which layout keeps their deployments independent?",
+              "prompt": "Five application services share a repository, but each team must build, version, and deploy its service without changing another team's files. The architect wants clear ownership and independent release pipelines. Which repository layout meets these requirements?",
               "options": [
-                "A folder per service, own template",
-                "One shared template for all five services",
-                "Flat files sorted by function name",
+                "A directory per service, each with its own template",
+                "One shared template covering all five services",
+                "Flat files grouped by function name",
                 "Separate repositories for documentation"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A directory per service with its own template lets each service build, version, and deploy without touching the others.",
+              "explanation": "A per-service directory isolates each build, version, and deployment. A shared template couples all services, a flat file structure does not identify service boundaries, and a documentation repository does not hold deployable application code.",
               "optionReasons": [
-                "Correct: per-service folders isolate builds, versions, and deploys.",
-                "Wrong: one template couples all services into single deployments.",
-                "Wrong: flat layouts cannot scope builds to one service.",
-                "Wrong: documentation repositories deploy no application code."
-              ],
-              "source": "AWS docs - Organizing AWS SAM applications"
+                "Correct: Per-service directories isolate builds, versions, and deployments while preserving clear ownership boundaries.",
+                "Wrong: A shared template couples the five services into a common deployment structure instead of separating them.",
+                "Wrong: A flat file layout provides no clear service scope for builds, versions, or deployment pipelines.",
+                "Wrong: A documentation repository may store reference material, but it does not organize deployable service code."
+              ]
             },
             {
-              "prompt": "Invalid config values caused a production outage. Which AppConfig feature blocks bad configs before rollout?",
+              "prompt": "Invalid values in a production configuration caused an outage. Before releasing an AppConfig profile version, operations needs a control that inspects configuration and stops an invalid deployment before it reaches clients. Which feature provides this control?",
               "options": [
-                "More frequent rollback alarms",
-                "A larger batch size in the strategy",
-                "A validator on the config profile",
-                "A longer deployment bake time"
+                "More frequent rollback monitoring alarms",
+                "Increased batch size in the deployment strategy",
+                "A validator on the configuration profile",
+                "Longer deployment bake interval"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Profile validators - JSON schema checks or a Lambda function - run before deployment starts, rejecting malformed values outright.",
+              "explanation": "An AppConfig profile validator checks configuration content before a deployment starts, so malformed values can be rejected before clients receive them. Rollback alarms act after changes, while batch size and bake time affect rollout behavior but do not validate configuration content.",
               "optionReasons": [
-                "Wrong: alarms react after bad values reach traffic.",
-                "Wrong: batch size controls rollout speed, not validation.",
-                "Correct: validators reject invalid configuration before any deployment.",
-                "Wrong: bake time only slows rollout, it cannot inspect content."
-              ],
-              "source": "AWS docs - AWS AppConfig validators"
+                "Wrong: A profile validator evaluates configuration content and can prevent an invalid version from being deployed.",
+                "Wrong: Rollback alarms respond to deployment problems after the configuration change has begun affecting traffic.",
+                "Correct: Batch size determines how much configuration is deployed during a rollout phase, not whether values are valid.",
+                "Wrong: Bake time delays progression through a deployment strategy but does not inspect or reject invalid configuration."
+              ]
             },
             {
-              "prompt": "A Fargate task must receive a fixed amount of vCPU. Which setting enforces it?",
+              "prompt": "A containerized workload runs on AWS Fargate, and the platform requirement states that every task must receive the same allocated vCPU. The engineer is editing the ECS task definition and must enforce this at the task level. Which setting should be used?",
               "options": [
-                "The task definition cpu value",
-                "The container's essential flag",
-                "The service's desired count",
-                "The deployment circuit breaker"
+                "The task definition's task-level cpu allocation",
+                "The container definition's essential flag",
+                "The ECS service's desired count setting",
+                "The ECS service's deployment circuit breaker option"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Fargate derives CPU and memory from the task-level cpu and memory values in the task definition, not from container settings.",
+              "explanation": "For Fargate, the task-level cpu value in the ECS task definition determines the vCPU allocated to each task. The essential flag affects container startup behavior, desired count controls replica count, and the deployment circuit breaker only pauses a failing rollout.",
               "optionReasons": [
-                "Correct: task-level cpu fixes the vCPU allocation on Fargate.",
-                "Wrong: the essential flag controls startup ordering only.",
-                "Wrong: desired count scales replicas, not per-task resources.",
-                "Wrong: the circuit breaker halts bad rollouts, allocating nothing."
-              ],
-              "source": "AWS docs - Amazon ECS task definition parameters"
+                "Correct: The task-level cpu value specifies the vCPU allocation for a task running on an AWS Fargate capacity provider.",
+                "Wrong: The essential flag influences whether a container must start successfully; it does not allocate processor capacity.",
+                "Wrong: Desired count determines how many task replicas the service maintains rather than the resources per task.",
+                "Wrong: A deployment circuit breaker can halt a failed rollout, but it does not set the CPU allocated to each task."
+              ]
             },
             {
-              "prompt": "A Node.js service reads a config file that differs between dev and prod. What is the right packaging approach?",
+              "prompt": "A Node.js service is moving through development, testing, and production, while its configuration values differ in each environment. The release manager wants the same tested package promoted through the pipeline, with environment-specific values supplied at runtime. What is the appropriate packaging approach?",
               "options": [
-                "Commit every environment's values into one file",
-                "Build once; inject per-environment config",
-                "Build a separate package for each environment",
-                "Hardcode values in a constants module"
+                "Commit all environment values into one configuration file",
+                "Build once and inject per-environment configuration",
+                "Create a separate package for every environment",
+                "Hardcode the values in an application constants module"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "One artifact promoted across environments guarantees the tested bytes deploy everywhere while configuration is supplied per environment.",
+              "explanation": "Build the application once and supply configuration for the target environment at runtime. This promotes the same tested artifact across environments and separates code from settings. Environment-specific builds can diverge, while committed or hardcoded values may expose the wrong configuration.",
               "optionReasons": [
-                "Wrong: bundling every environment's values invites the wrong file loading.",
-                "Correct: a single build with injected config avoids environment drift.",
-                "Wrong: per-environment builds can diverge from what was tested.",
-                "Wrong: hardcoded values force a rebuild for any change."
-              ],
-              "source": "AWS docs - AWS SAM best practices"
+                "Wrong: Building once and injecting configuration promotes the same tested artifact while supplying settings for each environment.",
+                "Correct: Committing every environment's values in one file increases the chance that a deployment loads settings intended elsewhere.",
+                "Wrong: Producing separate packages for each environment allows build outputs to diverge from the artifact tested in another stage.",
+                "Wrong: Hardcoded configuration requires code changes and rebuilds when environment-specific values need to be updated."
+              ]
             },
             {
-              "prompt": "Ten Lambda functions share the same helper library. How is it packaged once?",
+              "prompt": "A platform team maintains one helper library used by ten Lambda functions across multiple services. The team wants one versioned copy and a simple way to attach it to every function. Which packaging approach should the team use?",
               "options": [
-                "Copied into every function's zip",
-                "Published as a Lambda layer",
-                "Stored in an EC2 AMI for reuse",
-                "Mounted from EFS at cold start"
+                "Copy the library into every function ZIP",
+                "Publish the shared code as a Lambda layer",
+                "Store the library within an EC2 AMI",
+                "Mount the library from EFS at startup"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A layer version stores the shared library once, and each function references the layer instead of carrying its own copy.",
+              "explanation": "A Lambda layer stores shared library content once, and each function can reference the same layer version. The first option creates separate copies that may diverge, while AMIs and EFS serve different deployment needs.",
               "optionReasons": [
-                "Wrong: copying produces ten artifacts that drift out of sync.",
-                "Correct: layers exist to package shared code once for many functions.",
-                "Wrong: AMIs serve EC2, not Lambda deployments.",
-                "Wrong: EFS mounts add I/O cost where a layer is free to reference."
-              ],
-              "source": "AWS docs - Lambda layers"
+                "Wrong: Copying the library into every ZIP creates separate artifacts that can drift out of sync.",
+                "Correct: Publishing a Lambda layer packages shared code once so multiple functions can reuse it.",
+                "Wrong: An EC2 AMI supports instance-based workloads and does not package a layer for Lambda.",
+                "Wrong: EFS can provide file storage, but it is not the intended mechanism for shared Lambda code."
+              ]
             },
             {
-              "prompt": "A shared layer lives in account A; account B's functions must use it. What enables access?",
+              "prompt": "A company publishes a shared Lambda layer in account A. Functions in account B must reference that exact layer version. What change in account A enables principals in account B to use the layer?",
               "options": [
-                "The KMS key policy updated for account B",
-                "A layer version policy for account B",
-                "Attaching the layer to account B's role",
-                "A copy of the layer ZIP in account B"
+                "Update the KMS key policy for account B",
+                "Add a layer version policy for account B",
+                "Attach the layer version to account B's role",
+                "Copy the layer ZIP into account B"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "add-layer-version-permission on the layer version in account A is what lets principals in account B reference it.",
+              "explanation": "The add-layer-version-permission action on the layer version grants cross-account access to specified principals. KMS policies govern encrypted resources, while Lambda permissions and function attachments govern layer use.",
               "optionReasons": [
-                "Wrong: KMS policies govern keys, not layer visibility.",
-                "Correct: the layer version permission is the cross-account grant.",
-                "Wrong: roles hold policies; layers attach to functions, not roles.",
-                "Wrong: copying creates a diverging duplicate instead of sharing."
-              ],
-              "source": "AWS docs - Lambda layer permissions"
+                "Wrong: A KMS key policy controls access to a KMS key, not permission to reference a Lambda layer.",
+                "Correct: A layer version policy using add-layer-version-permission enables account B to use the layer.",
+                "Wrong: A Lambda function references a layer directly; the layer is not attached to an IAM role.",
+                "Wrong: Copying the ZIP creates a separate layer artifact rather than granting access to the shared one."
+              ]
             },
             {
-              "prompt": "A Lambda needs 8 GB of /tmp space and more processing power. Which changes apply?",
+              "prompt": "A Lambda function requires 8 GB of temporary storage for processing files and additional CPU capacity for its workload. The function also handles private network traffic. Which configuration changes meet the compute needs?",
               "options": [
-                "Add a VPC with larger subnets",
-                "Enable provisioned concurrency",
-                "Raise ephemeral storage and memory",
-                "Raise memory alone for both effects"
+                "Add the function to a VPC with large subnets",
+                "Enable provisioned concurrency for the function",
+                "Increase ephemeral storage and memory",
+                "Increase memory alone for both requirements"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Ephemeral storage (up to 10 GB) controls /tmp size while memory controls CPU; the two are independent settings.",
+              "explanation": "Ephemeral storage sets the capacity available to /tmp, including the requested 8 GB, while memory determines the CPU allocation. VPC settings affect networking, and provisioned concurrency prepares execution environments.",
               "optionReasons": [
-                "Wrong: VPC attachment changes networking, not storage or CPU.",
-                "Wrong: provisioned concurrency pre-warms instances, adding neither.",
-                "Correct: /tmp size and CPU come from two separate configuration values.",
-                "Wrong: memory raises CPU but leaves /tmp at its default size."
-              ],
-              "source": "AWS docs - Lambda ephemeral storage"
+                "Wrong: Adding a VPC changes network configuration but does not increase /tmp capacity or CPU allocation.",
+                "Wrong: Provisioned concurrency prepares execution environments but does not change storage or memory.",
+                "Correct: Increasing ephemeral storage supplies /tmp, and increasing memory provides the additional CPU capacity.",
+                "Wrong: Increasing memory can raise CPU, but it does not expand the function's ephemeral /tmp storage."
+              ]
             },
             {
-              "prompt": "Requirements: config changes without code deploys, pre-rollout validation, automatic revert on alarm, per-environment audit. Which design?",
+              "prompt": "An organization needs configuration changes without redeploying code, validation before rollout, automatic rollback when a CloudWatch alarm fires, and a separate deployment history for each environment. Which design meets these needs?",
               "options": [
-                "AppConfig with validators and alarm rollback",
-                "Edit SSM parameters by hand in every environment",
-                "Store defaults in the template and update stacks",
-                "Bake values into each package and redeploy"
+                "Use AppConfig with validators and alarm rollback",
+                "Edit SSM parameters manually in each environment",
+                "Update defaults in the infrastructure template",
+                "Bake configuration values into each package"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Only AppConfig combines independent config deployment, validation before rollout, strategy-based delivery, alarm-triggered rollback, and a deployment history per environment.",
+              "explanation": "AppConfig supports independent configuration deployments, pre-deployment validation, strategy-based rollout, automatic rollback on alarms, and deployment history. Manual edits, template updates, and baked values do not provide this full control set.",
               "optionReasons": [
-                "Correct: AppConfig is the only option meeting all four requirements together.",
-                "Wrong: manual edits lack validation, rollback, and audit history.",
-                "Wrong: template updates redeploy infrastructure for a flag flip.",
-                "Wrong: baking values couples config to code and needs deploys per change."
-              ],
-              "source": "AWS docs - AWS AppConfig deployment strategies"
+                "Correct: AppConfig combines validators, deployment strategies, alarm rollback, and per-environment deployment history.",
+                "Wrong: Manual SSM edits lack integrated validation, automatic rollback, and a managed deployment history.",
+                "Wrong: Template changes redeploy infrastructure and do not provide a dedicated configuration rollout workflow.",
+                "Wrong: Baked values require application deployment for each change and lack independent config validation."
+              ]
             },
             {
-              "prompt": "Which artifact strategy guarantees the tested bytes are the deployed bytes?",
+              "prompt": "A release pipeline must promote one tested application artifact unchanged through development, testing, and production environments. Rebuilding in each environment risks producing different output. Which artifact strategy best preserves release integrity?",
               "options": [
-                "Rebuild in each environment from the same branch",
-                "Compile during the deployment window",
-                "Deploy straight from a developer laptop",
-                "Build once in CI, promote the same artifact"
+                "Rebuild each environment from the same branch",
+                "Compile the application during deployment",
+                "Deploy directly from a developer's laptop",
+                "Build once in CI and promote that artifact"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "A single CI build promoted unchanged through environments removes the possibility that environment-local builds produce different code.",
+              "explanation": "Building once in CI and promoting the identical artifact ensures the tested bytes are deployed across environments. Rebuilding or compiling during deployment can introduce differences, while a laptop deployment bypasses pipeline controls.",
               "optionReasons": [
-                "Wrong: per-environment rebuilds can silently produce different outputs.",
-                "Wrong: compiling at deploy time introduces untested variance.",
-                "Wrong: laptop deployments skip CI checks entirely.",
-                "Correct: promoting one artifact makes the tested bytes the deployed bytes."
-              ],
-              "source": "AWS docs - AWS CodePipeline artifact handling"
+                "Wrong: Rebuilding in each environment can produce different outputs from the same source branch or toolchain.",
+                "Wrong: Compiling during deployment introduces build-time variation after the artifact has been tested.",
+                "Wrong: Deploying from a laptop bypasses CI checks and does not provide controlled artifact promotion.",
+                "Correct: Building once in CI and promoting the same artifact keeps the tested bytes as the deployed bytes."
+              ]
             }
           ]
         },
@@ -2128,26 +2098,25 @@
           "content": "**What this is and why it matters:** Development-testing questions turn on two ideas - test the same artifact you will ship, and never let a test damage shared or production state. Everything else is mechanics.\\n\\n**Decision rules a candidate must hold:**\\n- **Local execution:** sam local invoke runs a handler in a local container with a test event; sam local start-api serves the whole API on localhost so curl exercises the routing; sam build only packages; sam logs reads deployed CloudWatch logs; sam sync streams to a deployed stack. Match the command to the intent.\\n- **Hosted tests:** CodeBuild runs pytest/npm test suites in managed environments on every commit; CodeDeploy installs built artifacts; CodePipeline only orchestrates.\\n- **Mocking:** stub at the injected client seam (a small interface around the SDK client) for fast, offline unit tests; use a mock HTTP server selected by configuration for integration tests of external providers. Contract tests derived from a provider's OpenAPI spec, run against the live endpoint, are what catch silent provider drift.\\n- **Stages:** in API Gateway, a stage is a pointer to a deployment. Stage variables substitute into integration URIs, letting /dev route to a Lambda alias that differs from prod's. Private APIs resolve only through VPC endpoints - the pattern when a development endpoint must stay off the public internet.\\n- **Environments:** SAM deploys to staging with a separate --config-env carrying its own stack name, artifact bucket, and parameters; reusing the same stack name overwrites production. For event-driven code, craft realistic trigger payloads (S3 notification JSON, SQS records) or deploy a parallel table and stream in the staging stack - conditions inside the handler and shared production streams are not isolation.\\n- **Change safety:** create a CloudFormation change set and read the planned replacements before executing an update; DeletionPolicy and UpdateReplacePolicy set to Retain keep a database intact even if the update replaces it.\\n- **Test isolation:** the strongest pattern is an ephemeral per-run stack, created and destroyed by the test harness. Shared stacks need serialization, still leak state between runs, and defeat reproducibility.\\n\\n**Worked example:** Before a release, a developer runs the suite with sam local invoke against crafted events, then sam local start-api for an end-to-end curl pass. CI runs pytest in CodeBuild against a mock server for the payment provider and spec-based contract tests against the provider's sandbox. Staging lives in its own --config-env stack with its own DynamoDB table and stream; the change set for the production update is reviewed, and the database carries Retain policies.\\n\\n**Exam traps:**\\n- Treating CodePipeline as the service that runs tests.\\n- Believing stage variables populate Lambda environment variables.\\n- Testing event handlers by uploading to the production bucket.\\n- Choosing a nightly refresh of a shared table over per-run isolation.\\n- Executing stack updates without reading the change set first.",
           "questions": [
             {
-              "prompt": "A developer wants a /dev endpoint separate from /prod on the same REST API in API Gateway. What is created?",
+              "prompt": "A team maintains one REST API in Amazon API Gateway and needs a /dev URL that remains separate from the existing /prod URL. Resources are shared, but the development environment must point to a deployment and receive its own endpoint.",
               "options": [
-                "A VPC link pointing at the dev VPC",
-                "A second REST API in another account",
+                "A VPC link targeting the development VPC",
+                "Another REST API in a separate AWS account",
                 "A stage created from a deployment",
-                "A usage plan with a developer key"
+                "A usage plan that issues a developer key"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "A stage is a named pointer to a deployment; creating a dev stage exposes that deployment at its own URL.",
+              "explanation": "An API Gateway stage is a named pointer to a deployment. Creating a development stage exposes that deployment under a separate URL on the same API, preserving environment separation while sharing resources.",
               "optionReasons": [
-                "Wrong: VPC links serve private integrations, not environment separation.",
-                "Wrong: a second API duplicates resources; stages exist for this purpose.",
-                "Correct: stages expose deployments per environment on one API.",
-                "Wrong: usage plans meter keys; they create no endpoints."
-              ],
-              "source": "AWS docs - API Gateway stages and deployments"
+                "Wrong: A VPC link supports private API integration but does not create a separate development endpoint.",
+                "Wrong: A second REST API would duplicate API resources instead of exposing deployments as stages.",
+                "Correct: A deployment-backed stage provides the development URL while keeping resources on the same API.",
+                "Wrong: A usage plan controls access and metrics for API keys rather than creating environment endpoints."
+              ]
             },
             {
-              "prompt": "Which command runs a Lambda handler locally in a container for quick tests?",
+              "prompt": "A developer is validating a Lambda handler before deployment and wants to run it locally in a container with a test event. The feedback loop must be quick and should not publish resources to AWS during this check.",
               "options": [
                 "sam local invoke",
                 "sam build --use-container",
@@ -2156,74 +2125,70 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "sam local invoke executes the handler in a local container with a test event, giving fast feedback without deploys.",
+              "explanation": "The sam local invoke command runs a Lambda function locally, using a container and supplied event, so developers can test handler behavior without deploying resources to AWS.",
               "optionReasons": [
-                "Correct: sam local invoke runs the handler locally with an event payload.",
-                "Wrong: the build flag packages dependencies but never executes code.",
-                "Wrong: sam logs streams CloudWatch output from deployed functions.",
-                "Wrong: sam deploy publishes the application to a cloud stack."
-              ],
-              "source": "AWS docs - SAM CLI local invocation"
+                "Correct: sam local invoke runs the handler locally in a container using the supplied test event.",
+                "Wrong: sam build --use-container packages and builds the application but does not execute the handler.",
+                "Wrong: sam logs --tail retrieves logs for deployed functions rather than running local test code.",
+                "Wrong: sam deploy --guided publishes the application through guided deployment instead of testing it locally."
+              ]
             },
             {
-              "prompt": "Integration tests must exercise a payment flow without calling the real payment provider. What is the best seam?",
+              "prompt": "An integration suite must verify a payment workflow while keeping provider traffic and side effects outside the test. The team can direct the client to a controlled test service, but the client request and response handling still need to run.",
               "options": [
-                "Log the request and skip the assertion",
-                "Use the production endpoint with declined cards",
-                "A mock HTTP server selected by config",
-                "Wrap the live call in try/catch and continue"
+                "Record the request and omit the response assertion",
+                "Send declined-card requests to the production endpoint",
+                "A configuration-selected mock HTTP server",
+                "Catch errors from the live request and proceed"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "A mock server pointed at by configuration exercises the full client path with deterministic responses and no external side effects.",
+              "explanation": "A configuration-selected mock HTTP server lets the test exercise request construction and response handling with deterministic replies. It avoids real provider calls, external side effects, and dependence on live payment data.",
               "optionReasons": [
-                "Wrong: skipping the assertion removes the test's entire purpose.",
-                "Wrong: live calls with test cards still hit a real provider and log real data.",
-                "Correct: a config-selected mock server keeps tests offline and deterministic.",
-                "Wrong: swallowing failures hides outages and asserts nothing."
-              ],
-              "source": "AWS docs - Testing AWS SAM applications"
+                "Wrong: Omitting the response assertion removes the behavior the integration test is intended to verify.",
+                "Wrong: Production requests still contact the live provider and can create logs or other external effects.",
+                "Correct: A configuration-selected mock server exercises the client path with controlled, repeatable responses.",
+                "Wrong: Catching live-call errors and proceeding can conceal failures and leaves the result unverified."
+              ]
             },
             {
-              "prompt": "A Lambda is triggered by S3 object-created events. How does a developer test the handler with a realistic payload?",
+              "prompt": "A Lambda function processes Amazon S3 object-created notifications. Before deployment, a developer needs to exercise the event-handling logic with a realistic notification structure without uploading objects or changing bucket contents.",
               "options": [
-                "Enable CloudTrail and read the events after the fact",
-                "Pass a sample S3 notification JSON to the handler",
-                "Upload real objects to the production bucket per run",
-                "Replay the whole event history through the function"
+                "Review CloudTrail activity after the event occurs",
+                "Supply sample S3 notification JSON to the handler",
+                "Upload test objects to the production bucket for each run",
+                "Replay all prior S3 events through the deployed function"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "A crafted notification event drives the handler logic completely, with zero side effects on real buckets.",
+              "explanation": "Supplying representative S3 notification JSON to the handler exercises event parsing and business logic without creating objects or invoking the deployed function. The payload should match the expected event structure.",
               "optionReasons": [
-                "Wrong: CloudTrail records events; it executes no handler code.",
-                "Correct: a crafted event exercises the handler without touching S3.",
-                "Wrong: real uploads mutate production data and incur cost.",
-                "Wrong: history replay is slow and still writes to real services."
-              ],
-              "source": "AWS docs - Lambda test events"
+                "Wrong: CloudTrail provides recorded account activity, but it does not pass a test event into the handler.",
+                "Correct: Supplying sample S3 notification JSON exercises the handler without modifying any bucket.",
+                "Wrong: Uploading objects to the production bucket introduces data changes, storage, and request costs.",
+                "Wrong: Replaying event history is broader than needed and can invoke a deployed function with unintended effects."
+              ]
             },
             {
-              "prompt": "A SAM application must be deployed to a staging environment alongside prod. What is the correct approach?",
+              "prompt": "A SAM application runs in production and also needs an isolated staging deployment. Each environment must use its own stack name and deployment settings so both stacks can coexist without staging updates replacing production resources.",
               "options": [
-                "A separate --config-env with its own stack name",
-                "Rebuild with --use-container for the staging push",
-                "Edit template defaults and redeploy the same stack",
-                "Change only the AWS profile and deploy again"
+                "A separate --config-env with a distinct stack name",
+                "Rebuild with --use-container before the staging deployment",
+                "Edit template defaults and redeploy the production stack",
+                "Change only the AWS profile and run another deployment"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A distinct config-env in samconfig.toml carries its own stack name, artifact bucket, and parameters so staging coexists with prod.",
+              "explanation": "A separate SAM configuration environment can define a distinct stack name, artifact location, parameters, and other settings. This isolates staging from production while supporting repeatable deployments for each environment.",
               "optionReasons": [
-                "Correct: config-env isolates stack name, bucket, and parameters per environment.",
-                "Wrong: the container flag affects build packaging, not the target environment.",
-                "Wrong: redeploying the same stack mutates production, not staging.",
-                "Wrong: switching profiles alone reuses the stack name and overwrites."
-              ],
-              "source": "AWS docs - SAM configuration environments"
+                "Correct: A separate --config-env with a distinct stack name isolates environment-specific deployment settings.",
+                "Wrong: The --use-container option changes how the application is built rather than selecting the deployment target.",
+                "Wrong: Editing defaults and redeploying the same stack can update production instead of creating staging.",
+                "Wrong: Changing only the AWS profile does not define a separate stack name or environment-specific SAM settings."
+              ]
             },
             {
-              "prompt": "Which service runs hosted pytest suites on every commit?",
+              "prompt": "A development team wants each commit to trigger its hosted pytest suite before changes are merged. Which AWS service should run the tests in a managed build environment?",
               "options": [
                 "AWS CodeBuild",
                 "AWS CodePipeline",
@@ -2232,17 +2197,16 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "CodeBuild provides managed build environments that compile code and run test suites on demand or per commit.",
+              "explanation": "AWS CodeBuild provides managed build environments that compile source code and run test suites on demand or for each commit. AWS CodePipeline coordinates pipeline stages but does not execute the test code itself.",
               "optionReasons": [
-                "Correct: CodeBuild executes test suites in managed build environments.",
-                "Wrong: CodePipeline orchestrates stages but runs no tests itself.",
-                "Wrong: X-Ray traces requests; it executes no test code.",
-                "Wrong: CodeDeploy installs pre-built artifacts onto targets."
-              ],
-              "source": "AWS docs - AWS CodeBuild"
+                "Correct: AWS CodeBuild runs test suites in managed build environments, including commits that trigger builds.",
+                "Wrong: AWS CodePipeline orchestrates pipeline stages and source actions but does not execute test suites.",
+                "Wrong: AWS X-Ray traces requests and service calls for analysis rather than running application tests.",
+                "Wrong: AWS CodeDeploy deploys artifacts to compute targets and does not execute a hosted pytest suite."
+              ]
             },
             {
-              "prompt": "A dev stage must route /search to a Lambda alias different from prod's. How is the routing configured?",
+              "prompt": "A development stage must send requests for /search to a Lambda alias that differs from production. How should the developer configure the API Gateway integration so each stage selects its own alias?",
               "options": [
                 "An API Gateway resource policy for the stage",
                 "A usage plan throttle raised for dev",
@@ -2251,17 +2215,16 @@
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Stage variables substitute into the integration URI at request time, so each stage resolves to its own alias.",
+              "explanation": "API Gateway stage variables can be substituted in an integration URI, allowing each stage to resolve a different Lambda alias. Resource policies, usage plans, and API keys control access or request behavior rather than backend routing.",
               "optionReasons": [
-                "Wrong: resource policies gate callers, not integration routing.",
-                "Wrong: throttles shape request rates, not routing targets.",
-                "Wrong: API keys authenticate callers and never select backends.",
-                "Correct: stage variables in the integration URI select the alias per stage."
-              ],
-              "source": "AWS docs - API Gateway stage variables"
+                "Wrong: An API Gateway resource policy governs caller access and does not select the Lambda integration target.",
+                "Wrong: A usage plan throttle controls request rates and quotas but does not determine which Lambda alias receives traffic.",
+                "Wrong: An API key identifies or restricts callers and does not control the backend selected by a stage.",
+                "Correct: A stage variable in the integration URI lets each API Gateway stage select its own Lambda alias."
+              ]
             },
             {
-              "prompt": "A fast unit test suite must not hit real S3. Where is the right seam to stub?",
+              "prompt": "A team needs a fast unit test suite that verifies S3 behavior without contacting AWS or depending on network latency. At which design seam should the developer introduce a test double?",
               "options": [
                 "A real test bucket with lifecycle cleanup",
                 "The HTTP layer after credentials are resolved",
@@ -2270,17 +2233,16 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Stubbing the injected client keeps tests offline, deterministic, and independent of wire format and credentials.",
+              "explanation": "An injected S3 client behind an interface provides a stable seam for replacing network operations with a test double. This keeps tests deterministic and fast while avoiding dependence on credentials, HTTP encoding, or remote service behavior.",
               "optionReasons": [
-                "Wrong: a real bucket adds latency and cleanup failure modes.",
-                "Wrong: HTTP mocks still resolve credentials and couple to wire format.",
-                "Correct: the injected client seam gives fast, offline, deterministic tests.",
-                "Wrong: shelling out per assertion is slow and mocks the wrong layer."
-              ],
-              "source": "AWS docs - Testing AWS Lambda functions"
+                "Wrong: A real test bucket introduces network latency, external dependencies, and cleanup concerns into unit tests.",
+                "Wrong: The HTTP layer still involves credential resolution and couples tests to protocol and request encoding details.",
+                "Correct: An injected S3 client behind an interface supports fast, deterministic unit tests without contacting AWS.",
+                "Wrong: Invoking a CLI wrapper per assertion adds process overhead and does not isolate the S3 client boundary."
+              ]
             },
             {
-              "prompt": "Which SAM CLI command serves the API on localhost so curl tests work end to end?",
+              "prompt": "A developer needs to test a SAM application locally by sending curl requests through its API routes and Lambda handlers. Which SAM CLI command should the developer run to start the local API listener?",
               "options": [
                 "sam sync --stack-name dev",
                 "sam local start-api",
@@ -2289,17 +2251,16 @@
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "start-api starts a local listener that invokes functions per request, exercising routing and handlers together.",
+              "explanation": "The sam local start-api command starts a local API server that invokes Lambda functions for requests, allowing route and handler behavior to be exercised together. The other commands synchronize, build, or deploy resources rather than serving the API locally.",
               "optionReasons": [
-                "Wrong: sam sync streams changes to a deployed cloud stack.",
-                "Correct: start-api serves the API locally and invokes functions per request.",
-                "Wrong: sam build only packages artifacts; nothing listens.",
-                "Wrong: sam deploy publishes to AWS; no local listener is created."
-              ],
-              "source": "AWS docs - SAM CLI start-api"
+                "Wrong: sam sync sends local application changes to a deployed AWS stack and does not start a local API listener.",
+                "Correct: sam local start-api serves the API locally and invokes Lambda functions in response to local requests.",
+                "Wrong: sam build packages application code and dependencies but does not start a listener for curl requests.",
+                "Wrong: sam deploy publishes the application to AWS and does not provide the requested local API endpoint."
+              ]
             },
             {
-              "prompt": "A stack update would replace the production database instance. What does the developer review first?",
+              "prompt": "During a production stack update, the developer expects the CloudFormation template to replace the database instance. Before approving execution, what should the developer inspect to identify the planned resource changes and any replacement effects?",
               "options": [
                 "The stack's tag inventory in the console",
                 "The IAM policy simulation report",
@@ -2308,109 +2269,103 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Change sets preview every create, modify, and replace the update will perform, before anything executes.",
+              "explanation": "A CloudFormation change set previews the resource actions an update would perform, including modifications and replacements, before execution. Tags and CloudTrail records do not show pending actions, while IAM simulation evaluates permissions rather than infrastructure changes.",
               "optionReasons": [
-                "Wrong: tags describe resources but preview no changes.",
-                "Wrong: policy simulation checks permissions, not infrastructure deltas.",
-                "Correct: change sets list planned replacements before execution.",
-                "Wrong: CloudTrail records completed calls after the fact."
-              ],
-              "source": "AWS docs - CloudFormation change sets"
+                "Wrong: The stack's tag inventory describes tagged resources but does not preview the actions planned for the update.",
+                "Wrong: An IAM policy simulation report evaluates permissions for an action and does not list infrastructure changes.",
+                "Correct: A CloudFormation change set shows the create, modify, and replace actions planned before execution.",
+                "Wrong: The CloudTrail event history records completed API calls and does not show a pending stack update's resource actions."
+              ]
             },
             {
-              "prompt": "A third-party API ships an OpenAPI spec. Tests must catch the provider changing behavior without notice. Best design?",
+              "prompt": "A third-party API supplies an OpenAPI specification, and your team must detect behavioral changes before dependent tests fail. Which testing design best protects the integration in the development environment?",
               "options": [
-                "Add retries around every outbound call",
-                "Record raw JSON responses monthly and diff archives",
-                "Spec-based contract tests against the live endpoint",
-                "Pin the SDK version and skip response validation"
+                "Wrap each outbound API request in retry logic",
+                "Archive raw JSON responses monthly and compare them",
+                "Run spec-based contract tests against the live endpoint",
+                "Pin the SDK version and omit response validation"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Executing spec-derived assertions against the real endpoint detects drift the moment the provider changes, not weeks later.",
+              "explanation": "Spec-based contract tests against the live endpoint detect provider drift as soon as behavior changes. Retries can conceal intermittent failures and do not verify that the response still conforms to the agreed contract.",
               "optionReasons": [
-                "Wrong: retries mask timeouts and verify no contract at all.",
-                "Wrong: monthly diffs lag changes and miss schema semantics.",
-                "Correct: live contract tests detect provider drift immediately.",
-                "Wrong: pinning an SDK freezes the client, not the provider."
-              ],
-              "source": "AWS docs - Amazon API Gateway OpenAPI support"
+                "Wrong: Retries can conceal intermittent failures and do not verify that responses match the agreed contract.",
+                "Wrong: Monthly archive comparisons detect changes late and may miss differences in schema semantics.",
+                "Correct: Live contract tests use the supplied specification to detect provider behavior changes promptly.",
+                "Wrong: Pinning the SDK version controls the client dependency but does not validate the provider's responses."
+              ]
             },
             {
-              "prompt": "A DynamoDB stream triggers a Lambda; a staging test must not touch production data. What is the cleanest setup?",
+              "prompt": "A DynamoDB stream triggers a Lambda function, and the staging test must exercise that flow without accessing production records. Which setup provides the cleanest environment for validation?",
               "options": [
-                "Add an if-statement keyed on the function name",
-                "Deploy a parallel table and stream in staging",
-                "Disable the stream trigger during testing",
-                "Consume only the first event of each batch"
+                "Branch on the deployed function name within application code",
+                "Create a separate table and stream within the staging stack",
+                "Turn off the stream trigger while the test is running",
+                "Process only the first event returned in each stream batch"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A cloned table and stream inside the staging stack give realistic end-to-end behavior with zero shared state.",
+              "explanation": "A separate table and stream in the staging stack reproduce the trigger flow while isolating test data from production. A function-name branch adds test-specific logic, and processing fewer events still reads the production stream.",
               "optionReasons": [
-                "Wrong: conditional branches entangle test logic with production code.",
-                "Correct: a parallel table and stream isolate staging from production.",
-                "Wrong: a disabled trigger tests nothing while switched off.",
-                "Wrong: batch-position filtering still reads the production stream."
-              ],
-              "source": "AWS docs - DynamoDB stream event source mapping"
+                "Wrong: A function-name branch adds test-specific behavior to application code and does not isolate records.",
+                "Correct: A staging table and stream reproduce the event flow without sharing production data or state.",
+                "Wrong: Disabling the trigger prevents the integration path from operating during the staging test.",
+                "Wrong: Processing one event per batch limits exposure but still consumes records from the production stream."
+              ]
             },
             {
-              "prompt": "A CloudFormation update would replace the database tier. Which setting limits the blast radius?",
+              "prompt": "During a CloudFormation stack update, the database tier may be replaced. The team needs a policy setting that reduces the risk of losing data if replacement occurs. Which option applies?",
               "options": [
-                "A larger MaxBatchSize on the update",
-                "TerminationProtection on the EC2 instances",
-                "UpdateReplacePolicy Retain on the database",
-                "DeletionPolicy on the network stack only"
+                "Increase the update batch size for the deployment",
+                "Enable termination protection on the EC2 instances",
+                "Set UpdateReplacePolicy to Retain on the database",
+                "Apply a deletion policy to the network resources only"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Retain policies keep the data store intact even when the update replaces or deletes the resource.",
+              "explanation": "Setting UpdateReplacePolicy to Retain on the database preserves the data store when CloudFormation replaces it. Termination protection applies to supported EC2 instances, while a network-resource deletion policy does not protect the database.",
               "optionReasons": [
-                "Wrong: batch size paces rollout speed and preserves nothing.",
-                "Wrong: termination protection covers instances, not stack replacement.",
-                "Correct: Retain keeps the database when the resource is replaced.",
-                "Wrong: a network-only policy leaves the database unprotected."
-              ],
-              "source": "AWS docs - CloudFormation DeletionPolicy and UpdateReplacePolicy"
+                "Wrong: Increasing the update batch size changes deployment pacing and does not preserve the database resource.",
+                "Wrong: Termination protection on EC2 instances does not govern replacement of a database resource.",
+                "Correct: UpdateReplacePolicy set to Retain preserves the database when its stack resource is replaced.",
+                "Wrong: A deletion policy limited to network resources leaves the database without replacement protection."
+              ]
             },
             {
-              "prompt": "A dev API must be reachable only from inside a VPC for a security review. Which design?",
+              "prompt": "A development API must be reachable only from workloads inside a VPC for a security review. The design should keep the API endpoint off the public internet while retaining normal internal access. What should you use?",
               "options": [
-                "An API key required on every method",
-                "Mutual TLS on the public endpoint",
-                "A regional API with an IP allowlist",
-                "A private API plus a VPC endpoint"
+                "Require an API key on every API method",
+                "Configure mutual TLS on a public API endpoint",
+                "Create a regional API protected by an IP allowlist",
+                "Create a private API and access it through a VPC endpoint"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "Private REST APIs resolve only through VPC endpoints, so the development endpoint never appears on the public internet.",
+              "explanation": "A private API accessed through a VPC endpoint provides private network connectivity for the development API. An API key or mutual TLS authenticates callers, while an IP allowlist on a regional endpoint does not remove public network exposure.",
               "optionReasons": [
-                "Wrong: API keys are shared credentials, not network isolation.",
-                "Wrong: mutual TLS authenticates callers; the endpoint stays public.",
-                "Wrong: an allowlist still exposes a public endpoint to the internet.",
-                "Correct: private APIs are reachable only through VPC endpoints."
-              ],
-              "source": "AWS docs - API Gateway private APIs"
+                "Wrong: An API key provides caller authentication but leaves the regional endpoint exposed through public networking.",
+                "Wrong: Mutual TLS authenticates clients but does not make a public API endpoint privately reachable.",
+                "Wrong: An IP allowlist restricts addresses while the regional API endpoint remains publicly exposed.",
+                "Correct: A private API accessed through a VPC endpoint provides private connectivity within the VPC."
+              ]
             },
             {
-              "prompt": "Integration tests intermittently corrupt a shared staging table. Which redesign gives isolation, reproducibility, and cleanup?",
+              "prompt": "Integration tests intermittently leave conflicting records in a shared staging table, making failures difficult to reproduce. The team needs isolation, a repeatable starting state, and cleanup after each run. Which redesign fits?",
               "options": [
-                "Retry logic that undoes partial writes",
-                "One shared staging stack with serialized scheduling",
+                "Add compensating retries that undo partial writes",
+                "Run one shared stack with serialized test scheduling",
                 "Ephemeral per-run stacks, torn down after each run",
-                "A nightly job that resets the shared table"
+                "Reset the shared table with a nightly job"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Per-run stacks give each execution full isolation and deterministic starting state, with guaranteed teardown.",
+              "explanation": "An ephemeral stack for each test run provides isolated resources, a repeatable starting state, and teardown after completion. Serialized scheduling reduces overlap but does not remove interference from records left by earlier tests.",
               "optionReasons": [
-                "Wrong: compensating retries cannot reliably undo partial corruption.",
-                "Wrong: serialization removes parallelism but leaks still corrupt runs.",
-                "Correct: ephemeral stacks isolate each run and clean up automatically.",
-                "Wrong: nightly resets leave every intra-day run contaminated."
-              ],
-              "source": "AWS docs - Testing isolated environments with AWS SAM"
+                "Wrong: Compensating retries may repair known writes but do not reliably remove all shared-state corruption.",
+                "Wrong: Serialized scheduling reduces concurrent interference while residual records can still affect later tests.",
+                "Correct: An ephemeral stack per run isolates resources and supports repeatable setup and cleanup.",
+                "Wrong: A nightly reset leaves earlier runs exposed to residual records throughout the testing day."
+              ]
             }
           ]
         },
@@ -2428,289 +2383,274 @@
           "content": "**What this is and why it matters:** Deployment-testing questions ask how a known-good version reaches an environment and how the pipeline proves it works before traffic moves. The exam rewards candidates who treat versions, environments, and templates as one system.\\n\\n**Decision rules a candidate must hold:**\\n- **Test events:** Lambda test events are JSON payloads saved in the console or supplied by sam local invoke; the shape must match the real trigger (S3 notification, API Gateway proxy, SQS record batch). Event patterns in EventBridge route by content, they do not execute tests.\\n- **Approved versions:** Lambda aliases are the pointer a test stage invokes - code updates move the alias only after tests pass. ECR image tags pin container versions; Amplify branches map to environments; ECS services pin a task definition revision. The pattern is always the same: immutable version plus a movable pointer.\\n- **Environments from templates:** one SAM or CloudFormation template deploys to many environments by overriding parameters (stack name, stage, instance size) per environment - separate template copies per environment drift and are an exam trap.\\n- **Per-service environments:** API Gateway differentiates environments with stages (and stage variables for backend selection); ECS with services and task definition revisions; Lambda with aliases; Amplify with branches.\\n- **Amazon Q Developer:** generates unit tests from existing code to seed coverage - it writes candidate tests, a human still reviews them.\\n- **Automation:** a deployment test runs after the artifact is built and before the traffic shift; it invokes the pinned version with representative test events and gates promotion.\\n\\n**Worked example:** A pipeline builds a SAM app, deploys the staging stack with staging parameters, and leaves the Lambda alias pointing at the previous version. A test stage invokes the alias with saved test events (API Gateway proxy JSON, S3 notification) and runs Q-generated unit tests in CodeBuild. Only on success does the deploy stage move the alias to the new version, and the production stack consumes the same template with production parameter values.\\n\\n**Exam traps:**\\n- Pointing the test stage at $LATEST instead of an alias.\\n- Creating a second copy of the template per environment.\\n- Assuming EventBridge event patterns run tests.\\n- Using mutable image tags like latest as the approved version.",
           "questions": [
             {
-              "prompt": "A developer saves a JSON payload in the Lambda console to exercise a new handler. What is this artifact called?",
+              "prompt": "A developer is validating a new Lambda handler before release. The JSON payload is saved in the Lambda console so the function can be invoked repeatedly with data shaped like a production event. What is this saved artifact called?",
               "options": [
                 "A dead-letter queue",
-                "An event pattern",
-                "A resource policy",
-                "A test event"
+                "An EventBridge event pattern",
+                "A Lambda resource policy",
+                "A saved test event"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Saved test events are named JSON payloads the console invokes against the function, mimicking the real trigger's shape.",
+              "explanation": "A test event is a saved JSON payload used to invoke a Lambda function from the console. It represents the event shape expected by the handler. A dead-letter queue instead receives records from failed asynchronous invocations.",
               "optionReasons": [
-                "Wrong: a DLQ captures failed invocations after the fact.",
-                "Wrong: event patterns route events in EventBridge, executing nothing.",
-                "Wrong: resource policies gate access, they carry no test payload.",
-                "Correct: test events are saved JSON payloads for console invocation."
-              ],
-              "source": "AWS docs - Lambda console test events"
+                "Wrong: a saved test event is JSON data used for console invocations of a Lambda function.",
+                "Wrong: a dead-letter queue stores failed invocation records for later investigation or redrive.",
+                "Wrong: an EventBridge event pattern filters incoming events and does not serve as a test payload.",
+                "Correct: a resource policy governs access permissions and does not contain event data for testing."
+              ]
             },
             {
-              "prompt": "An integration test must invoke the Lambda version that just passed tests, not the newest code. Which pointer should it target?",
+              "prompt": "After a release candidate passes its test suite, the team must invoke the approved Lambda code while another developer continues updating the unqualified version. Which invocation target keeps the test tied to the approved release?",
               "options": [
                 "The function's unqualified ARN",
-                "The $LATEST qualifier of the function",
-                "An alias for the approved version",
-                "The CloudFormation stack ID"
+                "The function's $LATEST qualifier",
+                "An alias associated with the approved version",
+                "The CloudFormation stack identifier"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "An alias pins a memorable name to a specific version, so tests exercise exactly the approved code until the alias moves.",
+              "explanation": "A Lambda alias can point to a specific published version, allowing tests to target approved code independently of $LATEST. The unqualified ARN and $LATEST qualifier resolve to $LATEST, so they may invoke newer code.",
               "optionReasons": [
-                "Wrong: an unqualified ARN resolves to $LATEST at invoke time.",
-                "Wrong: $LATEST always resolves to the newest, possibly untested, code.",
-                "Correct: aliases reference immutable versions and move only on promotion.",
-                "Wrong: a stack ID identifies infrastructure, not a code version."
-              ],
-              "source": "AWS docs - Lambda aliases"
+                "Wrong: an alias can reference the approved published Lambda version until it is deliberately updated.",
+                "Wrong: an unqualified function ARN invokes the $LATEST version, which may contain newer changes.",
+                "Correct: the $LATEST qualifier tracks the latest unpublished code and may not represent the tested release.",
+                "Wrong: a CloudFormation stack identifier identifies a stack of resources, not a Lambda code version."
+              ]
             },
             {
-              "prompt": "A team deploys containers to ECS and must roll back to the image that worked last week. What identifies it?",
+              "prompt": "An ECS service was updated last week, and the team now needs to restore the container image used by the prior task definition revision. Which value should the rollback task definition reference to identify that image?",
               "options": [
-                "The image tag recorded in the task definition",
-                "The cluster's ARN",
-                "The load balancer's target group and health path",
-                "The service's desired count"
+                "The image value in the prior task definition revision",
+                "The ECS cluster Amazon Resource Name",
+                "The load balancer target group health path",
+                "The ECS service desired task count"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "An immutable image tag recorded in the task definition revision identifies the exact image bytes that ran.",
+              "explanation": "The image value recorded in a task definition revision identifies the container image requested for that revision. The cluster ARN, target group, and desired count identify infrastructure or scaling settings rather than the image.",
               "optionReasons": [
-                "Correct: a specific image tag in the task definition pins the version.",
-                "Wrong: the cluster ARN names compute, not an image version.",
-                "Wrong: a target group routes traffic but names no image.",
-                "Wrong: desired count scales replicas of whatever image runs."
-              ],
-              "source": "AWS docs - Amazon ECR image tags"
+                "Correct: the image value in the prior task definition revision identifies the image requested for rollback.",
+                "Wrong: the ECS cluster ARN identifies the cluster that schedules tasks, not a particular container image.",
+                "Wrong: a load balancer target group routes requests and checks health without identifying deployed images.",
+                "Wrong: the desired task count controls how many tasks run, while the task definition supplies their image."
+              ]
             },
             {
-              "prompt": "Dev and prod must run the same SAM application with different instance sizes. How is this achieved?",
+              "prompt": "A company uses AWS SAM to deploy one application to development, staging, and production, but each environment requires a different EC2 instance type. Which approach keeps a single source template while supporting these environment-specific values?",
               "options": [
                 "One template with per-environment parameters",
-                "Two template copies edited for each environment",
+                "Two edited copies of the template",
                 "Separate function code for each environment",
-                "Manual console edits after each deployment"
+                "Manual changes after deployment"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Parameters make one template deployable everywhere; per-environment overrides change only the values.",
+              "explanation": "A single SAM template can define parameters whose values are supplied during deployment, allowing environment-specific instance types without duplicating the application. Separate template copies and manual console edits can drift from the source.",
               "optionReasons": [
-                "Correct: a single parameterized template deploys to every environment.",
-                "Wrong: template copies drift and require parallel maintenance.",
-                "Wrong: separate code per environment breaks the build-once principle.",
-                "Wrong: console edits bypass source control and lack auditability."
-              ],
-              "source": "AWS docs - CloudFormation parameters"
+                "Correct: a shared parameterized SAM template accepts different instance types through deployment values.",
+                "Wrong: separate template copies require parallel maintenance and can introduce configuration drift between environments.",
+                "Wrong: separate function code changes the application rather than its infrastructure configuration for each environment.",
+                "Wrong: manual console edits occur outside the source template and can be overwritten by later deployments."
+              ]
             },
             {
-              "prompt": "In API Gateway, how are dev and prod deployments of one REST API differentiated?",
+              "prompt": "A team maintains development and production stages for one REST API in API Gateway. Developers publish a change to development, while production must continue serving the previously approved release until promotion. How should the stages represent this separation?",
               "options": [
-                "Different REST API names per region",
-                "Separate AWS accounts for each environment",
+                "Different REST API names in each region",
+                "Separate AWS accounts for each stage",
                 "Stages pointing at their own deployments",
-                "Unique API keys per environment"
+                "A different API key for each stage"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Each stage references a distinct deployment snapshot, so promoting dev to prod means creating a new prod stage pointer.",
+              "explanation": "Each API Gateway stage points to a deployment, allowing development and production to reference different deployment snapshots. Promoting a release means directing the production stage to a deployment containing the approved changes.",
               "optionReasons": [
-                "Wrong: renaming per region confuses callers without isolating deployments.",
-                "Wrong: separate accounts are heavier than stages and rarely needed.",
-                "Correct: stages point at deployments, one per environment.",
-                "Wrong: API keys meter callers; they deploy nothing."
-              ],
-              "source": "AWS docs - API Gateway deployments and stages"
+                "Wrong: separate stages can reference their own API Gateway deployments for development and production.",
+                "Wrong: changing the API name by region does not create distinct deployment snapshots or stage isolation.",
+                "Correct: separate accounts can provide isolation, but stages directly support per-environment deployment selection.",
+                "Wrong: API keys identify or meter clients and do not determine which API deployment a stage serves."
+              ]
             },
             {
-              "prompt": "What does an EventBridge event pattern do when it matches an incoming event?",
+              "prompt": "A team is building an event-driven pipeline on AWS. Before enabling a consumer, the engineer must define which incoming events should trigger a Lambda function and enqueue work in Amazon SQS. The team wants to understand the role of an EventBridge event pattern in this flow.",
               "options": [
-                "Generates a unit test for the producer",
-                "Validates the event against a JSON schema",
-                "Executes the stored test event against a function",
-                "Routes the event to targets such as Lambda or SQS"
+                "Creates a unit test for the application's event producer",
+                "Validates the complete incoming event body against a JSON schema",
+                "Executes a stored test event against a Lambda function",
+                "Routes matched events to targets such as Lambda or SQS"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Event patterns filter and route live events to targets; they are matching rules, not test runners or schema validators.",
+              "explanation": "An EventBridge event pattern filters incoming events by matching their fields. When a match occurs, EventBridge sends the event to the configured target, such as Lambda or SQS. It does not generate tests, validate a JSON schema, or run a saved test event.",
               "optionReasons": [
-                "Wrong: test generation is a developer tool function, not routing.",
-                "Wrong: EventBridge routes by pattern without schema validation of payloads.",
-                "Wrong: saved test events are invoked manually, never by patterns.",
-                "Correct: matched events are delivered to the configured targets."
-              ],
-              "source": "AWS docs - EventBridge event patterns"
+                "Wrong: Generating a producer unit test is a development testing activity; an event pattern only evaluates incoming event fields.",
+                "Wrong: JSON schema validation checks payload structure, whereas EventBridge uses a pattern to decide which targets receive the event.",
+                "Wrong: A stored test event can be invoked for testing, but an EventBridge pattern routes live matching events instead.",
+                "Correct: A matching pattern routes the incoming event to configured targets such as a Lambda function or an SQS queue."
+              ]
             },
             {
-              "prompt": "A pipeline must test a Lambda alias that points to version 4, then later move it to version 5. What performs the move?",
+              "prompt": "A delivery pipeline currently tests the Lambda alias prod, which points to version 4. After validation, the team needs to promote the same alias to version 5 without changing the function code. Which action performs this promotion while preserving the alias as the stable entry point?",
               "options": [
-                "Redeploying the function code entirely",
-                "Updating the alias's version mapping",
-                "Changing the execution role",
-                "Creating a new function name"
+                "Redeploying all function source code to Lambda",
+                "Updating the Lambda alias's version mapping",
+                "Changing the function IAM execution role",
+                "Creating a new Lambda function name"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Promotion is an alias mapping update - an atomic pointer flip that changes traffic without touching code or configuration.",
+              "explanation": "Lambda aliases map to published function versions. Updating the alias mapping from version 4 to version 5 changes what callers invoke without redeploying code. Execution roles govern permissions, while a new function name creates a different entry point rather than promoting the existing alias.",
               "optionReasons": [
-                "Wrong: redeploying code creates new versions; the alias still points at 4.",
-                "Correct: the alias mapping update is the promotion action.",
-                "Wrong: role changes grant permissions, moving no traffic.",
-                "Wrong: a new function name orphans configuration and layers."
-              ],
-              "source": "AWS docs - Updating Lambda aliases"
+                "Wrong: Redeploying code may publish a version, but it does not itself change the existing alias mapping from version 4 to version 5.",
+                "Correct: Updating the Lambda alias's version mapping changes the published version invoked by callers while retaining the same alias.",
+                "Wrong: Changing the IAM execution role changes permissions, but it does not update the alias mapping or make it invoke version 5.",
+                "Wrong: Creating a new Lambda function name creates another entry point and leaves the existing alias mapped to version 4."
+              ]
             },
             {
-              "prompt": "A Fargate service must be pinned to a container version approved last sprint. Which mechanism holds that version?",
+              "prompt": "A production team runs containerized workloads on Amazon ECS Fargate. The service must use the container image version approved during the previous sprint, and later promotions must be explicit. Which mechanism holds the selected image version for the service's tasks?",
               "options": [
-                "A task definition revision with the image tag",
-                "The service's deployment controller configuration",
-                "The ALB's health check path",
-                "The cluster's capacity provider"
+                "A task definition revision containing the image tag",
+                "The service's deployment controller rollout configuration",
+                "The target group's health check path",
+                "The cluster's Fargate capacity provider selection"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Task definition revisions are immutable and record the exact image tag, so services run a known version until updated.",
+              "explanation": "A task definition revision is immutable and records the container image tag used by its tasks. Updating a Fargate service with a new revision selects a new task definition. Deployment controllers, health checks, and capacity providers affect rollout, health, or compute placement, not the image revision.",
               "optionReasons": [
-                "Correct: task definition revisions pin image versions immutably.",
-                "Wrong: the deployment controller selects rollout mechanics only.",
-                "Wrong: a health check path probes liveness, pinning nothing.",
-                "Wrong: capacity providers choose compute strategy, not versions."
-              ],
-              "source": "AWS docs - ECS task definition revisions"
+                "Correct: The immutable task definition revision records the approved image tag, allowing the Fargate service to use that specific version.",
+                "Wrong: The deployment controller configures how a service rolls out changes; it does not select or hold the approved image version.",
+                "Wrong: The health check path supports request probing and health evaluation, but it does not pin the container image version.",
+                "Wrong: The capacity provider determines the compute capacity strategy for tasks, not the task definition's image version."
+              ]
             },
             {
-              "prompt": "An Amplify-hosted application's staging environment must track the release-candidate branch. How is this bound?",
+              "prompt": "A product team uses AWS Amplify to host an application and wants its staging environment to follow a release-candidate branch. Each push to that branch should update the same staging environment. Which AWS mechanism associates the branch with that environment?",
               "options": [
-                "A separate AWS account per branch",
-                "An API key scoped to the branch",
-                "A stage variable in the build specification",
-                "The branch connected to the environment"
+                "Creating a separate AWS account for each branch",
+                "Using an API key scoped to the release branch",
+                "Defining a stage variable in the build specification",
+                "Connecting the branch to its Amplify environment"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "In Amplify a branch is the environment unit - connecting the release-candidate branch makes every push deploy to that environment.",
+              "explanation": "In AWS Amplify, a connected Git branch is associated with a hosting environment. Deployments to that branch update the environment, so linking the release-candidate branch makes its commits deploy there. Separate accounts, API keys, and stage variables do not establish this relationship.",
               "optionReasons": [
-                "Wrong: accounts per branch are gross over-isolation.",
-                "Wrong: API keys authenticate API calls, binding no branches.",
-                "Wrong: stage variables belong to API Gateway, not Amplify builds.",
-                "Correct: Amplify environments are branches connected to the app."
-              ],
-              "source": "AWS docs - AWS Amplify branches and environments"
+                "Wrong: Separate AWS accounts can isolate workloads, but an Amplify environment is associated with a branch, not an account.",
+                "Wrong: An API key authenticates API requests and can be scoped; it does not bind a branch to an Amplify hosting environment.",
+                "Wrong: A stage variable supplies configuration during a build, while Amplify binds an environment by connecting its source branch.",
+                "Correct: Connecting the release-candidate branch to the Amplify environment makes pushes to that branch deploy to the environment."
+              ]
             },
             {
-              "prompt": "What must happen before CloudFormation replaces a resource during a stack update?",
+              "prompt": "A platform team maintains infrastructure as code with AWS CloudFormation. During a planned stack update, a resource property changes in a way that requires replacing the existing resource. What enables CloudFormation to evaluate and carry out that replacement, and is a change set required?",
               "options": [
-                "An update containing the change is executed on the stack",
-                "The previous template is deleted from S3",
-                "The stack's termination protection is disabled",
-                "A change set is created and manually approved in the console"
+                "Executing an update on the stack that contains the change",
+                "Deleting the previous template file from Amazon S3",
+                "Disabling termination protection on the CloudFormation stack",
+                "Creating and manually approving a change set in the console"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Replacement happens when an update executes and the template change requires it; change sets are a preview, not an approval gate.",
+              "explanation": "CloudFormation evaluates resource changes when a stack update is executed. If the template change requires replacement, CloudFormation replaces that resource during the update. A change set previews proposed changes, while S3 template history and stack termination protection do not trigger replacement.",
               "optionReasons": [
-                "Correct: executing an update drives all resource changes, including replacement.",
-                "Wrong: prior templates in S3 have no bearing on updates.",
-                "Wrong: termination protection concerns stack deletion, not updates.",
-                "Wrong: change sets preview changes but nothing executes them."
-              ],
-              "source": "AWS docs - CloudFormation stack updates"
+                "Correct: Executing the stack update applies the template change, and CloudFormation performs any required resource replacement.",
+                "Wrong: Deleting an earlier template from S3 changes stored template history, but it does not initiate or control a stack update.",
+                "Wrong: Termination protection is related to stack deletion, while resource replacement is determined by changes applied during an update.",
+                "Wrong: A change set previews the actions CloudFormation would take; manual approval does not itself execute the update."
+              ]
             },
             {
-              "prompt": "An ECS deployment stalls because tasks fail health checks. Where does the deployment test read the reason?",
+              "prompt": "An ECS service deployment is blocked after new tasks repeatedly fail their container health checks. Before rolling back, a developer must identify the concrete failure reason so the release can be corrected and retested.",
               "options": [
-                "The service events and stopped-task reason",
-                "The CloudWatch dashboards widget",
-                "The load balancer's access logs",
+                "The ECS service events and stopped-task reason",
+                "The CloudWatch dashboards widget and metric history",
+                "The load balancer's access log request records",
                 "The task definition's network mode configuration"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "ECS service events and the stopped-task reason string carry the concrete failure (image pull, health check timeout, port binding).",
+              "explanation": "ECS service events and the stopped-task reason provide task-level details about failures such as image pulls, health check timeouts, and port binding. CloudWatch metrics may reveal symptoms, while access logs and network mode do not state why the task stopped.",
               "optionReasons": [
-                "Correct: service events and stopped-task reasons name the concrete failure.",
-                "Wrong: dashboards summarize metrics without the task-level cause.",
-                "Wrong: access logs record requests, not task lifecycle failures.",
-                "Wrong: the network mode field describes configuration, not failures."
-              ],
-              "source": "AWS docs - Amazon ECS service deployments"
+                "Correct: ECS service events and stopped-task reasons reveal the cause, such as an image pull or health check failure.",
+                "Wrong: CloudWatch widgets summarize metrics and trends but do not provide the task-level reason that a deployment stopped.",
+                "Wrong: Load balancer access logs show incoming requests, not ECS task lifecycle failures or their stopped-task reasons.",
+                "Wrong: Network mode describes task networking configuration, while the stopped-task reason reports the actual deployment failure."
+              ]
             },
             {
-              "prompt": "A developer wants unit tests drafted from an existing Lambda handler's code. Which tool assists?",
+              "prompt": "During a release readiness review, a developer has an existing AWS Lambda handler and needs unit test cases drafted from its source code. The team wants the tool to assist with test generation, then review and extend the suggested coverage.",
               "options": [
-                "AWS Config conformance packs",
+                "Amazon Q Developer test generation",
                 "Amazon Q Developer",
-                "AWS Trusted Advisor",
-                "Amazon Inspector scan rules"
+                "AWS Trusted Advisor account recommendations",
+                "Amazon Inspector vulnerability scan rules"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Amazon Q Developer generates test cases and code from existing sources, seeding coverage the team then reviews and extends.",
+              "explanation": "Amazon Q Developer can generate suggested unit tests from an existing Lambda handler, giving the team a starting point to review and extend. Config evaluates compliance, Trusted Advisor reviews account practices, and Inspector scans workloads for vulnerabilities.",
               "optionReasons": [
-                "Wrong: Config packs evaluate compliance rules, writing no tests.",
-                "Correct: Q Developer generates tests from existing application code.",
-                "Wrong: Trusted Advisor inspects account health and cost posture.",
-                "Wrong: Inspector scans for vulnerabilities, not test coverage."
-              ],
-              "source": "AWS docs - Amazon Q Developer in the IDE"
+                "Wrong: Amazon Q Developer assists by generating unit test cases from the existing Lambda handler code for team review.",
+                "Correct: AWS Config conformance packs evaluate resource compliance with rules; they do not draft unit tests from code.",
+                "Wrong: AWS Trusted Advisor provides account-level recommendations for reliability, security, and cost, not test generation.",
+                "Wrong: Amazon Inspector scan rules assess workload vulnerabilities and security findings, not Lambda unit test coverage."
+              ]
             },
             {
-              "prompt": "Which practice makes a deployment test gate promotion rather than merely reporting?",
+              "prompt": "Before a release advances to the next environment, the team must ensure its automated deployment test controls promotion. The current pipeline reports failures but continues. Which change makes the test a true promotion gate?",
               "options": [
-                "Sending test results to a dashboard",
-                "Failing the pipeline stage when tests fail",
-                "Running tests after the traffic shift",
-                "Recording results in the commit message body"
+                "Send results to a metrics dashboard",
+                "Fail the pipeline stage when tests fail",
+                "Run tests after the traffic shift",
+                "Record results in the commit message body"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "A gate requires a blocking action: a failed test must fail the pipeline stage so promotion cannot proceed.",
+              "explanation": "A promotion gate enforces a condition before deployment can advance. Failing the pipeline stage when a deployment test fails blocks the next action, whereas dashboards, post-shift testing, and commit messages report or document outcomes.",
               "optionReasons": [
-                "Wrong: dashboards report after the fact and stop nothing.",
-                "Correct: a failing stage halts promotion, which is what makes it a gate.",
-                "Wrong: post-shift tests detect problems after users are affected.",
-                "Wrong: commit messages are documentation, not enforcement."
-              ],
-              "source": "AWS docs - CodePipeline action execution rollback"
+                "Wrong: Sending results to a dashboard provides visibility into test outcomes but does not stop a failed release from advancing.",
+                "Correct: Failing the pipeline stage blocks promotion after a failed test, making the deployment check an enforced gate.",
+                "Wrong: Running tests after the traffic shift identifies issues after users may be affected and does not protect promotion.",
+                "Wrong: Recording results in a commit message documents test outcomes but provides no mechanism to enforce the promotion decision."
+              ]
             },
             {
-              "prompt": "A deployment test needs a representative S3 event with a specific bucket key. How should it be produced?",
+              "prompt": "A deployment test must exercise an S3 event handler with a representative notification for a specific bucket and object key. The team wants a repeatable payload that invokes the handler without changing objects in a production bucket.",
               "options": [
-                "An S3 inventory report from the previous day",
-                "A new bucket created per test run",
-                "A CloudWatch alarm configured on the source bucket",
-                "A saved payload mirroring the real notification"
+                "An S3 inventory report generated the previous day",
+                "A newly created bucket for each test run",
+                "A CloudWatch alarm on the source bucket",
+                "A saved payload matching the real event"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "A captured notification payload with the test's bucket and key values drives the handler deterministically with no side effects.",
+              "explanation": "A saved S3 event payload containing the required bucket and key can invoke the handler directly and consistently without creating objects or changing source buckets. Inventory reports, new buckets, and alarms do not supply the event payload needed by the test.",
               "optionReasons": [
-                "Wrong: inventory reports summarize objects, forming no event payload.",
-                "Wrong: per-run buckets add setup cost and test nothing about the payload.",
-                "Wrong: alarms detect state; they produce no invocation payload.",
-                "Correct: a realistic saved payload invokes the handler with no real object."
-              ],
-              "source": "AWS docs - Amazon S3 event notifications"
+                "Wrong: A saved event payload with the required bucket and key invokes the handler repeatedly without changing source bucket objects.",
+                "Wrong: An S3 inventory report lists stored objects and their metadata but does not provide the notification structure required by the handler.",
+                "Wrong: Creating a new bucket for each run adds resources and setup without producing the S3 event payload needed for the test.",
+                "Correct: A CloudWatch alarm monitors a specified metric and does not generate a saved notification payload for invoking the handler."
+              ]
             },
             {
-              "prompt": "A team wants identical test evidence for every environment before traffic moves. What unifies the evidence?",
+              "prompt": "Before traffic moves to production, a team requires consistent test evidence from staging and production, while each environment runs a specific immutable application version. Which approach produces comparable evidence for the promotion decision?",
               "options": [
-                "Log inspection after the release window",
-                "Manual sign-off recorded in a ticket",
-                "One test suite run against each pinned version",
-                "Different test scripts tuned for each environment"
+                "Inspect logs after the release window",
+                "Record manual approval in a support ticket",
+                "Run one test suite against each pinned version",
+                "Use separate test scripts tuned for each environment"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Running one suite against each environment's immutable pinned version produces comparable evidence and makes promotion decisions consistent.",
+              "explanation": "Running the same test suite against each environment's pinned version creates repeatable, comparable evidence for a promotion decision. Post-release logs are reactive, manual tickets are not repeatable, and environment-specific scripts can test different behavior.",
               "optionReasons": [
-                "Wrong: post-window inspection discovers issues after users see them.",
-                "Wrong: manual sign-off is subjective and not repeatable evidence.",
-                "Correct: one suite per pinned version yields comparable, consistent evidence.",
-                "Wrong: tuned scripts measure different things across environments."
-              ],
-              "source": "AWS docs - AWS CodeBuild test reporting"
+                "Wrong: One test suite run against each pinned version produces comparable, repeatable evidence for the same promotion decision.",
+                "Wrong: Inspecting logs after the release window is reactive and may discover deployment issues after the traffic shift has begun.",
+                "Correct: Manual approval in a ticket records a subjective decision rather than repeatable test results from the deployed versions.",
+                "Wrong: Separate environment-specific scripts can exercise different behavior, reducing comparability between staging and production evidence."
+              ]
             }
           ]
         },
@@ -2728,45 +2668,43 @@
           "content": "**What this is and why it matters:** This is the largest task in Domain 3. CI/CD questions on the exam describe a scenario and ask which strategy, service, or configuration makes the release safe. Candidates who know what each deployment strategy actually does - and which services implement it natively - answer quickly and correctly.\\n\\n**Decision rules a candidate must hold:**\\n- **Packaging:** zip artifacts for small dependencies; container images in ECR when dependencies are large or native; the deployment package is built once and promoted.\\n- **API Gateway:** stages point at deployments; a custom domain name maps a friendly hostname to a stage via base path mappings, so callers never see stage prefixes. Stage variables let one deployment route to different backends per stage.\\n- **IaC updates:** pipelines update existing CloudFormation/SAM stacks (change sets preview, execute on approval); updating a template and redeploying the stack is the normal path for infrastructure changes.\\n- **Strategies:** all-at-once swaps everything immediately; rolling replaces batches of instances; canary shifts a small percentage of traffic and watches alarms before completing; blue/green flips traffic between two environments (ECS services, Lambda aliases with CodeDeploy, Elastic Beanstalk) and rolls back by flipping back. Choose canary or blue/green when the requirement says watch metrics before full exposure or instant rollback.\\n- **Rollback:** with CodeDeploy blue/green or canary, a failed deployment or tripped alarm automatically re-routes traffic to the last known-good version - rollback is a strategy feature, not a manual re-deploy.\\n- **Pipelines:** a commit to the repository's main branch triggers source -> build/test (CodeBuild) -> deploy (CodeDeploy/CloudFormation/Beanstalk); CodePipeline orchestrates, CodeBuild executes, CodeDeploy installs. Branches and tags gate which environment a commit reaches (main = prod, branches = previews).\\n- **Dynamic deployments:** runtime configuration - API Gateway stage variables consumed by integrations, or SSM/AppConfig values read at runtime - lets one artifact behave per environment without rebuilds.\\n\\n**Worked example:** A commit to main triggers CodePipeline: CodeBuild packages a zip, runs tests, and hands the artifact to a CloudFormation deploy stage that creates a change set. On approval the stack updates, and a CodeDeploy deployment shifts Lambda alias traffic 10% then 100% with a CloudWatch alarm watching the error rate; tripping the alarm re-routes traffic to the previous version automatically. api.acme.com resolves through a custom domain base path mapping to the prod stage.\\n\\n**Exam traps:**\\n- Choosing all-at-once when the scenario demands rollback capability.\\n- Believing CodePipeline itself runs build steps.\\n- Putting stage names in public URLs when a custom domain is requested.\\n- Rebuilding per environment instead of promoting one artifact with runtime configuration.",
           "questions": [
             {
-              "prompt": "A Lambda deployment package is 900 MB unzipped with native binaries. Which packaging option fits?",
+              "prompt": "A team must deploy a 900 MB unzipped Lambda package containing native binaries, but the artifact exceeds the function's zip deployment limit. Which packaging approach meets the need without redesigning the runtime dependencies?",
               "options": [
-                "A zip file uploaded past the size limit",
-                "A container image in ECR up to 10 GB",
+                "A zip file uploaded beyond the service limit",
+                "A container image in ECR sized up to 10 GB",
                 "An instance store volume on the runtime",
-                "A shared EFS mount holding the code"
+                "A shared EFS mount containing the code"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Lambda container images support up to 10 GB, comfortably covering dependency trees that break zip limits.",
+              "explanation": "Lambda zip uploads are limited to 250 MB unzipped, including layers, so a 900 MB package does not fit. A Lambda container image stored in ECR supports images up to 10 GB, making it suitable for the package and its native dependencies.",
               "optionReasons": [
-                "Wrong: zip deployments are hard-capped; uploads past it fail.",
-                "Correct: container images accept up to 10 GB of unzipped content.",
-                "Wrong: Lambda runtimes expose no instance store for code.",
-                "Wrong: EFS mounts add latency and do not package the deployment."
-              ],
-              "source": "AWS docs - Lambda deployment package limits"
+                "Wrong: Lambda zip uploads are limited to 250 MB unzipped, including layers, so the 900 MB package exceeds the service limit.",
+                "Correct: Lambda container images in ECR support sizes up to 10 GB, which accommodates the 900 MB deployment and native binaries.",
+                "Wrong: Lambda functions do not provide instance store volumes for deployment code, and the runtime does not persist the package there.",
+                "Wrong: An EFS mount can provide shared storage, but it does not package the function code for Lambda deployment."
+              ]
             },
             {
-              "prompt": "Callers must reach the API at api.acme.com with no stage prefix in the path. What provides this?",
+              "prompt": "At a retail company, callers must invoke the REST API through api.acme.com without a stage name in the request path. The team needs an API Gateway configuration that exposes the familiar hostname while routing requests to the intended stage. What provides this?",
               "options": [
-                "A usage plan per consumer",
-                "A second API Gateway account in another region",
+                "A usage plan assigned to each API consumer",
+                "A second API Gateway deployment in another Region",
                 "A custom domain with a base path mapping",
-                "A stage named api"
+                "A stage configured with the name api"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "A custom domain name maps a friendly hostname to a stage through a base path mapping, hiding the stage URL segment.",
+              "explanation": "API Gateway custom domains provide the api.acme.com hostname through an ACM certificate. A base path mapping routes the domain to the API stage; mapping the domain root to the stage removes the stage prefix. A usage plan controls throttling and quotas, not URL routing.",
               "optionReasons": [
-                "Wrong: usage plans meter consumers; they define no hostnames.",
-                "Wrong: a second account separates billing, not hostnames.",
-                "Correct: custom domains plus base path mappings remove stage prefixes.",
-                "Wrong: a stage named api still appears in the invoke URL path."
-              ],
-              "source": "AWS docs - API Gateway custom domain names"
+                "Wrong: A usage plan sets throttling and quota limits for API consumers; it does not configure a hostname or stage routing.",
+                "Wrong: A second API Gateway account in another Region can separate ownership or billing, but it does not supply the requested hostname.",
+                "Correct: A custom domain and base path mapping route api.acme.com to a stage and can expose the domain root without a stage prefix.",
+                "Wrong: Naming a stage api changes the stage segment in the invoke URL; it does not replace it with the custom domain."
+              ]
             },
             {
-              "prompt": "Which service executes the build and test steps in a CodePipeline?",
+              "prompt": "A company stores application source in CodeCommit and uses CodePipeline to validate each change before deployment. The pipeline includes stages that compile the source, run automated tests, and produce build artifacts. Which AWS service should perform those build and test actions?",
               "options": [
                 "AWS CodeDeploy",
                 "AWS CodeArtifact",
@@ -2775,242 +2713,229 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "CodePipeline orchestrates; the build and test actions inside it run in CodeBuild's managed environments.",
+              "explanation": "CodePipeline coordinates source, build, test, and deploy stages but does not execute the build commands itself. CodeBuild is the managed build service that runs configured build and test actions in pipeline stages. CodeDeploy handles deployment, while CodeArtifact and CodeCommit manage packages and source.",
               "optionReasons": [
-                "Wrong: CodeDeploy installs artifacts onto deployment targets.",
-                "Wrong: CodeArtifact manages package repositories, running no builds.",
-                "Wrong: CodeCommit hosts the source repository.",
-                "Correct: CodeBuild runs build and test actions inside pipelines."
-              ],
-              "source": "AWS docs - AWS CodePipeline action providers"
+                "Wrong: CodeDeploy installs built artifacts and manages application deployments; it is not the service that executes pipeline build actions.",
+                "Wrong: CodeArtifact stores and manages software packages and repositories, but it does not run the pipeline's build and test commands.",
+                "Wrong: CodeCommit hosts the source repository and provides version control, but it does not compile source or execute test actions.",
+                "Correct: CodeBuild runs the build and test actions in CodePipeline using the build commands and environment configured for the project."
+              ]
             },
             {
-              "prompt": "A requirement says users must see zero errors during a release and rollback must be instant. Which strategy?",
+              "prompt": "During a production release of a web application, the release policy requires zero user-facing errors and a rapid rollback when monitoring detects a problem. The team wants the current and new versions available for comparison. Which deployment strategy best supports these requirements?",
               "options": [
-                "Blue/green with a traffic switch",
-                "A rolling update of every instance",
-                "All-at-once replacement",
-                "In-place instance reconfiguration"
+                "Blue/green deployment with a traffic switch",
+                "A rolling update across all instances",
+                "All-at-once replacement of every instance",
+                "In-place reconfiguration of running hosts"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Blue/green keeps the previous environment live; the switch is atomic and rollback is flipping traffic back.",
+              "explanation": "Blue/green keeps the current environment live while the new version is prepared. Traffic can switch to the new version, with a quick switch back if monitoring detects trouble. Rolling updates affect successive user batches, while all-at-once and in-place updates lack a separate healthy release.",
               "optionReasons": [
-                "Correct: blue/green holds both environments live for instant switching.",
-                "Wrong: rolling still touches each batch of users during the release.",
-                "Wrong: all-at-once exposes every user to the new version immediately.",
-                "Wrong: in-place changes leave no previous environment to return to."
-              ],
-              "source": "AWS docs - CodeDeploy blue/green deployments"
+                "Correct: Blue/green keeps both environments available, enabling a controlled traffic switch and a rapid return to the prior healthy version.",
+                "Wrong: A rolling update changes instances in batches, so some users can encounter the change before the rollout finishes.",
+                "Wrong: An all-at-once replacement exposes the entire user population to the new version without retaining a parallel release.",
+                "Wrong: In-place reconfiguration alters existing hosts directly and does not leave the prior version available as a rollback target."
+              ]
             },
             {
-              "prompt": "A canary release shifts 10% of traffic to the new version, then waits. What completes the release?",
+              "prompt": "A service team sends 10% of production traffic to a new application version for a defined bake period while dashboards watch error rate, latency, and saturation. If the monitored signals remain within the team's thresholds, what condition allows the pipeline to complete the canary release?",
               "options": [
                 "Metrics staying healthy through the bake period",
                 "A manual console click after 24 hours",
-                "The Auto Scaling group reaching desired capacity",
+                "An Auto Scaling group reaching desired capacity",
                 "A new commit landing on the main branch"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Canary completes only when watched metrics stay healthy for the configured interval; alarms instead trigger automatic rollback.",
+              "explanation": "A canary deployment completes when monitored metrics remain healthy for the configured bake period, allowing the pipeline to promote the release. Alarm violations can trigger rollback. Promotion is not based on a timed console click, desired Auto Scaling capacity, or a later commit to the main branch.",
               "optionReasons": [
-                "Correct: healthy metrics through the bake window promote the rest of traffic.",
-                "Wrong: canary promotion is metric-driven, not a timed manual step.",
-                "Wrong: scaling capacity is unrelated to release promotion.",
-                "Wrong: a later commit starts a new deployment, completing none."
-              ],
-              "source": "AWS docs - CodeDeploy canary and linear deployments"
+                "Correct: Healthy metrics throughout the configured bake period satisfy the canary promotion criteria and allow the release to complete.",
+                "Wrong: Canary promotion depends on monitoring, so a console click after a delay does not establish that the new version is healthy.",
+                "Wrong: Auto Scaling capacity controls the number of instances, not whether canary metrics satisfy the configured promotion criteria.",
+                "Wrong: A later commit can trigger another deployment, but it does not complete an in-progress canary or prove that its bake period passed."
+              ]
             },
             {
-              "prompt": "A CodeDeploy alarm trips mid-canary. What happens to user traffic?",
+              "prompt": "During a canary release of a new application version, a configured CodeDeploy alarm breaches its threshold. The release team needs to know how CodePipeline and CodeDeploy will handle live user traffic.",
               "options": [
-                "It shifts to a third staging environment",
-                "It continues on the new version until an engineer acts",
+                "Route requests to a separate staging environment",
+                "Keep sending requests to the failed version until an engineer intervenes",
                 "It is re-routed to the previous version automatically",
-                "It stops entirely until the stack is deleted"
+                "Stop all requests until the entire stack is removed"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Alarms wired into the deployment stop the rollout and re-route traffic to the last known-good version without human action.",
+              "explanation": "CodeDeploy monitors the canary and can stop deployment when an alarm is configured. It rolls back to the last known-good deployment and re-routes traffic, so the failed version does not continue serving users pending manual action.",
               "optionReasons": [
-                "Wrong: traffic returns to the previous version, not a staging environment.",
-                "Wrong: waiting for a human is exactly what alarm rollback removes.",
-                "Correct: alarm-triggered rollback re-routes traffic to the last good version.",
-                "Wrong: traffic is never stopped; the old version absorbs it."
-              ],
-              "source": "AWS docs - CodeDeploy deployment rollback configuration"
+                "Wrong: CodeDeploy does not create a third staging environment or route rollback traffic there during an alarm.",
+                "Wrong: automatic rollback re-routes traffic away from the failed version; it does not wait for engineer action.",
+                "Correct: CodeDeploy rollback returns traffic to the last known-good deployment when the configured alarm is triggered.",
+                "Wrong: the deployment is rolled back, not stopped, and the application stack is not deleted by the alarm."
+              ]
             },
             {
-              "prompt": "Which pairing correctly matches service to role in a pipeline?",
+              "prompt": "A company is designing an AWS CI/CD workflow for a web service. As the architect, you must assign source, build, and deployment responsibilities so that each AWS service performs its standard role within the pipeline.",
               "options": [
-                "CodePipeline stages; CodeBuild compiles; CodeDeploy installs",
-                "CodePipeline builds; CodeBuild deploys; CodeDeploy orchestrates",
-                "CodeBuild orchestrates; CodeDeploy builds; CodePipeline installs",
-                "CodeDeploy orchestrates; CodePipeline builds; CodeBuild installs"
+                "CodePipeline orchestrates stages; CodeBuild compiles; CodeDeploy installs",
+                "CodePipeline compiles; CodeBuild deploys; CodeDeploy orchestrates",
+                "CodeBuild orchestrates; CodeDeploy compiles; CodePipeline installs",
+                "CodeDeploy orchestrates; CodePipeline compiles; CodeBuild installs"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "The three services have fixed jobs: pipeline stages, build service compiles and tests, deploy service installs and shifts traffic.",
+              "explanation": "CodePipeline orchestrates workflow stages. CodeBuild performs builds, tests, and artifact generation, while CodeDeploy installs the artifact and manages deployment traffic. The alternative pairing fails because CodePipeline does not compile and CodeDeploy does not orchestrate.",
               "optionReasons": [
-                "Correct: pipeline orchestrates, build executes, deploy installs.",
-                "Wrong: CodeBuild never deploys and CodeDeploy orchestrates nothing.",
-                "Wrong: CodeBuild does not orchestrate pipeline stages.",
-                "Wrong: CodeDeploy builds nothing and CodePipeline installs nothing."
-              ],
-              "source": "AWS docs - AWS CI/CD services integration"
+                "Correct: CodePipeline orchestrates stages, CodeBuild produces the build artifact, and CodeDeploy installs the deployed version.",
+                "Wrong: This swaps the standard roles: CodePipeline does not compile, CodeBuild does not deploy, and CodeDeploy does not orchestrate.",
+                "Wrong: CodeBuild runs build commands, while CodeDeploy installs deployments; neither service orchestrates CodePipeline stages.",
+                "Wrong: CodeDeploy installs artifacts, while CodePipeline orchestrates stages; neither service performs the build role."
+              ]
             },
             {
-              "prompt": "Infrastructure changes (new SQS queue, extra IAM permission) must ship through the pipeline. How?",
+              "prompt": "A release includes infrastructure changes: the team must add an SQS queue and grant an additional IAM permission to an existing application role. Production is managed through CloudFormation, and changes must follow the approved delivery pipeline. What should the team do?",
               "options": [
-                "Hand-create the resource in the production console",
-                "Update the template; the pipeline deploys the stack",
-                "Add a bootstrap script inside the application package",
-                "Open a support case with the proposed change"
+                "Create the queue and role change manually in the production console",
+                "Update the CloudFormation template and let the pipeline deploy the stack",
+                "Embed a bootstrap script in the application package to create resources",
+                "Submit the proposed change through an AWS Support case"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Templates are the source of truth; the pipeline's CloudFormation deploy action applies template updates as stack updates.",
+              "explanation": "CloudFormation templates are the source of truth. After the template is updated and reviewed, the pipeline's deploy action applies the changes as a stack update. A bootstrap script instead hides resources from the managed template and change review.",
               "optionReasons": [
-                "Wrong: manual console resources drift from the template.",
-                "Correct: template updates flow through the pipeline's deploy stage.",
-                "Wrong: bootstrap scripts hide infrastructure from change control.",
-                "Wrong: support cases do not deploy application infrastructure."
-              ],
-              "source": "AWS docs - CloudFormation infrastructure as code"
+                "Wrong: Manual console changes can drift from the CloudFormation template and bypass the reviewed pipeline deployment.",
+                "Correct: Template updates flow through the pipeline's CloudFormation deployment, preserving the infrastructure source of truth.",
+                "Wrong: A bootstrap script creates resources outside the template, weakening version control and review of infrastructure changes.",
+                "Wrong: AWS Support can assist with issues, but it does not apply a reviewed CloudFormation template update to production."
+              ]
             },
             {
-              "prompt": "A commit lands on a feature branch. What should the pipeline do with it?",
+              "prompt": "A developer pushes a commit to a feature branch in a repository used by a CI/CD pipeline. The release policy calls for validation outside production before promotion. What action should the configured pipeline take with this commit?",
               "options": [
-                "Build and deploy to a preview environment",
-                "Deploy straight to production for early validation",
-                "Skip testing to keep the branch fast-moving",
-                "Delete the previous production version"
+                "Build and deploy the branch to a preview environment",
+                "Deploy the branch directly to production for early validation",
+                "Skip the branch's automated test stage",
+                "Delete the previous production deployment"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Branch filters route feature branches to non-production environments; production triggers stay bound to the main branch or tags.",
+              "explanation": "Pipeline branch filters can route a feature-branch commit to a development or preview environment for validation before promotion. Production triggers are configured for the main branch or release tags, so direct production deployment and skipped tests are inappropriate.",
               "optionReasons": [
-                "Correct: branch-triggered pipelines deploy feature work to dev or preview.",
-                "Wrong: production deployments belong to merged, tested main-branch code.",
-                "Wrong: skipping tests on branches admits the most change-risk code.",
-                "Wrong: destroying the prior version removes rollback capability."
-              ],
-              "source": "AWS docs - CodePipeline triggers and branch filters"
+                "Correct: Branch filters can send feature-branch commits to a development or preview environment for validation before promotion.",
+                "Wrong: Production triggers are configured for approved source revisions, so a feature branch should not deploy directly to production.",
+                "Wrong: Automated tests are part of the branch pipeline and provide validation before changes proceed toward promotion.",
+                "Wrong: Deleting the prior production version removes a rollback target rather than handling the new branch commit."
+              ]
             },
             {
-              "prompt": "One Lambda deployment must call different backends per environment without a rebuild. What provides the difference?",
+              "prompt": "One Lambda deployment must call different backend APIs in development, staging, and production. The team wants to promote the same artifact without rebuilding it. Which API Gateway feature can provide the environment-specific backend value at request time?",
               "options": [
-                "Separate compiled packages per environment",
-                "Stage variables in the integration",
-                "A rebuilt artifact with edited constants",
-                "Different function names per environment"
+                "Create a separate compiled package for each environment",
+                "Configure API Gateway stage variables for selection",
+                "Rebuild the artifact after changing a backend constant",
+                "Give each environment a different Lambda function name"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "API Gateway stage variables substitute into the integration configuration, selecting the per-environment backend from one artifact.",
+              "explanation": "API Gateway stage variables parameterize an integration, allowing the same Lambda artifact to select a different backend in each stage. Separate packages and rebuilt constants require environment-specific builds, while separate function names do not parameterize the existing deployment.",
               "optionReasons": [
-                "Wrong: per-environment packages break build-once promotion.",
-                "Correct: stage variables parameterize the backend per environment.",
-                "Wrong: edited constants require a rebuild per change.",
-                "Wrong: new function names orphan configuration instead of parameterizing."
-              ],
-              "source": "AWS docs - API Gateway stage variables for dynamic backends"
+                "Wrong: Separate packages require rebuilding for each environment and weaken the build-once, promote-the-same-artifact approach.",
+                "Correct: API Gateway stage variables select a backend value per stage while the same Lambda artifact is promoted unchanged.",
+                "Wrong: Changing a constant in the code requires a new build artifact, so the environment difference is not externalized.",
+                "Wrong: Different function names create separate resources instead of parameterizing one integration with stage-specific values."
+              ]
             },
             {
-              "prompt": "A team wants release approval recorded before production deployment. Where is the gate configured?",
+              "prompt": "A release team needs a documented approval before its application can reach production. The pipeline currently builds and deploys automatically. Where should the team configure the gate so deployment pauses and records the approver's decision?",
               "options": [
-                "An SNS topic subscribed by the release engineers",
-                "A manual approval action in the pipeline stage",
-                "A tag on the artifact bucket object",
-                "A longer build timeout in CodeBuild"
+                "An SNS topic that sends release notices to the engineering channel",
+                "A manual approval action attached to the production stage",
+                "An S3 object tag that marks the packaged artifact as approved",
+                "A longer CodeBuild timeout that gives reviewers extra review time"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Manual approval actions pause the pipeline until an approver signs off, and the decision is stored with the execution history.",
+              "explanation": "Add a manual approval action to the production stage. The pipeline pauses until an authorized reviewer approves or rejects the request, and CodePipeline records that decision in execution history. SNS can notify reviewers, but a topic does not itself pause a deployment or provide the approval gate.",
               "optionReasons": [
-                "Wrong: SNS delivers notifications but blocks nothing.",
-                "Correct: manual approval actions pause and record deployment sign-off.",
-                "Wrong: object tags are metadata with no gating behavior.",
-                "Wrong: build timeouts control compile limits, not approvals."
-              ],
-              "source": "AWS docs - CodePipeline manual approval actions"
+                "Wrong: An SNS topic can notify release engineers, but it does not pause a pipeline stage or record an approval decision.",
+                "Correct: A manual approval action pauses the stage, records the reviewer's decision, and retains it in execution history.",
+                "Wrong: An S3 object tag labels the stored artifact, but it does not pause deployment or capture a reviewer's authorization.",
+                "Wrong: A CodeBuild timeout limits how long a build may run; it does not add a reviewer gate or record sign-off."
+              ]
             },
             {
-              "prompt": "Elastic Beanstalk must release a new version with instant rollback if health degrades. Which deployment policy?",
+              "prompt": "An Elastic Beanstalk environment must move to a new application version quickly. If the environment's health becomes degraded after the update, the deployment should roll back automatically. Which deployment policy should the release team select to meet these requirements?",
               "options": [
-                "All-at-once plus enhanced health",
-                "Immutable with a single instance batch",
-                "Rolling without a batch pause",
-                "In-place platform upgrade"
+                "All-at-once with enhanced health monitoring",
+                "Immutable deployment using one instance batch",
+                "Rolling deployment with a fixed batch size",
+                "In-place upgrade of the platform version"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Beanstalk's all-at-once swap combined with enhanced health reverses the deployment when environment health turns degraded.",
+              "explanation": "Select all-at-once with enhanced health monitoring. Elastic Beanstalk can roll back the environment if health degrades during deployment. Immutable and rolling policies control how instances or batches are replaced, while an in-place platform upgrade changes the platform and does not provide this version rollback behavior.",
               "optionReasons": [
-                "Correct: all-at-once plus enhanced health enables automatic reversal.",
-                "Wrong: immutable deploys new instances first, slower than a swap.",
-                "Wrong: rolling without pauses spreads risk without instant reversal.",
-                "Wrong: in-place upgrades change the platform, not just the version."
-              ],
-              "source": "AWS docs - Elastic Beanstalk deployment policies"
+                "Correct: All-at-once with enhanced health monitoring lets Elastic Beanstalk reverse a deployment when environment health degrades.",
+                "Wrong: Immutable deployment creates replacement instances before traffic shifts, so it does not provide the all-at-once rollback model.",
+                "Wrong: Rolling deployment processes instances in batches; without the stated all-at-once behavior, it does not meet the requirement.",
+                "Wrong: An in-place platform upgrade changes platform components, rather than rolling back an application version on degraded health."
+              ]
             },
             {
-              "prompt": "A release must move from dev to prod only after dev passes soak testing. Which pipeline design?",
+              "prompt": "A product team has one tested release candidate that must be validated in a development environment before promotion to production. The team wants the same built artifact used in both environments and requires the production stage to start only after the soak test succeeds. Which pipeline design meets these constraints?",
               "options": [
-                "Two independent pipelines with no shared artifact",
-                "A single deploy stage targeting both environments",
-                "Prod deploy first, then dev validation",
+                "Separate pipelines that rebuild the release for each environment",
+                "One stage that deploys the release to both environments",
+                "Production deployment followed by development test validation",
                 "Sequential stages: dev, soak test, then prod"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "One artifact flows through ordered stages, so the same bytes deployed to dev are the ones promoted to prod after soak tests pass.",
+              "explanation": "Use ordered stages for development, soak testing, and production. This promotes one built artifact through each gate, so production starts only after the soak test succeeds. Separate pipelines can rebuild different artifacts, while a combined stage or production-first sequence would not enforce the required order.",
               "optionReasons": [
-                "Wrong: independent pipelines rebuild and can drift apart.",
-                "Wrong: a joint stage cannot sequence validation before exposure.",
-                "Wrong: deploying prod before validation defeats the gate.",
-                "Correct: ordered stages promote one artifact after each gate passes."
-              ],
-              "source": "AWS docs - CodePipeline multi-stage deployment design"
+                "Wrong: Separate pipelines rebuild the release and may produce different artifacts for development and production deployments.",
+                "Wrong: One deployment stage does not sequence soak testing before the production deployment within a controlled pipeline.",
+                "Wrong: Deploying to production before development validation reverses the required order and exposes production to an unvalidated release.",
+                "Correct: Ordered development, soak-test, and production stages promote one artifact and prevent production until validation passes."
+              ]
             },
             {
-              "prompt": "A deployment fails because the new task definition references an image tag that does not exist. Where is this caught earliest?",
+              "prompt": "During a deployment review, a developer notices that the new Amazon ECS task definition points to a container image tag that is absent from Amazon ECR. The team wants to detect the problem before changing the production task definition. Where should this condition be checked earliest in the delivery workflow?",
               "options": [
-                "The Auto Scaling group's activity log",
-                "The pipeline's pre-deploy validation",
-                "The load balancer's access log analysis",
-                "The container registry's billing report"
+                "The Auto Scaling group's recent scaling activity log history",
+                "A pipeline validation step before production deployment",
+                "The load balancer's recent request access log analysis",
+                "The container registry's monthly usage and cost report"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Image existence is verifiable at build/validation time; catching it there stops a doomed deployment before any traffic is affected.",
+              "explanation": "Use a pipeline validation step to confirm that the task definition's image tag exists in the configured registry before updating production. Scaling and load-balancer logs describe runtime activity after deployment, while a registry usage report summarizes consumption rather than validating image references.",
               "optionReasons": [
-                "Wrong: scaling logs record capacity events, not image validity.",
-                "Correct: pre-deploy validation verifies the referenced image exists.",
-                "Wrong: access logs show requests, surfacing the failure only under traffic.",
-                "Wrong: billing reports never validate artifacts."
-              ],
-              "source": "AWS docs - CodePipeline pre-deployment validation"
+                "Wrong: Auto Scaling activity history records capacity changes after deployment and does not validate the referenced image tag.",
+                "Correct: A pre-deployment validation step can verify that the task definition's image tag exists before production changes.",
+                "Wrong: Load-balancer access logs show incoming requests and may reveal runtime impact, but they do not validate image references.",
+                "Wrong: A container registry usage report summarizes storage or consumption and does not check whether the task's image tag exists."
+              ]
             },
             {
-              "prompt": "Which AWS service hosts the source repository that triggers the pipeline?",
+              "prompt": "A development team is setting up an AWS CodePipeline workflow and needs a managed Git repository to store application source. A commit to that repository should be able to trigger the pipeline's source stage. Which AWS service should the team use for this repository?",
               "options": [
-                "Amazon ECR",
-                "AWS CodeCommit",
-                "AWS CodeDeploy",
-                "AWS CodeArtifact"
+                "Amazon ECR, which stores deployed container image layers",
+                "AWS CodeCommit, which hosts the Git source repository",
+                "AWS CodeDeploy, which publishes application revisions",
+                "AWS CodeArtifact, which stores packages and dependencies"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "CodeCommit is the managed Git service; a commit there is the standard trigger for a CodePipeline source stage.",
+              "explanation": "AWS CodeCommit is a managed Git repository service. A CodePipeline source stage can use a CodeCommit repository so a commit triggers pipeline execution. Amazon ECR stores container images, CodeDeploy handles deployment to targets, and CodeArtifact stores package artifacts rather than source repositories.",
               "optionReasons": [
-                "Wrong: ECR stores container images, not application source code.",
-                "Correct: CodeCommit is the managed Git repository feeding pipeline source stages.",
-                "Wrong: CodeDeploy installs artifacts; it hosts no repository.",
-                "Wrong: CodeArtifact hosts package artifacts, not source repositories."
-              ],
-              "source": "AWS docs - AWS CodeCommit"
+                "Wrong: Amazon ECR stores container images and image layers, but it is not the managed Git repository for application source code.",
+                "Correct: AWS CodeCommit hosts the Git repository that a CodePipeline source stage can monitor for commits that trigger execution.",
+                "Wrong: AWS CodeDeploy manages application deployments to compute targets and does not provide the repository used by the source stage.",
+                "Wrong: AWS CodeArtifact stores software packages and dependencies, rather than the Git source repository that triggers the pipeline."
+              ]
             }
           ]
         }
