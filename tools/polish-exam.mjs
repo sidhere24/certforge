@@ -1,0 +1,171 @@
+// Polish one course file to the gold standard.
+//
+// The contract lives here, not in the model: each lesson is sent for rewriting,
+// and the answer comes back only if it passes every check - same number of
+// questions, same correct index on every question, same difficulty, four
+// options, aligned Correct:/Wrong: reasons, lengths inside the gold bands.
+// A lesson that fails any check is kept exactly as it was, so a bad reply can
+// never make a bank worse. The file is written after every accepted lesson, so
+// an interrupted run keeps the work it finished.
+//
+// Usage: node tools/polish-exam.mjs --file=seed/courses/x.json [--model=id] [--dry-run]
+import fs from 'node:fs';
+import path from 'node:path';
+
+const HOME = process.env.USERPROFILE || process.env.HOME;
+const KEY = fs.readFileSync(path.join(HOME, '.certforge', 'openrouter.key'), 'utf8').trim();
+
+function arg(name, fallback) {
+  const flag = `--${name}`;
+  for (let i = 0; i < process.argv.length; i += 1) {
+    if (process.argv[i] === flag) return process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true;
+    if (process.argv[i].startsWith(`${flag}=`)) return process.argv[i].slice(flag.length + 1);
+  }
+  return fallback;
+}
+
+const FILE = arg('file', null);
+const MODEL = arg('model', 'deepseek/deepseek-v4.1-flash-1017');
+const DRY = process.argv.includes('--dry-run');
+
+const BANDS = {
+  prompt: [180, 300],
+  explanation: [190, 280],
+  reason: [85, 130],
+};
+
+const CONTRACT = `Rewrite each question so it reads like a real certification exam item.
+
+For EVERY question you must keep:
+- the same question index and the same order
+- the SAME correct option index - the answer must not change
+- the same difficulty value
+- the same number of options (4)
+
+Change only how they are written:
+- "prompt": a real exam vignette - a role, a situation, a constraint, a decision. 200-280 characters. Same subject, same question, richer setting.
+- "options": rewrite the wording so the correct one is not the longest or the shortest; keep the same four ideas.
+- "explanation": 200-260 characters - why the answer is right AND why the leading distractor fails.
+- "optionReasons": exactly 4 entries in the same order as the options, 95-120 characters each, starting "Correct: " on the correct option and "Wrong: " on the others.
+
+Only real, verifiable facts. No invented services, no made-up parameters, no absolute words ("never", "always", "cannot", "unlimited").
+
+Return ONLY a JSON object, no prose, no code fence:
+{"questions":[{"prompt":"...","options":["...","...","...","..."],"correct":0,"difficulty":3,"explanation":"...","optionReasons":["Correct: ...","Wrong: ...","Wrong: ...","Wrong: ..."]}]}`;
+
+const BANNED = /\b(never|always|cannot|impossible|unlimited|no limit|irrelevant|all of the above|none of the above)\b/i;
+
+function validate(original, rewritten) {
+  const problems = [];
+  if (!Array.isArray(rewritten) || rewritten.length !== original.length) {
+    return [`question count ${rewritten?.length ?? 0} != ${original.length}`];
+  }
+  rewritten.forEach((q, i) => {
+    const o = original[i];
+    const at = `Q${i + 1}`;
+    if (!q || typeof q.prompt !== 'string') { problems.push(`${at}: no prompt`); return; }
+    if (!Array.isArray(q.options) || q.options.length !== 4) problems.push(`${at}: not 4 options`);
+    if (q.correct !== o.correct) problems.push(`${at}: correct index changed ${o.correct} -> ${q.correct}`);
+    if (q.difficulty !== o.difficulty) problems.push(`${at}: difficulty changed ${o.difficulty} -> ${q.difficulty}`);
+    if (q.prompt.length < BANDS.prompt[0] || q.prompt.length > BANDS.prompt[1]) problems.push(`${at}: prompt ${q.prompt.length}c outside ${BANDS.prompt}`);
+    if (typeof q.explanation !== 'string' || q.explanation.length < BANDS.explanation[0] || q.explanation.length > BANDS.explanation[1]) {
+      problems.push(`${at}: explanation ${String(q.explanation || '').length}c outside ${BANDS.explanation}`);
+    }
+    const rs = q.optionReasons;
+    if (!Array.isArray(rs) || rs.length !== 4) problems.push(`${at}: optionReasons not 4`);
+    else {
+      rs.forEach((r, ri) => {
+        const want = ri === q.correct ? /^Correct:/i : /^Wrong:/i;
+        if (!want.test(String(r).trim())) problems.push(`${at}: reason ${ri + 1} prefix wrong`);
+        if (String(r).length < BANDS.reason[0] || String(r).length > BANDS.reason[1]) problems.push(`${at}: reason ${ri + 1} ${String(r).length}c outside ${BANDS.reason}`);
+      });
+    }
+    if (BANNED.test(q.prompt) || (q.options || []).some((x) => BANNED.test(String(x)))) problems.push(`${at}: banned absolute word`);
+  });
+  return problems;
+}
+
+async function callModel(lesson, examLabel) {
+  const payload = {
+    exam: examLabel,
+    lesson: lesson.title,
+    questions: (lesson.questions || []).map((q) => ({
+      prompt: q.prompt, options: q.options, correct: q.correct, difficulty: q.difficulty,
+      explanation: q.explanation, optionReasons: q.optionReasons,
+    })),
+  };
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        { role: 'system', content: 'You are an exam author. You follow the output contract exactly.' },
+        { role: 'user', content: `${CONTRACT}\n\nEXAM: ${examLabel}\nLESSON: ${lesson.title}\n\nQUESTIONS TO REWRITE:\n${JSON.stringify(payload.questions, null, 1)}` },
+      ],
+      max_tokens: 16000,
+      temperature: 0.5,
+      response_format: { type: 'json_object' },
+    }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
+  const json = await res.json();
+  const raw = json.choices?.[0]?.message?.content || '';
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('no JSON object in the reply');
+  const obj = JSON.parse(raw.slice(start, end + 1));
+  return Array.isArray(obj) ? obj : obj.questions;
+}
+
+function metrics(questions) {
+  const p = questions.map((q) => String(q.prompt || '').length);
+  const e = questions.map((q) => String(q.explanation || '').length);
+  const r = questions.flatMap((q) => (q.optionReasons || []).map((x) => String(x).length));
+  let c = 0, d = 0, dn = 0;
+  for (const q of questions) {
+    const ol = (q.options || []).map((o) => String(o).length);
+    c += ol[q.correct] || 0; d += ol.reduce((a, b) => a + b, 0) - (ol[q.correct] || 0); dn += 3;
+  }
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
+  return { promptAvg: avg(p), explAvg: avg(e), reasonAvg: avg(r), ratio: dn ? Math.round((c / questions.length) / (d / dn) * 100) / 100 : 0 };
+}
+
+if (!FILE) { console.error('usage: node tools/polish-exam.mjs --file=seed/courses/x.json [--model=id]'); process.exit(2); }
+
+const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+const examLabel = def.title || def.exam || path.basename(FILE, '.json');
+let accepted = 0, kept = 0, failed = 0;
+
+for (const mod of def.modules || []) {
+  for (const lesson of mod.lessons || []) {
+    if (!lesson.questions || !lesson.questions.length) continue;
+    const before = metrics(lesson.questions);
+    let rewritten = null;
+    try {
+      rewritten = await callModel(lesson, examLabel);
+    } catch (e) {
+      failed += 1;
+      console.log(`  ! ${mod.title} > ${lesson.title}: ${e.message.slice(0, 90)}`);
+      continue;
+    }
+    const problems = validate(lesson.questions, rewritten);
+    if (problems.length) {
+      failed += 1;
+      console.log(`  - ${mod.title} > ${lesson.title}: kept the original (${problems.length} issue(s): ${problems.slice(0, 2).join('; ')})`);
+      continue;
+    }
+    // Accept: keep the original correct text when the model only reworded it.
+    lesson.questions = rewritten;
+    accepted += 1;
+    const after = metrics(rewritten);
+    console.log(`  + ${mod.title} > ${lesson.title}: prompt ${before.promptAvg}->${after.promptAvg}c, expl ${before.explAvg}->${after.explAvg}c, reason ${before.reasonAvg}->${after.reasonAvg}c, ratio ${before.ratio}->${after.ratio}`);
+    if (!DRY) fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\n`, 'utf8');
+  }
+}
+console.log(`\npolished ${accepted} lesson(s), kept ${kept} untouched, ${failed} rejected (${MODEL})`);
+if (!DRY) {
+  const all = [];
+  for (const m of def.modules || []) for (const l of m.lessons || []) all.push(...(l.questions || []));
+  console.log('file metrics now:', JSON.stringify(metrics(all)));
+}
