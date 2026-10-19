@@ -51,6 +51,15 @@ function questionsIn(file) {
 const files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json')).sort()
   .map((f) => path.join(COURSES, f)).filter((f) => questionsIn(f) >= MIN);
 
+// A rebuilt file sometimes keeps the old doubled slug it inherited from the
+// placeholder. The database keys on the slug inside the file, so normalise
+// first - otherwise the content lands on the retired twin course.
+const norm = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'normalize-course-slugs.mjs'), '--write'], { cwd: ROOT, encoding: 'utf8' });
+if (norm.stdout && /rewritten/.test(norm.stdout)) {
+  console.log('slug normalisation:');
+  console.log(norm.stdout.split('\n').filter((l) => /->/.test(l)).map((l) => '  ' + l.trim()).join('\n'));
+}
+
 console.log(`publishing ${files.length} course file(s) with >= ${MIN} questions\n`);
 
 let created = 0, replaced = 0, unchanged = 0, refused = 0, additive = 0;

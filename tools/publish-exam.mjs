@@ -114,7 +114,7 @@ function learnerProgress(courseId) {
     + count(`SELECT COUNT(*) AS n FROM question_seen WHERE question_id IN (SELECT id FROM questions WHERE lesson_id IN (${ph}))`);
 }
 
-function publishFile(file, { replace = false } = {}) {
+function publishFile(file, { replace = false, sync = false } = {}) {
   const def = JSON.parse(fs.readFileSync(file, 'utf8'));
   const slug = def.slug || path.basename(file, '.json');
   const onDisk = (def.modules || []).reduce((a, m) => a + (m.lessons || []).reduce((b, l) => b + (l.questions || []).length, 0), 0);
@@ -281,6 +281,6 @@ if (!files.length) {
 }
 
 console.log(`publishing ${files.length} course file(s)${REPLACE ? ' (replace mode)' : ''}`);
-const summary = files.map((f) => publishFile(f, { replace: REPLACE }));
+const summary = files.map((f) => publishFile(f, { replace: REPLACE, sync: SYNC }));
 const published = summary.reduce((a, s) => a + (s.after || 0), 0);
 console.log(`\npublished question total for this run: ${published}`);
