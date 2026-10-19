@@ -105,7 +105,7 @@ async function callModel(chunk, examLabel, lessonTitle) {
         { role: 'system', content: 'You are an exam author. You follow the output contract exactly.' },
         { role: 'user', content: `${CONTRACT}\n\nEXAM: ${examLabel}\nLESSON: ${lessonTitle}\n\nQUESTIONS TO REWRITE (${chunk.length}):\n${JSON.stringify(payload.questions, null, 1)}` },
       ],
-      max_tokens: 8000,
+      max_tokens: 20000,
       temperature: 0.5,
       response_format: { type: 'json_object' },
     }),
