@@ -29,6 +29,14 @@ const FILE = arg('file', null);
 // the bare id, so strip the prefix before calling the API directly.
 const MODEL = String(arg('model', 'deepseek/deepseek-v4.1-flash-1017')).replace(/^openrouter\//, '');
 const DRY = process.argv.includes('--dry-run');
+const BASELINE_ARG = (() => {
+  const flag = '--baseline';
+  for (let i = 0; i < process.argv.length; i += 1) {
+    if (process.argv[i] === flag && process.argv[i + 1]) return process.argv[i + 1];
+    if (process.argv[i].startsWith(flag + '=')) return process.argv[i].slice(flag.length + 1);
+  }
+  return null;
+})();
 
 const BANDS = {
   prompt: [180, 300],
@@ -241,6 +249,37 @@ async function callModelRetryJson(chunk, examLabel, lessonTitle) {
   }
 }
 
+
+// The answer key must keep pointing at the same thing. If the model reworded
+// the correct option into a DIFFERENT concept (an HSRP "Active" state became
+// "Standby state"), the original text is restored - the question, the
+// explanation and the answer key were all written for the original wording.
+function restoreDriftedAnswers(def, baseline) {
+  if (!baseline) return 0;
+  const flat = (j) => {
+    const out = [];
+    for (const m of j.modules || []) for (const l of m.lessons || []) for (const q of l.questions || []) out.push(q);
+    return out;
+  };
+  const now = flat(def);
+  const then = flat(baseline);
+  let restored = 0;
+  now.forEach((q, i) => {
+    const o = then[i];
+    if (!o || !Array.isArray(q.options) || !Array.isArray(o.options)) return;
+    const before = o.options[o.correct];
+    const after = q.options[q.correct];
+    if (typeof before !== 'string' || typeof after !== 'string') return;
+    if (before.trim() === after.trim()) return;
+    if (overlap(before, after) < 0.5) {
+      q.options[q.correct] = before;
+      restored += 1;
+      console.log(\`      restored a drifted correct option: "\${after.slice(0, 60)}" -> "\${before.slice(0, 60)}"\`);
+    }
+  });
+  return restored;
+}
+
 function metrics(questions) {
   const p = questions.map((q) => String(q.prompt || '').length);
   const e = questions.map((q) => String(q.explanation || '').length);
@@ -257,6 +296,23 @@ function metrics(questions) {
 if (!FILE) { console.error('usage: node tools/polish-exam.mjs --file=seed/courses/x.json [--model=id]'); process.exit(2); }
 
 const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+// The baseline is what the correct options are compared against. Use an
+// explicit --baseline when the file on disk has already been altered, otherwise
+// snapshot it now so a later pass can still tell what the original said.
+const baselinePath = BASELINE_ARG
+  ? (path.isAbsolute(BASELINE_ARG) ? BASELINE_ARG : path.join(process.cwd(), BASELINE_ARG))
+  : FILE + '.baseline.json';
+let baseline = null;
+if (fs.existsSync(baselinePath)) {
+  try { baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')); } catch { baseline = null; }
+}
+if (!baseline && !BASELINE_ARG) {
+  try {
+    fs.writeFileSync(baselinePath, fs.readFileSync(FILE, 'utf8'));
+    baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+    console.log(\`baseline snapshot: \${baselinePath}\`);
+  } catch { /* not fatal */ }
+}
 const examLabel = def.title || def.exam || path.basename(FILE, '.json');
 const CHUNK = Number(arg('chunk', 8));
 const LIMIT = Number(arg('lessons', 0)); // 0 = every lesson; a small number = small batch test
@@ -327,4 +383,20 @@ if (!DRY) {
   const all = [];
   for (const m of def.modules || []) for (const l of m.lessons || []) all.push(...(l.questions || []));
   console.log('file metrics now:', JSON.stringify(metrics(all)));
+  // Self-check the file that was just written: a question with two identical
+  // options is broken, and it must never reach the site.
+  const dupes = [];
+  all.forEach((q, i) => {
+    const seen = new Set();
+    for (const o of q.options || []) {
+      const key = String(o).trim().toLowerCase();
+      if (seen.has(key)) { dupes.push({ i, text: String(o).slice(0, 60) }); break; }
+      seen.add(key);
+    }
+  });
+  if (dupes.length) {
+    console.log(`\n!! ${dupes.length} question(s) have two identical options (duplicated options in the file you just wrote):`);
+    for (const d of dupes) console.log(`   #${d.i + 1} "${d.text}"`);
+    console.log('   repair: node tools\\restore-duplicated-questions.mjs <file> <pre-polish snapshot>');
+  }
 }
