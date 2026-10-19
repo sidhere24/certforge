@@ -327,23 +327,22 @@
           "content": "**What this is and why it matters:** Lambda is the default compute primitive on this exam. Almost every scenario question turns on how the function is configured, what it can reach from the network, how concurrency is bounded, and where events go when processing fails. Candidates who know the exact knobs score easy marks; candidates who guess them lose them.\n\n**Decision rules a candidate must hold:**\n- **Configuration:** handler format is `filename.function` for Python and Node.js, `package.Class::method` for Java. Memory runs from 128 MB to 10,240 MB and CPU, network, and thread capacity scale with it. Timeout maxes out at 15 minutes; ephemeral storage is 512 MB by default. Environment variables are encrypted at rest with the AWS managed key (aws/lambda) unless a customer-managed KMS key is chosen.\n- **VPC access:** attach to a VPC only when the function must reach VPC resources - ENI creation during cold-start init adds latency. Private subnets have no public path, so internet-bound calls need a NAT gateway in a public subnet; AWS service traffic can use VPC endpoints (gateway endpoints for S3 and DynamoDB, interface endpoints for Secrets Manager and SSM). Without VPC configuration the function reaches AWS services directly over the network.\n- **Triggers:** S3 invokes Lambda through a bucket event notification plus a resource-based function policy. Event source mappings are for SQS, Kinesis, and DynamoDB streams - never for S3. SNS, EventBridge, and API Gateway call the function directly with a permission grant.\n- **Concurrency:** reserved concurrency is the function's own slice of the account pool - beyond it, invocations are throttled with a 429 and async retries pick them up. Provisioned concurrency pre-warms execution environments and is what removes cold starts from a latency path. Unreserved concurrency is the shared pool for functions with no reservation.\n- **Error lifecycle:** async invocations retry twice by default. Exhausted failures go to a dead-letter queue (SNS or SQS) or, preferably, an on-failure destination (SQS, SNS, EventBridge, Lambda, or Step Functions); an on-success destination captures response payloads. For stream and SQS sources, return ReportBatchItemFailures so only failed records replay; BisectBatchOnError splits a failing batch to isolate a poison record; tune maximum retries, record age, and event age windows.\n- **Testing:** local runs (sam local invoke, mocked events) prove logic; a test account with real resources proves IAM permissions; console test events are for quick single runs. Local tools never exercise the execution role.\n- **Tuning:** reuse the execution context - construct SDK clients and connections once, outside the handler. Raise memory until CPU stops being the bottleneck (the Lambda Power Tuning tool measures cost against latency). Use arm64 where the code is compatible, and provisioned concurrency when a latency SLO applies. With FIFO queues, one message group per key keeps order within the key while groups run in parallel.\n\n**Worked example:** An SQS FIFO queue triggers a Lambda with one message group per customer. The handler builds its DynamoDB document client at module scope, processes the batch, and returns ReportBatchItemFailures with the failed message IDs so good records are not replayed. Events that exhaust retries land in an on-failure destination pointing at a Step Functions workflow for manual remediation.\n\n**Exam traps:**\n- Choosing an event source mapping for S3 - bucket notifications are the correct mechanism.\n- Picking reserved concurrency when the goal is warming instances - only provisioned concurrency does that.\n- Throwing an exception because one record failed, replaying the entire batch.\n- Adding VPC configuration to a function with no VPC need and paying the cold-start tax every time.\n- Expecting CloudWatch Logs to hold async response payloads - destinations do.\n- Building a new SDK client inside the handler on every invocation.",
           "questions": [
             {
-              "prompt": "A Lambda function is configured with 1024 MB of memory instead of 128 MB. What else does the function gain besides memory?",
+              "prompt": "A Lambda function runs image processing and is configured with 1024 MB of memory instead of 128 MB. Which additional benefit does the function receive from this configuration change?",
               "options": [
-                "A longer maximum timeout",
-                "Bigger ephemeral storage",
-                "A second concurrent execution slot",
-                "Extra CPU and network bandwidth"
+                "A larger invocation timeout",
+                "More ephemeral storage capacity",
+                "An additional concurrency reservation",
+                "More CPU and network capacity"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Lambda allocates CPU, network, and thread capacity in proportion to configured memory, so raising memory also speeds execution until CPU stops being the bottleneck.",
+              "explanation": "Lambda allocates CPU, network, and thread capacity in proportion to configured memory. Increasing memory therefore improves performance when those resources are bottlenecks, but it does not alter timeout or storage limits.",
               "optionReasons": [
-                "Wrong: timeout is a separate setting capped at 15 minutes.",
-                "Wrong: ephemeral storage is configured independently (512 MB default).",
-                "Wrong: concurrency comes from concurrency settings, not memory size.",
-                "Correct: Lambda scales CPU, network, and thread capacity with memory."
-              ],
-              "source": "AWS docs - Lambda function configuration (memory and CPU)"
+                "Wrong: The timeout is configured separately and can be set for as long as 15 minutes.",
+                "Wrong: Ephemeral storage is configured independently and is not increased by memory allocation.",
+                "Wrong: Reserved concurrency is controlled separately from the function's memory setting.",
+                "Correct: Lambda scales CPU, network, and thread capacity in proportion to configured memory."
+              ]
             },
             {
               "prompt": "What is the maximum timeout a single Lambda function invocation can be configured with?",
@@ -365,7 +364,7 @@
               "source": "AWS docs - Lambda function timeout"
             },
             {
-              "prompt": "A Python function named handler lives in app.py. Which handler value belongs in the function configuration?",
+              "prompt": "A developer deploys a Python Lambda function from app.py, where the entry-point function is named handler. Which value should be entered in the function's handler configuration to invoke the correct entry point?",
               "options": [
                 "app::handler",
                 "handler.app",
@@ -374,14 +373,13 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Python and Node.js handlers use filename.function, so the value is app.handler - the .py extension is part of the file on disk, not the handler string.",
+              "explanation": "For Python functions, the handler value uses the format filename.function, excluding the file extension. Because the file is app.py and the function is handler, the configured value is app.handler.",
               "optionReasons": [
-                "Wrong: '::' is the separator used in Java handlers.",
-                "Wrong: the filename and function name are reversed.",
-                "Wrong: the file extension is not part of the handler value.",
-                "Correct: the format is filename.function, which gives app.handler."
-              ],
-              "source": "AWS docs - Lambda handler function"
+                "Wrong: The double-colon syntax is used for Java handlers rather than Python functions.",
+                "Wrong: This reverses the required order of the module name and function name.",
+                "Wrong: The .py extension identifies the file but is not included in the handler value.",
+                "Correct: Python handlers use filename.function, so the value for app.py and handler is app.handler."
+              ]
             },
             {
               "prompt": "How are a Lambda function's environment variables encrypted at rest by default?",
@@ -403,64 +401,61 @@
               "source": "AWS docs - Environment variables encryption"
             },
             {
-              "prompt": "After an asynchronous Lambda invocation finishes successfully, where can the response payload be captured automatically?",
+              "prompt": "A retail application invokes its Lambda function asynchronously to process orders. After the function completes successfully, the team wants the response payload captured automatically without changing the function code. Which configuration provides this behavior?",
               "options": [
-                "The function's CloudWatch log group",
+                "An Amazon CloudWatch log group",
                 "An API Gateway access log",
                 "A dead-letter queue for failed events",
-                "A Lambda destination (on-success)"
+                "A Lambda on-success destination"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "An on-success destination receives the function's response payload after each successful async invocation; logs and dead-letter queues do not capture output payloads.",
+              "explanation": "For asynchronous invocation, Lambda can send the function's response payload to a configured on-success destination. CloudWatch log groups record diagnostic output, API Gateway access logs describe API requests, and a dead-letter queue is used when an event fails after retry processing.",
               "optionReasons": [
-                "Wrong: the log group holds print output, not the response payload.",
-                "Wrong: API logs record requests, not Lambda async results.",
-                "Wrong: a dead-letter queue only receives events that exhaust retries.",
-                "Correct: the on-success destination stores the response payload."
-              ],
-              "source": "AWS docs - Lambda destinations (on-success)"
+                "Wrong: an on-success Lambda destination receives the response payload after a successful asynchronous invocation.",
+                "Wrong: CloudWatch logs capture diagnostic output written by the function, but they are not an async response destination.",
+                "Wrong: API Gateway access logs describe requests handled through the API, not payloads returned by asynchronous Lambda calls.",
+                "Correct: a dead-letter queue is for events that fail processing after the configured retry behavior, not for successful response payloads."
+              ]
             },
             {
-              "prompt": "A team wants automated tests that prove the function's IAM role can really write to DynamoDB. Where should these tests run?",
+              "prompt": "A payments team must prove that a Lambda function's IAM role can write to DynamoDB. The team wants an automated test that exercises the real service permissions rather than replacing AWS behavior with mocks. Where should this test run to validate the role's access?",
               "options": [
-                "Locally with sam local invoke",
+                "Locally with SAM local invoke",
                 "In the Lambda console test event editor",
                 "With a fully mocked DynamoDB client on the laptop",
-                "In a test account against real AWS resources"
+                "In a test account with real AWS resources"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Only calls made to real AWS services exercise the execution role's policy; local tools and mocks run outside AWS and cannot verify any permission.",
+              "explanation": "Calls to actual AWS resources are evaluated by the function's execution role, including its resource policies. Local invocation and mocked clients bypass service-side IAM checks, while the console test event editor is intended for supplying an event and observing a run rather than validating DynamoDB access.",
               "optionReasons": [
-                "Wrong: sam local runs outside AWS where IAM does not apply.",
-                "Wrong: the console only supplies an event payload for one run.",
-                "Wrong: a mocked client never reaches a permission check.",
-                "Correct: real calls are the only way to exercise the role's policy."
-              ],
-              "source": "AWS docs - Testing Lambda functions"
+                "Wrong: testing against real AWS resources makes DynamoDB evaluate the function execution role and its resource-based permissions.",
+                "Wrong: SAM local invokes the function outside AWS, so it does not evaluate the execution role's permissions against DynamoDB.",
+                "Wrong: the console test event editor supplies an event and runs a function, but it does not provide an IAM permissions test.",
+                "Correct: a fully mocked DynamoDB client returns programmed results without sending requests that AWS can authorize."
+              ]
             },
             {
-              "prompt": "A latency-sensitive function must avoid cold starts during traffic spikes. Which setting keeps execution environments warm?",
+              "prompt": "A latency-sensitive Lambda function handles sudden traffic spikes. The operations team wants execution environments initialized before requests arrive, reducing cold-start delays during the spikes. Which Lambda setting should it configure while retaining the same function code?",
               "options": [
-                "A longer function timeout",
-                "Reserved concurrency",
-                "More environment variables",
+                "An increased function timeout",
+                "AWS provisioned concurrency",
+                "Using reserved concurrency",
                 "Provisioned concurrency"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Provisioned concurrency keeps a set of environments initialized and ready, so invocations start without cold-start initialization; reserved concurrency only controls capacity access.",
+              "explanation": "Provisioned concurrency keeps a selected number of execution environments initialized and ready to respond, helping reduce cold-start latency. Reserved concurrency controls the function's access to concurrent execution capacity, while timeout and environment-variable settings do not pre-initialize environments.",
               "optionReasons": [
-                "Wrong: timeout affects run time, not start-up time.",
-                "Wrong: reserved concurrency limits capacity use, it does not warm anything.",
-                "Wrong: configuration size has no effect on warming.",
-                "Correct: provisioned capacity pre-warms environments before traffic arrives."
-              ],
-              "source": "AWS docs - Provisioned concurrency"
+                "Wrong: provisioned concurrency prepares a selected number of execution environments so they are ready to handle requests.",
+                "Wrong: a longer timeout permits more run time after startup, but it does not prepare an execution environment in advance.",
+                "Wrong: reserved concurrency controls how much capacity the function can use and can throttle requests; it does not pre-warm.",
+                "Correct: environment variable configuration supplies values to the function and does not keep execution environments initialized."
+              ]
             },
             {
-              "prompt": "A function attached to VPC private subnets must call a public HTTPS endpoint on the internet. What has to be added?",
+              "prompt": "A Lambda function is attached to private subnets in a VPC and must call a public HTTPS endpoint on the internet. The network team is reviewing outbound routing and needs the function to reach the external endpoint. What should be added to provide this access?",
               "options": [
                 "An Elastic IP attached to the function ENI",
                 "A VPC endpoint for the target service",
@@ -469,147 +464,139 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "A Lambda ENI in a private subnet has no public IP, so internet-bound traffic must leave through a NAT gateway in a public subnet; VPC endpoints apply only to AWS service endpoints.",
+              "explanation": "Lambda ENIs in private subnets do not receive public IP addresses, so internet-bound requests need a route through a NAT gateway located in a public subnet. A VPC endpoint connects to a supported AWS service, while an internet gateway alone does not give the private ENI a public path.",
               "optionReasons": [
-                "Wrong: Lambda ENIs do not receive public addresses of their own.",
-                "Wrong: endpoints reach AWS services, not arbitrary internet hosts.",
-                "Correct: NAT in a public subnet is the egress path from private subnets.",
-                "Wrong: an internet gateway alone gives a private ENI no public path."
-              ],
-              "source": "AWS docs - Configuring Lambda to access resources in a VPC"
+                "Wrong: Lambda ENIs do not receive public IP addresses, so attaching an Elastic IP to the function ENI is not a supported path.",
+                "Wrong: a VPC endpoint provides access to a supported AWS service rather than an arbitrary public internet endpoint.",
+                "Correct: a NAT gateway in a public subnet provides outbound internet access for resources in the connected private subnets.",
+                "Wrong: an internet gateway alone does not provide a public route for a Lambda ENI located in a private subnet."
+              ]
             },
             {
-              "prompt": "An SQS-triggered function processes a batch of ten records and three fail. Which response retries only the failed three?",
+              "prompt": "An ecommerce service uses an SQS-triggered Lambda function. One invocation receives ten messages, processes seven, and hits three transient failures. The team wants successful orders removed from the queue while only failed messages are retried. Which response should the function return?",
               "options": [
-                "Delete the batch and republish it",
-                "Extend the queue visibility timeout",
-                "Throw an exception so the entire batch retries again",
-                "ReportBatchItemFailures with failed message IDs"
+                "Republish all ten records to the queue with new message IDs",
+                "Increase the queue visibility timeout before the next poll",
+                "Raise an exception so Lambda retries the complete batch of records",
+                "Return ReportBatchItemFailures with only the three failed IDs"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A partial batch response lists exactly the messages to retry, so the seven successful records are deleted and only the three failures return to the queue.",
+              "explanation": "For SQS partial batch responses, the function returns ReportBatchItemFailures with the failed message IDs. Lambda deletes successful records and retries only those listed. Republishing the batch duplicates successful work, while an exception retries the entire batch.",
               "optionReasons": [
-                "Wrong: consumer-side republishing duplicates records that succeeded.",
-                "Wrong: visibility timeouts delay retries but do not select records.",
-                "Wrong: throwing replays every record in the batch.",
-                "Correct: partial batch responses name only the records to retry."
-              ],
-              "source": "AWS docs - SQS partial batch reporting"
+                "Wrong: Republishing all records with new IDs can duplicate the seven orders that were already processed successfully.",
+                "Wrong: A longer visibility timeout delays visibility but does not identify or retry only the failed messages.",
+                "Wrong: Raising an exception requests another attempt for the full batch, including the seven successful records.",
+                "Correct: ReportBatchItemFailures identifies the three failed messages so Lambda retries only those records."
+              ]
             },
             {
-              "prompt": "S3 must trigger a Lambda function whenever an object is created. Which configuration delivers those events?",
+              "prompt": "A media application stores uploaded images in Amazon S3 and runs image processing in Lambda. The team needs the function invoked whenever the bucket receives a new object, without adding an API client or polling layer. Which configuration delivers those S3 events to the function?",
               "options": [
-                "An event source mapping pointing at the bucket",
-                "A route in API Gateway to the function",
-                "S3 bucket notification targeting the function",
-                "A subscription on the function's log group"
+                "Add an event source mapping from the S3 bucket to the function",
+                "Create an API Gateway route that invokes the function through a public endpoint",
+                "Configure an S3 bucket notification that targets the function",
+                "Create a log-group subscription that sends invocation records to the function"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "S3 delivers events through bucket event notifications plus a resource-based policy granting S3 permission to invoke the function; event source mappings exist for queues and streams.",
+              "explanation": "Amazon S3 can invoke Lambda through a bucket notification when the function's resource-based policy allows the invocation. An event source mapping is not used for S3 buckets, API Gateway routes handle API requests, and log subscriptions deliver log events.",
               "optionReasons": [
-                "Wrong: event source mappings connect SQS, Kinesis, and DynamoDB streams.",
-                "Wrong: API Gateway routes client traffic, not bucket events.",
-                "Correct: bucket notifications invoke the function directly with a policy grant.",
-                "Wrong: log subscriptions stream log records, not object events."
-              ],
-              "source": "AWS docs - Configuring Amazon S3 event notifications"
+                "Wrong: S3 does not use event source mappings; those connect supported event sources such as SQS or streams.",
+                "Wrong: API Gateway routes handle API requests rather than delivering notifications generated by S3 object creation.",
+                "Correct: An S3 bucket notification targets Lambda, and a resource-based policy permits S3 to invoke it.",
+                "Wrong: A log-group subscription delivers log events and does not subscribe the function to S3 object events."
+              ]
             },
             {
-              "prompt": "A function with reserved concurrency of 5 receives a burst of 1000 asynchronous events. What happens to the excess?",
+              "prompt": "A production Lambda function has reserved concurrency set to 5. During a traffic spike, 1,000 asynchronous events arrive nearly together, and the team needs to know how the service handles demand beyond the reservation. Which behavior applies to the events that exceed the function's reserved concurrency?",
               "options": [
-                "They wait in an internal queue for days",
+                "Keep the events in an internal queue for several days",
                 "Throttled with a 429, then retried by Lambda",
-                "They fail on the first attempt without retries",
-                "They run on the account's unreserved pool"
+                "Mark the events as failed on their initial delivery attempt",
+                "Run the events from the account's shared unreserved concurrency"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Reserved concurrency is the function's own slice of capacity; events beyond it receive a 429 throttling error, and the async path retries them before routing exhausted failures to the destination or DLQ.",
+              "explanation": "Reserved concurrency reserves 5 concurrent executions for the function. Asynchronous invocations beyond that capacity receive a 429 throttling response and are retried by Lambda; exhausted retries can go to the configured destination or dead-letter queue.",
               "optionReasons": [
-                "Wrong: retries are bounded by the retry window, not open-ended.",
-                "Correct: excess events hit the 429 throttle and are retried.",
-                "Wrong: async invocations retry before giving up.",
-                "Wrong: a reservation isolates the function from the shared pool."
-              ],
-              "source": "AWS docs - Lambda concurrency (reserved)"
+                "Wrong: Lambda's asynchronous retry behavior is bounded by the service retry window rather than a multi-day queue.",
+                "Correct: Requests above reserved concurrency receive a 429 throttling response, and Lambda retries those asynchronous events.",
+                "Wrong: Asynchronous invocations are retried after throttling rather than being discarded on their initial delivery.",
+                "Wrong: Reserved concurrency isolates the function's allowance and does not expose its excess events to an unreserved pool."
+              ]
             },
             {
-              "prompt": "A team added VPC configuration to a function that needs no VPC resources, then observed slower cold starts. Why?",
+              "prompt": "A Lambda function that only reads DynamoDB through its public endpoint was recently given VPC settings. Its cold starts became noticeably slower, although its code and IAM role did not change. The team concludes that network attachment may be responsible. What best explains the added latency?",
               "options": [
-                "Its IAM role loses access to AWS services",
+                "Remove the execution role's access to other AWS services directly",
                 "ENI creation during init adds cold-start latency",
-                "Security groups add a hop on every invocation",
-                "VPC attachment blocks provisioned concurrency entirely"
+                "Add a network-security-group hop to every synchronous invocation",
+                "Prevent provisioned concurrency from being used with the attached VPC"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "When a function joins a VPC, Lambda creates or attaches network interfaces during initialization, which adds cold-start time that the function gains nothing from if it never touches VPC resources.",
+              "explanation": "A Lambda function attached to a VPC creates or attaches elastic network interfaces during initialization, adding cold-start latency. Because this function does not access VPC resources, the attachment adds overhead. IAM permissions and security groups do not create a per-invocation network hop.",
               "optionReasons": [
-                "Wrong: the execution role is independent of network placement.",
-                "Correct: attaching to a VPC creates ENIs during cold-start init.",
-                "Wrong: security groups filter at setup, they add no per-call hop.",
-                "Wrong: provisioned concurrency works normally for VPC functions."
-              ],
-              "source": "AWS docs - Considerations for Lambda functions in a VPC"
+                "Wrong: VPC attachment does not remove the execution role's IAM permissions for AWS service API calls directly.",
+                "Correct: Creating or attaching ENIs during initialization adds network setup time to the function's cold starts.",
+                "Wrong: Security groups filter network traffic at setup; they do not insert a hop into each function invocation.",
+                "Wrong: Provisioned concurrency can be used with Lambda functions attached to a VPC without this stated restriction."
+              ]
             },
             {
-              "prompt": "A Kinesis-triggered function keeps failing on a batch that contains one bad record, blocking the shard. Which setting isolates the poison record?",
+              "prompt": "A production Lambda function is triggered by Kinesis. One malformed record repeatedly fails and blocks its shard. Which event source mapping setting should be enabled to isolate the offending record while preserving the rest of the stream?",
               "options": [
-                "Reserved concurrency for the function",
-                "An on-failure destination for exhausted retries",
-                "A larger maximum batch size",
-                "BisectBatchOnError on the event source mapping"
+                "Apply a reserved concurrency limit to the function",
+                "Configure an on-failure destination for exhausted retries",
+                "Increase the maximum batch size for each invocation",
+                "Enable BisectBatchOnError on the event source mapping"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "BisectBatchOnError splits the failed batch and retries each half, narrowing down to the poison record while the rest of the shard's traffic keeps flowing.",
+              "explanation": "BisectBatchOnError splits a failed Kinesis batch and retries each portion, isolating the poison record while allowing other records to continue processing. An on-failure destination handles events after retries are exhausted but does not identify the bad record.",
               "optionReasons": [
-                "Wrong: concurrency limits throughput, they do not isolate records.",
-                "Wrong: a destination collects events after retries end, it does not isolate.",
-                "Wrong: a larger batch would replay more good records on each failure.",
-                "Correct: bisecting splits the batch until the bad record is isolated."
-              ],
-              "source": "AWS docs - Lambda event source mappings: error handling"
+                "Wrong: Reserved concurrency limits simultaneous function executions but does not isolate a failed record in a batch.",
+                "Wrong: An on-failure destination receives events after retries end but does not separate a poison record.",
+                "Wrong: Increasing the batch size can increase the number of records replayed when the same failure occurs.",
+                "Correct: BisectBatchOnError divides failed batches until the offending record can be isolated from valid records."
+              ]
             },
             {
-              "prompt": "Requirements: strict per-customer ordering from an SQS FIFO queue to Lambda, plus parallel processing across customers. What enables the concurrency?",
+              "prompt": "An order-processing service uses an SQS FIFO queue and Lambda. Orders for each customer must remain ordered, while separate customers should be processed concurrently. Which message configuration provides the required behavior?",
               "options": [
-                "One message group ID per customer",
-                "Parallelization factor set above 1",
-                "Maximum concurrency raised on the mapping",
-                "A single message group for every order"
+                "Assign a distinct message group ID to each customer",
+                "Set a parallelization factor greater than one",
+                "Increase maximum concurrency on the event source mapping",
+                "Assign every order to one shared message group ID"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "A FIFO mapping processes one batch per message group at a time, so giving each customer their own group preserves order within a customer while different groups run in parallel.",
+              "explanation": "SQS FIFO uses message group IDs to preserve ordering within a group. Lambda processes different message groups concurrently, so assigning each customer a separate group maintains per-customer order without serializing unrelated customers.",
               "optionReasons": [
-                "Correct: Lambda runs one batch per group, so groups run in parallel.",
-                "Wrong: parallelization factor exists only for Kinesis and DynamoDB streams.",
-                "Wrong: maximum concurrency applies to standard queues, not FIFO groups.",
-                "Wrong: a single group forces serial processing of every message."
-              ],
-              "source": "AWS docs - Lambda with SQS FIFO queues"
+                "Correct: A separate message group ID per customer preserves order within that group while permitting other groups to run.",
+                "Wrong: Parallelization factor applies to Kinesis and DynamoDB Streams event sources, not SQS FIFO queues.",
+                "Wrong: Raising mapping concurrency scales available capacity but does not determine ordering boundaries in a FIFO queue.",
+                "Wrong: One message group for all orders serializes processing across unrelated customers and reduces concurrency."
+              ]
             },
             {
-              "prompt": "P99 latency spiked after a developer began creating a new AWS SDK client inside the handler on every invocation. What is the best fix?",
+              "prompt": "After a deployment, an AWS SDK-based Lambda function shows high P99 latency because its handler creates a new SDK client during every invocation. Which change addresses the repeated client initialization and connection setup cost?",
               "options": [
-                "Keep one client outside the handler",
-                "Extend the timeout to the maximum",
-                "Raise the function's memory allocation",
-                "Enable provisioned concurrency"
+                "Initialize and reuse one SDK client outside the handler",
+                "Increase the function timeout to its maximum allowed value",
+                "Increase the memory allocated to the Lambda function",
+                "Enable provisioned concurrency for the function"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Lambda reuses the execution context between invocations, so a client initialized once at module scope reuses its connections; building a client per invoke pays TCP and TLS setup on every call.",
+              "explanation": "A client initialized outside the handler is reused across invocations in the same execution environment, reducing repeated SDK initialization and connection setup work. Increasing the timeout or memory does not remove that overhead, and provisioned concurrency does not change the code.",
               "optionReasons": [
-                "Correct: context reuse keeps the client and its connections alive.",
-                "Wrong: a longer timeout allows more waiting, not less work.",
-                "Wrong: more memory treats the symptom, not the connection setup.",
-                "Wrong: a warm environment still rebuilds the client each invoke."
-              ],
-              "source": "AWS docs - AWS Lambda best practices"
+                "Correct: Reusing a module-scoped client avoids rebuilding the client for every invocation in the same execution environment.",
+                "Wrong: Increasing the timeout permits more waiting but does not remove repeated client initialization and connection setup.",
+                "Wrong: Adding memory can change performance characteristics but does not prevent the handler from creating a new client.",
+                "Wrong: Provisioned concurrency provides pre-initialized environments but does not fix clients created inside the handler."
+              ]
             }
           ]
         },
@@ -2959,26 +2946,25 @@
           "content": "**What this is and why it matters:** Root-cause questions give a symptom - errors, latency, a failed deployment - and ask where to look or what the evidence means. The exam rewards the disciplined path: read the signal source that actually records the failure, narrow with queries and filters, then act.\\n\\n**Decision rules a candidate must hold:**\\n- **Symptom to source:** function errors and timeouts start in CloudWatch Logs (Lambda logs per invocation) and CloudWatch metrics (Errors, Duration, Throttles, ConcurrentExecutions); integration failures between services often hide in X-Ray traces (subsegment errors name the failing call); deployment failures read the deploy service's own logs (CodeDeploy, CloudFormation events, ECS service events). Match the failing component to its evidence store.\\n- **Querying logs:** CloudWatch Logs Insights queries across log groups with SQL-like syntax (filter, parse, stats by), so questions asking 'find the requests that failed' point to Insights, not raw log tailing. Log groups themselves are created per function name/version/alias.\\n- **Custom metrics:** application-level counters (orders processed, queue depth handled) go to CloudWatch through the embedded metric format (EMF) - a JSON structure logged to CloudWatch Logs that emits metrics without PutMetricData calls - or explicit PutMetricData. EMF is the high-volume, no-API-call pattern.\\n- **Traces:** X-Ray samples requests and records subsegments; annotations are indexed and searchable; a trace shows the full hop path so latency decomposition (which segment ate the time) is a trace question, not a log question.\\n- **Dashboards and insights:** CloudWatch dashboards assemble metrics for health review; Contributor Insights and Logs Insights drill into high-cardinality data. Alarms fire on thresholds.\\n- **Deployment failures:** CodeDeploy failures read the deployment's lifecycle event log; CloudFormation failures read stack events (the failed resource names the cause, e.g., IAM or quota errors); ECS failed tasks show stopped-task reasons.\\n- **Integration debugging:** access denied between services is almost always IAM (role policy missing the action) or a resource policy; timeouts are network (security group, subnet capacity, NAT) or concurrency; throttling is account limits.\\n\\n**Worked example:** A Lambda behind API Gateway returns 502s intermittently. Check the function's CloudWatch metrics (Errors, Throttles, ConcurrentExecutions) to characterize the pattern, then Logs Insights filter for REPORT lines and ERROR stack traces around the timestamps, then an X-Ray trace to find which subsegment (DynamoDB, external API) errors. Deployment-time-only failures point instead to CodeDeploy lifecycle events.\\n\\n**Exam traps:**\\n- Using X-Ray for logs questions and Logs Insights for trace questions.\\n- Emitting custom metrics with repeated PutMetricData calls when EMF is the intended answer.\\n- Reading EC2 system logs for a Lambda failure.\\n- Forgetting that the CloudFormation failed-resource event names the actual cause.",
           "questions": [
             {
-              "prompt": "A Lambda returns 502s through API Gateway. Where should the developer look first for the error detail?",
+              "prompt": "A production API backed by Lambda returns 502 responses through API Gateway. Support needs the underlying error details, and the team has confirmed that API Gateway is invoking the function. Where should the developer inspect first?",
               "options": [
-                "The API Gateway access log sample data",
+                "The API Gateway access-log sample data",
                 "The function's CloudWatch log group",
-                "The S3 request metrics dashboard",
-                "The VPC flow logs archive"
+                "The S3 request-metrics dashboard",
+                "The VPC flow-logs archive"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "API Gateway 502s to Lambda almost always mean the function errored or timed out; the function's log group holds the stack trace.",
+              "explanation": "A 502 through API Gateway often reflects a Lambda failure or timeout. The function's CloudWatch log group contains the execution error and stack trace; access logs show the response, not its cause.",
               "optionReasons": [
-                "Wrong: access logs record the 502 response, not the cause.",
-                "Correct: the function log group contains the error and stack trace.",
-                "Wrong: S3 metrics describe object storage, unrelated to the API.",
-                "Wrong: flow logs cover network packets, not application exceptions."
-              ],
-              "source": "AWS docs - Lambda logging with CloudWatch"
+                "Wrong: API Gateway access logs show request outcomes, but they do not contain the Lambda execution error.",
+                "Correct: The function's CloudWatch log group records the execution error, timeout details, and stack trace.",
+                "Wrong: S3 request metrics describe stored objects and their requests, not Lambda failures behind API Gateway.",
+                "Wrong: VPC flow logs describe network traffic and connections, but they do not expose application exceptions."
+              ]
             },
             {
-              "prompt": "A developer must find every invocation last Tuesday that exceeded 5 seconds. Which tool queries this efficiently?",
+              "prompt": "After a release, a developer must identify every Lambda invocation on Tuesday that ran longer than 5 seconds. Reviewing logs one stream at a time is impractical, so the team needs a queryable way to filter historical execution records.",
               "options": [
                 "AWS CloudTrail event history",
                 "The CloudWatch console log tail",
@@ -2987,17 +2973,16 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Insights runs SQL-like queries across log events, filtering and aggregating duration fields in seconds rather than manual scrolling.",
+              "explanation": "CloudWatch Logs Insights queries log events across a selected time range and can filter duration fields. This finds all matching invocations without manually scanning each log stream.",
               "optionReasons": [
-                "Wrong: CloudTrail records API calls, not function durations.",
-                "Wrong: tailing shows one stream live and cannot scan a day of logs.",
-                "Wrong: the service map shows dependency topology, not per-invocation durations.",
-                "Correct: Insights filters and aggregates log data across time ranges."
-              ],
-              "source": "AWS docs - CloudWatch Logs Insights"
+                "Wrong: CloudTrail event history records AWS API activity and does not provide Lambda execution-duration records.",
+                "Wrong: The CloudWatch log tail presents a live stream for viewing, not a historical cross-stream duration query.",
+                "Wrong: The X-Ray service map summarizes traced services and their relationships rather than every invocation duration.",
+                "Correct: CloudWatch Logs Insights filters and aggregates historical log events, including Lambda duration fields."
+              ]
             },
             {
-              "prompt": "An application must emit a custom metric for every processed order without extra API calls. Which approach?",
+              "prompt": "An order-processing service must publish a custom count for every processed order, but the team does not want to make a separate metric API call for each item. Which supported logging approach can expose the values to CloudWatch?",
               "options": [
                 "Call PutMetricData once per order",
                 "Attach the count to X-Ray annotations only",
@@ -3006,17 +2991,16 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "EMF structures log output so CloudWatch extracts metrics automatically, avoiding per-item PutMetricData calls and their throttling risk.",
+              "explanation": "Embedded metric format (EMF) places metric values in structured JSON log events that CloudWatch extracts automatically. This avoids per-order PutMetricData requests while still publishing the custom metric.",
               "optionReasons": [
-                "Wrong: per-order PutMetricData calls throttle and cost at volume.",
-                "Wrong: annotations index traces; they emit no metrics.",
-                "Correct: EMF turns structured log lines into CloudWatch metrics automatically.",
-                "Wrong: S3 inventory files are not queryable metrics."
-              ],
-              "source": "AWS docs - CloudWatch embedded metric format"
+                "Wrong: Calling PutMetricData for every order adds API requests and can encounter request throttling at high volume.",
+                "Wrong: X-Ray annotations support trace filtering and analysis, but they do not create CloudWatch metrics.",
+                "Correct: Embedded metric format (EMF) JSON lets CloudWatch extract metrics directly from structured log events.",
+                "Wrong: An S3 inventory file stores object metadata and is not a mechanism for publishing CloudWatch metrics."
+              ]
             },
             {
-              "prompt": "Which CloudWatch metric best reveals that a Lambda is being throttled by its own concurrency limit?",
+              "prompt": "During a traffic spike, some Lambda requests are being rejected before their handlers execute. The team suspects the function's reserved concurrency limit is affecting admission. Which CloudWatch metric should it examine?",
               "options": [
                 "PostRuntimeExtensionsDuration",
                 "IteratorAge",
@@ -3025,17 +3009,16 @@
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "The Throttles metric counts invocations rejected because concurrency hit the function's limit - the direct signature of a concurrency ceiling.",
+              "explanation": "The Throttles metric records invocations rejected because the function reached its concurrency limit. Duration measures completed execution time, while the other metrics cover unrelated behaviors.",
               "optionReasons": [
-                "Wrong: extension duration measures init hooks, unrelated to throttling.",
-                "Wrong: IteratorAge tracks stream event lag, not concurrency limits.",
-                "Correct: Throttles counts rejections at the function's concurrency limit.",
-                "Wrong: Duration measures execution time, not admission rejection."
-              ],
-              "source": "AWS docs - Lambda metrics and dimensions"
+                "Wrong: PostRuntimeExtensionsDuration measures time used by runtime extensions, not requests rejected at the concurrency limit.",
+                "Wrong: IteratorAge measures how far a stream consumer has fallen behind and does not indicate function throttling.",
+                "Correct: Throttles counts invocations rejected when the function reaches its configured concurrency limit.",
+                "Wrong: Duration measures execution time for invocations that run, rather than requests denied before handler execution."
+              ]
             },
             {
-              "prompt": "A distributed request takes 8 seconds end to end; the developer needs which hop consumed the time. Where?",
+              "prompt": "A request spanning Lambda, DynamoDB, and an external service takes 8 seconds end to end. The team needs to determine which dependency consumed the time, and the components are instrumented for tracing. Where should the developer look?",
               "options": [
                 "The CloudWatch Logs entries across all groups",
                 "The CloudTrail management events",
@@ -3044,204 +3027,193 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "X-Ray traces decompose the request into subsegments, so the slow hop (DynamoDB, external API, computation) is directly visible.",
+              "explanation": "An X-Ray trace divides a request into subsegments, exposing time spent in services and dependencies. This identifies the slow hop, whereas separate logs and configuration histories lack request-wide timing.",
               "optionReasons": [
-                "Wrong: log entries rarely carry every hop's timing in one place.",
-                "Wrong: CloudTrail records control-plane API calls, not request latency.",
-                "Correct: X-Ray subsegments attribute latency to each hop.",
-                "Wrong: Config tracks resource configuration history, not requests."
-              ],
-              "source": "AWS docs - AWS X-Ray traces and subsegments"
+                "Wrong: CloudWatch Logs entries may contain local timing data, but they do not provide one correlated view of every hop.",
+                "Wrong: CloudTrail management events record control-plane API calls, not the latency of a traced application request.",
+                "Correct: An X-Ray trace with subsegment durations attributes elapsed time to each service or dependency in the request.",
+                "Wrong: The Config resource timeline shows configuration changes over time, not per-request latency or individual service hops."
+              ]
             },
             {
-              "prompt": "A CodeDeploy release failed during the Install lifecycle event. Where is the concrete error recorded?",
+              "prompt": "During a CodeDeploy deployment to an EC2 fleet, the Install lifecycle hook exits with an error. The operations team must identify the failing hook and its script output. Which location should they inspect?",
               "options": [
-                "The application's CloudWatch log group",
-                "The CodePipeline execution history only",
-                "The EC2 instance's user data output",
-                "The deployment lifecycle event log"
+                "The CloudWatch log group created by the application",
+                "The CodePipeline execution history for the release",
+                "The EC2 user-data log from instance creation",
+                "The CodeDeploy deployment lifecycle event log"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Lifecycle event logs record exactly which hook failed (DownloadBundle, Install, AfterInstall) and the script error behind it.",
+              "explanation": "The CodeDeploy deployment lifecycle event log records the status and error details for each hook, including DownloadBundle, Install, and AfterInstall. It identifies the failed lifecycle event and displays the relevant script error.",
               "optionReasons": [
-                "Wrong: the app log group exists only if the deployment succeeded.",
-                "Wrong: pipeline history shows the stage failed, without hook detail.",
-                "Wrong: user data runs at instance bootstrap, not during install hooks.",
-                "Correct: lifecycle logs name the failing hook and its script error."
-              ],
-              "source": "AWS docs - CodeDeploy lifecycle event hooks"
+                "Wrong: an application log group contains application logs only if the application created and wrote to it during deployment.",
+                "Wrong: CodePipeline execution history shows the failed stage, but it does not provide the deployment hook's detailed script error.",
+                "Wrong: EC2 user data runs during instance configuration and is separate from lifecycle hooks executed by CodeDeploy.",
+                "Correct: the lifecycle event log identifies the failed CodeDeploy hook and includes the associated script error."
+              ]
             },
             {
-              "prompt": "A CloudFormation update failed. Which field names the actual failing resource and cause?",
+              "prompt": "A CloudFormation stack update returns a failure status. The developer needs to determine which resource caused the update to fail and why it failed. Which stack record provides both the resource identifier and the failure reason?",
               "options": [
-                "The stack's Parameters and previous outputs",
-                "The failed event's ID and reason string",
-                "The template's Outputs list",
-                "The stack policy document"
+                "The stack parameters and its previous outputs",
+                "The failed stack event and its reason string",
+                "The output values declared in the template",
+                "The stack policy that controls update operations"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Stack events list each resource transition; the failed event carries the logical ID and a human-readable reason such as an IAM or quota error.",
+              "explanation": "CloudFormation stack events describe each resource's update activity. The failed event identifies the affected resource by its logical ID and includes a reason describing the cause, such as an IAM, permission, or service quota error.",
               "optionReasons": [
-                "Wrong: parameters are inputs and hold no failure information.",
-                "Correct: failed stack events carry the resource ID and the reason string.",
-                "Wrong: outputs list exported values from successful resources.",
-                "Wrong: the stack policy governs update protection, recording no errors."
-              ],
-              "source": "AWS docs - CloudFormation stack events"
+                "Wrong: stack parameters provide input values and do not identify resources that failed during the update.",
+                "Correct: the failed stack event includes the resource logical ID and a reason describing the failure.",
+                "Wrong: template outputs describe values exported by the stack and do not record resource update failures.",
+                "Wrong: a stack policy controls update protections and does not capture the reason for an individual failure."
+              ]
             },
             {
-              "prompt": "An ECS task keeps stopping immediately after start. Where does the stopped-task reason appear?",
+              "prompt": "An ECS service starts a task, but the task stops shortly afterward. The developer needs the specific runtime cause, such as an image pull failure, out-of-memory termination, or exit of an essential container. Where should that information be reviewed?",
               "options": [
-                "The service's desired count field",
-                "The task definition's container definitions",
-                "The CloudWatch dashboards widget",
-                "The task's stopped reason in the console"
+                "The desired task count configured on the ECS service",
+                "The container definitions in the task definition",
+                "The CloudWatch dashboard widgets for the service",
+                "The stopped reason shown for the task in the console"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "The stopped reason string names the cause - image pull failure, out-of-memory, or essential container exit - the fastest path to the root cause.",
+              "explanation": "The stopped reason for an ECS task summarizes why the task ended, including conditions such as an essential container exiting, an image pull failure, or a container being out of memory. It provides direct evidence for root cause analysis.",
               "optionReasons": [
-                "Wrong: desired count requests replicas; it records no failures.",
-                "Wrong: container definitions are configuration, not runtime outcomes.",
-                "Wrong: dashboards aggregate metrics without the per-task reason.",
-                "Correct: the stopped reason names the concrete exit cause per task."
-              ],
-              "source": "AWS docs - Amazon ECS task stopped reasons"
+                "Wrong: the desired count tells ECS how many tasks to maintain and does not explain why an individual task stopped.",
+                "Wrong: task definition container definitions describe configuration but do not record the outcome of a running task.",
+                "Wrong: CloudWatch dashboards present aggregated service metrics rather than the detailed stopped reason for one task.",
+                "Correct: the task's stopped reason reports the concrete runtime cause associated with that task termination."
+              ]
             },
             {
-              "prompt": "A Lambda in a VPC times out calling a DynamoDB table in the same Region. Most likely cause?",
+              "prompt": "A Lambda function running in private VPC subnets times out while calling a DynamoDB table in the same AWS Region. The function has network access through the VPC, and its execution role permits the DynamoDB action. What is the most likely cause?",
               "options": [
-                "The table's read capacity is fully consumed",
-                "The execution role lacks X-Ray permissions",
-                "The function's memory is configured too low",
-                "No NAT gateway or VPC endpoint"
+                "The DynamoDB table has consumed its entire read capacity",
+                "The execution role lacks permissions to publish X-Ray traces",
+                "The Lambda function has insufficient memory configured",
+                "The VPC lacks a DynamoDB endpoint or a route through a NAT gateway"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "VPC-attached functions need a DynamoDB VPC endpoint (or NAT) for private subnets; without a route to the public API, calls time out.",
+              "explanation": "A Lambda function attached to private subnets needs a network path to reach the DynamoDB API. A DynamoDB VPC endpoint or a NAT gateway can provide that path; without one, the call may time out despite valid permissions.",
               "optionReasons": [
-                "Wrong: consumed capacity returns a throttling error, not a timeout.",
-                "Wrong: X-Ray permissions affect tracing, not data plane calls.",
-                "Wrong: low memory slows execution but does not block network access.",
-                "Correct: private subnets need an endpoint or NAT to reach DynamoDB."
-              ],
-              "source": "AWS docs - VPC endpoints for AWS services"
+                "Wrong: exhausted read capacity normally produces a throttling response rather than a network connection timeout.",
+                "Wrong: X-Ray permissions affect trace publication and do not determine whether the function can reach DynamoDB.",
+                "Wrong: insufficient memory can cause a runtime failure, but it does not remove the required VPC network path.",
+                "Correct: private subnets need a DynamoDB endpoint or NAT gateway route for the function to reach the service."
+              ]
             },
             {
-              "prompt": "A developer wants to compare error counts by function version over a week. Which view fits?",
+              "prompt": "A developer must compare Lambda error counts for separate function versions over the previous seven days and present the results on a time-series view. Which CloudWatch feature is best suited to this investigation?",
               "options": [
-                "Tailing each log group sequentially",
-                "A CloudWatch dashboard with metric math",
-                "Reading the Lambda console code editor only",
-                "Listing S3 bucket object versions"
+                "Tailing the log groups one after another",
+                "A dashboard that graphs metrics with metric math",
+                "The Lambda console's source code editor",
+                "A list of versioned objects in an S3 bucket"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "CloudWatch metrics are per function version by default; a dashboard graphs and compares them across the requested window.",
+              "explanation": "A CloudWatch dashboard can graph Lambda error metrics filtered by the published version and display the selected time range. Metric math can also compare those series, making trends across versions easier to evaluate.",
               "optionReasons": [
-                "Wrong: sequential tailing cannot aggregate a week of data.",
-                "Correct: dashboards graph per-version metrics over any time range.",
-                "Wrong: the code editor shows source, holding no runtime metrics.",
-                "Wrong: S3 object versions have nothing to do with function versions."
-              ],
-              "source": "AWS docs - CloudWatch dashboards"
+                "Wrong: tailing log groups sequentially does not aggregate or graph error counts for each function version over a week.",
+                "Correct: a dashboard with metric math can graph and compare version-specific Lambda error metrics over a time range.",
+                "Wrong: the Lambda code editor displays source code and does not aggregate runtime error metrics for comparison.",
+                "Wrong: S3 object versions represent stored objects and provide no function-version error counts or time-series comparison."
+              ]
             },
             {
-              "prompt": "An application writes multi-line stack traces that are hard to query. What improvement makes errors countable?",
+              "prompt": "A production service emits multiline stack traces that make incident queries difficult. The team needs a measurable error count for a root cause analysis without changing application behavior. Which logging improvement should it adopt?",
               "options": [
-                "Splitting logs across more log groups",
-                "Structured logging with error-code fields",
-                "Enabling detailed debug logging everywhere",
-                "Increasing the log retention period"
+                "Separate stack trace lines across several log groups",
+                "Structured logging with queryable error-code fields",
+                "Verbose debug logging for every application event",
+                "Longer CloudWatch Logs retention for all entries"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Structured records with a queryable error-code field let Insights group and count failures; retention and verbosity do not create structure.",
+              "explanation": "Error-code fields in structured records let CloudWatch Logs Insights group and count failures reliably. More log groups scatter the data, debug output adds noise, and longer retention only controls how long existing entries remain available.",
               "optionReasons": [
-                "Wrong: more groups scatter the data without adding structure.",
-                "Correct: structured fields let queries group and count errors precisely.",
-                "Wrong: global debug logging drowns signals and raises cost.",
-                "Wrong: retention only controls how long entries are kept."
-              ],
-              "source": "AWS docs - CloudWatch Logs structured logging"
+                "Wrong: separating entries across groups reduces organization and does not provide a field that can be counted.",
+                "Correct: structured error-code fields make failures queryable, groupable, and countable while preserving the original event context.",
+                "Wrong: verbose debug output increases noise and cost without converting stack trace text into a countable field.",
+                "Wrong: retention controls how long existing logs remain available but does not add structure needed for error counts."
+              ]
             },
             {
-              "prompt": "A team must alert on an error-rate spike within minutes of deployment. Which configuration?",
+              "prompt": "Following a production deployment, a team must receive an automated notification when the application's error rate spikes. The response target is within minutes. Which configuration provides the appropriate monitoring mechanism?",
               "options": [
-                "A CloudWatch alarm on Errors",
-                "A daily CloudWatch dashboard review",
-                "A weekly X-Ray trace download",
-                "A monthly Config compliance report"
+                "A CloudWatch alarm on the Errors metric",
+                "Daily manual review of a CloudWatch dashboard",
+                "Weekly export of sampled X-Ray traces",
+                "Monthly review of Config compliance results"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A metric alarm evaluates continuously and triggers within its evaluation periods, the fastest automated path from spike to alert.",
+              "explanation": "A CloudWatch alarm evaluates the Errors metric on its configured schedule and can notify the team when a threshold is breached. This provides an automated path for response within minutes; dashboard reviews and periodic reports do not deliver the same timely alert.",
               "optionReasons": [
-                "Correct: metric alarms evaluate continuously and fire on threshold breaches.",
-                "Wrong: dashboard reviews are manual and far slower than minutes.",
-                "Wrong: trace downloads are periodic exports, alerting nothing.",
-                "Wrong: Config compliance reports assess configuration, not error rates."
-              ],
-              "source": "AWS docs - CloudWatch alarms"
+                "Correct: a metric alarm evaluates the Errors metric and can trigger an SNS notification when its threshold is crossed.",
+                "Wrong: a daily dashboard review requires a person to inspect the data, so it does not provide an automated alert within minutes.",
+                "Wrong: a weekly trace export occurs too infrequently and does not continuously evaluate the Errors metric or issue an alarm.",
+                "Wrong: a monthly Config report focuses on configuration compliance rather than continuously measuring the application's error rate."
+              ]
             },
             {
-              "prompt": "An API integration intermittently fails with AccessDenied from a second account's S3 bucket. Where is the cause?",
+              "prompt": "An API running in one AWS account intermittently receives AccessDenied while reading objects from an S3 bucket in another account. The team must identify the authorization cause before changing the integration. What should it examine?",
               "options": [
-                "The bucket or caller's IAM policy lacks a grant",
-                "The bucket's region being different from the caller's",
-                "The S3 Standard storage class selection",
-                "The function's configured timeout value"
+                "A missing bucket or caller IAM grant",
+                "The S3 bucket is in another Region",
+                "S3 Standard storage class was selected",
+                "Timeout setting on the invoking function"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Cross-account S3 access requires both the bucket policy to allow the principal and the caller's identity policy to grant the action; either missing yields AccessDenied.",
+              "explanation": "Cross-account access needs matching resource and identity permissions; a missing grant on either side can produce AccessDenied. Region, storage class, and timeout settings do not explain this authorization failure.",
               "optionReasons": [
-                "Correct: cross-account access needs alignment of resource and identity policies.",
-                "Wrong: cross-Region calls work; regions do not deny access.",
-                "Wrong: storage class affects cost and retrieval, never authorization.",
-                "Wrong: timeouts surface as time-exceeded errors, not AccessDenied."
-              ],
-              "source": "AWS docs - Cross-account bucket access"
+                "Correct: cross-account access needs compatible resource and identity permissions; a missing grant on either side can produce AccessDenied.",
+                "Wrong: S3 supports requests across Regions, so a different bucket Region does not by itself explain an authorization denial.",
+                "Wrong: storage class affects storage and retrieval behavior, while the denial here is tied to missing access permissions.",
+                "Wrong: a timeout is reported as a timeout-related failure, not as the AccessDenied response returned by S3 authorization checks."
+              ]
             },
             {
-              "prompt": "A Lambda's error rate spikes only after a new deployment, with unchanged traffic. What is the likely root cause?",
+              "prompt": "A Lambda function's error rate begins rising immediately after a new version is deployed, while request traffic remains unchanged. The team is beginning a root cause analysis. Which explanation best accounts for the timing and scope of the errors?",
               "options": [
-                "The X-Ray sampling rate being too high",
-                "A sudden increase in account-wide request volume",
-                "The CloudWatch log group retention expiring",
-                "A defect or config issue in the new version"
+                "The X-Ray sampling rate was increased",
+                "An account-wide request volume increase",
+                "Expiration of the CloudWatch log retention setting",
+                "A defect or configuration issue in the new version"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Correlating the spike's start with the deployment boundary points at the new version's code or configuration; unchanged traffic rules out load.",
+              "explanation": "The error increase starts immediately after deployment while traffic remains unchanged, making the released code or its configuration the strongest correlation. X-Ray sampling changes trace volume, retention affects log availability, and increased request load conflicts with the stated unchanged traffic.",
               "optionReasons": [
-                "Wrong: sampling affects trace volume, not application error rates.",
-                "Wrong: traffic is stated unchanged, removing load as a cause.",
-                "Wrong: retention expiry deletes old logs; it creates no errors.",
-                "Correct: errors beginning exactly at deployment implicate the new version."
-              ],
-              "source": "AWS docs - Lambda versions and aliases (deployment correlation)"
+                "Wrong: changing the X-Ray sampling rate affects the volume of captured traces rather than the application's error rate.",
+                "Wrong: the scenario states that request traffic is unchanged, which reduces support for a request-volume explanation.",
+                "Wrong: retention expiration affects how long historical logs remain available and does not introduce application errors.",
+                "Correct: errors beginning at the deployment boundary strongly implicate a defect or configuration change in the new version."
+              ]
             },
             {
-              "prompt": "A Lambda named processor is invoked through the LIVE alias. Which log group holds its logs?",
+              "prompt": "A Lambda function named processor is invoked through its LIVE alias by an order-processing service. After a failed invocation, an engineer needs to find the relevant CloudWatch log events. Which log group should the engineer open first?",
               "options": [
-                "/var/log/lambda/processor.log",
+                "/var/log/local/lambda/processor.log",
                 "/aws/lambda/processor:LIVE",
-                "/ecs/processor-logs",
+                "/ecs/container/processor-logs",
                 "/aws/lambda/processor"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Lambda creates one log group per function name/version/alias qualifier, so alias invocations land in the group suffixed with :LIVE.",
+              "explanation": "Lambda writes logs under a function-specific CloudWatch Logs group. When invocations use an alias, the group includes the alias qualifier, so logs for processor invoked through LIVE appear in /aws/lambda/processor:LIVE. The unqualified group is associated with $LATEST.",
               "optionReasons": [
-                "Wrong: Lambda writes to CloudWatch Logs, never to a local file path.",
-                "Correct: log groups are per qualified name, including the alias suffix.",
-                "Wrong: /ecs groups belong to container services, not Lambda.",
-                "Wrong: the unqualified group holds $LATEST invocations only."
-              ],
-              "source": "AWS docs - CloudWatch log group naming for Lambda"
+                "Wrong: Lambda sends invocation logs to CloudWatch Logs rather than a local file system, so the /var/log path contains no events.",
+                "Correct: the LIVE alias qualifier is included in Lambda's log group name, placing these invocation logs under /aws/lambda/processor:LIVE.",
+                "Wrong: the /ecs/container path is associated with container log delivery and is not the group Lambda creates for this function.",
+                "Wrong: the unqualified /aws/lambda/processor group is used for the $LATEST version, not for invocations made through the LIVE alias."
+              ]
             }
           ]
         },
@@ -3259,99 +3231,94 @@
           "content": "**What this is and why it matters:** Observability questions test whether you can choose the right signal for the question asked. Logs answer 'what happened', metrics answer 'how much and how often', traces answer 'where did the time go' - and the right instrumentation is what makes the later root-cause question answerable at all.\\n\\n**Decision rules a candidate must hold:**\\n- **Three signals:** logs are event records; metrics are numeric time series; traces are request paths through services. Observability is the practice of combining them so system state can be inferred, not a specific product. Monitoring watches known indicators; observability explains unknown failures.\\n- **Logging strategy:** choose a level deliberately (info in production, debug enabled temporarily on demand), include context fields (request ID, user, action), and never log secrets. Structured logging writes JSON with named fields, which is what makes later queries possible; prose lines are write-only.\\n- **Custom metrics:** code publishes domain counters with PutMetricData (namespace plus metric name and unit), or uses the embedded metric format to have CloudWatch extract metrics from log lines at volume. Dashboards and alarms consume these metrics.\\n- **Tracing:** X-Ray SDK instrumentation produces segments; subsegments decompose a service's work; annotations are indexed and searchable (find all traces for user 123), metadata is stored but not searchable. Trace context propagates across async hops when the code carries the trace header - SQS message attributes, for example. Sampling rules control how much traffic is traced per service.\\n- **Alerting:** alarms on metrics (including service quota metrics) with SNS actions notify people and chat channels; EventBridge rules on service state changes (pipeline executions, deploy completions) drive EventBridge targets; the alarm or rule is the trigger, SNS or an EventBridge target is the delivery.\\n- **Health checks:** load balancer target groups probe a configurable path at an interval; a health check grace period lets a service warm up before checks count against it - removing checks entirely trades correctness for false health.\\n- **Correlation:** a request ID generated at the edge, written into every structured log line and attached as a trace annotation, is what turns 'the system is slow' into 'this request, in this service'.\\n\\n**Worked example:** API Gateway passes a request ID to Lambda; the function logs JSON lines carrying that ID, adds an annotation with the customer ID to its X-Ray subsegment, and emits an OrderProcessed metric with PutMetricData. An alarm on the error metric publishes to SNS for chat delivery; an EventBridge rule announces pipeline state changes to the same channel; the ALB target group probes /health with a grace period so warming instances are not killed.\\n\\n**Exam traps:**\\n- Treating metadata (unsearchable) as the way to find traces by value.\\n- Expecting trace context to cross async hops with no code change.\\n- Choosing a static threshold where the question describes anomaly-based detection.\\n- Raising log verbosity permanently instead of enabling debug on demand.\\n- Believing health checks should be disabled to stabilize a deployment.",
           "questions": [
             {
-              "prompt": "Which statement best distinguishes logs, metrics, and traces?",
+              "prompt": "A team is instrumenting a distributed application and must choose appropriate telemetry for troubleshooting. Which statement best distinguishes logs, metrics, and traces?",
               "options": [
-                "Logs record events, metrics record numbers, traces record paths",
-                "Observability means collecting as much telemetry as possible",
-                "Logs, metrics, and traces are three interchangeable names for the same CloudWatch data",
-                "Metrics are sampled logs; traces are aggregated metrics"
+                "Metrics capture measurements, logs capture events, and traces capture request paths",
+                "Observability requires collecting the largest possible volume of telemetry",
+                "Logs, metrics, and traces are interchangeable names for CloudWatch data",
+                "Metrics are sampled logs, while traces are aggregates of metric values"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Each signal answers a different question - what happened, how much, and where time went - and the distinction drives tool choice.",
+              "explanation": "These signals answer different questions: metrics show how much, logs show what happened, and traces show where time went within a request. Selecting the appropriate signal type improves troubleshooting and telemetry correlation.",
               "optionReasons": [
-                "Correct: events, numbers, and request paths are three distinct signals.",
-                "Wrong: observability means correlating signals, not maximizing volume.",
-                "Wrong: the three are separate data types with different stores and uses.",
-                "Wrong: metrics come from instruments, not log sampling; traces are not aggregates."
-              ],
-              "source": "AWS docs - Observability on AWS"
+                "Correct: Metrics quantify measurements, logs record events, and traces follow paths through a request.",
+                "Wrong: Observability depends on useful correlated signals rather than collecting data indiscriminately.",
+                "Wrong: Logs, metrics, and traces are distinct CloudWatch data types with different purposes.",
+                "Wrong: Metrics originate from instruments, while traces represent request paths rather than metric aggregates."
+              ]
             },
             {
-              "prompt": "A developer wants a user ID searchable within X-Ray traces. What should the code add?",
+              "prompt": "A developer needs to find every X-Ray trace associated with a particular user ID after an application request completes. What should the instrumented code add to the request record?",
               "options": [
-                "A segment document uploaded manually",
-                "A custom log line in CloudWatch Logs",
-                "A metadata field on the trace",
-                "An annotation on the subsegment"
+                "A manually uploaded document containing the segment details",
+                "A custom text entry published to CloudWatch Logs",
+                "A metadata value attached to the active trace",
+                "A searchable annotation added to the request subsegment"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Annotations are indexed and filterable; putting the user ID there makes 'all traces for user 123' a queryable filter.",
+              "explanation": "X-Ray annotations are indexed and can be used to filter traces. Adding the user ID as an annotation lets an investigator search for all traces matching that identifier, unlike metadata or log text.",
               "optionReasons": [
-                "Wrong: manual segment uploads are diagnostic, not a query design.",
-                "Wrong: a log line correlates nothing inside X-Ray itself.",
-                "Wrong: metadata is stored but is not indexed for search.",
-                "Correct: annotations are indexed and searchable in the X-Ray console."
-              ],
-              "source": "AWS docs - X-Ray annotations and metadata"
+                "Wrong: X-Ray annotations are indexed, making the user ID available for trace searches and filters.",
+                "Wrong: Manually uploaded segment documents do not provide the required indexed trace field.",
+                "Wrong: A CloudWatch log entry is stored separately and does not create a filterable X-Ray attribute.",
+                "Correct: X-Ray metadata is retained with the segment but is not indexed for trace filtering."
+              ]
             },
             {
-              "prompt": "An Application Load Balancer must stop routing to an unhealthy instance. What must the target implement?",
+              "prompt": "An Application Load Balancer routes requests to EC2 instances, but one instance is failing its target health checks. What must the target implement for the load balancer to detect the failure and stop routing traffic to it?",
               "options": [
-                "A CloudWatch alarm attached to the instance",
-                "A health check response on a configurable path",
-                "An Auto Scaling lifecycle hook",
-                "A replacement of the instance's user data script"
+                "A CloudWatch alarm configured to monitor the instance",
+                "A health check response on the path configured by the target group",
+                "An Auto Scaling lifecycle hook for the target group",
+                "A replacement user data script that runs during instance startup"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "The target group probes the configured path on an interval; failing that probe removes the target from rotation.",
+              "explanation": "The target group sends health check requests to a configured path on each registered target. A target that does not return a successful health check response is marked unhealthy and removed from traffic routing.",
               "optionReasons": [
-                "Wrong: alarms notify; the target group performs the removal.",
-                "Correct: the target group's probe path is what gates traffic routing.",
-                "Wrong: lifecycle hooks run at scaling transitions, not per request.",
-                "Wrong: user data configures instances at boot, routing nothing."
-              ],
-              "source": "AWS docs - Application Load Balancer health checks"
+                "Wrong: The target group probes the configured path, and failed health checks remove the target from routing.",
+                "Correct: A CloudWatch alarm can notify operators but does not determine target routing health.",
+                "Wrong: An Auto Scaling lifecycle hook manages scaling events and does not perform target health checks.",
+                "Wrong: User data configures an instance at startup and does not answer target health check requests."
+              ]
             },
             {
-              "prompt": "A team must be notified when a service quota is close to being exceeded. Which setup?",
+              "prompt": "A team wants prompt notification when utilization of an AWS service quota is approaching its limit. Which monitoring setup should they use to evaluate the quota and notify the responsible channel?",
               "options": [
-                "A CloudWatch alarm on the quota metric with an SNS action",
-                "A Config rule that evaluates the service limit once per day",
-                "A CloudTrail log delivery to a shared bucket",
-                "A Trusted Advisor weekly email digest"
+                "A CloudWatch alarm on the quota metric with an SNS notification action",
+                "A daily Config rule that evaluates the service quota status",
+                "A CloudTrail log delivery configuration to a storage bucket",
+                "A weekly Trusted Advisor email summary for the account"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Service quotas publish utilization metrics; an alarm evaluates them continuously and the SNS action delivers the notification within minutes.",
+              "explanation": "Service quotas can expose utilization metrics in CloudWatch. An alarm evaluates the relevant metric against a threshold, and its SNS action sends the notification promptly when the condition is reached.",
               "optionReasons": [
-                "Correct: quota metrics plus an alarm and SNS action notify within minutes.",
-                "Wrong: a daily Config evaluation is slower than a metric alarm.",
-                "Wrong: delivered logs record usage but alert no one.",
-                "Wrong: the weekly digest lags far behind an approaching limit."
-              ],
-              "source": "AWS docs - AWS service quotas (utilization metrics and alarms)"
+                "Correct: A quota metric alarm can trigger an SNS action when utilization approaches the configured threshold.",
+                "Wrong: A daily Config evaluation does not provide prompt metric-based alerting near the quota limit.",
+                "Wrong: CloudTrail log delivery records activity but does not evaluate quota utilization or notify a team.",
+                "Wrong: A weekly digest may report limit issues, but it is too delayed for prompt quota monitoring."
+              ]
             },
             {
-              "prompt": "Which log line best supports querying user actions later?",
+              "prompt": "A service must retain searchable records of individual user actions for later investigation. Which CloudWatch Logs line format best preserves the fields needed to filter and aggregate those actions?",
               "options": [
-                "A stack trace for every user action",
-                "A formatted string with prose and timestamps",
-                "JSON with user, action, and result fields",
-                "One combined line per batch of actions"
+                "A stack trace emitted for every recorded user action",
+                "A prose message containing the action and its timestamp",
+                "A JSON object containing user, action, and result fields",
+                "A single line combining a batch of completed user actions"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Named fields can be filtered and aggregated in Logs Insights; prose and batching destroy the per-action granularity queries need.",
+              "explanation": "JSON logs expose named fields that Logs Insights can filter and aggregate. Separate records for user, action, and result support precise queries, while prose, stack traces, and batched lines reduce usable structure.",
               "optionReasons": [
-                "Wrong: stack traces describe errors, not routine user actions.",
-                "Wrong: prose lines cannot be filtered by field reliably.",
-                "Correct: structured fields are what make log queries possible.",
-                "Wrong: batching removes the individual records queries count."
-              ],
-              "source": "AWS docs - CloudWatch Logs structured logging"
+                "Wrong: Named JSON fields support reliable filtering, aggregation, and queries for individual user actions.",
+                "Wrong: Stack traces primarily describe errors and execution details rather than routine user action records.",
+                "Correct: Prose messages do not provide consistent named fields for reliable filtering and aggregation.",
+                "Wrong: A combined batch line reduces per-action granularity and makes individual activity records harder to query."
+              ]
             },
             {
               "prompt": "Code must publish a QueueDepth metric every minute. Which call does it make?",
@@ -3449,99 +3416,94 @@
               "source": "AWS docs - ECS health check grace period"
             },
             {
-              "prompt": "A support engineer must find which single request caused a 502 spike. Which approach?",
+              "prompt": "A support engineer is investigating a production 502 spike and must identify the single request that triggered it. Logs come from several services. Which approach best isolates the failing request without downloading every log stream for review?",
               "options": [
-                "Carry a request ID in logs, then query Insights",
-                "Download every log stream and read them sequentially",
-                "Raise CloudWatch Logs retention to indefinite",
+                "Propagate a request ID in logs, then query CloudWatch Logs Insights",
+                "Download all log streams and inspect them sequentially",
+                "Extend CloudWatch Logs retention to an indefinite period",
                 "Enable X-Ray active tracing on the load balancer"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A propagated request ID plus an Insights filter on that field isolates the exact failing request in one query.",
+              "explanation": "A propagated request ID links logs across services, and a CloudWatch Logs Insights query filtered by that ID isolates the failing request. Sequential review is slow and imprecise during a spike, while retention and load balancer tracing do not identify the request.",
               "optionReasons": [
-                "Correct: a request ID plus an Insights query isolates the failing request.",
-                "Wrong: manual stream reading cannot scan a spike's volume in time.",
-                "Wrong: retention controls how long data is kept, not how it is found.",
-                "Wrong: tracing the load balancer alone may not capture app-level detail."
-              ],
-              "source": "AWS docs - CloudWatch Logs Insights queries"
+                "Correct: A request ID plus a CloudWatch Logs Insights query isolates the exact failing request across service logs.",
+                "Wrong: Sequential reading does not efficiently search the volume of logs produced during a request spike for analysis.",
+                "Wrong: Retention controls how long logs remain stored, not how engineers locate the offending request across services.",
+                "Wrong: Load balancer tracing can show request flow but may omit application-level error details needed for diagnosis."
+              ]
             },
             {
-              "prompt": "Which statement about X-Ray sampling is true?",
+              "prompt": "During an operations review, an engineer needs to reduce trace volume while retaining representative request visibility across services. Which statement about AWS X-Ray sampling is accurate for services instrumented with the X-Ray SDK in production?",
               "options": [
-                "Sampling applies only to EC2-hosted applications",
-                "Every request is traced once the SDK is installed",
-                "Sampling rules set per-service trace rates",
-                "Traces expire after 24 hours regardless of rules"
+                "Sampling applies only to applications hosted on EC2",
+                "Installing the X-Ray SDK causes every request to be traced",
+                "X-Ray sampling rules define trace rates for each service",
+                "X-Ray traces expire after exactly 24 hours under all configurations"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Sampling rules control the rate and burst of requests recorded per service, balancing visibility against trace volume and cost.",
+              "explanation": "X-Ray sampling rules define the percentage of requests to trace and support bursts, allowing teams to balance representative request visibility against trace volume and cost rather than recording every request.",
               "optionReasons": [
-                "Wrong: SDKs sample from Lambda and containers as well.",
-                "Wrong: default rules trace a sampled rate, not the full request volume.",
-                "Correct: sampling rules define trace rates per service and path.",
-                "Wrong: trace retention is configurable well beyond a single day."
-              ],
-              "source": "AWS docs - X-Ray sampling rules"
+                "Wrong: X-Ray supports applications in EC2, Lambda, containers, and other supported compute environments.",
+                "Wrong: Installing the SDK enables tracing, but sampling rules determine which requests are recorded.",
+                "Correct: Sampling rules specify trace rates per service and can permit bursts of traced requests without retaining every request.",
+                "Wrong: Trace retention is governed by service settings and is not fixed at one day for every configuration."
+              ]
             },
             {
-              "prompt": "A pipeline must notify a chat channel when a production deployment finishes. Which design?",
+              "prompt": "A release pipeline must notify the company chat channel after each production deployment completes, including the deployment status. Which design provides an event-driven notification without requiring someone to watch the console?",
               "options": [
-                "A CodeBuild step that emails on completion",
-                "EventBridge rule on pipeline state changes to SNS",
-                "CloudWatch alarm on the application's error metric during rollout",
-                "Poll the pipeline console after each release"
+                "A CodeBuild step that sends an email when the build ends",
+                "An EventBridge rule on CodePipeline state changes targeting SNS",
+                "A CloudWatch alarm on the application error metric during rollout",
+                "Polling the pipeline console after every production release"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "EventBridge receives CodePipeline state-change events; a rule matches deployment completions and an SNS target delivers them to the chat channel's subscription.",
+              "explanation": "CodePipeline publishes state-change events to EventBridge. A rule can match the completed state, while SNS delivers the event to the chat channel's notification subscription, avoiding manual console polling.",
               "optionReasons": [
-                "Wrong: a build step stops existing the moment the build stage fails.",
-                "Correct: EventBridge rules route pipeline state changes to SNS targets.",
-                "Wrong: an error alarm watches health, not deployment completion.",
-                "Wrong: manual polling is the absence of a notification design."
-              ],
-              "source": "AWS docs - EventBridge pipelines and targets"
+                "Wrong: A CodeBuild completion step may not run when an earlier pipeline stage fails, so it misses deploy results.",
+                "Correct: EventBridge matches CodePipeline state changes and routes the completed event to an SNS target.",
+                "Wrong: An application error alarm can identify poor health, but it does not directly report pipeline completion.",
+                "Wrong: Console polling requires repeated manual checks and provides no event-driven delivery to the chat channel."
+              ]
             },
             {
-              "prompt": "Intermittent latency spans API Gateway, Lambda, and DynamoDB. Which instrumentation set reveals the slow hop?",
+              "prompt": "Intermittent latency affects requests passing through API Gateway, Lambda, and DynamoDB. The team must determine which hop is slow while retaining request-specific application details. Which instrumentation set should it use?",
               "options": [
                 "Tracing with subsegments and logs carrying the trace ID",
-                "Enhanced monitoring on the database instance only",
-                "A CloudWatch log group per service with local timestamps",
+                "Enhanced monitoring on the DynamoDB instance only",
+                "A CloudWatch log group for each service with local timestamps",
                 "Access logs enabled at the load balancer level"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Subsegments attribute per-hop latency inside one trace, and trace-ID-bearing logs tie app detail to that exact request.",
+              "explanation": "X-Ray tracing records time across the request path, while subsegments separate API Gateway, Lambda, and DynamoDB work. Adding the trace ID to logs connects application messages to the same trace, helping identify the slow hop.",
               "optionReasons": [
-                "Correct: per-hop subsegments plus correlated logs localize the latency.",
-                "Wrong: database monitoring covers one hop and misses the rest.",
-                "Wrong: separate groups with local clocks cannot align one request.",
-                "Wrong: load balancer access logs show edges, not internal hops."
-              ],
-              "source": "AWS docs - X-Ray subsegments and trace correlation"
+                "Correct: Per-hop subsegments isolate latency, and trace-ID-bearing logs connect application details to the request.",
+                "Wrong: Enhanced DynamoDB monitoring covers database performance but does not measure latency across the full request path.",
+                "Wrong: Separate log groups and unsynchronized local timestamps do not reliably align events from one request.",
+                "Wrong: Load balancer access logs describe edge traffic but do not expose latency within each downstream service."
+              ]
             },
             {
-              "prompt": "A SaaS product must alert on abnormal user-action volume without hand-tuned thresholds. Which design?",
+              "prompt": "A SaaS platform wants to alert when daily user-action volume becomes abnormal, including seasonal patterns, without maintaining fixed thresholds. Which CloudWatch design best supports that requirement while the team validates the metric in production?",
               "options": [
-                "Enabling every metric in the console for browsing",
-                "Daily log exports to S3 for manual review",
-                "A static threshold alarm at the average value",
-                "CloudWatch anomaly detection on the metric alarm"
+                "Enable every available metric in the console for browsing",
+                "Export daily logs to S3 for manual review by an analyst",
+                "Create a static CloudWatch threshold alarm at the average value",
+                "Use CloudWatch anomaly detection on a metric alarm"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Anomaly detection learns the metric's normal band and alarms on deviations, avoiding brittle fixed thresholds for seasonal traffic.",
+              "explanation": "CloudWatch anomaly detection uses a statistical model to establish an expected range for a metric, including seasonal behavior. A metric alarm with anomaly detection can evaluate deviations and trigger notifications without a fixed hand-tuned threshold.",
               "optionReasons": [
-                "Wrong: browsing metrics is exploration, not alerting.",
-                "Wrong: exports plus manual review detect nothing automatically.",
-                "Wrong: a static average threshold alarms constantly or misses spikes.",
-                "Correct: anomaly detection adapts to seasonality without fixed thresholds."
-              ],
-              "source": "AWS docs - CloudWatch anomaly detection"
+                "Wrong: Browsing available metrics is useful for exploration, but it does not evaluate deviations or send alerts.",
+                "Wrong: Daily S3 exports and manual review do not provide continuous anomaly detection or automatic notification.",
+                "Wrong: A static average threshold can generate excessive alerts or miss activity outside the chosen level.",
+                "Correct: Anomaly detection models expected metric behavior and can trigger an alarm on statistical deviations."
+              ]
             }
           ]
         },
@@ -3559,289 +3521,274 @@
           "content": "**What this is and why it matters:** Optimization questions describe a performance or cost symptom and ask which lever to pull. The exam rewards candidates who pick the lever that matches the bottleneck's location - concurrency limits, compute size, cache layer, or messaging fan-out - instead of the most aggressive option.\\n\\n**Decision rules a candidate must hold:**\\n- **Concurrency:** Lambda account concurrency is a shared Regional pool; function concurrency is per-function; reserved concurrency carves out capacity for one function (and lowers the shared remainder); provisioned concurrency keeps instances warm for zero-cold-start bursts. Unreserved account concurrency is capped (1000 minus reservations by default), so one noisy function can starve others - that is what reserved concurrency prevents.\\n- **Profiling before resizing:** pick memory from measured usage, not guesses. Lambda power tuning (the AWS tool) sweeps memory configurations against real invocations; CloudWatch metrics (Duration, memory used via Insights logs) and X-Ray traces show where time and memory actually go. CPU scales with Lambda memory, so more memory also means faster execution and fewer billable milliseconds.\\n- **Right-sizing:** choose the smallest memory or instance size whose P95 duration and error rate still meet the target; under-provisioning shows as throttles, timeouts, or CPU saturation; over-provisioning is pure waste.\\n- **Subscription filters:** one Kinesis or DynamoDB stream can feed several consumers; a subscription filter's filter pattern routes only matching events to each consumer (errors to the alarm stream, audit subset to the archive), so consumers process less and lag drops.\\n- **Caching by layer:** CloudFront caches at the edge keyed by cache policy - include the headers that change the response (Authorization, Accept-Language, cookies) in the cache key only when the response actually varies by them; otherwise key inflation destroys hit rate. Origin cache policies control TTL. Application-level caching (ElastiCache, DAX, in-memory) targets repeated expensive reads - DynamoDB query acceleration via DAX, session state in Redis, API response memoization.\\n- **Resource usage:** provisioned concurrency costs money while idle - match it to measured baseline, not peak; S3 Transfer Acceleration, EFS with caching mount points, and Graviton processors are cost/performance features tied to specific workloads.\\n- **Bottlenecks from logs:** duration percentiles in REPORT lines, throttled counts, downstream latency in traces, and lock/contention messages localize the slow step; the fix targets that step, not the symptom.\\n\\n**Worked example:** An API's P95 is 4 seconds. X-Ray shows the DynamoDB calls dominate. A DAX cluster caches hot keys, cutting the read latency; the Lambda memory is re-profiled from 1792 MB to 1024 MB using power-tuning results, lowering cost without missing the SLO; CloudFront caches the public catalog responses keyed on Accept-Encoding only; an SQS stream's error subscription filter routes only failed records to the retry consumer, so the audit consumer stopped lagging.\\n\\n**Exam traps:**\\n- Setting reserved concurrency when the symptom is cold starts (that is provisioned concurrency).\\n- Adding every header to the CloudFront cache key 'to be safe', which tanks hit rate.\\n- Scaling memory up without measuring, when profiles show the app uses a fraction.\\n- Rebuilding consumers to filter events when a subscription filter does it natively.",
           "questions": [
             {
-              "prompt": "What does Lambda reserved concurrency guarantee for a function?",
+              "prompt": "A platform team needs one critical Lambda function to keep predictable capacity during traffic spikes without changing the account-wide concurrency limit. Which reserved-concurrency behavior provides that protection for other workloads sharing the same Regional account pool?",
               "options": [
-                "A higher account concurrency limit automatically",
-                "Dedicated physical compute for the function",
-                "Capacity carved from the account pool",
-                "Warm instances without cold-starts"
+                "Raise the account concurrency limit automatically",
+                "Assign dedicated physical compute resources to the function",
+                "Capacity carved from the account concurrency pool",
+                "Pre-warmed instances that avoid cold starts"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Reserved concurrency sets aside part of the account's Regional pool for one function, shielding it from neighbors and being shielded by it.",
+              "explanation": "Reserved concurrency sets aside a portion of the account's Regional concurrency pool for the function and caps that function's use of it. It does not raise the account limit. Likewise, it does not provide dedicated hardware or keep execution environments warm.",
               "optionReasons": [
-                "Wrong: it subdivides the existing limit rather than raising it.",
-                "Wrong: Lambda runs on shared compute; nothing physical is dedicated.",
-                "Correct: it reserves a slice of the shared account pool per function.",
-                "Wrong: keeping instances warm is provisioned concurrency's job."
-              ],
-              "source": "AWS docs - Lambda reserved concurrency"
+                "Wrong: Raising the account limit adds concurrency; reserved concurrency instead sets aside part of the existing Regional pool.",
+                "Wrong: Lambda uses shared compute, so reserved concurrency does not assign dedicated physical resources to the function.",
+                "Correct: It reserves part of the account's Regional concurrency pool for the function rather than raising the account limit.",
+                "Wrong: Pre-warmed instances are provided through provisioned concurrency, not by setting aside reserved account capacity."
+              ]
             },
             {
-              "prompt": "An API returns different content for the same URL depending on the Accept-Language header. What must the cache key include?",
+              "prompt": "A multilingual documentation service uses a CDN cache, and the same URL returns English, French, or German content based on the request's Accept-Language header. Which value must the cache key include so each language response remains distinct and reusable?",
               "options": [
-                "The Accept-Language header",
-                "The request's source IP address",
+                "The Accept-Language request header",
+                "The requester's source IP address",
                 "The Authorization header unconditionally",
-                "Only the URL path"
+                "Only the request URL path"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A cache key must vary on every input the response varies by; including Accept-Language prevents one language being served to all.",
+              "explanation": "The response varies with Accept-Language, so a cache key that ignores that header can return one language for requests requesting another. Including the header in the cache policy creates distinct cache variants. Source IP and URL path alone do not identify the requested language.",
               "optionReasons": [
-                "Correct: the key must vary with the header the response depends on.",
-                "Wrong: source IP does not determine language content.",
-                "Wrong: Authorization belongs in the key only when responses vary by it; blanket inclusion kills hit rate.",
-                "Wrong: keying only the path would serve one language to every user."
-              ],
-              "source": "AWS docs - CloudFront cache policies and key headers"
+                "Correct: The cache key must vary with Accept-Language because that header determines the language of the response content.",
+                "Wrong: Source IP identifies the caller, not the requested language, so including it would not distinguish language variants.",
+                "Wrong: Authorization should affect the key only when responses vary by it; unconditional inclusion reduces cache reuse.",
+                "Wrong: A path-only key would treat responses for different Accept-Language values as the same cacheable object."
+              ]
             },
             {
-              "prompt": "A Lambda function is throttled under burst traffic despite ample account concurrency. Which lever addresses it?",
+              "prompt": "A Lambda function handles sudden traffic bursts but reports slow cold starts and missed response deadlines while the account still has ample overall concurrency. Which option prepares execution environments in advance to absorb the burst more effectively?",
               "options": [
-                "A larger ephemeral storage allocation",
+                "A larger allocation of function ephemeral storage",
                 "Provisioned concurrency for the function",
-                "Reserved concurrency for other functions",
+                "Reserved concurrency assigned to other functions",
                 "More frequent log rotation"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Burst throttling with warm capacity available points at cold-start lag; provisioned concurrency keeps instances initialized and ready.",
+              "explanation": "Provisioned concurrency keeps a defined amount of Lambda execution capacity initialized, reducing cold-start latency during bursts. Ephemeral storage does not control readiness, and reserving concurrency for other functions does not prepare this function's environments. Log rotation also does not improve execution speed.",
               "optionReasons": [
-                "Wrong: /tmp sizing has no effect on invocation admission.",
-                "Correct: provisioned warm capacity absorbs bursts without cold starts.",
-                "Wrong: constraining other functions changes pool math, not warm capacity here.",
-                "Wrong: log retention affects storage, never throughput."
-              ],
-              "source": "AWS docs - Lambda provisioned concurrency"
+                "Wrong: Ephemeral storage provides temporary file space and does not initialize execution environments for burst traffic.",
+                "Correct: Provisioned concurrency keeps execution environments ready, reducing cold-start latency when burst traffic arrives.",
+                "Wrong: Reserving concurrency for other functions limits their usage but does not prepare environments for this function.",
+                "Wrong: Log rotation manages log files and does not improve Lambda execution readiness or reduce cold-start latency."
+              ]
             },
             {
-              "prompt": "A Kinesis stream feeds an analytics consumer and an audit consumer; the audit path needs only failed records. How is this split done?",
+              "prompt": "A Kinesis stream feeds separate analytics and audit consumers. The analytics consumer needs every record, while the audit consumer should receive only records marked as failed. Which configuration routes that subset without changing the producer?",
               "options": [
-                "A subscription filter with a filter pattern",
+                "An event source subscription filter with a filter pattern",
                 "Two separate streams written by the producer",
                 "A larger shard count on the shared stream",
-                "An if-statement inside the analytics consumer"
+                "An if-statement inside the analytics consumer logic"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Subscription filter patterns route matching records to each consumer, so the audit consumer receives only failures without producer changes.",
+              "explanation": "An event source filter routes records matching failure criteria to the audit consumer while analytics receives the full stream. Two producer writes add duplication, and extra shards affect throughput rather than routing. Logic inside analytics does not remove records already sent to audit.",
               "optionReasons": [
-                "Correct: filter patterns route subsets of records per consumer.",
-                "Wrong: dual writes duplicate producer logic and cost.",
-                "Wrong: shard count changes throughput, not record routing.",
-                "Wrong: branching inside the other consumer still delivers everything to it."
-              ],
-              "source": "AWS docs - Kinesis subscription filter patterns"
+                "Correct: A subscription filter with a filter pattern can route failure records to audit while analytics receives the stream.",
+                "Wrong: Writing two streams requires producer changes and creates duplicate delivery paths rather than filtering one source stream.",
+                "Wrong: Adding shards can increase stream capacity, but it does not select which records each consumer receives.",
+                "Wrong: A conditional in the analytics consumer does not prevent records already delivered to the audit consumer from arriving."
+              ]
             },
             {
-              "prompt": "A Lambda's P95 duration sits far below its timeout, but cost per request is high. What is the likely optimization?",
+              "prompt": "A Lambda handler's P95 execution time is well below its configured timeout, yet the monthly bill shows a high cost per request. The team has profiling data showing spare CPU headroom. Which change is the most appropriate first optimization to evaluate?",
               "options": [
-                "Move the function to a larger VPC subnet",
-                "Profile and lower the memory allocation",
-                "Increase the timeout to reduce retries",
+                "Move the function to a larger VPC subnet with more addresses",
+                "Profile and lower the function's memory allocation",
+                "Increase the timeout to reduce repeated retries",
                 "Enable Lambda SnapStart on the function"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Cost tracks allocated memory times duration; if measurements show headroom, a smaller allocation cuts per-millisecond price with CPU still sufficient.",
+              "explanation": "Lambda billing reflects allocated memory and execution time, so lowering memory can reduce per-request cost when profiling shows sufficient CPU headroom. Subnet size affects networking, a longer timeout changes retry behavior, and SnapStart targets initialization latency rather than invocation pricing.",
               "optionReasons": [
-                "Wrong: subnet sizing affects networking, never compute billing.",
-                "Correct: memory sets the per-ms price; measured headroom means safe downsizing.",
-                "Wrong: longer timeouts change no cost when duration is already short.",
-                "Wrong: SnapStart targets cold-start latency, not per-invocation price."
-              ],
-              "source": "AWS docs - Lambda pricing and power tuning"
+                "Wrong: VPC subnet size affects address capacity and networking, not the memory and duration used to price Lambda requests.",
+                "Correct: Profiling can identify a lower memory allocation that still meets CPU needs while reducing the per-request charge.",
+                "Wrong: Increasing the timeout does not reduce execution duration or the per-request price when the handler already finishes quickly.",
+                "Wrong: Lambda SnapStart is intended to reduce initialization latency, not to lower the allocated-memory cost of each request."
+              ]
             },
             {
-              "prompt": "Which data most directly identifies a slow downstream call inside a Lambda invocation?",
+              "prompt": "During a production incident, a Lambda function responds slowly and the team must identify which downstream dependency is consuming the invocation time. Which data provides the most direct evidence for troubleshooting?",
               "options": [
-                "The number of log streams created",
-                "X-Ray subsegment timings per call",
-                "The function's allocated memory value",
-                "The VPC subnet's CIDR range"
+                "The count of log streams used by the function",
+                "X-Ray subsegment timings recorded for each call",
+                "The memory currently allocated to the function",
+                "The CIDR range assigned to the function's VPC subnet"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Subsegments time each downstream call independently, isolating which dependency consumed the invocation's duration.",
+              "explanation": "X-Ray subsegment timings attribute elapsed time to each downstream call, so they identify the dependency causing the delay. Log-stream counts show how logs are grouped and delivered; they do not measure invocation latency or isolate a slow service.",
               "optionReasons": [
-                "Wrong: log stream counts reflect sharding, not call latency.",
-                "Correct: subsegment timings attribute duration to each downstream call.",
-                "Wrong: memory allocation is configuration, not measured call time.",
-                "Wrong: CIDR ranges describe network layout only."
-              ],
-              "source": "AWS docs - X-Ray subsegments"
+                "Wrong: The number of log streams reflects log grouping and delivery, not the measured latency of an individual dependency call.",
+                "Correct: X-Ray subsegment timings attribute elapsed time to each downstream call and expose the slow dependency.",
+                "Wrong: The function's memory allocation is configuration data, rather than a measurement of downstream call latency.",
+                "Wrong: A VPC subnet's CIDR range describes network addressing, not the duration of calls made by the function."
+              ]
             },
             {
-              "prompt": "A read-heavy product catalog hits DynamoDB with identical queries thousands of times per second. Which feature caches reads in-memory?",
+              "prompt": "A read-heavy product catalog sends repeated DynamoDB queries to the same items at high request rates. The team wants an in-memory caching layer that preserves the existing DynamoDB query interface. Which feature should it use?",
               "options": [
                 "DAX, the DynamoDB Accelerator",
-                "CloudFront origin shield",
+                "CloudFront Origin Shield",
                 "Elastic File System caching mount points",
                 "S3 Transfer Acceleration"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "DAX is an in-memory DynamoDB cache delivering microsecond reads for repeated queries without application rewrite of the API.",
+              "explanation": "DAX is an in-memory cache for DynamoDB that supports microsecond reads for repeated queries while retaining the DynamoDB API model. CloudFront caches objects at the edge, EFS accelerates file access, and Transfer Acceleration improves S3 transfers.",
               "optionReasons": [
-                "Correct: DAX caches DynamoDB reads in memory at microsecond latency.",
-                "Wrong: origin shield reduces origin load, caching at the CDN layer.",
-                "Wrong: EFS caching speeds file access, not DynamoDB queries.",
-                "Wrong: Transfer Acceleration speeds S3 uploads over distance."
-              ],
-              "source": "AWS docs - DynamoDB DAX"
+                "Correct: DAX caches DynamoDB reads in memory and can provide microsecond response times for repeated queries.",
+                "Wrong: CloudFront Origin Shield protects origins from traffic spikes, but it does not provide an in-memory DynamoDB cache.",
+                "Wrong: Elastic File System caching mount points accelerate file operations rather than DynamoDB query results.",
+                "Wrong: S3 Transfer Acceleration improves transfer performance for S3 objects, not repeated reads from DynamoDB."
+              ]
             },
             {
-              "prompt": "A CloudFront distribution's hit rate is low despite stable content. What most likely inflated the cache key?",
+              "prompt": "A CloudFront distribution serves stable objects, yet its cache hit rate remains low. The team suspects that requests are creating excessive distinct cache entries. Which configuration detail most likely inflated the cache key?",
               "options": [
-                "Gzip compression enabled at the origin",
-                "Headers and cookies the response ignores",
-                "Multiple origins behind the distribution",
-                "A short minimum TTL at the edge"
+                "Compression enabled for responses at the origin",
+                "Headers and cookies included in the cache key",
+                "Multiple origins configured for the distribution",
+                "A short minimum TTL configured at the edge"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Every cache-key element multiplies cache entries; keys carrying irrelevant headers or cookies fragment the cache and sink the hit rate.",
+              "explanation": "Each included header or cookie can create a separate cached object, fragmenting the cache and lowering the hit rate. Compression changes response size, origin routing does not inherently multiply keys, and a short TTL affects freshness rather than cardinality.",
               "optionReasons": [
-                "Wrong: compression affects transfer size, not key structure.",
-                "Correct: irrelevant key inputs fragment the cache and reduce hits.",
-                "Wrong: multiple origins route by path; they fragment no single cache.",
-                "Wrong: short TTLs shorten freshness, not key cardinality."
-              ],
-              "source": "AWS docs - CloudFront cache key design"
+                "Wrong: Origin compression changes the size of transferred content, but it does not by itself alter the distribution's cache key.",
+                "Correct: Headers and cookies included in the cache key can fragment cached objects and reduce the hit rate.",
+                "Wrong: Multiple origins support routing by path, but they do not inherently multiply cache entries for the same object.",
+                "Wrong: A short minimum TTL controls how long objects remain fresh, not the number of distinct objects stored in the cache."
+              ]
             },
             {
-              "prompt": "A service account's concurrency pool is exhausted by one function. How are the healthy functions protected from the noisy one?",
+              "prompt": "One Lambda function in a shared account is exhausting concurrency and degrading unrelated functions. Operations needs to protect the healthy functions without relying on the noisy function's traffic remaining below a specific threshold. What should it configure?",
               "options": [
-                "Enable function URLs on the noisy function",
-                "Give neighbors reserved concurrency",
-                "Set reserved concurrency on the noisy function",
-                "Increase the account's service limit"
+                "Enable a function URL on the noisy function",
+                "Assign reserved concurrency to the neighboring functions",
+                "Assign reserved concurrency to the noisy function",
+                "Request a higher account concurrency limit"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Reserving concurrency for the healthy functions guarantees them capacity from the unreserved pool the noisy function may consume.",
+              "explanation": "Reserved concurrency for the healthy functions reserves capacity that the noisy function cannot consume, protecting their availability. Reserving capacity for the noisy function can also help, but it does not directly guarantee capacity for the functions being protected.",
               "optionReasons": [
-                "Wrong: function URLs add an endpoint, isolating nothing.",
-                "Correct: reserved capacity on neighbors guarantees their share of the pool.",
-                "Wrong: capping the noisy function is valid but the question asks protecting neighbors.",
-                "Wrong: limit increases are approvals, not architectural isolation."
-              ],
-              "source": "AWS docs - Lambda account-level concurrency limits"
+                "Wrong: A function URL provides an invocation endpoint, but it does not reserve capacity for other functions in the account.",
+                "Correct: Reserved concurrency for neighboring functions reserves capacity that the noisy function is unable to consume.",
+                "Wrong: Reserved concurrency on the noisy function can limit its usage, but it does not reserve capacity for healthy neighbors.",
+                "Wrong: A higher account concurrency limit expands capacity without creating isolation between the noisy and healthy functions."
+              ]
             },
             {
-              "prompt": "A team must pick the smallest safe Lambda memory size. What is the defensible method?",
+              "prompt": "A team must select the smallest Lambda memory allocation that still meets its response-time target. The workload handles production-sized payloads, and estimates alone have not been reliable. Which approach provides defensible evidence for the choice?",
               "options": [
-                "Match the developer laptop's core count",
-                "Copy the size from the previous project",
-                "Sweep memory against real payloads and compare",
-                "Choose the maximum memory to minimize duration"
+                "Match the core count of the developer's laptop",
+                "Reuse the allocation selected by another project",
+                "Sweep memory settings with real payloads and compare",
+                "Select the largest available memory setting"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "The power-tuning approach measures cost and duration at each configuration with the real workload, producing the smallest size that still meets the target.",
+              "explanation": "A power-tuning sweep measures duration and cost across memory settings with representative workloads. The team can then select the smallest allocation that satisfies its performance target, rather than relying on hardware assumptions or unrelated projects.",
               "optionReasons": [
-                "Wrong: local hardware bears no relation to Lambda's allocation model.",
-                "Wrong: workloads differ; inherited sizes are guesses.",
-                "Correct: measured sweeps against real payloads find the smallest safe size.",
-                "Wrong: maximum memory raises per-ms price and often wastes it."
-              ],
-              "source": "AWS docs - Lambda power tuning tool"
+                "Wrong: A developer's laptop core count does not represent Lambda's memory allocation or the behavior of the production workload.",
+                "Wrong: Another project's allocation is an estimate because workload size, configuration, and performance targets can differ.",
+                "Correct: Sweeping memory settings with real payloads identifies the smallest allocation that still meets the response-time target.",
+                "Wrong: Selecting the largest memory setting may reduce duration in some cases, but it increases per-millisecond cost and may waste resources."
+              ]
             },
             {
-              "prompt": "An ECS service runs at 20% average CPU but occasionally spikes to 95% and throttles requests. What is the best response?",
+              "prompt": "An ECS service normally uses 20% CPU, but brief traffic bursts push utilization to 95% and requests are throttled. The team needs automatic scaling that follows real demand without maintaining peak capacity around the clock. Which response is best?",
               "options": [
-                "Static desired count at the spike level",
-                "A larger single task size for all hours",
-                "Target tracking of a request-count metric",
-                "Turning off the deployment circuit breaker"
+                "Set the service's desired count to the observed peak",
+                "Increase the CPU and memory assigned to every task",
+                "Configure ECS target tracking on a request-count metric",
+                "Disable the ECS deployment circuit breaker"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Request-count tracking scales replicas to the actual load curve, covering spikes without paying for peak capacity around the clock.",
+              "explanation": "Target tracking on request count lets ECS adjust desired count as demand changes, handling bursts without provisioning for peak capacity continuously. A fixed peak desired count pays for peak capacity all day, while a larger task raises baseline cost.",
               "optionReasons": [
-                "Wrong: static peak sizing reproduces the same waste continuously.",
-                "Wrong: one big task oversizes quiet hours permanently.",
-                "Correct: metric-based target tracking scales replicas to the real load curve.",
-                "Wrong: the circuit breaker halts failed rollouts; it scales nothing."
-              ],
-              "source": "AWS docs - ECS target tracking scaling"
+                "Wrong: Request-count target tracking scales out for demand and handles bursts without maintaining peak capacity continuously.",
+                "Wrong: A fixed peak desired count provisions for the highest load throughout every period, including quiet hours.",
+                "Correct: Increasing every task's CPU and memory raises baseline resource use and cost even when request volume is low.",
+                "Wrong: The deployment circuit breaker controls whether a deployment proceeds after failures; it does not adjust service capacity."
+              ]
             },
             {
-              "prompt": "A payments service adds a 300 ms cache lookup before every database read, and overall latency rose. What is the diagnosis?",
+              "prompt": "A payments service recently began performing a 300 ms cache lookup before each database read, and end-to-end latency increased. The team must determine whether the cache is helping, identify where delay occurs, and choose a corrective change without assuming a database capacity issue. What is the diagnosis?",
               "options": [
                 "Cache misses add latency without hits",
-                "The VPC has too many subnets",
+                "The VPC contains more subnets than required",
                 "The function's log level is set to info",
-                "The database needs a larger instance class"
+                "The database requires a larger instance class"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "A cache that rarely hits taxes every request with lookup cost while returning nothing; hit rate must be measured before caching pays off.",
+              "explanation": "The cache is adding a lookup to every database read while producing too few hits to offset that cost, so each request incurs delay without avoiding work. Measure hit rate and latency contributions first. A larger database instance does not remove the cache lookup overhead.",
               "optionReasons": [
-                "Correct: low hit rate means every caller pays lookup latency for nothing.",
-                "Wrong: subnet count does not add per-request latency at this scale.",
-                "Wrong: log level affects volume, not read-path latency.",
-                "Wrong: scaling the database treats the symptom while cache misses persist."
-              ],
-              "source": "AWS docs - ElastiCache caching strategies"
+                "Correct: A low hit rate adds lookup cost to every read while rarely avoiding a database query, increasing request latency.",
+                "Wrong: Subnet count affects network topology and address capacity, not the fixed per-request cache lookup cost seen here.",
+                "Wrong: The log level changes how much log output is produced, not the latency added by a cache lookup before a read.",
+                "Wrong: A larger database instance can improve database capacity, but it does not remove the cache lookup overhead causing the delay."
+              ]
             },
             {
-              "prompt": "A batch consumer lags because it receives and discards records it does not need. Which change optimizes it?",
+              "prompt": "A batch consumer falls behind because it receives many records that the workload does not use, then discards them during processing. The team wants to reduce unnecessary delivery and processing while preserving the records the workload needs. Which change is most appropriate?",
               "options": [
-                "Enabling detailed monitoring",
-                "Upgrading the consumer's instance family",
-                "Doubling the batch size",
-                "A filter pattern on the subscription"
+                "Enable detailed monitoring for the batch processing consumer",
+                "Upgrade the consumer to a larger compute instance family",
+                "Double the maximum number of records returned in each batch",
+                "Add a subscription filter pattern for unwanted record types"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Filtering at delivery means the consumer never receives unwanted records, cutting processing time and lag at the source instead of adding compute.",
+              "explanation": "A subscription filter pattern filters records before delivery, so the consumer does not receive or discard unwanted items. That reduces work and lag at the source. Monitoring, larger instances, and larger batches may change throughput, but they still process records the workload does not need.",
               "optionReasons": [
-                "Wrong: monitoring observes the lag; it removes none of the work.",
-                "Wrong: more compute still processes the full unfiltered stream.",
-                "Wrong: bigger batches deliver more unwanted records per call.",
-                "Correct: delivery-side filtering removes the discard work entirely."
-              ],
-              "source": "AWS docs - CloudWatch Logs subscription filter patterns"
+                "Wrong: A subscription filter pattern excludes unwanted records before delivery, removing the consumer's discard work.",
+                "Wrong: Detailed monitoring reveals lag and throughput patterns, but it does not remove records from the delivery stream.",
+                "Wrong: A larger instance family may process records faster, yet the consumer still handles every unwanted delivered record.",
+                "Correct: Doubling batch size can increase throughput, but it also delivers more unwanted records for the consumer to discard."
+              ]
             },
             {
-              "prompt": "REPORT lines show a function's duration is stable but memory used climbs each invocation until the kill. What is the defect?",
+              "prompt": "After a change, a Lambda function's duration remains stable, but memory used increases with every invocation in the same execution environment until termination. The team needs to identify the underlying defect without changing unrelated settings. What is the likely cause?",
               "options": [
-                "Objects retained across warm invocations",
-                "Insufficient log group retention",
-                "Missing X-Ray sampling rule",
-                "The memory setting is too low for the region"
+                "Objects retained in global scope across warm invocations",
+                "Log group retention set for too short a period",
+                "An X-Ray sampling rule missing for traces",
+                "A memory setting that is too low for the workload"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "In the same execution environment, global-scope references accumulate across warm invocations; retained objects are the classic cause of monotonic memory growth.",
+              "explanation": "Global-scope objects can remain referenced in a reused execution environment, so each warm invocation adds retained memory until the runtime reaches its limit. Stable duration does not indicate healthy memory use. Log retention and X-Ray sampling govern stored logs and traces, not heap growth.",
               "optionReasons": [
-                "Correct: cross-invocation retention in global scope accumulates memory.",
-                "Wrong: retention controls history depth, not runtime memory.",
-                "Wrong: sampling affects traces, never the function's heap.",
-                "Wrong: the setting caps the kill threshold; growth inside it is the bug."
-              ],
-              "source": "AWS docs - Lambda execution environment reuse"
+                "Correct: Global-scope references can preserve objects in a reused environment, increasing retained memory on successive warm invocations.",
+                "Wrong: Log group retention controls how long stored logs remain available; it does not govern memory inside the function.",
+                "Wrong: X-Ray sampling determines which traces are recorded, not which objects remain referenced in function memory.",
+                "Wrong: A low memory setting sets the termination threshold, but retained objects explain growth within that limit across calls."
+              ]
             },
             {
-              "prompt": "A REST API's p99 spikes only at day boundaries. Which evidence best explains the pattern?",
+              "prompt": "A REST API has normal p99 latency during the day, but sharp p99 spikes occur at day boundaries in one deployment. The team needs evidence that separates slow request execution from throttling or another boundary-specific change. Which evidence should it collect first?",
               "options": [
-                "Metrics for the exact spike window",
-                "The total count of API keys issued",
-                "The API's request quota ceiling",
-                "The static route table configuration"
+                "CloudWatch duration and throttle metrics from the spike window",
+                "The total number of API keys issued to clients across accounts",
+                "The configured request quota ceiling and remaining quota for the API",
+                "The static configuration of VPC route tables and propagation state"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Overlaid duration and throttle metrics in the exact window separate slow execution from admission limits, pointing at the true cause of boundary spikes.",
+              "explanation": "Duration and throttle metrics collected for the exact boundary window reveal whether requests are executing more slowly, being throttled, or both. Comparing the spike with adjacent periods identifies a time-specific cause. API key totals and static routing do not explain the pattern.",
               "optionReasons": [
-                "Correct: windowed duration and throttle metrics localize time-bound causes.",
-                "Wrong: key counts describe access, not when latency appears.",
-                "Wrong: a fixed quota ceiling would throttle continuously, not at boundaries.",
-                "Wrong: static routing config explains no periodic pattern."
-              ],
-              "source": "AWS docs - CloudWatch metric math for performance analysis"
+                "Correct: Windowed duration and throttle metrics distinguish slower execution from admission limits and localize the boundary pattern.",
+                "Wrong: The number of issued API keys describes access distribution, not the timing or cause of p99 latency spikes.",
+                "Wrong: A quota ceiling helps explain throttling when requests exceed limits, but it does not establish why only boundaries spike.",
+                "Wrong: Static route tables can affect reachability, yet they do not explain a latency pattern tied to day boundaries."
+              ]
             }
           ]
         }
