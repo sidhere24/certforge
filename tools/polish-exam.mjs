@@ -186,10 +186,30 @@ async function callModel(chunk, examLabel, lessonTitle) {
   return Array.isArray(obj) ? obj : obj.questions;
 }
 
+async function callModelWithRetry(chunk, examLabel, lessonTitle) {
+  // A free-model key is a shared resource: it can answer 429 mid-run. Wait it
+  // out rather than losing the lesson.
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      return await callModel(chunk, examLabel, lessonTitle);
+    } catch (e) {
+      const msg = String(e.message || '');
+      if (attempt < 4 && /429|rate limit|too many requests/i.test(msg)) {
+        const wait = 20 + attempt * 15;
+        console.log(`      (rate limited - waiting ${wait}s and retrying)`);
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('rate limited after 4 attempts');
+}
+
 // One retry for a malformed reply: the models occasionally emit a raw newline
 // inside a string or a trailing comma. Asking again, on one line, usually
 // fixes it; if it does not, the chunk keeps its original questions.
-async function callModelWithRetry(chunk, examLabel, lessonTitle) {
+async function callModelRetryJson(chunk, examLabel, lessonTitle) {
   try {
     return await callModel(chunk, examLabel, lessonTitle);
   } catch (first) {
@@ -261,7 +281,7 @@ outer: for (const mod of def.modules || []) {
       if (!todo.length) { rebuilt.push(...chunk); continue; }
       let rewritten = null;
       try {
-        rewritten = await callModelWithRetry(todo, examLabel, lesson.title);
+        rewritten = await callModelRetryJson(todo, examLabel, lesson.title);
       } catch (e) {
         failed += 1;
         console.log(`  ! ${mod.title} > ${lesson.title}: ${e.message.slice(0, 110)}`);
