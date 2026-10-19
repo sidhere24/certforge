@@ -109,6 +109,15 @@ function questionIssues(original, q, i) {
     });
   }
   if ((q.options || []).some((x) => BANNED.test(String(x)))) issues.push('banned absolute word in an option');
+  // Two options with the same text is a broken question - the learner would
+  // have two right answers or none. The validator catches it, but only after
+  // the file is written, so it is caught here first.
+  const optSeen = new Set();
+  for (const o of q.options || []) {
+    const key = String(o).trim().toLowerCase();
+    if (optSeen.has(key)) { issues.push('two options have the same text'); break; }
+    optSeen.add(key);
+  }
   // The correct option has to keep the substance of the original answer. If the
   // rewrite dropped the key term (it expanded "Jitter" into a definition that
   // never says "jitter"), the original text is restored. The question itself
