@@ -39,7 +39,7 @@ const BANDS = {
 // near the gold averages, not on a knife edge - a character or two either way
 // is not a reason to throw a rewrite away).
 const STRICT = {
-  prompt: [140, 340],
+  prompt: [130, 340],
   explanation: [150, 320],
   reason: [60, 160],
 };
