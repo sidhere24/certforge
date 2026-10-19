@@ -1,0 +1,170 @@
+// The teaching-content gate.
+//
+// A lesson only ships if a learner who knows nothing about the subject can
+// read it and come away able to use the idea. This checks the things that
+// can be checked automatically:
+//
+//   1. the lesson is long enough to teach anything (900-5000 characters)
+//   2. it is structured, not a wall of text
+//   3. every key term it uses is defined
+//   4. its checklist is real work, not decoration
+//   5. it does not leak the answer to a question
+//
+// Usage:
+//   node tools/check-teaching-content.mjs                 (report on every file)
+//   node tools/check-teaching-content.mjs --file=seed/courses/sc-300.json
+//   node tools/check-teaching-content.mjs --strict        (exit 1 on any failure)
+//   node tools/check-teaching-content.mjs --issues        (only the lessons that fail)
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+const COURSES = path.join(ROOT, 'seed', 'courses');
+const TERMS_FILE = path.join(ROOT, 'data', 'key-terms.json');
+
+const arg = (name, fallback = null) => {
+  const flag = `--${name}`;
+  const i = process.argv.indexOf(flag);
+  if (i >= 0) return process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true;
+  const j = process.argv.findIndex((a) => a.startsWith(`${flag}=`));
+  return j >= 0 ? process.argv[j].slice(flag.length + 1) : fallback;
+};
+
+const STRICT = process.argv.includes('--strict');
+const ISSUES_ONLY = process.argv.includes('--issues');
+const FILE = arg('file', null);
+
+export const LIMITS = { min: 900, max: 5000, minHeadings: 2, maxTask: 160, minTask: 8 };
+
+// Phrases that give the answer away.
+const LEAK = /\b(the correct (answer|option) is|option [a-d] is correct|the answer (to (this|the) question) is|remember that (the|this) (exam|question)|as (mentioned|stated) in the (question|prompt))\b/i;
+
+// The key terms: ones that apply everywhere, plus the ones that belong to one
+// exam. A term the lesson uses has to be defined by the lesson.
+function loadTerms() {
+  let terms = { global: [], byExam: {} };
+  try { terms = JSON.parse(fs.readFileSync(TERMS_FILE, 'utf8')); } catch { /* no list yet */ }
+  return terms;
+}
+
+function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+// Is this term explained in this text, or only used?
+export function isDefined(text, term) {
+  const t = escapeRe(term);
+  const patterns = [
+    new RegExp(`\\*\\*${t}[^*]{0,60}\\*\\*\\s*[-–—:]`),      // **Term** - definition
+    new RegExp(`\\b${t}\\b\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`),
+    new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*[-–—:]\\s+\\S`), // definition list
+    new RegExp(`\\b${t}\\b\\s*\\(([^)]{2,60})\\)`),            // Term (expansion)
+    new RegExp(`\\b${t}\\b\\s*[-–—:]\\s+\\S`),
+  ];
+  return patterns.some((p) => p.test(text));
+}
+
+export function termsFor(exam, termsFile) {
+  const all = [...(termsFile.global || [])];
+  for (const [key, list] of Object.entries(termsFile.byExam || {})) {
+    if (key === exam || key === '*') all.push(...list);
+  }
+  return [...new Set(all)];
+}
+
+export function checkLesson(lesson, opts = {}) {
+  const problems = [];
+  const content = String(lesson.content || '');
+  const exam = String(opts.exam || '');
+  const terms = opts.terms || [];
+
+  if (!content.trim()) problems.push('content is empty');
+  else {
+    if (content.length < LIMITS.min) problems.push(`content is ${content.length}c, under the ${LIMITS.min}c floor`);
+    if (content.length > LIMITS.max) problems.push(`content is ${content.length}c, over the ${LIMITS.max}c ceiling - split the lesson`);
+    const headings = (content.match(/^##\s+\S/gm) || []).length;
+    if (headings < LIMITS.minHeadings) problems.push(`only ${headings} section heading(s) - a wall of text is hard to study`);
+    if (LEAK.test(content)) problems.push('the content leaks an answer');
+    if (/\[object Object\]/.test(content)) problems.push('the content contains the literal string "[object Object]"');
+  }
+
+  // Key terms: used but never defined.
+  for (const term of terms) {
+    const used = new RegExp(`\\b${escapeRe(term)}\\b`, 'i').test(content);
+    if (used && !isDefined(content, term)) problems.push(`uses "${term}" without defining it`);
+  }
+
+  // The checklist.
+  const tasks = lesson.tasks || [];
+  if (!Array.isArray(tasks)) problems.push('tasks is not a list');
+  else {
+    if (tasks.length === 0) problems.push('the checklist is empty');
+    if (tasks.length > 8) problems.push(`the checklist has ${tasks.length} items - more than 8 is noise`);
+    const seen = new Set();
+    for (const t of tasks) {
+      const text = String(t);
+      if (/\[object Object\]/.test(text)) { problems.push('a checklist item is the literal string "[object Object]"'); break; }
+      if (text.length < LIMITS.minTask) { problems.push(`a checklist item is too short: "${text.slice(0, 40)}"`); break; }
+      if (text.length > LIMITS.maxTask) { problems.push(`a checklist item is ${text.length}c long: "${text.slice(0, 50)}..."`); break; }
+      const key = text.trim().toLowerCase();
+      if (seen.has(key)) { problems.push(`duplicate checklist item: "${text.slice(0, 40)}"`); break; }
+      seen.add(key);
+    }
+  }
+
+  // The summary line.
+  const overview = String(lesson.overview || '');
+  if (overview.length < 40) problems.push('the summary line is too short to be useful');
+  if (/\[object Object\]/.test(overview)) problems.push('the summary line is "[object Object]"');
+
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
+// run
+// ---------------------------------------------------------------------------
+const termsFile = loadTerms();
+const files = FILE
+  ? [FILE]
+  : fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort()
+    .map((f) => path.join('seed', 'courses', f));
+
+let lessons = 0;
+let failed = 0;
+const rows = [];
+for (const rel of files) {
+  const full = path.isAbsolute(rel) ? rel : path.join(ROOT, rel);
+  if (!fs.existsSync(full)) continue;
+  const j = JSON.parse(fs.readFileSync(full, 'utf8'));
+  const terms = termsFor(String(j.exam || '').toUpperCase(), termsFile);
+  for (const m of j.modules || []) {
+    for (const l of m.lessons || []) {
+      lessons += 1;
+      const problems = checkLesson(l, { exam: String(j.exam || '').toUpperCase(), terms });
+      if (problems.length) {
+        failed += 1;
+        rows.push({ file: path.basename(full), lesson: l.title, problems });
+      }
+    }
+  }
+}
+
+if (ISSUES_ONLY) {
+  for (const r of rows) {
+    console.log(`${r.file} > ${r.lesson}`);
+    for (const p of r.problems) console.log(`    - ${p}`);
+  }
+} else {
+  const byFile = new Map();
+  for (const r of rows) {
+    if (!byFile.has(r.file)) byFile.set(r.file, []);
+    byFile.get(r.file).push(r);
+  }
+  for (const [file, list] of byFile) {
+    console.log(`${file}  (${list.length} lesson(s) with issues)`);
+    for (const r of list) {
+      console.log(`   ${r.lesson.slice(0, 62).padEnd(64)} ${r.problems.join('; ')}`);
+    }
+  }
+}
+
+console.log(`\nlessons checked: ${lessons} | failing: ${failed} | passing: ${lessons - failed}`);
+if (STRICT && failed) process.exit(1);
