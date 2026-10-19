@@ -1,51 +1,71 @@
-// Vendor identity for a course, derived from its exam code.
+// Vendor identity for a course, taken from the exam's own vendor field.
 //
-// The catalogue mixes several vendors and the codes are inconsistent — "az-900",
-// "SC/AZ-500", "CLF-C02: AWS Certified Cloud Practitioner". So the code is stripped
-// to A-Z0-9 before anything is matched; a naive startsWith() files "SC/AZ-500" as
-// "Other", which is how 40 of 53 courses ended up unfilterable.
-//
-// `id` is the fine-grained family (used for the one colour dot on a row), `group`
-// is the coarse bucket the catalogue filter chips use.
+// The vendor used to be guessed from the exam code prefix, which only knew
+// Microsoft, AWS, Cisco and Google Cloud - so every other vendor's exams fell
+// into one "Other" bucket and the Vendors page showed three names. The exam
+// registry now carries the vendor, so the pages group by a fact.
+import fs from 'node:fs';
+import path from 'node:path';
 
-const RULES = [
-  { id: 'multi', label: 'Multi-track', group: 'microsoft', re: /^ALL$/ },
-  { id: 'aws', label: 'AWS', group: 'aws', re: /^(CLF|SAA|DVA|SOA|SAP|DOP|DEA|MLA|AIF|ANS|SCS)/ },
-  { id: 'cisco', label: 'Cisco', group: 'cisco', re: /^(CCIE|CCDE|CCNA|CCNP|CCST)/ },
-  { id: 'gcp', label: 'Google Cloud', group: 'gcp', re: /^(GCP|ACE)/ },
-  { id: 'sec', label: 'Security', group: 'microsoft', re: /^SC/ },
-  { id: 'azure', label: 'Azure', group: 'microsoft', re: /^(AZ|AI|DP)/ },
-  { id: 'dyn', label: 'Dynamics 365', group: 'microsoft', re: /^(MB|PL)/ },
-  { id: 'm365', label: 'Microsoft 365', group: 'microsoft', re: /^(MS|MD|MO)/ },
+const GROUPS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed', 'raw', 'VENDOR_GROUPS.json');
+
+let manifest = { order: [], vendors: [], examVendor: {} };
+try {
+  manifest = JSON.parse(fs.readFileSync(GROUPS_FILE, 'utf8'));
+} catch { /* fall back to the built-in list */ }
+
+// The colour dot per vendor. The original four keep their colours; the rest
+// share a neutral dot rather than borrowing another vendor's colour.
+const DOT = {
+  'Microsoft': 'azure', 'AWS': 'aws', 'Google Cloud': 'gcp', 'Cisco': 'cisco',
+};
+
+const ORDER = manifest.order?.length ? manifest.order : [
+  'Microsoft', 'AWS', 'Google Cloud', 'Cisco', 'CompTIA', 'Oracle', 'SAP',
+  'Salesforce', 'ServiceNow', 'PeopleCert', 'Red Hat', 'Kubernetes',
+  'HashiCorp', 'Snowflake', 'Databricks', 'Other',
 ];
 
-const OTHER = { id: 'other', label: 'Other', group: 'other' };
+export const VENDOR_ORDER = ORDER;
+export const VENDOR_EXAM_COUNTS = Object.fromEntries((manifest.vendors || []).map((v) => [v.vendor, v.exams]));
 
-export function vendorFamily(course = {}) {
-  const key = String(course.exam_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// The vendor of a course: from the exam row, then from the exam code, then
+// from the course title.
+export function vendorName(course = {}) {
+  const direct = String(course.exam_vendor || '').trim();
+  if (direct) return direct;
+  const code = String(course.exam_code || '').trim().toUpperCase();
+  if (code && manifest.examVendor?.[code]) return manifest.examVendor[code];
   const title = String(course.title || '').toLowerCase();
-  const hay = `${key} ${title}`;
-  for (const rule of RULES) {
-    if (rule.re.test(key)) return { id: rule.id, label: rule.label, group: rule.group };
-  }
-  if (title.startsWith('aws')) return { id: 'aws', label: 'AWS', group: 'aws' };
-  if (title.startsWith('google')) return { id: 'gcp', label: 'Google Cloud', group: 'gcp' };
-  if (title.startsWith('cisco')) return { id: 'cisco', label: 'Cisco', group: 'cisco' };
-  if (title.includes('multi-track')) return { id: 'multi', label: 'Multi-track', group: 'microsoft' };
-  if (!hay.trim()) return OTHER;
-  return OTHER;
+  if (/microsoft|azure|entra|microsoft 365|sc-300|ms-102|md-102/.test(title)) return 'Microsoft';
+  if (/aws|amazon/.test(title)) return 'AWS';
+  if (/google cloud|gcp/.test(title)) return 'Google Cloud';
+  if (/cisco|ccna|ccnp|ccie/.test(title)) return 'Cisco';
+  if (/oracle/.test(title)) return 'Oracle';
+  if (/\bsap\b/.test(title)) return 'SAP';
+  if (/salesforce/.test(title)) return 'Salesforce';
+  if (/servicenow/.test(title)) return 'ServiceNow';
+  if (/itil|peoplecert/.test(title)) return 'PeopleCert';
+  if (/comptia/.test(title)) return 'CompTIA';
+  if (/red hat/.test(title)) return 'Red Hat';
+  if (/kubernetes/.test(title)) return 'Kubernetes';
+  if (/hashicorp|terraform/.test(title)) return 'HashiCorp';
+  if (/snowflake/.test(title)) return 'Snowflake';
+  if (/databricks/.test(title)) return 'Databricks';
+  return 'Other';
+}
+
+// Keeps the old shape so the row renderer and the dot classes still work.
+export function vendorFamily(course = {}) {
+  const vendor = vendorName(course);
+  return { id: DOT[vendor] || 'other', label: vendor, group: vendor.toLowerCase().replace(/[^a-z0-9]+/g, '-') };
 }
 
 // The chips shown on the catalogue, in the order they should be read.
-export const VENDOR_GROUPS = [
-  { id: 'microsoft', label: 'Microsoft' },
-  { id: 'aws', label: 'AWS' },
-  { id: 'cisco', label: 'Cisco' },
-  { id: 'gcp', label: 'Google Cloud' },
-  { id: 'other', label: 'Other' },
-];
+export const VENDOR_GROUPS = ORDER.map((v) => ({ id: v.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: v, vendor: v }));
 
-// Real counts per group, so a chip can never promise more than the page shows.
+// Real counts per vendor, so a chip can never promise more than the page shows.
+// Keyed by the same id the chips and the rows use.
 export function vendorCounts(courses = []) {
   const counts = {};
   for (const c of courses) {

@@ -8,6 +8,7 @@ export function listCourses({ publishedOnly = true } = {}) {
   return all(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
             e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
+            e.vendor AS exam_vendor,
             (SELECT COUNT(*) FROM modules m WHERE m.course_id = c.id) AS module_count,
             (SELECT COUNT(*) FROM lessons l JOIN modules m ON m.id = l.module_id WHERE m.course_id = c.id) AS lesson_count,
             (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id = q.lesson_id JOIN modules m ON m.id = l.module_id WHERE m.course_id = c.id) AS question_count

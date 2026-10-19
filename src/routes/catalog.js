@@ -6,7 +6,7 @@ import {
   examDomains, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
-import { VENDOR_GROUPS, vendorCounts, vendorFamily } from '../vendor.js';
+import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
 import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { publicAccessNote, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
@@ -242,41 +242,45 @@ export function registerCatalogRoutes(router) {
     }));
   });
 
-  // Separate vendor section away from the Microsoft catalog. Groups courses by
-  // vendor so AWS / Cisco / Google certs don't mix with the M365/S (M365) tracks.
+  // Every vendor, grouped by the exam's own vendor field. The page used to
+  // know only AWS, Cisco and Google Cloud, so everything else - Oracle, SAP,
+  // Salesforce, CompTIA and the rest - was invisible here and landed in one
+  // "Other" bucket in the catalogue filters.
   router.get('/vendors', (req, res) => {
     const user = currentUser(req);
     const courses = listCourses();
-    const groups = { aws: [], cisco: [], gcp: [] };
+    const groups = new Map();
     for (const c of courses) {
-      const fam = vendorFamily(c);
-      if (groups[fam.group]) groups[fam.group].push(c);
+      const v = vendorName(c);
+      if (!groups.has(v)) groups.set(v, []);
+      groups.get(v).push(c);
     }
+    const ordered = VENDOR_ORDER.filter((v) => groups.has(v));
+    for (const v of groups.keys()) if (!ordered.includes(v)) ordered.push(v);
     const renderGroup = (title, items) => {
       const rows = items
         .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
         .join('\n');
       return `<section class="vendor-group">
         <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length === 1 ? '' : 's'}</span></h2>
-        <div class="catalog-list">${rows || emptyState('No courses yet', 'Add authorised AWS/Cisco/Google courses to seed/courses.')}</div>
+        <div class="catalog-list">${rows || emptyState('No courses yet', 'Add authorised courses to seed/courses.')}</div>
       </section>`;
     };
+    const total = courses.length;
     const content = `
-      ${pageHeader('AWS, Cisco & Google certifications', 'A separate track away from the Microsoft catalog.')}
+      ${pageHeader('Certifications by vendor', `Every track in the library, grouped by who issues the certification — ${total} courses across ${ordered.length} vendor${ordered.length === 1 ? '' : 's'}.`)}
       <div class="catalog-search">
         <input type="search" id="catalogSearch" placeholder="Search vendor courses…" aria-label="Search vendor courses" autocomplete="off">
       </div>
       <div id="catalogView" data-view="list">
-        ${renderGroup('Amazon Web Services (AWS)', groups.aws)}
-        ${renderGroup('Cisco', groups.cisco)}
-        ${renderGroup('Google Cloud', groups.gcp)}
+        ${ordered.map((v) => renderGroup(v, groups.get(v))).join('\n')}
       </div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({
-      title: 'Cloud vendors', user, active: 'vendors', content,
+      title: 'Certifications by vendor', user, active: 'vendors', content,
       meta: pageMeta(req, {
         path: '/vendors',
-        description: 'AWS, Cisco and Google Cloud certification tracks — kept separate from the Microsoft catalog, with lessons, labs and exam-style questions.',
+        description: 'Every certification track in the CertForge library, grouped by vendor — Microsoft, AWS, Google Cloud, Cisco, CompTIA, Oracle, SAP, Salesforce, ServiceNow, PeopleCert, Red Hat, Kubernetes, HashiCorp, Snowflake and Databricks.',
       }),
     }));
   });
