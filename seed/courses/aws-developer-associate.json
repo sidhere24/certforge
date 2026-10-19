@@ -24,45 +24,43 @@
           "content": "**What this is and why it matters:** Production AWS applications rarely run as a single happy-path call. Requests must be validated at the edge, work is handed between services with queues and events, calls fail and must be retried safely, and streams of data arrive from thousands of producers. The exam tests whether you can pick the right pattern - and the right AWS service - for each of those situations.\n\n**Decision rules a candidate must hold:**\n- **Patterns:** choreography = services react to published events with no central coordinator; orchestration = one service drives the workflow. Microservices trade one deployable for independent deployment and failure isolation; a monolith is simplest to start and hardest to scale in pieces.\n- **State:** a stateless tier lets any instance serve any request, so instances can be added or removed freely. State that must survive belongs in a managed store (DynamoDB, ElastiCache), not on the server.\n- **Coupling:** a queue between producer and worker is loose coupling - each side fails and scales independently. Direct synchronous calls are tight coupling: fast, but one slow dependency can cascade through the chain.\n- **Sync vs async:** synchronous callers wait for the response; asynchronous callers continue and get the result later (queue, callback, or poll). Ordering and delivery guarantees come from the transport: SQS FIFO orders within a message group, Kinesis orders per partition key, SQS standard and SNS are at-least-once and unordered.\n- **Resilience in code:** retry throttles and timeouts with exponential backoff and jitter; wrap third-party calls in a circuit breaker so a dead dependency fails fast instead of exhausting workers; make handlers idempotent because SQS and SNS deliver at least once.\n- **APIs:** validate at the API layer (API Gateway request validation) so malformed input returns 400 before the backend runs, and use integration responses to map backend output to the status codes clients expect.\n- **Messaging and streaming:** SNS fans out copies, SQS is a work queue with competing consumers, and one SNS topic with one SQS queue per consumer gives independent processing. Kinesis Data Streams keeps ordered, replayable records per partition key for clickstreams.\n- **SDK and tooling:** let the default credential provider chain resolve role credentials - never embed long-term keys; unit-test functions locally with `sam local invoke`; Amazon Q Developer explains and writes code in the IDE.\n- **Event-driven glue:** EventBridge rules match event patterns (source, detail-type) and route to targets such as Lambda, SQS, or Step Functions, so producers never know who consumes their events.\n\n**Worked example:** An order service validates input at API Gateway (400 for bad payloads), publishes OrderCreated to an EventBridge rule that targets a Lambda, and writes the job to SQS. The worker records the message ID before charging the card, so redelivery is a no-op. Calls to the third-party payment API use backoff with jitter and a circuit breaker, so an outage fails fast instead of hanging every request.\n\n**Exam traps:**\n- Confusing choreography (event reactions) with orchestration (a central coordinator).\n- Picking a shared SQS queue when every consumer needs its own copy - fanout means SNS.\n- Retrying immediately on throttling, which amplifies the storm, or assuming synchronous calls are automatically ordered.\n- Choosing an FIFO queue where replay is required: FIFO consumers remove messages, Kinesis retains them.\n- Keeping session state in the container or embedding access keys in code instead of assuming a role.",
           "questions": [
             {
-              "prompt": "Services in an order-processing system coordinate by reacting to events each one publishes, with no central coordinator. Which architectural pattern is this?",
+              "prompt": "An order-processing team has each AWS service publish an event when its work finishes, while other services subscribe and react independently. No service directs the sequence. Which architectural pattern best describes the design?",
               "options": [
-                "Layered architecture",
-                "Event sourcing",
-                "Choreography",
-                "Orchestration"
+                "Layered architecture separating interface and logic",
+                "Event sourcing of persisted state changes",
+                "Choreography through decentralized event reactions",
+                "Orchestration driven by a central coordinator"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Choreography lets each service react to published events without a central coordinator; orchestration puts one service in charge of driving the workflow.",
+              "explanation": "Choreography coordinates services through decentralized event subscriptions: each participant reacts when another publishes an event, without a central workflow controller. Event sourcing instead reconstructs state from an event history, while orchestration uses a central director.",
               "optionReasons": [
-                "Wrong: layered architecture is a code structure, not coordination.",
-                "Wrong: event sourcing stores state as a sequence of events.",
-                "Correct: services react to events with no central coordinator.",
-                "Wrong: orchestration centralizes the workflow in one coordinator."
-              ],
-              "source": "AWS exam guide - DVA-C02 skill 1.1.1"
+                "Wrong: Layered architecture separates code responsibilities; it does not define decentralized event coordination.",
+                "Wrong: Event sourcing reconstructs state from an event history, which differs from services reacting to events.",
+                "Correct: Choreography uses decentralized event reactions, so no central service directly controls the workflow.",
+                "Wrong: Orchestration relies on a central coordinator to sequence the workflow among participating services."
+              ]
             },
             {
-              "prompt": "A load-balanced web tier stores no per-user session data on its servers, so any instance can serve any request. How is this tier classified?",
+              "prompt": "A web application runs behind an AWS load balancer, and its instances keep no per-user session data locally. Requests may reach any instance without relying on sticky sessions. How should this web tier be classified?",
               "options": [
-                "Strongly consistent",
-                "Idempotent",
-                "Stateless",
-                "Tightly coupled"
+                "Strongly consistent read behavior",
+                "Idempotent request processing",
+                "Stateless request handling",
+                "Tightly coupled service dependencies"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "With no session state held on the server, any request can be handled by any instance - that is the definition of a stateless tier, which is what makes horizontal scaling simple.",
+              "explanation": "A stateless tier keeps no per-user session state on its instances, so requests can be distributed to any instance. Strong consistency describes read behavior, and idempotency describes repeated operations; neither classifies session storage on the web tier.",
               "optionReasons": [
-                "Wrong: consistency describes read behavior after a write.",
-                "Wrong: idempotent means repeating an operation gives the same result.",
-                "Correct: no server-side session state, so any instance can serve any request.",
-                "Wrong: coupling describes how components depend on each other."
-              ],
-              "source": "AWS Well-Architected Framework - Reliability Pillar"
+                "Wrong: Strong consistency describes how read operations observe writes, not whether session data is stored locally.",
+                "Wrong: Idempotency concerns repeated operations producing the same result, rather than server-side session state.",
+                "Correct: Stateless request handling means no per-user session state is retained on any individual instance.",
+                "Wrong: Tight coupling describes dependencies between components, not the absence of local session data."
+              ]
             },
             {
-              "prompt": "Which statement correctly contrasts synchronous and asynchronous communication between two services?",
+              "prompt": "A checkout service must call a pricing service, and the team is deciding how the caller's execution and the returned result should be coordinated. Which statement correctly contrasts the two communication styles?",
               "options": [
                 "The caller waits for the receiver's reply before continuing",
                 "Both patterns use a persistent TCP connection",
@@ -71,150 +69,142 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "A synchronous caller blocks until the response returns; an asynchronous caller continues immediately and receives the result later through a response, queue, or callback.",
+              "explanation": "A synchronous caller waits for the receiver's response before proceeding, whereas an asynchronous caller continues and receives the result later, such as through a callback. A persistent connection or FIFO guarantee is not inherent to either communication pattern.",
               "optionReasons": [
-                "Wrong: that describes synchronous behavior in both cases.",
-                "Wrong: a persistent connection is unrelated to the pattern difference.",
-                "Correct: the caller proceeds immediately and gets the result later.",
-                "Wrong: ordering guarantees come from the transport, not the pattern."
-              ],
-              "source": "AWS Prescriptive Guidance - integration patterns"
+                "Wrong: A waiting caller describes synchronous behavior rather than a characteristic shared by both patterns.",
+                "Wrong: A persistent connection concerns transport implementation and is not required by either communication pattern.",
+                "Correct: The asynchronous caller proceeds immediately and receives the result later through a response or callback.",
+                "Wrong: FIFO ordering depends on the messaging mechanism and is not inherent to either communication pattern."
+              ]
             },
             {
-              "prompt": "A producer service writes jobs to an Amazon SQS queue instead of calling the worker service directly. What does the producer primarily gain?",
+              "prompt": "A producer service currently invokes a worker service directly. To tolerate failures and independent scaling, it writes job messages to an Amazon SQS queue for workers to consume. What benefit does the producer primarily gain?",
               "options": [
-                "Strong consistency",
-                "Lower compute cost",
-                "Cross-Region replication",
-                "Loose coupling"
+                "Strong consistency across queue consumers",
+                "Lower compute cost through queued processing",
+                "Cross-Region replication of job messages",
+                "Loose coupling from asynchronous messaging"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "A queue decouples producer from worker: each can fail, slow down, or scale without taking the other down. That loose coupling is the main architectural reason for the queue.",
+              "explanation": "A queue primarily provides loose coupling, not strong consistency, lower compute cost, or Cross-Region replication. The producer and worker communicate through messages, so they can fail and scale independently without a direct call.",
               "optionReasons": [
-                "Wrong: consistency describes reads, not how components connect.",
-                "Wrong: adding a queue adds cost rather than guaranteeing savings.",
-                "Wrong: replication moves data across Regions, it does not decouple tiers.",
-                "Correct: producer and worker fail and scale independently."
-              ],
-              "source": "AWS docs - Amazon SQS Developer Guide"
+                "Wrong: Strong consistency concerns read behavior after writes and is not the main benefit of using an SQS queue.",
+                "Wrong: Queued processing does not inherently reduce compute costs, because consumers still require resources to perform the work.",
+                "Wrong: Cross-Region replication copies data between Regions and does not decouple the producer from workers.",
+                "Correct: Loose coupling lets the producer publish messages while workers consume, fail, and scale independently."
+              ]
             },
             {
-              "prompt": "Code calls an AWS API with the SDK and receives intermittent throttling errors. Which retry strategy recovers fastest without causing a retry storm?",
+              "prompt": "An AWS SDK call is rejected intermittently with throttling errors. The application must recover quickly while many callers are active and should avoid sending retries together in a burst. Which retry strategy is most appropriate?",
               "options": [
-                "One retry after a ten-minute wait",
-                "Fixed one-second delay between retries",
-                "Exponential backoff with full jitter",
-                "Three immediate retries in a row"
+                "A single retry after waiting a full ten minutes",
+                "A fixed one-second delay between each retry attempt",
+                "Exponential backoff with full jitter for clients",
+                "Three immediate retries issued one after another"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Exponential backoff grows the wait after each failure and full jitter randomizes it, so callers drain the throttle window without retrying in lockstep.",
+              "explanation": "Exponential backoff increases the delay after successive failures, while full jitter randomizes each delay. This reduces synchronized retries and helps requests recover as throttling subsides. Fixed or immediate retries can concentrate traffic and prolong throttling.",
               "optionReasons": [
-                "Wrong: one long wait neither spreads the load nor speeds recovery.",
-                "Wrong: fixed delays keep all clients retrying in lockstep.",
-                "Correct: delays grow and randomize, spreading clients out.",
-                "Wrong: immediate retries hit the throttle limit again at once."
-              ],
-              "source": "AWS docs - AWS SDK Developer Guide: retries and error handling"
+                "Wrong: A single ten-minute delay delays recovery and does not randomize retries across clients experiencing throttling.",
+                "Wrong: A fixed one-second delay causes clients to retry on similar schedules, which can create synchronized bursts.",
+                "Correct: Exponential backoff with full jitter increases and randomizes delays, reducing synchronized retry traffic.",
+                "Wrong: Three immediate retries repeatedly hit the throttling limit and can worsen contention without any backoff."
+              ]
             },
             {
-              "prompt": "Requirement: malformed requests must return HTTP 400 with a validation error body before any backend service runs. Where should validation be enforced?",
+              "prompt": "An application team must reject malformed API calls with an HTTP 400 validation response before traffic reaches its backend. The service uses API Gateway, and validation must occur without relying on backend processing. Where should the developer enforce this requirement?",
               "options": [
-                "Inside the IAM authorization policy",
-                "As a check constraint in the backend database",
-                "In a CloudFront cache-control policy",
+                "An IAM authorization policy",
+                "A database check constraint",
+                "A CloudFront cache-control policy",
                 "API Gateway request validation"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "API Gateway can validate request parameters and bodies and reject bad requests with a 400 before the integration ever invokes the backend.",
+              "explanation": "API Gateway request validation checks request parameters and, when configured, the request body. It can reject malformed input with HTTP 400 before invoking the integration. IAM controls access, while database constraints run after the backend is called.",
               "optionReasons": [
-                "Wrong: IAM policy checks identity, not the shape of the request.",
-                "Wrong: the backend would already have been invoked by then.",
-                "Wrong: cache policies control caching, not payload validation.",
-                "Correct: the gateway rejects invalid requests before the integration runs."
-              ],
-              "source": "AWS docs - Validating request parameters with API Gateway"
+                "Wrong: IAM policies evaluate permissions and identity context; they do not validate request parameters or body structure.",
+                "Wrong: A database check constraint can reject invalid stored data, but the request has already reached the backend.",
+                "Wrong: A CloudFront cache-control policy controls cache behavior, not request validation before integration invocation.",
+                "Correct: API Gateway request validation rejects invalid requests with HTTP 400 before invoking the backend integration."
+              ]
             },
             {
-              "prompt": "Which tool runs a single Lambda function's handler locally with a sample event before anything is deployed?",
+              "prompt": "A developer is preparing a Lambda function and wants to run its handler locally with a sample event before any AWS deployment. The test must use the AWS SAM tooling available in the development workflow. Which command should the developer run?",
               "options": [
-                "Amazon CodeArtifact registry",
-                "CloudFormation drift status detection",
-                "AWS SAM CLI: sam local invoke",
-                "CloudWatch Logs Insights query"
+                "Amazon CodeArtifact package repository",
+                "CloudFormation stack drift analysis",
+                "AWS SAM CLI: sam local invoke command",
+                "CloudWatch Logs Insights event search"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "sam local invoke packages the function and runs its handler in a local container with a test event, so unit tests run before any deployment.",
+              "explanation": "The AWS SAM command sam local invoke packages the function and runs its handler locally with a supplied event, enabling tests before deployment. CodeArtifact stores packages, CloudFormation drift detection compares stacks, and Logs Insights searches existing logs.",
               "optionReasons": [
-                "Wrong: CodeArtifact stores packages, it does not execute functions.",
-                "Wrong: drift detection compares deployed stacks, not code behavior.",
-                "Correct: sam local invoke runs the handler locally with a test event.",
-                "Wrong: Logs Insights queries past logs, it does not run code."
-              ],
-              "source": "AWS docs - sam local invoke (AWS SAM CLI)"
+                "Wrong: CodeArtifact stores and shares packages, but it does not provide a local runtime for Lambda handlers.",
+                "Wrong: CloudFormation drift detection compares deployed resources with stack templates; it does not execute handlers.",
+                "Correct: sam local invoke runs the Lambda handler locally with a supplied event before deployment to AWS.",
+                "Wrong: CloudWatch Logs Insights searches existing log data; it does not execute a Lambda handler locally."
+              ]
             },
             {
-              "prompt": "A worker receives an SQS message and crashes before calling DeleteMessage. What happens to that message?",
+              "prompt": "A background worker reads an order event from an Amazon SQS queue, then crashes before it can delete the message. The queue uses its standard visibility and retention settings. What will happen to the unprocessed message after the worker fails?",
               "options": [
                 "It moves automatically to a dead-letter queue",
                 "It is discarded when the retention period expires",
-                "It reappears after the visibility timeout",
-                "It remains invisible until an administrator purges it"
+                "It is redelivered after the visibility timeout",
+                "It remains hidden until an administrator purges it"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "A received message is hidden only for the visibility timeout. If it is never deleted, the timeout expires, the message becomes visible again, and another consumer receives it.",
+              "explanation": "In Amazon SQS, a received message is hidden for its visibility timeout. If the worker crashes before DeleteMessage, the message becomes available for another receive after that timeout. A redrive policy, not the crash, controls movement to a dead-letter queue.",
               "optionReasons": [
-                "Wrong: a dead-letter queue requires a redrive policy after maximum receives.",
-                "Wrong: retention only expires after days of the message sitting unread.",
-                "Correct: an undeleted message becomes visible again and is redelivered.",
-                "Wrong: invisibility lasts minutes, not until a manual purge."
-              ],
-              "source": "AWS docs - Amazon SQS visibility timeout"
+                "Wrong: A dead-letter queue receives messages only when a redrive policy moves them after the configured receive limit.",
+                "Wrong: The retention period applies to messages that remain in the queue; it does not govern a failed receive.",
+                "Correct: Without DeleteMessage, the message becomes visible after its visibility timeout and can be received again.",
+                "Wrong: The visibility timeout ends without administrator action, and the message returns to the available state."
+              ]
             },
             {
-              "prompt": "Every consumer must receive its own copy of each order-created event. Which wiring provides that?",
+              "prompt": "An order-processing service publishes one event whenever an order is created. Each of three independent consumer services must receive its own copy and process at its own pace. Which architecture provides that delivery pattern without making consumers compete for messages?",
               "options": [
-                "Sequential HTTP calls to each consumer service",
-                "A single SQS queue shared by all consumers",
-                "One SNS topic, one SQS queue per consumer",
-                "A shared S3 object each consumer polls"
+                "Sequential HTTP calls to each consumer",
+                "One shared SQS queue for all consumers",
+                "SNS topic plus one SQS queue per consumer",
+                "A shared S3 object polled by each consumer"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "SNS delivers a copy of each published message to every subscription, so per-consumer SQS queues each get the full stream and process independently.",
+              "explanation": "SNS fans out each published event to every subscribed endpoint. With one SQS queue per consumer, each queue receives a copy and consumers process independently. A shared SQS queue distributes messages among competing consumers, while a shared S3 object provides one copy of the data.",
               "optionReasons": [
-                "Wrong: direct calls couple the producer to every consumer.",
-                "Wrong: consumers of a shared queue compete - each message goes once.",
-                "Correct: SNS sends a copy to every subscription's queue.",
-                "Wrong: polling a shared object does not create per-consumer copies."
-              ],
-              "source": "AWS docs - Message fanout with Amazon SNS and Amazon SQS"
+                "Wrong: Sequential HTTP calls couple the producer to each consumer and make failures or latency affect the others.",
+                "Wrong: Consumers sharing one SQS queue compete for messages, so a copy goes to one consumer rather than each one.",
+                "Correct: SNS sends a copy of each published event to every subscribed queue, letting each consumer process it.",
+                "Wrong: A shared S3 object provides one copy of the data; polling it does not create independent event deliveries."
+              ]
             },
             {
-              "prompt": "A Lambda function calls Amazon SQS with the AWS SDK. How should the SDK obtain credentials?",
+              "prompt": "A Lambda function uses the AWS SDK to send a message to Amazon SQS. The function has an execution role with the required permissions, and developers do not want to store access keys in the code or deployment package. How should the SDK obtain credentials?",
               "options": [
-                "From an IAM user created for the function",
-                "From a presigned URL in the event payload",
-                "From the default credential provider chain",
-                "From access keys in the deployment package"
+                "Credentials from an IAM user created for the function",
+                "Credentials from a presigned URL in the event payload",
+                "The AWS SDK default credential provider chain",
+                "Credentials from access keys in the deployment package"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "The SDK's default credential provider chain resolves the Lambda execution role's temporary credentials automatically - no keys or explicit configuration in the code.",
+              "explanation": "The AWS SDK default credential provider chain resolves a Lambda function's temporary credentials from its execution role, so access keys are not needed in code or the deployment package. IAM users, presigned URLs, and packaged keys do not provide this role-based flow.",
               "optionReasons": [
-                "Wrong: workloads use roles; IAM users are for human principals.",
-                "Wrong: presigned URLs authorize a single request, not SDK calls.",
-                "Correct: the chain resolves the function role's credentials automatically.",
-                "Wrong: bundled keys are long-term secrets and an anti-pattern."
-              ],
-              "source": "AWS docs - Configuring credentials in the AWS SDKs"
+                "Wrong: An IAM user is not the preferred principal for a Lambda function; the function should use its execution role.",
+                "Wrong: A presigned URL authorizes a particular request and does not supply the credentials used by the SDK.",
+                "Correct: The default provider chain resolves temporary credentials from the Lambda execution role without embedded keys.",
+                "Wrong: Packaging access keys creates long-lived secret management risk and is not the recommended authentication method."
+              ]
             },
             {
-              "prompt": "Requirement: keep clickstream records for 24 hours so consumers can reprocess old data, ordered per customer. Which service fits?",
+              "prompt": "A retail application must keep clickstream records for 24 hours so downstream consumers can reprocess recent activity. Records for each customer must remain ordered, and multiple consumers may need to read the same event history. Which AWS service is the best fit?",
               "options": [
                 "SQS FIFO queue with message group IDs",
                 "EventBridge bus with partner event patterns",
@@ -223,36 +213,34 @@
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Kinesis Data Streams retains records for 24 hours by default and a partition key keeps each customer's records ordered, so consumers can replay history - FIFO messages are removed once consumed.",
+              "explanation": "Kinesis Data Streams retains records for 24 hours by default. A customer partition key preserves ordering within a shard, and consumers can replay retained records. An SQS FIFO queue is a work queue, not a replayable event log.",
               "optionReasons": [
-                "Wrong: FIFO messages are deleted once consumed, so there is no replay.",
-                "Wrong: EventBridge routes events but keeps no consumer-readable 24-hour log.",
-                "Correct: partition keys order per customer and retention allows replay.",
-                "Wrong: MQ topics do not retain an ordered, replayable log per key."
-              ],
-              "source": "AWS docs - Amazon Kinesis Data Streams retention and replay"
+                "Wrong: FIFO ordering applies to queued work, but processed messages are removed; it does not provide the required 24-hour replay log.",
+                "Wrong: EventBridge routes matching events, but it is not a consumer-readable, 24-hour ordered log for replaying each customer's stream.",
+                "Correct: Kinesis Data Streams retains records for 24 hours by default, and keying by customer preserves ordering for replay by consumers.",
+                "Wrong: Amazon MQ durable subscriptions deliver messages, but they do not create a customer-keyed, ordered 24-hour record that consumers can replay."
+              ]
             },
             {
-              "prompt": "A developer highlights an unfamiliar Lambda function and asks Amazon Q Developer in the IDE to describe what it does. Which capability is being used?",
+              "prompt": "During a code review, a developer highlights an unfamiliar AWS Lambda function in the IDE and asks Amazon Q Developer to describe its behavior. The developer wants an explanation of the implementation, not a change to the function or an AWS operations report. Which capability is being used?",
               "options": [
-                "Infrastructure drift monitoring",
-                "Cost anomaly detection",
-                "Automated runtime patching",
-                "Code explanation in the IDE"
+                "Monitoring deployed infrastructure for configuration drift",
+                "Detection and analysis of unexpected AWS cost anomalies",
+                "Automated runtime patching for deployed application code",
+                "Code explanation in the IDE using Amazon Q Developer"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Amazon Q Developer explains and generates code inline in the IDE, which is exactly the assistance the developer asked for.",
+              "explanation": "Amazon Q Developer can explain unfamiliar code directly in the IDE, including the behavior of the highlighted Lambda function. The request is for code understanding, not for monitoring infrastructure, analyzing costs, or applying runtime patches, so the selected capability is code explanation.",
               "optionReasons": [
-                "Wrong: drift monitoring compares deployed infrastructure.",
-                "Wrong: cost anomaly detection belongs to Cost Explorer.",
-                "Wrong: patching is a maintenance feature, not Q Developer.",
-                "Correct: Q Developer explains and writes code in the IDE."
-              ],
-              "source": "AWS docs - Amazon Q Developer in the IDE"
+                "Wrong: Infrastructure drift monitoring compares deployment baselines; it does not explain source code or a Lambda function's behavior.",
+                "Wrong: Cost anomaly detection analyzes spending data for unusual changes; it does not interpret code or describe what a highlighted function does.",
+                "Wrong: Automated runtime patching changes deployed software after issues are identified; it does not provide the requested explanation of code behavior.",
+                "Correct: Amazon Q Developer can explain code in the IDE, directly addressing the request to describe the unfamiliar Lambda function."
+              ]
             },
             {
-              "prompt": "Partners post custom events to AWS; a Lambda must run only for events with detail-type 'Partner Created'. Which design decouples them?",
+              "prompt": "Partner teams publish custom events to AWS, and the application team wants them decoupled from consumers. A Lambda function should run for events whose detail-type is 'Partner Created'. The solution needs event-pattern filtering without requiring partners to call a function endpoint. Which design meets these requirements?",
               "options": [
                 "A CloudWatch Logs subscription to partner logs",
                 "The partner's service calling the function URL",
@@ -261,71 +249,67 @@
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "An EventBridge rule filters on detail-type in its event pattern and invokes the Lambda only for matching events, so partners publish without knowing any consumers.",
+              "explanation": "An EventBridge rule can match detail-type against Partner Created and target the Lambda function. Partners publish custom events without knowing the function endpoint, while EventBridge performs the filtering. CloudWatch Logs, function URLs, and S3 notifications do not provide the required event-pattern routing.",
               "optionReasons": [
-                "Wrong: partner logs are not the event channel described here.",
-                "Wrong: direct calls couple every partner to your function.",
-                "Wrong: S3 notifications fire only for bucket activity.",
-                "Correct: the rule filters detail-type and invokes the Lambda."
-              ],
-              "source": "AWS docs - Amazon EventBridge rules and targets"
+                "Wrong: CloudWatch Logs subscriptions forward selected log events, not custom partner events, and they do not filter EventBridge detail-type values.",
+                "Wrong: A function URL requires each partner to call the target directly, coupling partners to the function instead of decoupling event publication.",
+                "Wrong: S3 bucket notifications run for supported S3 object events, so they do not filter or route custom partner events by detail-type.",
+                "Correct: An EventBridge rule matches the Partner Created detail-type and invokes the Lambda target without coupling publishers to it."
+              ]
             },
             {
-              "prompt": "A third-party payments API has been failing for 30 minutes. Which pattern stops calling it during the outage and resumes probing on its own?",
+              "prompt": "A checkout service calls a third-party payments API that has been failing for 30 minutes. The team wants calls to stop while the dependency is unhealthy and recovery to occur without manual intervention. Which resilience pattern should the application implement to suspend requests and later probe the API for recovery?",
               "options": [
-                "Fixed-rate limiter",
-                "Exponential backoff",
-                "Response caching",
-                "Circuit breaker"
+                "Fixed-rate request limiter",
+                "Exponential backoff between retry attempts",
+                "Response caching for repeated requests",
+                "Circuit breaker with recovery probes"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "After repeated failures a circuit breaker opens and calls fail fast locally; a timer then lets a probe request through to test recovery and closes the circuit when the service responds.",
+              "explanation": "A circuit breaker opens after repeated failures, causing calls to fail fast while the third-party API is unavailable. A timed probe can later test recovery, and a successful response closes the circuit. Exponential backoff slows retries but still sends requests during the outage.",
               "optionReasons": [
-                "Wrong: a limiter caps the rate but keeps sending into the outage.",
-                "Wrong: backoff still calls the failing service, only slower.",
-                "Wrong: caching serves stored data but does not schedule recovery probes.",
-                "Correct: the breaker opens on failure and probes periodically to recover."
-              ],
-              "source": "AWS exam guide - DVA-C02 skill 1.1.13"
+                "Wrong: A fixed-rate limiter controls request frequency but continues sending calls to the failing API, so it does not stop calls during the outage.",
+                "Wrong: Exponential backoff increases delays between attempts, but it still sends requests to the failing API rather than isolating it.",
+                "Wrong: Response caching can reuse stored responses, but it does not stop outbound calls or arrange recovery probes against the failing service.",
+                "Correct: A circuit breaker opens after failures, fails calls fast locally, and permits timed recovery probes to determine when service returns."
+              ]
             },
             {
-              "prompt": "A queue delivers each message at least once and the handler charges a customer card. What makes the charge safe to run again?",
+              "prompt": "A background queue delivers each message at least once. The handler charges a customer card, and the team knows the same event can be delivered again after a timeout or failed acknowledgment. What design makes it safe to process the redelivered message without applying the charge a second time?",
               "options": [
-                "Set maximum receives to one on the queue",
-                "Raise the visibility timeout to one hour",
-                "Route the charge through an SQS FIFO queue",
-                "Deduplicate with stored message IDs"
+                "Set the queue's maximum receive count to one",
+                "Raise the queue visibility timeout to one hour",
+                "Route card charges through an SQS FIFO message queue",
+                "Deduplicate redeliveries using stored message IDs"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "At-least-once delivery means handlers must be idempotent: persist the message ID (or an idempotency key) and skip anything already processed, so redelivery becomes a no-op.",
+              "explanation": "At-least-once delivery can present the same message more than once, so a card charge handler must be idempotent. Store the message ID or an idempotency key before charging and skip a previously processed ID on redelivery. Queue settings or FIFO ordering do not provide that application-level guarantee.",
               "optionReasons": [
-                "Wrong: capping receives discards work without preventing duplicates.",
-                "Wrong: a longer timeout only delays redelivery; charges can still repeat.",
-                "Wrong: FIFO dedupe covers producer sends within minutes, not redeliveries.",
-                "Correct: recorded processed IDs make re-delivery a no-op."
-              ],
-              "source": "AWS docs - Amazon SQS message delivery semantics"
+                "Wrong: Setting the maximum receive count to one can discard unprocessed work after a failure; it does not prevent duplicate card charges.",
+                "Wrong: A longer visibility timeout delays redelivery of an unacknowledged message, but it does not make the payment operation idempotent.",
+                "Wrong: SQS FIFO deduplicates producer sends within its deduplication interval, not repeated delivery of a message already handled by a consumer.",
+                "Correct: Stored message IDs let the handler recognize a redelivery and skip charging again, making the card operation idempotent."
+              ]
             },
             {
-              "prompt": "A non-proxy API integration returns HTTP 200 with an error marker in the body; clients need HTTP 500 instead. Which feature maps it?",
+              "prompt": "An application invokes a non-proxy API Gateway integration. The backend returns HTTP 200, but its body contains an error marker that clients expect to receive as HTTP 500. Which API Gateway feature should the developer configure to change the client-facing status code?",
               "options": [
-                "Lambda authorizer rejection",
-                "Request parameter validation rules",
-                "A custom gateway response for 5XX failures",
-                "API Gateway integration response mapping"
+                "Reject access using a Lambda authorizer response",
+                "Validate request parameters with API Gateway validation rules",
+                "Configure a custom API Gateway response for 5XX failures",
+                "Configure API Gateway integration response mapping"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "Integration responses match backend output and map it to a different status code before it reaches the client; gateway responses only cover errors generated by the gateway itself.",
+              "explanation": "Integration response mapping can change a backend's HTTP 200 result to HTTP 500 when the payload contains an error marker. Custom gateway responses handle errors generated by API Gateway, not successful backend responses containing an error body.",
               "optionReasons": [
-                "Wrong: authorizers decide access, not response formatting.",
-                "Wrong: validation acts on the request, before the integration runs.",
-                "Wrong: gateway responses cover gateway-generated errors, not integration payloads.",
-                "Correct: integration responses map backend output to a new status code."
-              ],
-              "source": "AWS docs - API Gateway integration responses"
+                "Wrong: A Lambda authorizer controls access to the API and can reject a request before the backend integration runs.",
+                "Wrong: Request parameter validation checks incoming request data before invocation and does not remap backend responses.",
+                "Wrong: A custom 5XX gateway response handles API Gateway-generated errors, not an error marker in an HTTP 200 response.",
+                "Correct: Integration response mapping transforms a backend result, allowing HTTP 200 to become HTTP 500 for the client."
+              ]
             }
           ]
         },
@@ -968,121 +952,115 @@
           "content": "**What this is and why it matters:** Almost every application scenario starts with a caller: a customer, an internal service, or a third party. The exam rewards candidates who can name the right identity construct, know how requests to AWS are signed, and know where each kind of authorization is actually enforced.\n\n**Decision rules a candidate must hold:**\n- **Name the caller:** application customers get a **Cognito user pool** (sign-up, sign-in, JWTs). Workforce single sign-on across accounts is **IAM Identity Center** with SAML or OIDC federation. Workloads (EC2, Lambda, ECS) use **IAM roles** - instance profiles and execution roles, never embedded keys. A public identity (Google, Facebook, sign-in with Apple) that also needs AWS credentials is handled by a **Cognito identity pool**, which trades the federated identity for temporary STS credentials.\n- **Programmatic access:** SDK and CLI calls are signed with **SigV4**, and credentials come from the default provider chain (environment, shared config, instance profile, execution role). **STS AssumeRole** returns temporary credentials - access key, secret key, and session token - valid for the session duration.\n- **Bearer tokens:** after sign-in, the user pool issues JWTs (ID, access, and refresh tokens). APIs verify the signature and claims locally against the pool's published JWKS keys - no per-request round trip to Cognito. Fine-grained authorization rides on token claims and OAuth scopes, enforced at the API layer (for example, an HTTP API JWT authorizer requiring the 'admin.write' scope on a route).\n- **Policies:** identity policies grant; resource policies can grant cross-account access, but the caller still needs an identity policy allowing the action. An **explicit deny always wins** in the evaluation logic; SCPs and permission boundaries only restrict, they never grant. For least privilege, generate a policy from observed CloudTrail activity with IAM Access Analyzer policy generation.\n- **Application-level authorization:** IAM is account-scoped and cannot express per-customer record ownership. That check belongs in application code, comparing the verified token's claims against the requested record.\n- **Cross-service and third-party:** microservices authenticate to each other by assuming roles (cross-account via trust policies), not by passing a user's JWT around. Third-party access adds an **ExternalId** to the trust policy, so a partner role that serves many customers cannot be tricked into acting for the wrong one (confused deputy).\n\n**Worked example:** A web app signs customers in with a Cognito user pool. An HTTP API validates the JWT against the pool's JWKS keys and requires the admin.write scope on /admin routes. The backend Lambda's execution role reads DynamoDB. A batch worker in another account assumes a role through STS with an ExternalId, and its policy was generated by Access Analyzer from actual CloudTrail calls. Tenant ownership of each record is checked in code.\n\n**Exam traps:**\n- Confusing user pools (they authenticate users) with identity pools (they federate identities into AWS credentials).\n- Passing a user's JWT to another service and calling it service-to-service authentication.\n- Believing an explicit allow beats an explicit deny, or that SCPs grant permissions.\n- Verifying tokens by calling the user pool on every request.\n- Using IAM users with access keys for EC2 or Lambda workloads.\n- Expecting IAM policies to enforce per-record, per-tenant ownership.",
           "questions": [
             {
-              "prompt": "An application on an EC2 instance needs AWS CLI access with no long-term secrets. What is the recommended setup?",
+              "prompt": "A development team must give an existing EC2 application access to AWS APIs without storing long-lived credentials on the host. The team wants AWS to deliver rotated temporary credentials to the instance. Which setup should it implement?",
               "options": [
-                "Create an IAM user for each instance",
-                "Store access keys in an environment file",
-                "Enable keys for the root account user",
-                "Attach an IAM role via instance profile"
+                "Create a separate IAM user for each EC2 instance",
+                "Store shared access keys in an environment file",
+                "Enable access keys for the account root user",
+                "Attach an IAM role through an EC2 instance profile"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "An instance profile supplies the instance with rotating temporary credentials automatically, so no long-lived secret is ever stored on the host.",
+              "explanation": "An IAM role attached through an instance profile lets EC2 retrieve temporary credentials from AWS and pass them to the CLI. This avoids long-lived keys on the host, while IAM policies still control the permitted actions.",
               "optionReasons": [
-                "Wrong: per-instance users multiply credentials that must be rotated.",
-                "Wrong: environment files leave long-term secrets on disk.",
-                "Wrong: root keys are unrestricted and violate best practice.",
-                "Correct: the instance profile supplies rotating temporary credentials."
-              ],
-              "source": "AWS docs - IAM roles for EC2 (instance profiles)"
+                "Wrong: An IAM user for every instance creates separate long-lived credentials that the team must store, rotate, and govern.",
+                "Wrong: An environment file places long-lived access keys on disk, exposing them to anyone or any process that can read it.",
+                "Wrong: Root account access keys are broad and contrary to AWS guidance to use temporary, least-privilege credentials for workloads.",
+                "Correct: An IAM role with an instance profile supplies temporary credentials that EC2 can use with the CLI."
+              ]
             },
             {
-              "prompt": "Which mechanism authenticates and integrity-protects the requests an application sends to AWS service APIs?",
+              "prompt": "A backend service sends requests to several AWS service APIs. Security reviewers require each request to be authenticated with the caller's AWS credentials and to have tamper detection for its contents. Which mechanism provides both properties?",
               "options": [
-                "IAM policy evaluation logic",
-                "AWS Signature Version 4 (SigV4)",
+                "IAM authorization policy evaluation",
+                "AWS Signature Version 4 (SigV4) request signing",
                 "OAuth 2.0 authorization code flow",
-                "TLS mutual certificate authentication"
+                "Mutual TLS client certificate authentication"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "SigV4 signs every AWS API request with the caller's credentials, proving identity and protecting the request's integrity; TLS only secures the transport.",
+              "explanation": "AWS Signature Version 4 (SigV4) signs each AWS API request using credentials derived from the caller's identity, allowing the service to authenticate the caller and detect changes to the signed request. TLS may protect transport confidentiality, but it does not provide AWS request signing.",
               "optionReasons": [
-                "Wrong: policy evaluation runs after authentication, per request.",
-                "Correct: SigV4 signs each request with the caller's credentials.",
-                "Wrong: OAuth flows delegate authorization, they do not sign AWS calls.",
-                "Wrong: TLS secures the channel, not the API identity."
-              ],
-              "source": "AWS docs - Signature Version 4 signing process"
+                "Wrong: IAM policy evaluation determines authorization after request authentication and does not sign or integrity-protect API calls.",
+                "Correct: AWS Signature Version 4 (SigV4) signs each API request with the caller's credentials and protects request integrity.",
+                "Wrong: The OAuth 2.0 authorization code flow delegates end-user authorization but does not sign requests sent to AWS APIs.",
+                "Wrong: Mutual TLS authenticates endpoints and protects transport, but it does not provide AWS API request signing or integrity."
+              ]
             },
             {
-              "prompt": "A web and mobile app needs end-user sign-up, sign-in, and password recovery managed by AWS. Which service?",
+              "prompt": "A web and mobile product needs customer accounts with registration, sign-in, and password recovery, while the AWS backend should remain focused on business logic. The team wants a managed service that issues tokens for authenticated users. Which service should it use?",
               "options": [
-                "Amazon Cognito user pool",
-                "AWS Secrets Manager",
-                "IAM Identity Center",
-                "Amazon Cognito identity pool"
+                "Amazon Cognito user pool for customer identities",
+                "AWS Secrets Manager for storing application secrets",
+                "IAM Identity Center for workforce access",
+                "Amazon Cognito identity pool for AWS credentials"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "User pools are the customer-facing authentication directory - they handle sign-up, sign-in, MFA, and recovery, and issue tokens for the app.",
+              "explanation": "An Amazon Cognito user pool is the customer-facing directory for a web or mobile application. It supports end-user registration, sign-in, password recovery, and token issuance, making it the appropriate service for this application-facing authentication flow.",
               "optionReasons": [
-                "Correct: user pools are the customer-facing authentication directory.",
-                "Wrong: Secrets Manager stores secrets, it does not authenticate users.",
-                "Wrong: Identity Center federates workforce users across accounts.",
-                "Wrong: identity pools exchange an identity for AWS credentials."
-              ],
-              "source": "AWS docs - Amazon Cognito user pools"
+                "Correct: An Amazon Cognito user pool manages customer-facing sign-up, sign-in, password recovery, and token issuance.",
+                "Wrong: AWS Secrets Manager stores and retrieves secrets, but it does not provide user registration, sign-in, or recovery flows.",
+                "Wrong: IAM Identity Center provides workforce identity and access management for AWS organizations and applications.",
+                "Wrong: An Amazon Cognito identity pool exchanges authenticated identities for AWS credentials rather than managing customer accounts."
+              ]
             },
             {
-              "prompt": "After a user pool sign-in, what does the application present to an API on each request to prove who the user is?",
+              "prompt": "After a user signs in through an Amazon Cognito user pool, the application must call its API on later requests. The API needs to identify the user and apply authorization rules. What credential should the application present with each request?",
               "options": [
-                "A JWT access or ID token",
+                "A signed JWT access token or ID token",
                 "An IAM access key pair",
-                "The user pool password itself",
+                "The user's password from the sign-in flow",
                 "An STS session token"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "The pool issues signed JWTs at sign-in; presenting and verifying the token is how the API knows the caller's identity on later requests.",
+              "explanation": "After a user pool sign-in, the service issues signed JWT access tokens or ID tokens. The application presents the appropriate token, and the API verifies its signature and claims to identify the user and enforce authorization for the requested action.",
               "optionReasons": [
-                "Correct: tokens are signed JWTs the API can verify.",
-                "Wrong: access keys are long-term AWS credentials, not user identity.",
-                "Wrong: the password authenticates once at sign-in, not per request.",
-                "Wrong: STS tokens belong to assumed roles, not the signed-in user."
-              ],
-              "source": "AWS docs - Cognito user pool tokens"
+                "Correct: A signed JWT access token or ID token lets the API verify the user's identity and evaluate authorization claims.",
+                "Wrong: An IAM access key pair identifies an AWS IAM principal rather than representing the identity of a signed-in user.",
+                "Wrong: The password is used during sign-in; presenting it on later API requests would expose the user's credential.",
+                "Wrong: An STS session token accompanies temporary AWS role credentials and is not the token issued for a user pool session."
+              ]
             },
             {
-              "prompt": "A Lambda in account A needs to read objects from an S3 bucket in account B. Which design grants the access?",
+              "prompt": "A Lambda function in AWS account A must read objects from an S3 bucket in account B. The architecture team wants the function to obtain temporary cross-account permissions through AWS STS while avoiding shared long-term access keys. Which design should be used?",
               "options": [
-                "A role in B that A assumes via STS",
-                "A bucket policy on B alone",
-                "Shared access keys from a B IAM user",
-                "Copy B's user keys into the function"
+                "A role in B assumed by A through STS",
+                "A bucket policy on the S3 bucket in B",
+                "Shared access keys from an IAM user in B",
+                "Copied user access keys placed in the function"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A's role assumes a role in B whose trust policy allows it; the session then carries B-role permissions, with no shared long-term secrets anywhere.",
+              "explanation": "Account A assumes a role in account B through AWS STS. The role's trust policy permits account A, while its permissions grant the required S3 access. The resulting session supplies temporary credentials without transferring long-term access keys between accounts.",
               "optionReasons": [
-                "Correct: A assumes B's role and acts with its temporary permissions.",
-                "Wrong: the caller also needs an identity policy allowing the action.",
-                "Wrong: shared keys are long-term secrets crossing accounts.",
-                "Wrong: copied keys bypass the trust model and never rotate."
-              ],
-              "source": "AWS docs - Cross-account access using IAM roles"
+                "Correct: Account A assumes a role in account B and receives temporary permissions governed by that role's policies.",
+                "Wrong: A bucket policy grants access to specified principals, but the caller in account A also needs identity-based permission for the action.",
+                "Wrong: Sharing access keys from an IAM user in B creates long-term credentials that must be stored, rotated, and secured.",
+                "Wrong: Copying user access keys into the function creates long-lived secrets and bypasses the intended cross-account role trust model."
+              ]
             },
             {
-              "prompt": "An application calls STS AssumeRole. What does the SDK receive back for use in later calls?",
+              "prompt": "A backend service assumes an IAM role through AWS STS before accessing S3. What credential set does the SDK receive and use in later AWS API calls?",
               "options": [
                 "An OpenID token for the target account",
                 "A refreshed IAM user access key",
-                "The role's permission policy document",
-                "Temporary credentials for the role"
+                "The assumed role's permission policy document",
+                "Temporary security credentials for the assumed role"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "AssumeRole returns an access key, secret key, and session token scoped to the role and valid for the session duration.",
+              "explanation": "STS AssumeRole returns temporary security credentials: an access key, secret key, and session token. The SDK signs later AWS API requests with these credentials, and their permissions come from the assumed role.",
               "optionReasons": [
-                "Wrong: OIDC tokens identify federated users, not role sessions.",
-                "Wrong: roles never hold long-lived access keys.",
-                "Wrong: policies grant permissions; they are not credentials.",
-                "Correct: AssumeRole returns temporary role credentials."
-              ],
-              "source": "AWS docs - AWS STS AssumeRole"
+                "Wrong: An OpenID token carries identity claims; STS returns access key, secret key, and session token for a role session.",
+                "Wrong: IAM users can have long-lived access keys, but AssumeRole issues a separate temporary session for the assumed role.",
+                "Wrong: An IAM policy defines permissions, while STS returns credentials used to request those permissions.",
+                "Correct: AssumeRole returns temporary access key, secret key, and session token credentials for the role session."
+              ]
             },
             {
-              "prompt": "Corporate employees sign in through the company's SAML identity provider and receive one portal for all AWS accounts. Which AWS setup?",
+              "prompt": "Corporate employees authenticate through the company SAML identity provider and need one portal for AWS accounts across the organization. Which service should provide this workforce access?",
               "options": [
                 "Cognito user pool with SAML federation",
                 "IAM users with console passwords per account",
@@ -1091,166 +1069,157 @@
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "IAM Identity Center federates the corporate IdP and brokers one portal with SSO across every account in the organization.",
+              "explanation": "IAM Identity Center supports federation with a corporate SAML identity provider and provides a single sign-on portal with access to multiple AWS accounts in an organization.",
               "optionReasons": [
-                "Wrong: Cognito targets application customers, not workforce SSO.",
-                "Wrong: per-account IAM users defeat the point of single sign-on.",
-                "Correct: Identity Center federates the IdP into one portal across accounts.",
-                "Wrong: directories serve AD workloads, not cross-account SSO."
-              ],
-              "source": "AWS docs - IAM Identity Center (SAML 2.0 federation)"
+                "Wrong: A Cognito user pool is designed for application user identities rather than centralized workforce access across AWS accounts.",
+                "Wrong: Separate IAM users in each account duplicate administration and do not provide a unified single sign-on experience.",
+                "Correct: IAM Identity Center connects the corporate SAML provider to a portal that grants access across AWS accounts.",
+                "Wrong: AWS Directory Service supports directory workloads, but it does not provide the requested federated AWS sign-on portal."
+              ]
             },
             {
-              "prompt": "A mobile app lets users sign in with Google, then obtain temporary AWS credentials to upload directly to S3. Which Cognito component?",
+              "prompt": "A mobile app lets users sign in with Google and then upload objects directly to S3 using temporary AWS credentials. Which Cognito component should exchange the external identity for AWS credentials?",
               "options": [
                 "An IAM user for each Google account",
-                "A Cognito identity pool",
+                "A Cognito identity pool that federates the sign-in",
                 "A resource policy on the S3 bucket",
                 "The user pool app client secret"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Identity pools accept a federated identity (Google, or a user pool token) and return temporary AWS credentials from a mapped IAM role for direct service access.",
+              "explanation": "A Cognito identity pool accepts a federated identity, such as one authenticated through Google, and exchanges it for temporary AWS credentials tied to an IAM role. The app can then access S3 directly.",
               "optionReasons": [
-                "Wrong: external logins do not map to IAM users.",
-                "Correct: identity pools trade a federated identity for AWS credentials.",
-                "Wrong: a bucket policy still needs a principal that holds permissions.",
-                "Wrong: the app client secret authenticates the app, not the AWS caller."
-              ],
-              "source": "AWS docs - Amazon Cognito identity pools (federation)"
+                "Wrong: Google sign-ins do not create IAM users, and creating a user for every external account would be an unsuitable access model.",
+                "Correct: A Cognito identity pool exchanges a federated identity for temporary AWS credentials associated with an IAM role.",
+                "Wrong: An S3 resource policy grants access to principals but does not exchange a Google identity for AWS credentials.",
+                "Wrong: A user pool app client secret identifies the application client and does not provide credentials for the AWS caller."
+              ]
             },
             {
-              "prompt": "An API must validate Cognito JWTs while keeping request latency low. How should verification work?",
+              "prompt": "An API must validate Cognito-issued JWT access tokens while minimizing request latency and avoiding per-request network calls. Which verification approach should the API implement?",
               "options": [
                 "Store each issued token in DynamoDB and look it up",
                 "Call the user pool token endpoint on every request",
-                "Verify locally using Cognito's published JWKS keys",
+                "Verify locally with Cognito's published JWKS keys",
                 "Decrypt the token with a KMS data key"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "The pool publishes JSON web key sets, so the API verifies signatures locally and stays stateless; JWTs are signed, not encrypted.",
+              "explanation": "Cognito publishes JSON Web Key Set keys for token verification. The API can retrieve and cache the keys, then validate signatures and claims locally. JWTs are signed rather than encrypted.",
               "optionReasons": [
-                "Wrong: stateless verification is the entire point of JWTs.",
-                "Wrong: a round trip per request adds latency for nothing.",
-                "Correct: JWKS keys verify tokens without a network call per request.",
-                "Wrong: JWTs are signed, not encrypted; verification uses public keys."
-              ],
-              "source": "AWS docs - Verifying JSON web tokens (JWKS)"
+                "Wrong: A DynamoDB lookup for every token adds storage and latency while losing the stateless validation benefit of JWTs.",
+                "Wrong: Calling the user pool token endpoint per request adds a network round trip and duplicates functions the API can perform locally.",
+                "Correct: Cognito's published JWKS keys allow local signature and claim validation without a network call for each request.",
+                "Wrong: Cognito JWTs are signed, not encrypted, so verification uses public keys from JWKS rather than decryption with KMS."
+              ]
             },
             {
-              "prompt": "An identity policy allows s3:* on all buckets, but an organization policy sets an explicit Deny on deletes. What is the result?",
+              "prompt": "An identity policy permits s3:* for all buckets, while an applicable organization policy includes an explicit Deny for S3 delete actions. What access outcome should the developer expect?",
               "options": [
-                "Deletes are denied; explicit deny always wins",
+                "Deletes are denied because explicit Deny overrides Allow",
                 "The result depends on the evaluation order",
                 "The identity policy wins because it is broader",
-                "The policies merge into full access"
+                "The policies merge into full S3 access"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "IAM evaluation checks explicit denies first: a Deny from any applicable policy overrides every Allow, no matter how broad.",
+              "explanation": "An explicit Deny in any applicable policy overrides an Allow from the identity or resource policy. Therefore, the delete actions remain denied even though the identity policy broadly permits S3 actions.",
               "optionReasons": [
-                "Correct: an explicit deny overrides every allow in evaluation.",
-                "Wrong: evaluation follows a fixed order, not chance.",
-                "Wrong: breadth never overrides an explicit deny.",
-                "Wrong: allows combine, but denies trump them."
-              ],
-              "source": "AWS docs - IAM policy evaluation logic"
+                "Correct: IAM policy evaluation gives an applicable explicit Deny precedence over an Allow, including a broad identity-based Allow.",
+                "Wrong: IAM policy evaluation follows defined logic, so the outcome does not depend on an arbitrary evaluation order.",
+                "Wrong: A broader identity policy does not override an explicit Deny found in another applicable policy.",
+                "Wrong: Allow statements may combine to grant access, but an explicit Deny still prevents the denied S3 delete actions."
+              ]
             },
             {
-              "prompt": "A multi-tenant SaaS backend on Lambda serves records belonging to many customers. How should ownership of a record be enforced?",
+              "prompt": "A multi-tenant SaaS backend runs on Lambda and serves records for many customers. Each request should access only records belonging to the authenticated tenant. Which design best enforces that ownership requirement?",
               "options": [
-                "An S3 bucket policy on the audit bucket",
-                "One IAM policy per customer attached to the function",
-                "Cognito user pool group membership alone",
-                "App code checks the token's tenant claim per request"
+                "Apply an S3 bucket policy to the audit bucket",
+                "Attach a separate IAM policy for every customer to Lambda",
+                "Use Cognito user pool group membership by itself",
+                "Check the token's tenant claim against the record in app code"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Record ownership is per-request data, which only application code can test against the verified token's claims; IAM policies apply to the function, not each caller's data.",
+              "explanation": "Record ownership is request-specific data. The application should verify the incoming token, read its tenant claim, and compare that tenant with the record before access. IAM roles and policies authorize the Lambda function itself; they do not evaluate each caller's tenant ownership.",
               "optionReasons": [
-                "Wrong: a bucket policy governs one bucket, not backend records.",
-                "Wrong: policies apply to the function, not each caller's record.",
-                "Wrong: groups grant coarse roles, not record-level ownership.",
-                "Correct: tenancy is per-request data that only code can test."
-              ],
-              "source": "AWS exam guide - DVA-C02 skill 2.1.7"
+                "Wrong: An S3 bucket policy controls access to the audit bucket, not record ownership in the Lambda backend.",
+                "Wrong: A customer-specific IAM policy still governs the function, not ownership of records requested by each caller.",
+                "Wrong: Cognito groups provide coarse role membership, but they do not express ownership of each backend record.",
+                "Correct: Application code can compare the verified token's tenant claim with the record's tenant on every request."
+              ]
             },
             {
-              "prompt": "A team must write a least-privilege IAM policy for an application with an unknown API footprint. Which approach uses evidence from the account?",
+              "prompt": "A team must create a least-privilege IAM policy for an application whose API usage is not yet fully documented. Which approach derives proposed permissions from activity recorded in the AWS account?",
               "options": [
-                "Copy the AdministratorAccess policy and trim it",
-                "Policy generation from CloudTrail via Access Analyzer",
+                "Begin with AdministratorAccess and remove permissions",
+                "Generate a policy from CloudTrail with Access Analyzer",
                 "Attach the AWS managed PowerUserAccess policy",
-                "Grant wildcard actions across the whole service prefix"
+                "Allow wildcard actions under the service prefix"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "IAM Access Analyzer policy generation reviews the CloudTrail activity of the principal and proposes a policy containing only the actions and resources it actually used.",
+              "explanation": "IAM Access Analyzer policy generation uses CloudTrail activity for the principal to propose permissions based on observed calls. This account evidence supports a least-privilege starting policy. AdministratorAccess or service-wide wildcards instead retain permissions that the evidence does not justify.",
               "optionReasons": [
-                "Wrong: starting from admin keeps privileges you never needed.",
-                "Correct: generation uses real CloudTrail calls as the evidence.",
-                "Wrong: PowerUserAccess is broad by design, not least privilege.",
-                "Wrong: wildcards grant everything in the service, used or not."
-              ],
-              "source": "AWS docs - IAM Access Analyzer policy generation"
+                "Wrong: Starting with AdministratorAccess retains broad access until permissions are removed, so it does not begin least privilege.",
+                "Correct: Access Analyzer policy generation uses recorded CloudTrail activity to propose permissions based on observed access.",
+                "Wrong: PowerUserAccess grants broad access across multiple services and is not a least-privilege starting point.",
+                "Wrong: Wildcard actions permit service operations beyond those supported by the application's recorded activity."
+              ]
             },
             {
-              "prompt": "Microservice A (account X) must call service B (account Y) as its own identity, without user credentials. Which pattern?",
+              "prompt": "Microservice A in AWS account X must call service B in account Y using its service identity rather than an end user's credentials. Which arrangement gives A authorized access to B with temporary credentials?",
               "options": [
-                "Store shared long-term keys in Secrets Manager",
-                "Forward the end user's JWT along to B",
-                "A assumes B's cross-account role with STS",
-                "Embed B's access keys in A's environment"
+                "Store shared long-term credentials in Secrets Manager",
+                "Forward the end user's JWT to service B",
+                "Use STS to assume a cross-account role in B",
+                "Embed B's access key pair in A's environment"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "The service authenticates as itself: A's execution role assumes a role in Y through STS and receives its own temporary credentials, keyed to the service, not the user.",
+              "explanation": "The service should authenticate with its execution role, call STS to assume the role in account Y, and use the returned temporary credentials. This preserves the service identity without forwarding user credentials or creating shared long-term keys for cross-account access.",
               "optionReasons": [
-                "Wrong: rotating storage does not fix the long-term-key model.",
-                "Wrong: the user's token carries user identity, not the service's.",
-                "Correct: STS gives A its own temporary credentials in Y's role.",
-                "Wrong: embedded keys are long-term secrets that never rotate."
-              ],
-              "source": "AWS exam guide - DVA-C02 skill 2.1.8"
+                "Wrong: Secrets Manager can store and rotate credentials, but it does not replace the shared long-term key model.",
+                "Wrong: Forwarding the user's JWT represents the user rather than authenticating microservice A as itself.",
+                "Correct: STS lets A assume B's role and receive temporary credentials for the cross-account service call.",
+                "Wrong: Embedding an access key pair in A creates shared long-term credentials that require operational management."
+              ]
             },
             {
-              "prompt": "A partner SaaS company's role must access your bucket, but their role serves many customers. How do you protect against the confused deputy?",
+              "prompt": "A partner SaaS provider uses one AWS role for many customer integrations and must access resources in your account. Which trust-policy control helps prevent the confused-deputy problem when the partner assumes that role?",
               "options": [
-                "Require an ExternalId in the trust policy",
-                "Encrypt the role ARN with a KMS key",
-                "Allow only the partner's account ID",
-                "Attach a permissions boundary to their role"
+                "Require an ExternalId condition in the trust policy",
+                "Encrypt the role ARN with an AWS KMS key",
+                "Trust only the partner's AWS account ID",
+                "Attach a permissions boundary to the partner role"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "The ExternalId is a shared secret embedded in the AssumeRole request that proves which of the partner's customers initiated the call, so their role cannot be steered into acting for someone else.",
+              "explanation": "Add an ExternalId condition to the trust policy and require the partner to supply the matching value when assuming the role. ExternalId helps distinguish the partner's customer contexts and reduces the confused-deputy risk. An account ID alone does not provide that distinction.",
               "optionReasons": [
-                "Correct: the ExternalId proves which customer initiated the call.",
-                "Wrong: an ARN is an identifier, not a secret.",
-                "Wrong: their account already hides many customers behind it.",
-                "Wrong: boundaries limit their role, not your exposure to it."
-              ],
-              "source": "AWS docs - Third-party access with ExternalId"
+                "Correct: An ExternalId condition helps distinguish customer contexts and reduces the confused-deputy risk for the role.",
+                "Wrong: A KMS key encrypts data and does not create a secret condition for the AssumeRole request.",
+                "Wrong: The partner account ID identifies the account but does not distinguish requests for its different customers.",
+                "Wrong: A permissions boundary limits the partner role's permissions but does not add context to the trust decision."
+              ]
             },
             {
-              "prompt": "An HTTP API's /admin route must accept only Cognito tokens carrying the 'admin.write' scope. Which configuration?",
+              "prompt": "An HTTP API exposes an /admin route that should accept only Cognito tokens carrying the admin.write scope. Which configuration provides built-in token validation and enforces the required scope on that route?",
               "options": [
-                "JWT authorizer with a route-level scope check",
-                "A Lambda authorizer re-querying the pool each request",
-                "An IAM policy attached to each user",
-                "A resource policy limiting source IPs"
+                "Use a JWT authorizer requiring the admin.write scope",
+                "Use a Lambda authorizer that re-queries the user pool",
+                "Attach an IAM policy to every Cognito user",
+                "Filter source IP addresses with a resource policy"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "HTTP API JWT authorizers verify the token and can require specific OAuth scopes per route, which enforces fine-grained authorization without custom code.",
+              "explanation": "An HTTP API JWT authorizer validates the Cognito token and can enforce required OAuth scopes on a route. Configuring the /admin route to require admin.write blocks tokens lacking that scope before integration, without re-querying the user pool or evaluating caller IP addresses.",
               "optionReasons": [
-                "Correct: JWT authorizers can require OAuth scopes per route.",
-                "Wrong: a Lambda authorizer adds cost and latency for a built-in check.",
-                "Wrong: IAM policies gate AWS-signed calls, not user pool JWTs.",
-                "Wrong: IPs do not encode the caller's granted scopes."
-              ],
-              "source": "AWS docs - HTTP API JWT authorizer scopes"
+                "Correct: An HTTP API JWT authorizer can validate the token and require the admin.write scope for the route.",
+                "Wrong: A Lambda authorizer adds application code and a user-pool lookup for a check supported by the built-in authorizer.",
+                "Wrong: IAM policies govern AWS API requests, but they do not evaluate OAuth scopes in Cognito user pool JWTs.",
+                "Wrong: Source IP filtering restricts network locations rather than enforcing the token's admin.write scope."
+              ]
             }
           ]
         },
@@ -1268,7 +1237,7 @@
           "content": "**What this is and why it matters:** Encryption questions on this exam are pattern-matching: who holds the key, which side of the wire does the work, and which permission model makes a key usable. Candidates who learn the patterns find these among the fastest questions on the test.\n\n**Decision rules a candidate must hold:**\n- **In transit vs at rest:** TLS protects data on the network; service-side encryption protects stored data. An Application Load Balancer HTTPS listener terminates TLS at the load balancer - the second hop to targets is encrypted only when the target connection is also configured as HTTPS. Every AWS API call itself travels over TLS.\n- **Certificates:** ACM issues public certificates (free, auto-renewing) for AWS services, and CloudFront certificates must exist in us-east-1. AWS Private CA is hosted private PKI for internal services, and issuance begins from a certificate signing request (CSR). Developers making local SSH key pairs use ssh-keygen and import the public half into EC2.\n- **Server-side vs client-side:** server-side encryption (SSE-S3, SSE-KMS) means the service receives plaintext and encrypts it on the service side; client-side encryption means data is encrypted before it leaves the client, so AWS only ever sees ciphertext - the only pattern in which the provider never sees plaintext.\n- **Keys and envelope encryption:** KMS never returns key material. GenerateDataKey returns a plaintext data key plus an encrypted copy of it; the CMK protects only the data key, and the data key protects gigabytes of data. Store the ENCRYPTED data key alongside the ciphertext and unwrap it with kms:Decrypt at read time. The Encrypt API is for small payloads; DescribeKey returns metadata only.\n- **Cross-account keys:** a customer-managed key belongs to one account. Sharing it requires a key policy in the owning account that allows the second account, plus an identity policy in the caller's account granting the KMS action - both layers must say yes. Key material itself can never be exported or copied.\n- **Rotation and deletion:** symmetric CMKs rotate automatically once a year - new backing key, same key ID, transparent decryption; asymmetric and HMAC keys do not auto-rotate. Deleting a key is asynchronous: after the 7-30 day waiting period, every ciphertext under it is unrecoverable.\n- **Cost:** S3 Bucket Keys collapse the per-object KMS calls of SSE-KMS into one shared data key, sharply cutting KMS request charges.\n\n**Worked example:** A browser encrypts a file with a data key from GenerateDataKey and uploads the ciphertext plus the encrypted data key to S3. The backend unwraps the data key with the CMK at read time. The CMK's key policy names the backend account, the backend role's identity policy grants kms:Decrypt, automatic rotation is enabled, and the team knows that deleting the key would strand every object.\n\n**Exam traps:**\n- Confusing who controls the key in SSE-S3 versus SSE-KMS.\n- Assuming the second hop behind an ALB is encrypted by default.\n- Calling KMS Encrypt on large files instead of using a data key.\n- Expecting asymmetric keys to auto-rotate, or rotation to break old ciphertext.\n- Believing a key ID alone can re-derive a data key.\n- Importing a CloudFront certificate outside us-east-1.",
           "questions": [
             {
-              "prompt": "An object is uploaded to S3 over HTTPS and stored with default encryption. Which statements are correct?",
+              "prompt": "A healthcare provider uploads patient records to an Amazon S3 bucket over HTTPS and relies on the bucket's default server-side encryption. The security team must explain the protections in place and identify which layer does each job. Which statement is accurate?",
               "options": [
                 "TLS protects in transit; S3 encrypts at rest",
                 "S3 encryption covers the upload connection too",
@@ -1277,17 +1246,16 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "TLS secures the connection while the object travels, and S3's server-side encryption protects it once stored - two different layers doing two different jobs.",
+              "explanation": "TLS secures the upload connection while the data travels between the client and Amazon S3. S3 server-side encryption then protects the object at rest. The leading distractor confuses these layers: storage encryption does not secure the network path, and IAM policies govern authorization rather than transport protection.",
               "optionReasons": [
-                "Correct: TLS protects the connection, S3 protects the stored object.",
-                "Wrong: storage-side encryption cannot protect the network path.",
-                "Wrong: default encryption applies whether or not versioning is on.",
-                "Wrong: IAM authorizes the request, TLS protects the bytes."
-              ],
-              "source": "AWS docs - Protecting data with Amazon S3 encryption"
+                "Correct: TLS protects data during transfer, while S3 server-side encryption protects the object after it is stored.",
+                "Wrong: S3 server-side encryption protects stored objects; it does not secure the upload connection before storage.",
+                "Wrong: Default server-side encryption applies to S3 buckets with or without object versioning enabled for new objects.",
+                "Wrong: IAM policies control request authorization, while TLS encrypts data transmitted over the network connection."
+              ]
             },
             {
-              "prompt": "An Application Load Balancer HTTPS listener terminates TLS and forwards to EC2 targets over HTTP. What best describes the protection?",
+              "prompt": "An internal application uses an Application Load Balancer with an HTTPS listener, but its target group sends requests to Amazon EC2 instances over HTTP. The team must document the protection on each network hop before allowing production traffic. What best describes the second hop?",
               "options": [
                 "The second hop is encrypted with a KMS data key",
                 "The load balancer re-encrypts automatically on the second hop",
@@ -1296,17 +1264,16 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "With an HTTP target protocol the second hop runs in plaintext; re-encryption happens only when the target group's protocol is also HTTPS.",
+              "explanation": "TLS is terminated at the Application Load Balancer, and the target group uses HTTP for the second hop, so traffic between the load balancer and EC2 is in plaintext. The leading distractor is inaccurate because re-encryption is configured through the target group's HTTPS protocol rather than occurring automatically.",
               "optionReasons": [
-                "Wrong: the second hop uses TLS when configured, never KMS directly.",
-                "Wrong: re-encryption depends on the target protocol, it is not automatic.",
-                "Wrong: the full request body crosses to the target.",
-                "Correct: an HTTPS listener re-encrypts only if targets use HTTPS too."
-              ],
-              "source": "AWS docs - Application Load Balancer listeners (HTTPS)"
+                "Wrong: An HTTP target-group connection does not use a KMS data key; KMS is not part of ALB TLS processing.",
+                "Wrong: ALB does not automatically re-encrypt target traffic; the target group must use the HTTPS protocol.",
+                "Wrong: The complete request, including its body and headers, is forwarded to the target over the second hop.",
+                "Correct: With an HTTP target group, the second hop is unencrypted unless the target-group protocol is changed to HTTPS."
+              ]
             },
             {
-              "prompt": "A company needs TLS certificates for internal microservices, signed by its own private authority. Which service issues them?",
+              "prompt": "A company operates internal microservices that require TLS certificates signed by a private certificate authority. It wants an AWS-managed service to issue and manage those certificates without making them publicly trusted. Which service should it use?",
               "options": [
                 "AWS Private CA",
                 "ACM public certificates",
@@ -1315,17 +1282,16 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "AWS Private CA is a hosted private certificate authority, purpose-built for internal PKI that must chain to the company's own root.",
+              "explanation": "AWS Private CA provides a managed private certificate authority for establishing internal PKI and issuing certificates that chain to the company's private root. The leading distractor, ACM public certificates, is intended for publicly trusted identities rather than a company-controlled internal authority.",
               "optionReasons": [
-                "Correct: Private CA is hosted private PKI for internal certificates.",
-                "Wrong: ACM public certificates chain to publicly trusted roots.",
-                "Wrong: Secrets Manager stores secrets, it issues no certificates.",
-                "Wrong: Route 53 hosts DNS, not certificates."
-              ],
-              "source": "AWS docs - AWS Private CA"
+                "Correct: AWS Private CA provides managed private PKI for issuing internal certificates under the company's authority.",
+                "Wrong: ACM public certificates are designed for publicly trusted identities and do not establish the company's private root.",
+                "Wrong: AWS Secrets Manager stores and retrieves secrets, while certificates require a certificate authority service.",
+                "Wrong: Amazon Route 53 provides DNS routing and domain management rather than issuing TLS certificates."
+              ]
             },
             {
-              "prompt": "A certificate imported into ACM must front CloudFront. In which Region must the certificate exist?",
+              "prompt": "A company imports an ACM certificate for use with a CloudFront distribution. Its administrators are deciding where to place the certificate and need to meet CloudFront's regional requirement. In which AWS Region must the imported ACM certificate be created?",
               "options": [
                 "Any Region, because ACM is global",
                 "us-east-1 (N. Virginia)",
@@ -1334,17 +1300,16 @@
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "CloudFront is a global service whose certificate store lives in us-east-1; certificates anywhere else are invisible to it.",
+              "explanation": "ACM is a Regional service, but CloudFront accepts ACM certificates only when they are created in the us-east-1 (N. Virginia) Region. The leading distractor mistakes ACM for a global service. The origin server's Region and the location of Route 53 resources do not determine certificate placement.",
               "optionReasons": [
-                "Wrong: ACM is Regional; CloudFront insists on us-east-1.",
-                "Correct: CloudFront ACM certificates must be in us-east-1.",
-                "Wrong: origin location plays no part in certificate placement.",
-                "Wrong: DNS hosting has nothing to do with certificate selection."
-              ],
-              "source": "AWS docs - Requirements for ACM certificates (CloudFront)"
+                "Wrong: ACM is a Regional service, and CloudFront requires its certificates to be created in the us-east-1 Region.",
+                "Correct: An imported ACM certificate used by CloudFront must be created in the us-east-1 (N. Virginia) Region.",
+                "Wrong: The origin server's Region may affect configuration, but it does not determine where the ACM certificate is created.",
+                "Wrong: The Region containing Route 53 resources has no bearing on the Region required for a CloudFront ACM certificate."
+              ]
             },
             {
-              "prompt": "An object stored with S3 SSE-S3 is downloaded by an application. Who performs the decryption?",
+              "prompt": "An application downloads an object from Amazon S3 where the object was stored using SSE-S3. The team must identify the component responsible for decrypting the returned object and explain how key material is handled. Which statement is correct?",
               "options": [
                 "The application, using a key from AWS KMS",
                 "The browser via a presigned exchange",
@@ -1353,204 +1318,193 @@
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "SSE-S3 uses S3-managed keys; S3 encrypts on write and decrypts transparently on read, and the application never touches key material.",
+              "explanation": "SSE-S3 uses Amazon S3-managed keys. S3 encrypts the object when it is written and transparently decrypts it when it is read, so the application receives plaintext without handling key material. The leading distractor confuses SSE-S3 with SSE-KMS, where AWS KMS manages a customer master key.",
               "optionReasons": [
-                "Wrong: SSE-S3 does not involve KMS keys at all.",
-                "Wrong: no browser-side key exchange exists in this model.",
-                "Correct: SSE-S3 keys never leave S3's control plane.",
-                "Wrong: SSE-S3 is handled entirely inside S3, not by KMS."
-              ],
-              "source": "AWS docs - SSE-S3 (server-side encryption with S3 managed keys)"
+                "Wrong: S3 transparently decrypts the object during the read, and the application receives it without handling S3-managed keys.",
+                "Wrong: SSE-S3 uses Amazon S3-managed keys rather than a customer master key supplied through AWS KMS.",
+                "Correct: A presigned URL authorizes access to S3; it does not establish a browser-based key exchange for decryption.",
+                "Wrong: SSE-S3 encryption and decryption are performed by S3, rather than by AWS KMS on behalf of the calling role."
+              ]
             },
             {
-              "prompt": "A compliance rule states cloud providers must never see plaintext of uploaded files. Which design satisfies it?",
+              "prompt": "A company’s compliance policy requires the cloud provider to have no access to uploaded document plaintext. Which upload design satisfies this requirement while the application retains the ability to read the files?",
               "options": [
-                "Client-side encrypt before upload, decrypt locally",
-                "Default SSE-S3 with non-TLS uploads denied",
-                "Re-encrypt in a Lambda on the server side",
-                "Upload over TLS and encrypt server-side using SSE-KMS"
+                "Encrypt client-side before upload, then decrypt locally",
+                "Use default SSE-S3 with non-TLS uploads denied",
+                "Re-encrypt uploaded content in a server-side Lambda",
+                "Upload over TLS and apply server-side SSE-KMS"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Only client-side encryption keeps plaintext off the provider's systems entirely; every server-side variant sees the plaintext first and encrypts after.",
+              "explanation": "Client-side encryption protects the file before it leaves the trusted client, so the provider receives ciphertext rather than readable content. Server-side encryption and TLS protect data in transit or storage, but the service processes plaintext before encryption.",
               "optionReasons": [
-                "Correct: only client-side encryption hides plaintext from AWS.",
-                "Wrong: SSE-S3 also decrypts and re-encrypts inside the service.",
-                "Wrong: a server-side Lambda still receives the plaintext.",
-                "Wrong: server-side encryption means the service sees plaintext first."
-              ],
-              "source": "AWS docs - Client-side encryption of Amazon S3 objects"
+                "Correct: Client-side encryption protects the file before upload, and the application decrypts it locally after retrieval.",
+                "Wrong: SSE-S3 encrypts objects after service receipt, so plaintext is processed on the provider side.",
+                "Wrong: A Lambda that re-encrypts uploaded content receives the plaintext first and therefore misses the constraint.",
+                "Wrong: TLS secures the connection, while SSE-KMS encrypts after service receipt, so neither meets this rule."
+              ]
             },
             {
-              "prompt": "In KMS envelope encryption, how do the keys relate?",
+              "prompt": "A team uses AWS KMS to encrypt many application records with envelope encryption. It needs to minimize KMS request volume while keeping a unique data-encryption key for each record. How should the keys be arranged?",
               "options": [
-                "The data key wraps the CMK, then encrypts",
-                "A single CMK encrypts every object directly",
-                "KMS keeps the plaintext next to the ciphertext",
-                "A CMK wraps a data key that encrypts the data"
+                "Have the data key wrap the CMK, which encrypts data",
+                "Use one CMK to encrypt every record directly",
+                "Keep the plaintext beside the ciphertext within KMS",
+                "Have the CMK wrap a data key that encrypts the data"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Envelope encryption gives each piece of data a unique data key; the CMK's only job is protecting that small data key, which keeps KMS calls few and throughput high.",
+              "explanation": "In KMS envelope encryption, the customer master key encrypts a data key, and that data key encrypts the application data. This pattern limits KMS calls because bulk encryption occurs locally, while each data key protects a small amount of data.",
               "optionReasons": [
-                "Wrong: the relationship is the reverse - the CMK wraps the data key.",
-                "Wrong: that is direct encryption, not the envelope pattern.",
-                "Wrong: KMS never stores plaintext beside ciphertext.",
-                "Correct: the CMK protects only the data key; the data key protects the data."
-              ],
-              "source": "AWS docs - Envelope encryption (AWS KMS)"
+                "Wrong: This reverses the relationship; the CMK encrypts the data key, while the data key encrypts the data.",
+                "Wrong: Encrypting every record directly with the CMK is not the envelope encryption pattern described here.",
+                "Wrong: KMS stores cryptographic keys and ciphertext, not application plaintext beside encrypted records.",
+                "Correct: The CMK protects the data key, and the data key protects the application data through local encryption."
+              ]
             },
             {
-              "prompt": "Application code must encrypt a 5 GB file locally using KMS. Which KMS API call returns what it needs?",
+              "prompt": "An application must encrypt a 5 GB file on its own host with AWS KMS. It should obtain key material from KMS, perform bulk encryption locally, and retain an encrypted copy of the key. Which API operation and sequence meet these needs?",
               "options": [
-                "DescribeKey to retrieve the plaintext key",
-                "ReEncrypt to derive a working key",
-                "Encrypt API directly on the file",
-                "GenerateDataKey, then encrypt locally"
+                "DescribeKey to retrieve the plaintext key material",
+                "ReEncrypt to derive a new working key",
+                "Encrypt the complete file through the KMS API",
+                "GenerateDataKey, then encrypt the file locally"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "GenerateDataKey returns a fresh plaintext data key plus its encrypted form; the application encrypts the large file locally and stores the wrapped key beside it.",
+              "explanation": "GenerateDataKey returns a plaintext data key and an encrypted copy. The application uses the plaintext key to encrypt the 5 GB file locally and stores the encrypted copy with the ciphertext, keeping bulk encryption outside KMS.",
               "optionReasons": [
-                "Wrong: DescribeKey returns metadata, never key material.",
-                "Wrong: ReEncrypt re-wraps existing ciphertext, it mints no new key.",
-                "Wrong: the Encrypt API accepts only small payloads, not 5 GB.",
-                "Correct: GenerateDataKey returns a plaintext and an encrypted data key."
-              ],
-              "source": "AWS docs - AWS KMS GenerateDataKey"
+                "Wrong: DescribeKey returns key metadata and configuration details, not plaintext key material for application use.",
+                "Wrong: ReEncrypt transforms existing ciphertext under KMS, but it does not create a new plaintext data key.",
+                "Wrong: The Encrypt operation handles small payloads, making it unsuitable for directly encrypting a 5 GB file.",
+                "Correct: GenerateDataKey returns plaintext and encrypted data keys, enabling the application to encrypt the large file locally."
+              ]
             },
             {
-              "prompt": "A developer wants a local SSH key pair to import into EC2. Which tool generates it?",
+              "prompt": "Before launching an EC2 instance, a developer wants to use an existing SSH key pair created on the local workstation. The public key can be registered with EC2 during launch. Which local command should the developer use to create that pair?",
               "options": [
-                "AWS CLI ec2 create-key-pair",
-                "AWS CLI ssm start-session",
-                "ssh-keygen",
-                "openssl req"
+                "Use the AWS CLI ec2 create-key-pair command",
+                "Use the AWS CLI ssm start-session command",
+                "Use ssh-keygen to create the local key pair",
+                "Use openssl req to create the local key pair"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "ssh-keygen builds the local public/private pair; importing the public half into EC2 registers it, while create-key-pair would generate the key inside AWS instead.",
+              "explanation": "ssh-keygen creates the private and public key pair on the local workstation. The developer can import the public key into EC2, while the private key remains local. The EC2 create-key-pair command instead creates a new key pair in AWS.",
               "optionReasons": [
-                "Wrong: that call creates the key inside AWS, nothing to import.",
-                "Wrong: Session Manager needs no SSH keys at all.",
-                "Correct: ssh-keygen creates the local pair for import.",
-                "Wrong: openssl builds certificate CSRs, not SSH keys."
-              ],
-              "source": "AWS docs - Amazon EC2 key pairs"
+                "Wrong: The create-key-pair command creates a key pair in AWS rather than generating the existing local pair.",
+                "Wrong: The start-session command opens a Session Manager session and does not generate an SSH key pair.",
+                "Correct: ssh-keygen creates the local public and private key pair whose public key can be imported into EC2.",
+                "Wrong: The openssl req command creates certificate signing requests rather than SSH public and private keys."
+              ]
             },
             {
-              "prompt": "Before AWS Private CA can issue a private certificate for a service, what must the team submit?",
+              "prompt": "A product team is deploying an internal TLS service backed by AWS Private CA. Before the CA can issue the service a private certificate, the team must provide information identifying the subject and demonstrating possession of its public key. What should it submit?",
               "options": [
-                "A certificate signing request",
-                "An SSH public key for the host",
-                "A KMS public key",
-                "An OIDC discovery document"
+                "Submit a certificate signing request to the CA",
+                "Provide an SSH public key for the service host",
+                "Supply a KMS public key to the certificate authority",
+                "Upload an OIDC discovery document for federation"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "The CSR carries the certificate's subject and public key for the CA to sign; nothing else in the list is part of PKI issuance.",
+              "explanation": "A certificate signing request contains the subject information and public key that a CA uses to issue a certificate. AWS Private CA accepts the CSR for issuance; SSH keys, KMS public keys, and OIDC documents serve different purposes.",
               "optionReasons": [
-                "Correct: the CSR carries the subject and public key the CA signs.",
-                "Wrong: SSH keys authenticate hosts, they are not PKI input.",
-                "Wrong: KMS keys serve encryption, not certificate issuance.",
-                "Wrong: OIDC documents belong to federation flows."
-              ],
-              "source": "AWS docs - AWS Private CA (issuing private certificates)"
+                "Correct: The certificate signing request contains the subject and public key that the CA needs for issuance.",
+                "Wrong: An SSH public key supports SSH authentication and is not the certificate issuance request for this service.",
+                "Wrong: A KMS public key supports encryption and key agreement rather than private certificate issuance.",
+                "Wrong: An OIDC discovery document supports federation workflows and is not submitted for certificate signing."
+              ]
             },
             {
-              "prompt": "Account A must encrypt uploads with a KMS customer-managed key held in account B. Which permission setup works?",
+              "prompt": "A team in account A must encrypt S3 uploads with a customer-managed KMS key owned by account B. Which permission arrangement allows access while preserving the cross-account key boundary?",
               "options": [
-                "Copy the key material into account A and reuse it",
-                "Move the bucket to SSE-S3 to skip the key",
-                "Key policy in B plus identity policy in A",
-                "Attach B's key to A's execution role directly"
+                "Export and copy the key material into account A",
+                "Change the bucket to SSE-S3 and use AWS-managed encryption",
+                "Permit account A in the key policy and grant the action in its identity policy",
+                "Attach the KMS key from account B directly to an execution role in account A"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Both layers must agree: the key policy in B must allow account A's principals, and the caller's identity policy in A must grant the KMS action.",
+              "explanation": "Both policies must permit the operation: the key policy in account B grants account A access, and the caller identity policy in account A allows the required KMS action. Either layer alone is insufficient.",
               "optionReasons": [
-                "Wrong: KMS key material cannot be exported or copied between accounts.",
-                "Wrong: SSE-S3 would abandon the customer-managed key requirement.",
-                "Correct: the key policy allows the account, the identity policy allows the action.",
-                "Wrong: keys are account resources; roles hold policies, not keys."
-              ],
-              "source": "AWS docs - Cross-account use of AWS KMS keys"
+                "Wrong: KMS key material is designed to remain within its owning account and is not exported for copying.",
+                "Wrong: SSE-S3 uses AWS-managed keys and would no longer meet the customer-managed KMS requirement.",
+                "Correct: the key policy permits account A, and the identity policy grants the required KMS action.",
+                "Wrong: an execution role receives permissions through a policy rather than having a key attached directly."
+              ]
             },
             {
-              "prompt": "What happens when automatic rotation is enabled on a KMS symmetric customer-managed key?",
+              "prompt": "A developer enables automatic rotation for a symmetric customer-managed KMS key used by a production application. Which behavior should the team expect when the rotation period completes?",
               "options": [
-                "Every KMS key type, including asymmetric, rotates",
-                "Every existing item must be re-encrypted by hand",
+                "Asymmetric KMS keys also begin rotating with the same setting",
+                "Every encrypted object must be re-encrypted by the application team",
                 "Backing key swaps yearly; old data still decrypts",
-                "The key ID changes and applications must update"
+                "The customer-managed key ID and ARN change and require application updates"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Rotation creates a new backing key each year under the same key ID; KMS keeps prior backing keys so existing ciphertext decrypts without any application change.",
+              "explanation": "Automatic rotation creates new backing key material on the configured schedule while retaining prior backing keys. Existing ciphertext remains decryptable through the same KMS key, so applications need not re-encrypt data.",
               "optionReasons": [
-                "Wrong: asymmetric and HMAC keys do not rotate automatically.",
-                "Wrong: no re-encryption is needed after rotation.",
-                "Correct: rotation swaps the backing key; decryption stays transparent.",
-                "Wrong: the key ID and ARN never change."
-              ],
-              "source": "AWS docs - Rotating AWS KMS keys"
+                "Wrong: automatic rotation applies to symmetric customer-managed KMS keys, not asymmetric or HMAC keys.",
+                "Wrong: existing ciphertext does not require manual re-encryption after a routine key rotation.",
+                "Correct: KMS retains prior backing keys, allowing existing ciphertext to remain decryptable.",
+                "Wrong: rotation retains the customer-managed key identifier and ARN used by existing applications."
+              ]
             },
             {
-              "prompt": "A CMK in account B is shared with account A. B rotates the key, then schedules its deletion. What happens to A's decryption?",
+              "prompt": "Account B owns a shared KMS customer-managed key used by account A. After rotating the key, account B schedules it for deletion. What effect does this have on account A's decryption capability?",
               "options": [
-                "A keeps decrypting via the old backing key forever",
+                "Account A retains decryption access through the previous backing key",
                 "Decrypts until the deletion window ends, then fails",
-                "Rotation alone immediately breaks A's access",
-                "Deletion is blocked while another account uses the key"
+                "The rotation immediately removes account A's ability to decrypt ciphertext",
+                "KMS prevents key deletion while another account is using the key"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Rotation is transparent and harmless, but a scheduled deletion keeps the key usable only until the 7-30 day window closes - after that no backing key exists and the ciphertext is stranded.",
+              "explanation": "Rotation preserves access because prior backing material remains available. A scheduled KMS key deletion leaves the key usable during the 7–30 day waiting period; after deletion completes, the material is unavailable for decryption.",
               "optionReasons": [
-                "Wrong: once deletion completes, no backing key remains to decrypt.",
-                "Correct: the key works until the window ends, then ciphertext is stranded.",
-                "Wrong: rotation is transparent; only deletion ends access.",
-                "Wrong: KMS does not refuse deletion because another account uses it."
-              ],
-              "source": "AWS docs - Deleting an AWS KMS key"
+                "Wrong: once the scheduled KMS deletion completes, prior backing material is no longer available for decryption.",
+                "Correct: access remains during the waiting window, but deletion eventually removes the key material.",
+                "Wrong: routine rotation preserves decryption for existing ciphertext and does not remove cross-account access.",
+                "Wrong: another account's use does not prevent the owning account from scheduling KMS key deletion."
+              ]
             },
             {
-              "prompt": "An S3 bucket with SSE-KMS sees millions of GETs daily and KMS request costs dominate. Which feature cuts those charges?",
+              "prompt": "An S3 bucket uses SSE-KMS and receives a high volume of GET requests. KMS request charges are a major expense, and the data must remain encrypted with the same customer-managed key. Which feature should be configured?",
               "options": [
-                "A KMS grant instead of the key policy",
-                "S3 Bucket Keys for the bucket",
-                "KMS automatic annual key rotation",
-                "Envelope encryption on the client"
+                "Replace the key policy with a KMS grant for the requesting account",
+                "Configure an S3 Bucket Key for the bucket to reduce KMS request costs",
+                "Enable automatic key rotation to lower the number of KMS requests per object",
+                "Move envelope encryption into the client to bypass S3 KMS request charges"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "A bucket key issues one KMS key shared across objects in the bucket, so per-object KMS calls collapse into far fewer requests and the charges drop sharply.",
+              "explanation": "An S3 Bucket Key reduces KMS request costs for S3 operations using SSE-KMS. S3 can use the bucket key for multiple objects, reducing the number of KMS calls while retaining customer-managed key encryption.",
               "optionReasons": [
-                "Wrong: grants change who may use a key, not its pricing.",
-                "Correct: bucket keys collapse per-object KMS requests into one shared key.",
-                "Wrong: rotation swaps backing keys; it does not cut request charges.",
-                "Wrong: client-side flows still call KMS once per data key."
-              ],
-              "source": "AWS docs - Reducing SSE-KMS costs with S3 bucket keys"
+                "Wrong: a KMS grant changes authorization for key use but does not reduce KMS request pricing.",
+                "Correct: an S3 Bucket Key reduces KMS requests while preserving SSE-KMS with the customer-managed key.",
+                "Wrong: automatic rotation changes backing key material but does not reduce KMS requests made by S3.",
+                "Wrong: client-side envelope encryption may shift KMS calls rather than eliminating them through bucket keys."
+              ]
             },
             {
-              "prompt": "A file is encrypted with a GenerateDataKey data key, then uploaded. To decrypt it later, what must the application have stored?",
+              "prompt": "An application calls GenerateDataKey to encrypt a local file, stores the ciphertext, and later needs to recover the plaintext. Which value should the application persist with the encrypted file?",
               "options": [
-                "The plaintext data key cached beside the app",
-                "The plaintext data key vaulted in Secrets Manager",
-                "The CMK key ID alone, which re-derives the key",
-                "The encrypted data key, opened with the CMK later"
+                "The plaintext data key in a local cache beside the application",
+                "The plaintext data key placed in AWS Secrets Manager for later use",
+                "The customer-managed key ID by itself so the data key can be regenerated",
+                "The encrypted data key so the CMK can decrypt it when the file is read"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "The envelope model persists only the wrapped data key with the ciphertext; at read time the CMK unwraps it. A random data key cannot be re-derived from an ID.",
+              "explanation": "The envelope encryption pattern stores the encrypted data key with the ciphertext. During recovery, KMS uses the CMK to decrypt that encrypted data key, which then decrypts the file. A random data key is not reconstructed from a key ID.",
               "optionReasons": [
-                "Wrong: caching plaintext keys defeats the whole envelope design.",
-                "Wrong: the model stores the wrapped key with the data, not plaintext.",
-                "Wrong: the CMK cannot re-derive a random data key from an ID.",
-                "Correct: only the wrapped data key is stored; the CMK unwraps it on read."
-              ],
-              "source": "AWS docs - AWS Encryption SDK (data keys)"
+                "Wrong: retaining plaintext data keys outside the protected ciphertext undermines the envelope encryption model.",
+                "Wrong: the encrypted data key is stored with the data; Secrets Manager is not required for this flow.",
+                "Wrong: a random GenerateDataKey result is not regenerated from the customer-managed key identifier alone.",
+                "Correct: the encrypted data key is persisted and is decrypted through the CMK when recovery is needed."
+              ]
             }
           ]
         },
