@@ -107,6 +107,10 @@ async function callModel(chunk, examLabel, lessonTitle) {
       ],
       max_tokens: 20000,
       temperature: 0.5,
+      // Some free models (MiniMax M3.1 Flash) reason for tens of thousands of
+      // tokens before answering, which empties the budget and leaves no JSON.
+      // Asking for minimal reasoning keeps the answer inside the budget.
+      reasoning: { effort: 'minimal' },
       response_format: { type: 'json_object' },
     }),
   });
@@ -142,11 +146,13 @@ if (!FILE) { console.error('usage: node tools/polish-exam.mjs --file=seed/course
 const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const examLabel = def.title || def.exam || path.basename(FILE, '.json');
 const CHUNK = Number(arg('chunk', 8));
-let accepted = 0, kept = 0, failed = 0;
+const LIMIT = Number(arg('lessons', 0)); // 0 = every lesson; a small number = small batch test
+let accepted = 0, kept = 0, failed = 0, touched = 0;
 
 for (const mod of def.modules || []) {
   for (const lesson of mod.lessons || []) {
     if (!lesson.questions || !lesson.questions.length) continue;
+    if (LIMIT && touched >= LIMIT) break;
     const before = metrics(lesson.questions);
     // A lesson can hold 20-30 questions, which is more than one reply can
     // carry, so it is polished in chunks. A chunk that fails any check leaves
@@ -177,6 +183,7 @@ for (const mod of def.modules || []) {
     if (!lessonOk || rebuilt.length !== lesson.questions.length) { kept += 1; continue; }
     lesson.questions = rebuilt;
     accepted += 1;
+    touched += 1;
     const after = metrics(rebuilt);
     console.log(`  + ${mod.title} > ${lesson.title}: prompt ${before.promptAvg}->${after.promptAvg}c, expl ${before.explAvg}->${after.explAvg}c, reason ${before.reasonAvg}->${after.reasonAvg}c, ratio ${before.ratio}->${after.ratio}`);
     if (!DRY) fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\n`, 'utf8');
