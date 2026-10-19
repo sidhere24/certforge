@@ -158,14 +158,17 @@ function updateTaskSummary() {
 
 // ---- video watched slider ----
 function setupWatchSlider() {
-  const slider = document.getElementById('watch');
-  if (!slider || !slider.dataset.url) return;
-  const out = document.getElementById('watchValue');
-  let timer = null;
-  slider.addEventListener('input', () => {
-    if (out) out.textContent = slider.value;
-    clearTimeout(timer);
-    timer = setTimeout(() => postJson(slider.dataset.url, { pct: Number(slider.value) }), 350);
+  // The "watched" marker is a self-report, not a measurement: nobody
+  // self-reports a video percentage accurately, and a fake number on the
+  // page is worse than no number. So it is one honest click.
+  const btn = document.getElementById('watchBtn');
+  if (!btn || !btn.dataset.url) return;
+  btn.addEventListener('click', async () => {
+    const already = Number(btn.dataset.pct) >= 100;
+    await postJson(btn.dataset.url, { pct: already ? 0 : 100 });
+    btn.dataset.pct = already ? '0' : '100';
+    btn.textContent = already ? 'I watched the walkthrough' : 'Watched';
+    btn.classList.toggle('is-done', !already);
   });
 }
 

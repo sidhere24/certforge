@@ -36,15 +36,34 @@ export function registerQuizRoutes(router) {
     // all-on-one-page layout is still there behind ?mode=all.
     const singleMode = url.searchParams.get('mode') !== 'all';
 
+    // A retake is a fresh mix. The same questions in the same order let a
+    // learner learn the wording instead of the objective, which is exactly
+    // what a practice quiz should not do. So after the first attempt the
+    // quiz draws a different subset, in a different order.
+    let quizQuestions = questions;
+    let isRetake = false;
+    if (attempt && attempt.attempts > 0 && singleMode) {
+      const seed = `${lesson.id}:${attempt.attempts}:${user.id}`;
+      let h = 2166136261;
+      for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+      const rand = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h |= 0; return ((h >>> 0) % 100000) / 100000; };
+      const shuffled = [...questions].sort(() => rand() - 0.5);
+      const take = Math.max(10, Math.round(questions.length * 0.7));
+      quizQuestions = shuffled.slice(0, Math.min(take, questions.length));
+      isRetake = true;
+    }
+
     const form = `
       <div class="breadcrumb"><a href="/lessons/${lesson.id}">← ${escapeHtml(lesson.title)}</a></div>
       <h1>${escapeHtml(lesson.title)} — knowledge check</h1>
       <p class="muted">${questions.length} questions${attempt && attempt.attempts ? ` · ${attempt.attempts} previous attempt${attempt.attempts === 1 ? '' : 's'}, best ${attempt.best}/${attempt.total || questions.length}` : ''}</p>
-      ${quizStickyHeader(questions.length)}
-      ${quizPalette(questions, flagged)}
+      ${isRetake ? `<p class="muted small">This is a fresh mix: ${quizQuestions.length} of the ${questions.length} questions, in a new order. A retake is meant to test what you know, not what you remember.</p>` : ''}
+      ${quizStickyHeader(quizQuestions.length)}
+      ${quizPalette(quizQuestions, flagged)}
       <form method="post" action="/lessons/${lesson.id}/quiz" class="quiz-form" id="quizForm" data-mode="${singleMode ? 'single' : 'all'}">
+        <input type="hidden" name="qids" value="${quizQuestions.map((q) => q.id).join(',')}">
         <div class="quiz-stage" id="qStage">
-        ${questions.map((q, i) => `
+        ${quizQuestions.map((q, i) => `
           <fieldset class="question" data-question="${q.id}" data-question-index="${i}" id="q${i}">
             <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${flagButton(q.id, flagged.has(q.id))}</legend>
             <div class="options">
@@ -60,7 +79,7 @@ export function registerQuizRoutes(router) {
         ${singleMode ? `
         <div class="quiz-nav-row">
           <button type="button" class="btn btn-ghost" id="qPrev">← Previous</button>
-          <span class="muted small quiz-position" id="qPosition">Question 1 of ${questions.length}</span>
+          <span class="muted small quiz-position" id="qPosition">Question 1 of ${quizQuestions.length}</span>
           <button type="button" class="btn btn-primary" id="qNext">Next →</button>
           <button type="submit" class="btn btn-primary" id="qSubmit">Submit answers</button>
         </div>` : `
@@ -85,7 +104,13 @@ export function registerQuizRoutes(router) {
     if (!lesson) return redirect(res, '/catalog');
     const questions = lessonQuestions(lesson.id);
 
-    const answers = questions.map((q) => {
+    // A retake is a subset, so only the questions that were actually on the
+    // screen are graded. Grading the whole lesson would count the ones that
+    // were never shown as wrong.
+    const qids = String(body.qids || '').split(',').map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0);
+    const inQuiz = qids.length ? questions.filter((q) => qids.includes(q.id)) : questions;
+
+    const answers = inQuiz.map((q) => {
       const chosen = Number(body[`q${q.id}`]);
       return {
         questionId: q.id,
@@ -100,12 +125,12 @@ export function registerQuizRoutes(router) {
     const score = answers.filter((a) => a.chosen === a.correct).length;
     const info = run(
       'INSERT INTO quiz_attempts(user_id, lesson_id, score, total, answers) VALUES(?, ?, ?, ?, ?)',
-      user.id, lesson.id, score, questions.length, JSON.stringify(answers),
+      user.id, lesson.id, score, inQuiz.length, JSON.stringify(answers),
     );
-    logActivity(user.id, Math.max(2, Math.round(questions.length * 0.75)));
+    logActivity(user.id, Math.max(2, Math.round(inQuiz.length * 0.75)));
 
     // Auto-complete (opt-in): every task done + 80% or better on the quiz.
-    const pct = questions.length ? (score / questions.length) * 100 : 0;
+    const pct = inQuiz.length ? (score / inQuiz.length) * 100 : 0;
     if (getPrefs(user.id).auto_complete && pct >= 80) {
       const tasks = lessonTasks(lesson.id);
       const state = taskProgressMap(user.id, lesson.id);

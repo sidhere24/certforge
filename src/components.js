@@ -219,22 +219,22 @@ export function continueCard(lesson) {
 }
 
 // ---- FIX 9: Session countdown ----
+// The next thing to study.
+//
+// This used to be a countdown to 09:00 tomorrow - a deadline the learner
+// never agreed to. A live countdown is loss-aversion pressure, and the
+// research is clear that a plain statement of where you are beats a timer
+// that manufactures urgency. So it says what is next, and how long it takes.
 export function sessionCountdown(nextLesson) {
   if (!nextLesson) return '';
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const diff = Math.max(0, tomorrow.getTime() - now.getTime());
-  const hours = Math.floor(diff / 3600000);
-  const mins = Math.floor((diff % 3600000) / 60000);
-  return `<div class="session-countdown" role="timer" aria-label="Next study session in ${hours} hours ${mins} minutes">
-    <span style="font-size:1.4rem" aria-hidden="true">⏰</span>
+  const minutes = nextLesson.est_minutes ? ` · about ${nextLesson.est_minutes} min` : '';
+  return `<div class="session-countdown">
+    <span style="font-size:1.4rem" aria-hidden="true">→</span>
     <div style="flex:1;min-width:0">
-      <div class="muted small">Next study session</div>
+      <div class="muted small">Next up</div>
       <div style="font-weight:600">${escapeHtml(nextLesson.title)}</div>
     </div>
-    <span class="cd-time" id="sessionCountdown" data-target="${tomorrow.toISOString()}">${hours}h ${mins}m</span>
+    <span class="cd-time">${nextLesson.est_minutes ? `about ${nextLesson.est_minutes} min` : ''}</span>
   </div>`;
 }
 
@@ -255,10 +255,10 @@ export function nextLessonCard(lesson) {
 export function relatedQuestions(questions) {
   if (!questions || !questions.length) return '';
   const items = questions.map((q) => `
-    <div class="rq-item">
+    <a class="rq-item" href="${escapeHtml(q.url || '#')}">
       <div style="font-weight:600;margin-bottom:.25rem">${escapeHtml(q.prompt)}</div>
-      <div class="muted small">${q.options.length} options</div>
-    </div>`).join('');
+      <div class="muted small">${q.options.length} options${q.lesson_title ? ` · ${escapeHtml(q.lesson_title)}` : ''} &middot; answer it</div>
+    </a>`).join('');
   return `<div class="related-questions">
     <h3>Related practice questions</h3>
     ${items}

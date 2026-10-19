@@ -78,11 +78,18 @@ function keyFacts(course, spread, tree) {
 // data today, so an empty list simply renders nothing.
 function skillsMeasured(domains) {
   if (!domains.length) return '';
+  // The weights matter more than the names: a candidate who cannot see where
+  // the marks are cannot budget their hours. Microsoft publishes them as
+  // ranges, and the range is shown as published.
+  const hasWeights = domains.some((d) => d.weight);
   return `<section class="panel prose" id="skills-measured">
     <h2>Skills measured</h2>
-    <p class="muted small">The domains this exam covers, using the vendor's own names.</p>
-    <ul>
-      ${domains.map((d) => `<li>${escapeHtml(d.label)}</li>`).join('\n')}
+    <p class="muted small">The domains this exam covers, using the vendor's own names${hasWeights ? ', and the weight each one carries in the exam' : ''}.</p>
+    <ul class="skills-list">
+      ${domains.map((d) => `<li${d.weight ? ' class="has-weight"' : ''}>
+        <span class="skill-name">${escapeHtml(d.label)}</span>
+        ${d.weight ? `<span class="skill-weight">${escapeHtml(String(d.weight))}%</span>` : ''}
+      </li>`).join('\n')}
     </ul>
   </section>`;
 }

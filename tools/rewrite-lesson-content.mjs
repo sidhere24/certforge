@@ -291,9 +291,20 @@ function baselineFor(file) {
 // ---------------------------------------------------------------------------
 // run
 // ---------------------------------------------------------------------------
-const files = FILE
-  ? [FILE.replace(/^seed\/courses\//, '')]
-  : fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort();
+const allFiles = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort();
+
+// --bucket=N/M runs this process on one slice of the files, so several
+// processes can work through the library at once without touching the same
+// file.
+const bucketArg = arg('bucket', null);
+let files;
+if (bucketArg) {
+  const [n, m] = String(bucketArg).split('/').map(Number);
+  files = allFiles.filter((_, i) => i % m === n);
+  console.log(`bucket ${n} of ${m}: ${files.length} file(s)`);
+} else {
+  files = FILE ? [FILE.replace(/^seed\/courses\//, '')] : allFiles;
+}
 
 let rewritten = 0, termsAdded = 0, tasksFixed = 0, kept = 0, calls = 0;
 let budget = LIMIT || Infinity;

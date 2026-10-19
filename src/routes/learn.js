@@ -212,9 +212,10 @@ export function registerLearnRoutes(router) {
               </button>
             </form>
             ${lesson.video_url ? `<div class="watch">
-              <label for="watch">Video watched: <span id="watchValue">${progress.watched_pct || 0}</span>%</label>
-              <input id="watch" type="range" min="0" max="100" step="5" value="${progress.watched_pct || 0}"
-                     data-url="/lessons/${lesson.id}/watch">
+              <p class="muted small">Watch it, then mark it. Nothing here measures you - it is your own record.</p>
+              <button class="btn btn-ghost btn-small" type="button" id="watchBtn"
+                      data-url="/lessons/${lesson.id}/watch"
+                      data-pct="${progress.watched_pct || 0}">${progress.watched_pct ? 'Watched' : 'I watched the walkthrough'}</button>
             </div>` : ''}
           </div>
           <div class="panel lesson-notes">
