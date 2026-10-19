@@ -319,11 +319,28 @@ for (const file of files) {
       budget -= 1;
       calls += 1;
       const user = `${CONTRACT}\n\n${EXEMPLAR ? `Here is an example of the standard this lesson must reach:\n\n${EXEMPLAR}\n\n` : ''}EXAM: ${exam}\nLESSON: ${lesson.title}\nLESSON ID: ${id}\nMODULE: ${module.title}\n\nThe current lesson (rewrite it completely):\n${String(lesson.content || '(empty)')}\n\nThe key terms this lesson must define where it uses them: ${terms.join(', ')}`;
+      let accepted = null;
       try {
         const out = await callWithRetry('You are a technical teacher writing for complete beginners. You follow the output contract exactly.', user);
         const entry = (Array.isArray(out) ? out[0] : out);
-        const candidate = { ...lesson, content: entry.content, tasks: entry.tasks || lesson.tasks, overview: entry.overview || lesson.overview };
-        const problems = acceptRewrite(candidate, exam, terms);
+        let candidate = { ...lesson, content: entry.content, tasks: entry.tasks || lesson.tasks, overview: entry.overview || lesson.overview };
+        let problems = acceptRewrite(candidate, exam, terms);
+        // The models often write a good lesson that is simply too long. One
+        // more call asking for a cut is cheaper than losing the lesson.
+        const onlyTooLong = problems.length && problems.every((p) => /over the \d+c ceiling/.test(p));
+        if (onlyTooLong && budget > 0) {
+          budget -= 1;
+          calls += 1;
+          const trim = await callWithRetry(
+            'You are a technical teacher writing for complete beginners. You follow the output contract exactly.',
+            `${CONTRACT}\n\nYour draft is too long. SHORTEN IT to between 1,200 and 8,500 characters of content. Keep every section, keep every key term definition, cut repetition and cut the least important examples. Same id, same shape.\n\nLESSON ID: ${id}\n\nDRAFT:\n${candidate.content}`,
+          );
+          const trimmed = (Array.isArray(trim) ? trim[0] : trim);
+          if (trimmed?.content) {
+            candidate = { ...candidate, content: trimmed.content, tasks: trimmed.tasks || candidate.tasks, overview: trimmed.overview || candidate.overview };
+            problems = acceptRewrite(candidate, exam, terms);
+          }
+        }
         if (problems.length) {
           console.log(`  ~ kept ${lesson.title.slice(0, 52)} (rewrite failed: ${problems.slice(0, 2).join('; ')})`);
           kept += 1;
@@ -339,24 +356,33 @@ for (const file of files) {
           changed = true;
           rewritten += 1;
           console.log(`  + rewrote ${lesson.title.slice(0, 52)} (${candidate.content.length}c, ${(candidate.tasks || []).length} tasks)`);
+          accepted = true;
         }
       } catch (e) {
         console.log(`  ! ${lesson.title.slice(0, 52)}: ${String(e.message).slice(0, 90)}`);
         kept += 1;
       }
       await new Promise((r) => setTimeout(r, 900));
-      continue;
+      if (!accepted) continue;
+      // A rewritten lesson may still be missing term definitions; those are
+      // handled by the terms pass below, on the new text.
     }
 
     // --- pass 2: key terms ----------------------------------------------
-    if ((PASS === 'terms' || PASS === 'all') && needs.terms.length) {
+    // Recomputed from the current text, so a lesson that has just been
+    // rewritten is checked against its new wording.
+    const undefinedNow = terms.filter((t) => (
+      new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(lesson.content || ''))
+      && !isDefined(String(lesson.content || ''), t)
+    ));
+    if ((PASS === 'terms' || PASS === 'all') && undefinedNow.length) {
       budget -= 1;
       calls += 1;
-      const user = `${TERMS_CONTRACT}\n\nEXAM: ${exam}\nLESSON: ${lesson.title}\nLESSON ID: ${id}\n\nDefine exactly these terms: ${needs.terms.join(', ')}`;
+      const user = `${TERMS_CONTRACT}\n\nEXAM: ${exam}\nLESSON: ${lesson.title}\nLESSON ID: ${id}\n\nDefine exactly these terms: ${undefinedNow.join(', ')}`;
       try {
         const out = await callWithRetry('You are a technical teacher writing for complete beginners. You follow the output contract exactly.', user);
         const entry = (Array.isArray(out) ? out[0] : out);
-        const problems = acceptTerms(entry.content, needs.terms);
+        const problems = acceptTerms(entry.content, undefinedNow);
         if (problems.length) {
           console.log(`  ~ kept ${lesson.title.slice(0, 52)} (terms failed: ${problems.slice(0, 2).join('; ')})`);
           kept += 1;
@@ -365,7 +391,7 @@ for (const file of files) {
           lesson.content = mergeTermsSection(lesson.content, entry.content);
           changed = true;
           termsAdded += 1;
-          console.log(`  + defined ${needs.terms.length} term(s) in ${lesson.title.slice(0, 44)}`);
+          console.log(`  + defined ${undefinedNow.length} term(s) in ${lesson.title.slice(0, 44)}`);
         }
       } catch (e) {
         console.log(`  ! ${lesson.title.slice(0, 52)}: ${String(e.message).slice(0, 90)}`);
