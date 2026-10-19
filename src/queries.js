@@ -331,11 +331,12 @@ const PREF_DEFAULTS = {
   theme: 'studio-light',
   accent: 'default',
   avatar_id: 'initials',
+  design: 'studio',
   target_days: 7,
   exam_date: null,
   plan_started_at: null,
   auto_complete: 0,
-, design: 'studio' };
+};
 
 export function getPrefs(userId) {
   if (!userId) return { ...PREF_DEFAULTS };

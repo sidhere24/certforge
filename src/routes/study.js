@@ -240,9 +240,17 @@ export function registerStudyRoutes(router) {
     const examDateRaw = String(body.exam_date || '').trim();
     const examDate = /^\d{4}-\d{2}-\d{2}$/.test(examDateRaw) ? examDateRaw : null;
 
+    // Choosing a design also picks the accent that goes with it, so the two
+    // never fight. Changing the design later moves the accent with it; the
+    // accent picker can still override afterwards.
+    const chosenDesign = designs().find((d) => d.id === body.design);
+    const designChanged = chosenDesign && chosenDesign.id !== prefs.design;
+    const accentId = accentIds.has(body.accent) ? body.accent : 'default';
+    const designAccent = designChanged && chosenDesign.accent ? chosenDesign.accent : null;
+
     savePrefs(user.id, {
       theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
-      accent: accentIds.has(body.accent) ? body.accent : 'default',
+      accent: designAccent && accentIds.has(designAccent) ? designAccent : accentId,
       avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
       design: designIds.has(body.design) ? body.design : DEFAULT_DESIGN,
       target_days: target,

@@ -89,7 +89,8 @@ export function currentUser(req) {
             u.locked_until, u.failed_logins, s.expires_at,
             COALESCE(p.theme, 'studio-light')   AS theme,
             COALESCE(p.accent, 'default')       AS accent,
-            COALESCE(p.avatar_id, 'initials')   AS avatar_id
+            COALESCE(p.avatar_id, 'initials')   AS avatar_id,
+            COALESCE(p.design, 'studio')        AS design
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN user_prefs p ON p.user_id = u.id
       WHERE s.id = ?`,
