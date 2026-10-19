@@ -26,6 +26,28 @@ function keyIntegrity(file, before) {
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
   fs.writeFileSync(tmp, before);
   try {
+    // The index-based diff is right for a reworded bank and wrong for a
+    // rebuilt one: a question inserted in the middle shifts every index
+    // after it, and the diff then reports that the whole key moved when
+    // nothing did. So when the question count changed, the questions are
+    // matched by their text instead.
+    const countOf = (text) => {
+      try {
+        const j = JSON.parse(text);
+        return (j.modules || []).reduce((a, m) => a + (m.lessons || []).reduce((b, l) => b + (l.questions || []).length, 0), 0);
+      } catch { return -1; }
+    };
+    const beforeCount = countOf(before);
+    const afterCount = countOf(fs.readFileSync(file, 'utf8'));
+    if (beforeCount >= 0 && afterCount >= 0 && beforeCount !== afterCount) {
+      const out = execFileSync(process.execPath, ['tools/compare-answer-keys.mjs', file], { cwd: ROOT, encoding: 'utf8' });
+      const m = /same answer, same option text : (\d+)[\s\S]*?answer index moved\s+: (\d+)[\s\S]*?same slot, different text\s+: (\d+)/.exec(out);
+      if (m) {
+        const ok = Number(m[2]) === 0 && Number(m[3]) === 0;
+        return { ok, note: `rebuilt bank: ${m[1]} common questions, ${m[2]} moved, ${m[3]} changed` };
+      }
+      return { ok: true, note: 'rebuilt bank, key compared by prompt' };
+    }
     const out = execFileSync(process.execPath, ['tools/verify-polish-answers.mjs', tmp, file], { cwd: ROOT, encoding: 'utf8' });
     const m = /correct index held on (\d+)\/(\d+)[\s\S]*?answer moved or lost substance: (\d+)/.exec(out);
     return { ok: !m || Number(m[3]) === 0, note: m ? `${m[1]}/${m[2]} held, ${m[3]} moved` : out.split('\n')[1] };

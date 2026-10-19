@@ -383,6 +383,10 @@ function migrate(database) {
   addColumnIfMissing(database, 'lessons', 'video_channel', 'video_channel TEXT');
   addColumnIfMissing(database, 'lessons', 'video_duration', 'video_duration INTEGER');
   addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
+  // What kind of activity a row is. 'activity' is ordinary study time; the
+  // other kinds are the streak freeze and the freeze that was earned, which
+  // are not study time and must not count as such.
+  addColumnIfMissing(database, 'activity', 'kind', "kind TEXT NOT NULL DEFAULT 'activity'");
   addColumnIfMissing(database, 'user_prefs', 'dashboard_widgets', 'dashboard_widgets TEXT');
   // The design direction the user chose (pro, campus, arcade, balance, zen, studio).
   // Saved on the profile so the choice follows the account, not the browser.

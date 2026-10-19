@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto';
 
 import { all, get, run } from './db.js';
 import { VENDOR_ORDER } from './vendor.js';
+import { streak as streakCount } from './streak.js';
 
 export function listCourses({ publishedOnly = true } = {}) {
   const rows = all(
@@ -297,20 +298,9 @@ export function recentAttempts(userId, limit = 8) {
 }
 
 export function streak(userId) {
-  const rows = all('SELECT day FROM activity WHERE user_id = ? ORDER BY day DESC LIMIT 400', userId);
-  if (!rows.length) return 0;
-  const days = new Set(rows.map((r) => r.day));
-  let count = 0;
-  const cursor = new Date();
-  // allow today to be "not yet active" without breaking the streak
-  if (!days.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
-  for (;;) {
-    const key = cursor.toISOString().slice(0, 10);
-    if (!days.has(key)) break;
-    count++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return count;
+  // The streak with the freezes applied - a learner who used a freeze
+  // should not see the number drop. One implementation, in streak.js.
+  return streakCount(userId);
 }
 
 export function enrollmentsFor(userId) {

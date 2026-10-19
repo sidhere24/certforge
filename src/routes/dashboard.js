@@ -8,8 +8,9 @@ import {
   lessonStats, listCourses, nextSession, pacing, recentAttempts, recentPracticeResults, scoreTrend, streak,
   weakestDomains,
 } from '../queries.js';
-import { escapeHtml, relativeTime, sendHtml, truncate } from '../util.js';
+import { escapeHtml, redirect, relativeTime, sendHtml, truncate } from '../util.js';
 import { masteryMatrix, nextActionPanel } from '../mastery.js';
+import { streakState, useStreakFreeze } from '../streak.js';
 import {
   activityHeatmap, badgeGrid, continueCard, domainBars, habitMatrixHtml, jumpRow, passingComparison,
   readinessRing, scoreSparkline, sessionCountdown, streakChart,
@@ -65,6 +66,17 @@ function primaryCourse(user) {
 }
 
 export function registerDashboardRoutes(router) {
+  // Spend a freeze to keep a streak alive.
+  router.post('/streak/freeze', (req, res) => {
+    const user = currentUser(req);
+    if (!user) return redirect(res, '/login');
+    const result = useStreakFreeze(user.id);
+    if (result.ok) {
+      return redirect(res, `/?ok=${encodeURIComponent(`Freeze used. Your streak is ${result.streak} days.`)}`);
+    }
+    return redirect(res, `/?err=${encodeURIComponent(result.reason || 'No streak to protect.')}`);
+  });
+
   router.get('/', (req, res) => {
     const user = currentUser(req);
     if (!user) return renderLanding(req, res);
@@ -188,6 +200,19 @@ function renderToday(req, res, user) {
       <div class="microbreak-body">You've logged ${today} min today. Step away for 60 seconds — look 20 feet away, stretch, then come back fresh.</div>
     </div>` : '';
 
+  // The streak freeze. A streak that punishes one missed day teaches people
+  // to quit, so a learner who has shown up can spend a freeze to cover a
+  // missed day.
+  const streakInfo = streakState(user.id);
+  const freezePanel = streakInfo.atRisk ? `
+    <div class="panel freeze-panel">
+      <h2>Your streak</h2>
+      <p class="muted small">${escapeHtml(streakInfo.reason)}</p>
+      ${streakInfo.eligible
+        ? `<form method="post" action="/streak/freeze"><button class="btn btn-ghost" type="submit">Use a freeze (${streakInfo.freezes} left)</button></form>`
+        : `<p class="muted small">A freeze is earned after a week of showing up.</p>`}
+    </div>` : '';
+
   // FIX 9: Widget visibility toggles
   const widgetToggles = `
     <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem" role="group" aria-label="Dashboard widgets">
@@ -226,6 +251,7 @@ function renderToday(req, res, user) {
     ${pageHeader(`Welcome back, ${user.name || user.email}`, 'Your cockpit for today.')}
     ${url.searchParams.get('err') ? `<div class="flash flash-err">${escapeHtml(url.searchParams.get('err'))}</div>` : ''}
     ${microbreak}
+    ${freezePanel}
     ${widgetToggles}
     ${continueHtml}
     ${firstStep ? `
