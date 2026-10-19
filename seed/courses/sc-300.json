@@ -5157,6 +5157,1816 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Plan and implement workload identities",
+      "summary": "Managed identities, enterprise apps, app registrations, and Defender for Cloud Apps.",
+      "lessons": [
+        {
+          "title": "3.1 Plan and implement identities for applications and Azure workloads",
+          "overview": "Workload identities include system-assigned and user-assigned managed identities, service principals, and workload identity federation. These eliminate credential management in code and enable secure authentication to Azure resources.",
+          "content": "## In one line\nWorkload identities (managed identities, service principals, workload identity federation) provide secure authentication to Azure resources without managing credentials in code.\n\n## Why this exists\nApplications need to authenticate to Azure services (SQL, Key Vault, Storage) without embedding secrets. Managed identities provide automatically managed identities; workload identity federation enables cross-cloud authentication.\n\n## The mental model\nThink of managed identities as service accounts that Azure manages automatically. System-assigned = tied to one resource lifecycle. User-assigned = portable across resources. Workload identity federation = trust external tokens (GitHub, Kubernetes) instead of secrets.\n\n## Everything you need to know, in order\n1. MANAGED IDENTITY is an Entra ID identity automatically managed by Azure. Eliminates credential management in code.\n2. SYSTEM-ASSIGNED MANAGED IDENTITY: Created when enabled on Azure resource (VM, App Service, Function, AKS). Lifecycle tied to resource. Deleting resource deletes identity. Used only by that resource.\n3. USER-ASSIGNED MANAGED IDENTITY: Created as standalone Azure resource. Can be assigned to MULTIPLE resources. Lifecycle independent. Used when multiple resources share identity or identity must exist before resource creation.\n4. Managed identities authenticate to Azure services supporting Entra auth (SQL, Key Vault, Storage, Event Hub, Service Bus) using access token from IMDS endpoint (http://169.254.169.254/metadata/identity/oauth2/token).\n5. SERVICE PRINCIPAL is the local representation of an application in a tenant. Created when app is registered or consented. Used for app-to-app authentication.\n6. WORKLOAD IDENTITY FEDERATION enables workloads outside Azure (GitHub Actions, Kubernetes, on-prem) to access Azure resources using OIDC tokens from external issuers, without secrets.\n7. FEDERATED CREDENTIALS configure trust between external issuer (GitHub, Azure AD, Kubernetes) and Entra app. Subject claim maps to workload identity.\n8. AZURE RBAC roles assigned to managed identities or service principals control access to resources (Key Vault secrets, Storage blobs, SQL databases).",
+          "doc_url": "https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview",
+          "doc_label": "Microsoft Learn: Managed identities, service principals, and workload identities",
+          "est_minutes": 45,
+          "tasks": [
+            "[object Object]",
+            "[object Object]",
+            "[object Object]"
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between system-assigned and user-assigned managed identity?",
+              "a": "System-assigned lifecycle tied to resource (deleted with resource), single resource use. User-assigned is standalone, portable across multiple resources, lifecycle independent.",
+              "why": "System-assigned simplifies single-resource scenarios; user-assigned enables sharing across resources and pre-creation."
+            },
+            {
+              "q": "How does workload identity federation eliminate secrets?",
+              "a": "External workloads (GitHub Actions, Kubernetes) obtain OIDC token from their issuer, present it to Entra ID via federated credential, receive Azure access token without client secret.",
+              "why": "Eliminates secret rotation, reduces breach risk, enables keyless authentication for CI/CD and container workloads."
+            },
+            {
+              "q": "When would you use user-assigned over system-assigned managed identity?",
+              "a": "When multiple resources need same identity, identity must exist before resource creation, or identity lifecycle must be independent of any single resource.",
+              "why": "User-assigned enables sharing, pre-creation, and independent lifecycle management."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "System-assigned managed identity on Azure VM with role assignment",
+              "whatToShow": "Azure portal > VM > Identity > System assigned = On, with Azure role assignment (e.g., Key Vault Secrets User) on Key Vault.",
+              "source": "https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/qs-configure-portal-windows-vm"
+            },
+            {
+              "caption": "Workload identity federation for GitHub Actions",
+              "whatToShow": "App registration > Federated credentials showing GitHub issuer, subject claim mapping, and GitHub Actions workflow using azure/login with OIDC.",
+              "source": "https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "What is a managed identity in Azure?",
+              "options": [
+                "Entra ID identity managed by Azure",
+                "User account for admins",
+                "Service principal for apps",
+                "Guest user for partners"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A managed identity is an identity in Microsoft Entra ID that is automatically managed by Azure, eliminating the need for developers to manage credentials.",
+              "optionReasons": [
+                "Correct. Automatically managed Entra ID identity for Azure resources.",
+                "Not a user account.",
+                "Not a service principal.",
+                "Not a guest user."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What happens to system-assigned managed identity when resource is deleted?",
+              "options": [
+                "Identity retained",
+                "Identity deleted with resource",
+                "Identity converted to user-assigned",
+                "Identity moved to resource group"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "System-assigned managed identity lifecycle is tied to the Azure resource; deleting the resource deletes the identity.",
+              "optionReasons": [
+                "Not retained.",
+                "Correct. Lifecycle tied to resource; deleting resource deletes identity.",
+                "Not converted.",
+                "Not moved."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "Which managed identity type can be shared across multiple Azure resources?",
+              "options": [
+                "System-assigned only",
+                "Both types",
+                "User-assigned only",
+                "Neither type"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "User-assigned managed identity is a standalone Azure resource that can be assigned to multiple Azure resources.",
+              "optionReasons": [
+                "System-assigned is single-resource.",
+                "System-assigned cannot be shared.",
+                "Correct. User-assigned is standalone, assignable to multiple resources.",
+                "User-assigned can be shared."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What endpoint do managed identities use to obtain access tokens?",
+              "options": [
+                "Microsoft Graph API",
+                "Azure Resource Manager",
+                "Entra ID token endpoint",
+                "IMDS endpoint (169.254.169.254)"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Managed identities obtain access tokens via the Instance Metadata Service (IMDS) endpoint at 169.254.169.254.",
+              "optionReasons": [
+                "Not Graph API.",
+                "Not ARM.",
+                "Not Entra token endpoint directly.",
+                "Correct. IMDS endpoint at http://169.254.169.254/metadata/identity/oauth2/token."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is a service principal in Entra ID?",
+              "options": [
+                "Local representation of an application",
+                "Managed identity type",
+                "User account for services",
+                "Guest user for apps"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A service principal is the local representation of an application object in a specific tenant, used for app-to-app authentication.",
+              "optionReasons": [
+                "Correct. Service principal is the local representation of an application in a tenant.",
+                "Not a managed identity type.",
+                "Not a user account.",
+                "Not a guest user."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What does workload identity federation enable?",
+              "options": [
+                "Secret-based auth for Azure",
+                "Keyless auth using external OIDC tokens",
+                "Password sync to Azure",
+                "Certificate-based auth only"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Workload identity federation enables workloads outside Azure (GitHub Actions, Kubernetes) to access Azure resources using OIDC tokens from external issuers without managing secrets.",
+              "optionReasons": [
+                "Not secret-based.",
+                "Correct. Enables workloads outside Azure to access Azure resources using OIDC tokens from external issuers.",
+                "Not password sync.",
+                "Not cert-only."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is a federated credential in workload identity federation?",
+              "options": [
+                "Client secret for app",
+                "Certificate for service principal",
+                "Trust config linking external issuer to Entra app",
+                "Managed identity assignment"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A federated credential configures trust between an external issuer (GitHub, Kubernetes) and an Entra app registration, mapping the subject claim to the workload identity.",
+              "optionReasons": [
+                "Not a client secret.",
+                "Not a certificate.",
+                "Correct. Federated credential configures trust between external issuer and Entra app, mapping subject claim.",
+                "Not identity assignment."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "Which Azure services support managed identity authentication?",
+              "options": [
+                "Only Azure SQL",
+                "Only Key Vault",
+                "Only Storage",
+                "Azure SQL, Key Vault, Storage, Event Hub, Service Bus, and more"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Managed identities authenticate to Azure services supporting Microsoft Entra authentication: Azure SQL, Key Vault, Storage, Event Hub, Service Bus, etc.",
+              "optionReasons": [
+                "Not only SQL.",
+                "Not only Key Vault.",
+                "Not only Storage.",
+                "Correct. Many Azure services support Entra auth: SQL, Key Vault, Storage, Event Hub, Service Bus, etc."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the key benefit of user-assigned managed identity?",
+              "options": [
+                "Portable across multiple resources",
+                "Auto-deleted with resource",
+                "Requires no RBAC",
+                "Only for VMs"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "User-assigned managed identity is a standalone resource that can be assigned to multiple Azure resources with independent lifecycle.",
+              "optionReasons": [
+                "Correct. User-assigned is standalone, assignable to multiple resources, lifecycle independent.",
+                "That's system-assigned.",
+                "RBAC still required.",
+                "Not VM-only."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What external issuers are supported for workload identity federation?",
+              "options": [
+                "Only GitHub",
+                "GitHub, Azure AD, Kubernetes, and any OIDC issuer",
+                "Only Kubernetes",
+                "Only Azure AD"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Workload identity federation supports GitHub, Azure AD, Kubernetes, and any OIDC-compliant external issuer.",
+              "optionReasons": [
+                "Not GitHub only.",
+                "Correct. Supports GitHub, Azure AD, Kubernetes, and any OIDC-compliant issuer.",
+                "Not Kubernetes only.",
+                "Not Azure AD only."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "How is access granted to managed identities for Azure resources?",
+              "options": [
+                "Via service principal only",
+                "Via managed identity only",
+                "Azure RBAC role assignments",
+                "Via guest user"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Azure RBAC roles (e.g., Key Vault Secrets User, Storage Blob Data Reader) are assigned to managed identities to grant access to resources.",
+              "optionReasons": [
+                "Not SP only.",
+                "Not MI only.",
+                "Correct. Azure RBAC roles assigned to managed identity control resource access.",
+                "Not guest user."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the subject claim in a federated credential?",
+              "options": [
+                "Client ID of app",
+                "Tenant ID",
+                "Subscription ID",
+                "Unique identifier of external workload (repo, cluster, etc.)"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The subject claim in a federated credential uniquely identifies the external workload (e.g., repo:org/name:ref:main for GitHub).",
+              "optionReasons": [
+                "Not client ID.",
+                "Not tenant ID.",
+                "Not subscription ID.",
+                "Correct. Subject claim identifies the specific external workload (e.g., GitHub repo, Kubernetes namespace)."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "Can a system-assigned managed identity be moved between resources?",
+              "options": [
+                "No, lifecycle tied to resource",
+                "Yes, anytime",
+                "Only via PowerShell",
+                "Only via Azure CLI"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "System-assigned managed identity lifecycle is tied to the Azure resource; it cannot be moved, shared, or reassigned.",
+              "optionReasons": [
+                "Correct. System-assigned lifecycle is tied to the resource; cannot be moved or shared.",
+                "Cannot be moved.",
+                "Not movable via PS.",
+                "Not movable via CLI."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the purpose of the IMDS endpoint for managed identities?",
+              "options": [
+                "Manage Azure resources",
+                "Obtain access tokens for authentication",
+                "Configure RBAC roles",
+                "Manage service principals"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The Instance Metadata Service (IMDS) endpoint at 169.254.169.254 provides access tokens that managed identities use to authenticate to Azure services supporting Entra auth.",
+              "optionReasons": [
+                "Not for resource management.",
+                "Correct. IMDS endpoint provides access tokens that managed identities use to authenticate to Azure services.",
+                "Not for RBAC config.",
+                "Not for SP management."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the difference between app registration and service principal?",
+              "options": [
+                "No difference",
+                "Service principal is global; app registration is per-tenant",
+                "App registration is global; service principal is per-tenant",
+                "Both are per-tenant"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "App registration creates an application object (global) and a service principal (local representation in the home tenant).",
+              "optionReasons": [
+                "They differ.",
+                "Reversed.",
+                "Correct. App registration is global definition; service principal is local representation in each tenant.",
+                "App registration is global."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What Azure RBAC role allows reading secrets from Key Vault?",
+              "options": [
+                "Key Vault Administrator",
+                "Key Vault Reader",
+                "Key Vault Contributor",
+                "Key Vault Secrets User"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Key Vault Secrets User role grants permission to read secrets from Key Vault, appropriate for managed identities accessing secrets.",
+              "optionReasons": [
+                "Admin has full control.",
+                "Reader lists but cannot read secrets.",
+                "Contributor manages but not read secrets.",
+                "Correct. Key Vault Secrets User role allows reading secrets."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What happens when a user-assigned managed identity is deleted?",
+              "options": [
+                "All assigned resources lose identity",
+                "Resources retain identity until reassigned",
+                "Identity converted to system-assigned",
+                "Resources automatically get new identity"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Deleting a user-assigned managed identity removes it from all resources it was assigned to; those resources lose that identity.",
+              "optionReasons": [
+                "Correct. Deleting user-assigned MI removes it from all assigned resources; they lose that identity.",
+                "Resources lose identity immediately.",
+                "Not converted.",
+                "No auto-replacement."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is required to configure workload identity federation for GitHub Actions?",
+              "options": [
+                "Only GitHub repo",
+                "App registration with federated credential for GitHub issuer",
+                "Only Azure AD",
+                "Only service principal"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Configuring workload identity federation for GitHub Actions requires an Entra app registration with a federated credential specifying the GitHub issuer and subject claim.",
+              "optionReasons": [
+                "Not GitHub only.",
+                "Correct. Requires app registration in Entra ID with federated credential configured for GitHub issuer.",
+                "Not Azure AD only.",
+                "Not SP only."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the audience claim for Azure workload identity federation tokens?",
+              "options": [
+                "https://management.azure.com",
+                "https://graph.microsoft.com",
+                "api://AzureADTokenExchange",
+                "https://vault.azure.net"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The audience claim for Azure workload identity federation tokens is api://AzureADTokenExchange.",
+              "optionReasons": [
+                "Management endpoint for ARM.",
+                "Graph endpoint.",
+                "Correct. Audience is api://AzureADTokenExchange for Azure workload identity federation.",
+                "Key Vault endpoint."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the maximum number of user-assigned managed identities per resource?",
+              "options": [
+                "1",
+                "5",
+                "10",
+                "Multiple (no hard limit)"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "An Azure resource can have multiple user-assigned managed identities assigned to it simultaneously.",
+              "optionReasons": [
+                "Not limited to 1.",
+                "Not limited to 5.",
+                "Not limited to 10.",
+                "Correct. Multiple user-assigned managed identities can be assigned to a resource."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the purpose of the 'subject' in a federated credential?",
+              "options": [
+                "Identifies the external workload (repo, cluster)",
+                "Identifies the Entra app",
+                "Identifies the Azure tenant",
+                "Identifies the Azure subscription"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The subject claim in a federated credential identifies the specific external workload (e.g., repo:org/name:ref:main for GitHub Actions).",
+              "optionReasons": [
+                "Correct. Subject identifies the specific external workload (GitHub repo, Kubernetes service account).",
+                "Not the Entra app.",
+                "Not the tenant.",
+                "Not the subscription."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What authentication flow does workload identity federation use?",
+              "options": [
+                "Client credentials flow",
+                "OIDC token exchange flow",
+                "Authorization code flow",
+                "Device code flow"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Workload identity federation uses the OIDC token exchange flow: the external workload presents an OIDC token from its issuer, which Entra ID validates and exchanges for an Azure access token.",
+              "optionReasons": [
+                "Not client credentials.",
+                "Correct. Workload identity federation uses OIDC token exchange: external OIDC token exchanged for Azure access token.",
+                "Not auth code flow.",
+                "Not device code flow."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the key advantage of workload identity federation over service principal secrets?",
+              "options": [
+                "Faster authentication",
+                "Higher token limits",
+                "No secrets to rotate or leak",
+                "Lower latency"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Workload identity federation eliminates the need for client secrets, removing secret rotation overhead and reducing breach risk from leaked credentials.",
+              "optionReasons": [
+                "Not primarily speed.",
+                "Not token limits.",
+                "Correct. Eliminates secret management: no client secrets to rotate, store, or leak.",
+                "Not latency."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the difference between managed identity and service principal?",
+              "options": [
+                "No difference",
+                "Service principal is Azure-managed",
+                "Managed identity is for users",
+                "Managed identity is Azure-managed; service principal is app representation"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Managed identity is an Azure-managed identity for Azure resources; service principal is the local representation of an application object in a tenant.",
+              "optionReasons": [
+                "They are different concepts.",
+                "Reversed.",
+                "Not for users.",
+                "Correct. Managed identity is automatically managed by Azure for resources; service principal represents an application in a tenant."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What happens to access tokens obtained via managed identity when resource is deleted?",
+              "options": [
+                "Tokens remain valid until expiry",
+                "Tokens immediately revoked",
+                "Tokens converted to user tokens",
+                "Tokens automatically refreshed"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Access tokens obtained via managed identity remain valid until their expiry time; deleting the resource does not immediately revoke already-issued tokens.",
+              "optionReasons": [
+                "Correct. Tokens remain valid until their natural expiry; deletion doesn't immediately revoke issued tokens.",
+                "Not immediately revoked.",
+                "Not converted.",
+                "Not auto-refreshed."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is required to assign a user-assigned managed identity to an Azure resource?",
+              "options": [
+                "Only resource group access",
+                "Managed Identity Operator role on the identity",
+                "Owner role on subscription",
+                "Global Admin role"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "To assign a user-assigned managed identity to a resource, you need the Managed Identity Operator role (or Owner) on the managed identity resource.",
+              "optionReasons": [
+                "Not RG access only.",
+                "Correct. Requires Managed Identity Operator role (or Owner) on the user-assigned managed identity.",
+                "Not subscription Owner.",
+                "Not Global Admin."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            },
+            {
+              "prompt": "What is the purpose of the 'issuer' in a federated credential?",
+              "options": [
+                "Identifies the Azure tenant",
+                "Identifies the Azure subscription",
+                "Identifies the external identity provider (GitHub, Kubernetes)",
+                "Identifies the resource group"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The issuer in a federated credential identifies the external identity provider (e.g., https://token.actions.githubusercontent.com for GitHub, or Kubernetes cluster issuer URL).",
+              "optionReasons": [
+                "Not the Azure tenant.",
+                "Not the subscription.",
+                "Correct. Issuer identifies the external identity provider (e.g., https://token.actions.githubusercontent.com for GitHub).",
+                "Not the resource group."
+              ],
+              "source": "Microsoft Learn: Managed identities, service principals, and workload identities"
+            }
+          ]
+        },
+        {
+          "title": "3.2 Plan, implement, and monitor the integration of enterprise applications",
+          "overview": "Enterprise applications in Entra ID represent service principals for app configuration. Key features: SSO configuration (SAML, OIDC, password-based), user/group assignment, provisioning (SCIM), branding, certificates, and App Proxy for on-premises app access.",
+          "content": "## In one line\nEnterprise applications are service principals in your tenant configuring SSO, provisioning, assignment, and App Proxy for on-premises apps.\n\n## Why this exists\nOrganizations need to integrate SaaS apps (Salesforce, ServiceNow) and on-premises apps with Entra ID for centralized identity, SSO, and automated provisioning.\n\n## The mental model\nEnterprise app = service principal in your tenant. SSO config = how users sign in (SAML/OIDC/password). Provisioning = auto-sync users to app. App Proxy = reverse proxy for on-prem apps.\n\n## Everything you need to know, in order\n1. ENTERPRISE APPLICATION = service principal in your tenant representing an app. Created when user consents or admin adds gallery/custom app.\n2. SSO MODES: SAML (metadata exchange, claims mapping), OIDC (redirect URIs, client ID/secret), PASSWORD-BASED (Entra stores creds), LINKED (redirect to existing SSO), HEADER-BASED (for legacy apps).\n3. SAML SSO: Requires IdP metadata (entity ID, SSO URL, cert) and SP metadata from app. Claims mapping defines user attributes sent as SAML assertions.\n4. OIDC SSO: Uses app redirect URIs, client ID/secret. Modern standard for modern apps.\n5. USER/GROUP ASSIGNMENT: Controls who can access app. Required for assignment-required apps. Can use dynamic groups.\n6. PROVISIONING: Automatic user/group sync to app via SCIM. Configures attribute mapping, scoping filters, on-demand sync.\n7. APP PROXY: Enables remote access to ON-PREMISES WEB APPS without VPN. Uses CONNECTOR on-prem connecting to Entra App Proxy service. Connector uses outbound-only connections.\n8. CONNECTOR GROUPS: Deployed in on-prem networks for high availability. Connectors register with App Proxy service.\n9. APP PROXY ACCESS: Integrated with Conditional Access for MFA, device compliance, user risk. Supports Kerberos constrained delegation for Windows Integrated Auth apps.\n10. BRANDING: Logo, sign-in page text, custom URLs. CERTIFICATES: SAML signing cert, token encryption cert. PROPERTIES: App ID, homepage, logout URL.",
+          "doc_url": "https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/overview",
+          "doc_label": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent",
+          "est_minutes": 50,
+          "tasks": [
+            "[object Object]",
+            "[object Object]",
+            "[object Object]"
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between app registration and enterprise application?",
+              "a": "App registration = global app definition (owned by developer). Enterprise app = service principal in your tenant (local representation for configuration, SSO, assignment).",
+              "why": "App registration defines the app globally; enterprise app represents it in your tenant for SSO, provisioning, assignment."
+            },
+            {
+              "q": "When would you use App Proxy vs VPN?",
+              "a": "App Proxy for web app remote access without VPN, integrates with Conditional Access, uses outbound connectors. VPN for network-level access, requires appliance, no CA integration.",
+              "why": "App Proxy provides app-level access with zero trust; VPN provides network-level access."
+            },
+            {
+              "q": "What is SCIM provisioning in enterprise apps?",
+              "a": "Automated user/group sync from Entra ID to app via SCIM standard. Configures attribute mapping, scoping filters, runs on schedule or on-demand.",
+              "why": "Eliminates manual user management in target app; keeps app users in sync with Entra ID."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "SAML SSO configuration for enterprise app",
+              "whatToShow": "Enterprise app > Single sign-on > SAML configuration showing IdP metadata upload, SP metadata download, claims mapping.",
+              "source": "https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-saml-single-sign-on"
+            },
+            {
+              "caption": "App Proxy connector group and published app",
+              "whatToShow": "App Proxy > Connector groups showing registered connectors, published on-prem app with pre-authentication and Conditional Access integration.",
+              "source": "https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/application-proxy-overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "What is an enterprise application in Entra ID?",
+              "options": [
+                "Service principal in your tenant",
+                "App registration object",
+                "User account for apps",
+                "Guest user for partners"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "An enterprise application is the service principal object in your tenant representing an application's presence and configuration.",
+              "optionReasons": [
+                "Correct. Enterprise app = service principal in your tenant for config.",
+                "App registration is global.",
+                "Not a user account.",
+                "Not a guest user."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "Which SSO mode uses metadata exchange and claims mapping?",
+              "options": [
+                "OIDC",
+                "SAML",
+                "Password-based",
+                "Header-based"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "SAML SSO requires IdP metadata (entity ID, SSO URL, certificate) and SP metadata from the app; claims mapping defines user attributes sent as SAML assertions.",
+              "optionReasons": [
+                "OIDC uses redirect URIs.",
+                "Correct. SAML SSO uses IdP/SP metadata exchange and claims mapping.",
+                "Password stores creds.",
+                "Header for legacy apps."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What does SCIM provisioning automate?",
+              "options": [
+                "SSO configuration",
+                "Certificate renewal",
+                "User/group sync to app",
+                "Conditional Access policies"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "SCIM provisioning automatically synchronizes users and groups from Entra ID to the target application via the SCIM standard.",
+              "optionReasons": [
+                "Not SSO config.",
+                "Not cert renewal.",
+                "Correct. SCIM automates user/group creation, update, deletion in target app.",
+                "Not CA policies."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is Microsoft Entra Application Proxy?",
+              "options": [
+                "VPN for on-prem apps",
+                "Forward proxy for internet",
+                "Load balancer for apps",
+                "Reverse proxy for on-prem web apps"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Application Proxy enables remote access to on-premises web applications without VPN, using connectors deployed on-premises.",
+              "optionReasons": [
+                "Not VPN.",
+                "Not forward proxy.",
+                "Not load balancer.",
+                "Correct. App Proxy is reverse proxy enabling remote access to on-prem web apps without VPN."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What connector type does App Proxy use?",
+              "options": [
+                "Outbound-only",
+                "Inbound-only",
+                "Bidirectional",
+                "No connectors"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "App Proxy connectors use outbound-only connections, eliminating the need for inbound firewall ports.",
+              "optionReasons": [
+                "Correct. App Proxy connectors use outbound-only connections to the cloud service.",
+                "Not inbound.",
+                "Not bidirectional.",
+                "Connectors required."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What pre-authentication methods does App Proxy support?",
+              "options": [
+                "Entra ID only",
+                "Entra ID, Passthrough, Header-based",
+                "Passthrough only",
+                "Header-based only"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "App Proxy supports Entra ID (default), Passthrough (no pre-auth), and Header-based pre-authentication methods.",
+              "optionReasons": [
+                "Not Entra ID only.",
+                "Correct. Supports Entra ID (default), Passthrough, Header-based pre-authentication.",
+                "Not passthrough only.",
+                "Not header-based only."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is Kerberos constrained delegation in App Proxy?",
+              "options": [
+                "Delegate certs to cloud",
+                "Delegate passwords to apps",
+                "Delegate Kerberos tickets to on-prem apps",
+                "Delegate tokens to VPN"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Kerberos constrained delegation allows App Proxy connector to obtain Kerberos tickets on behalf of users for on-premises Windows Integrated Authentication applications.",
+              "optionReasons": [
+                "Not certs.",
+                "Not passwords.",
+                "Correct. KCD allows App Proxy to impersonate users to on-prem Windows Integrated Auth apps.",
+                "Not VPN."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of user/group assignment in enterprise apps?",
+              "options": [
+                "Configures SSO settings",
+                "Manages provisioning",
+                "Sets branding",
+                "Controls who can access the app"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "User/group assignment controls which users or groups can access the enterprise application; required for assignment-required apps.",
+              "optionReasons": [
+                "Not SSO config.",
+                "Not provisioning.",
+                "Not branding.",
+                "Correct. Assignment controls which users/groups can access the app."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What attribute mapping is used in SAML SSO?",
+              "options": [
+                "Maps Entra attributes to SAML claims",
+                "Maps SAML claims to Entra attributes",
+                "Maps user passwords",
+                "Maps group memberships"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "SAML claims mapping defines which Entra ID user attributes (e.g., user.mail, user.displayName) are sent as SAML assertion claims to the application.",
+              "optionReasons": [
+                "Correct. Claims mapping defines which Entra attributes are sent as SAML assertions.",
+                "Direction reversed.",
+                "Not passwords.",
+                "Not group mapping."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of provisioning scoping filters?",
+              "options": [
+                "Filter SAML claims",
+                "Limit which users are synced to app",
+                "Filter App Proxy traffic",
+                "Filter sign-in logs"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Scoping filters in provisioning limit which users/groups are synchronized to the target application (e.g., only users in specific department).",
+              "optionReasons": [
+                "Not SAML claims.",
+                "Correct. Scoping filters limit provisioning to specific users/groups (e.g., only Marketing dept).",
+                "Not App Proxy.",
+                "Not sign-in logs."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of connector groups in App Proxy?",
+              "options": [
+                "Group users for access",
+                "Group apps for SSO",
+                "Group connectors for HA and network segmentation",
+                "Group certificates"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Connector groups organize App Proxy connectors for high availability and to segment connectors by network location (e.g., different on-premises networks).",
+              "optionReasons": [
+                "Not user groups.",
+                "Not app groups.",
+                "Correct. Connector groups organize connectors for high availability and network segmentation.",
+                "Not certificates."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What SAML certificates are configured in enterprise apps?",
+              "options": [
+                "Only signing cert",
+                "Only encryption cert",
+                "No certificates needed",
+                "Signing and encryption certificates"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "SAML SSO requires a signing certificate (to sign assertions) and optionally an encryption certificate (to encrypt assertions).",
+              "optionReasons": [
+                "Not only signing.",
+                "Not only encryption.",
+                "Certificates required.",
+                "Correct. SAML SSO uses signing cert (for assertions) and optionally encryption cert."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is password-based SSO in enterprise apps?",
+              "options": [
+                "Entra stores and replays credentials",
+                "Uses Kerberos tickets",
+                "Uses SAML assertions",
+                "Uses OIDC tokens"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Password-based SSO securely stores application credentials in Entra ID and replays them during sign-in for applications that don't support federation.",
+              "optionReasons": [
+                "Correct. Entra securely stores and replays username/password for apps without federation.",
+                "Not Kerberos.",
+                "Not SAML.",
+                "Not OIDC."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of on-demand provisioning?",
+              "options": [
+                "Disable scheduled sync",
+                "Trigger immediate sync for specific user",
+                "Delete users from app",
+                "Reset credentials"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "On-demand provisioning allows triggering an immediate synchronization for a specific user or group without waiting for the scheduled cycle.",
+              "optionReasons": [
+                "Not disable sync.",
+                "Correct. On-demand provisioning triggers immediate sync for a specific user/group.",
+                "Not delete users.",
+                "Not reset creds."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the default sign-in frequency for enterprise apps?",
+              "options": [
+                "Every session",
+                "90 days",
+                "Configurable per app",
+                "Never (persistent)"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Sign-in frequency for enterprise apps is configured via Conditional Access session controls and can be set per application.",
+              "optionReasons": [
+                "Not fixed to session.",
+                "Not fixed to 90 days.",
+                "Correct. Sign-in frequency is configurable per app via Conditional Access session controls.",
+                "Not never."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of branding in enterprise apps?",
+              "options": [
+                "Configure SSO",
+                "Configure provisioning",
+                "Set certificates",
+                "Customize logo, sign-in text, URLs for users"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Branding in enterprise apps customizes the user-facing logo, sign-in page text, and custom URLs for a better user experience.",
+              "optionReasons": [
+                "Not SSO config.",
+                "Not provisioning.",
+                "Not certificates.",
+                "Correct. Branding customizes logo, sign-in page text, and custom URLs for the app."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the difference between gallery and non-gallery apps?",
+              "options": [
+                "Gallery = pre-integrated; non-gallery = custom config",
+                "No difference",
+                "Gallery = custom; non-gallery = pre-integrated",
+                "Gallery = free; non-gallery = paid"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Gallery applications are pre-integrated with Microsoft-provided templates for SSO and provisioning; non-gallery applications require manual configuration.",
+              "optionReasons": [
+                "Correct. Gallery apps are pre-integrated with templates; non-gallery apps require manual configuration.",
+                "They differ.",
+                "Reversed.",
+                "Not about pricing."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of token encryption certificate in SAML?",
+              "options": [
+                "Sign SAML assertions",
+                "Encrypt SAML assertions",
+                "Sign user passwords",
+                "Encrypt user passwords"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The token encryption certificate in SAML SSO is used to encrypt SAML assertions, ensuring confidentiality of the assertion content.",
+              "optionReasons": [
+                "This is the correct answer.",
+                "This describes a different feature or scope.",
+                "This value or path is not the one the product uses.",
+                "This is not what the fact sheet specifies."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the homepage URL in enterprise app properties?",
+              "options": [
+                "Redirect after sign-out",
+                "SSO endpoint",
+                "User access point in My Apps portal",
+                "Provisioning endpoint"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The homepage URL in enterprise app properties is the URL users are directed to when they click the app in the My Apps portal.",
+              "optionReasons": [
+                "Not sign-out redirect.",
+                "Not SSO endpoint.",
+                "Correct. Homepage URL is the link users click in My Apps portal to access the application.",
+                "Not provisioning endpoint."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the logout URL in enterprise app properties?",
+              "options": [
+                "User access point",
+                "SSO endpoint",
+                "Provisioning endpoint",
+                "Redirect after sign-out"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The logout URL specifies where the user is redirected after signing out of the enterprise application.",
+              "optionReasons": [
+                "Not access point.",
+                "Not SSO endpoint.",
+                "Not provisioning endpoint.",
+                "Correct. Logout URL redirects user after signing out of the application."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of connector auto-update in App Proxy?",
+              "options": [
+                "Automatically update connector software",
+                "Auto-update published apps",
+                "Auto-update user assignments",
+                "Auto-update certificates"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Connector auto-update ensures App Proxy connectors automatically update to the latest version for security and feature improvements.",
+              "optionReasons": [
+                "Correct. Connector auto-update automatically updates the connector software to latest version.",
+                "Not app updates.",
+                "Not user assignments.",
+                "Not certificates."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of application consent policies?",
+              "options": [
+                "Control SSO settings",
+                "Control which apps users can consent to",
+                "Control provisioning",
+                "Control App Proxy"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Application consent policies control which applications users are allowed to consent to, preventing unauthorized data access.",
+              "optionReasons": [
+                "Not SSO.",
+                "Correct. Consent policies control which apps users can grant permissions to.",
+                "Not provisioning.",
+                "Not App Proxy."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the 'Require user assignment' setting?",
+              "options": [
+                "Force assignment for all users",
+                "Auto-assign all users",
+                "Only assigned users can access app",
+                "Disable assignment"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The 'Require user assignment' setting restricts app access to only those users or groups explicitly assigned to the enterprise application.",
+              "optionReasons": [
+                "Not force assignment.",
+                "Not auto-assign.",
+                "Correct. When enabled, only users/groups explicitly assigned can access the app.",
+                "Not disable."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of provisioning logs?",
+              "options": [
+                "Track SSO events",
+                "Track App Proxy traffic",
+                "Track sign-ins",
+                "Track user/group sync operations"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Provisioning logs provide detailed records of all synchronization operations (create, update, delete) performed on users and groups in the target application.",
+              "optionReasons": [
+                "Not SSO events.",
+                "Not App Proxy.",
+                "Not sign-ins.",
+                "Correct. Provisioning logs track all user/group creation, update, deletion operations in target app."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the 'Hide app' setting in enterprise apps?",
+              "options": [
+                "Hide from My Apps but keep functional",
+                "Delete app",
+                "Disable SSO",
+                "Disable provisioning"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The 'Hide app' setting removes the application from the user's My Apps portal while keeping SSO, provisioning, and all other functionality active.",
+              "optionReasons": [
+                "Correct. Hides app from user's My Apps portal while keeping all functionality intact.",
+                "Not delete.",
+                "Not disable SSO.",
+                "Not disable provisioning."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the App Proxy connector health monitor?",
+              "options": [
+                "Monitor user sign-ins",
+                "Monitor connector connectivity and performance",
+                "Monitor SSO success",
+                "Monitor provisioning status"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "App Proxy connector health monitor provides visibility into connector connectivity status, version, and performance metrics for troubleshooting.",
+              "optionReasons": [
+                "Not sign-ins.",
+                "Correct. Connector health monitor tracks connector connectivity, version, and performance metrics.",
+                "Not SSO.",
+                "Not provisioning."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the maximum number of connectors per connector group?",
+              "options": [
+                "1",
+                "5",
+                "No hard limit",
+                "10"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "There is no documented hard limit on the number of connectors per connector group for high availability.",
+              "optionReasons": [
+                "Not limited to 1.",
+                "Not limited to 5.",
+                "Correct. No documented hard limit on connectors per group.",
+                "Not limited to 10."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the 'Application ID' in enterprise app properties?",
+              "options": [
+                "User-facing app name",
+                "SSO endpoint URL",
+                "Provisioning endpoint",
+                "Unique identifier for the service principal"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The Application ID (also called Object ID) uniquely identifies the enterprise application (service principal) in the Entra ID tenant.",
+              "optionReasons": [
+                "Not user-facing name.",
+                "Not SSO endpoint.",
+                "Not provisioning endpoint.",
+                "Correct. Application ID (Object ID) uniquely identifies the service principal in the tenant."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the 'Object ID' in enterprise app properties?",
+              "options": [
+                "Same as Application ID",
+                "User-facing identifier",
+                "SSO configuration ID",
+                "Provisioning job ID"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The Object ID in enterprise app properties is the same as the Application ID; it uniquely identifies the service principal in the tenant.",
+              "optionReasons": [
+                "Correct. Object ID is the same as Application ID; unique identifier for the service principal.",
+                "Not user-facing.",
+                "Not SSO config ID.",
+                "Not provisioning job ID."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            },
+            {
+              "prompt": "What is the purpose of the 'Publisher domain' in enterprise app properties?",
+              "options": [
+                "Sets SSO domain",
+                "Verifies app publisher authenticity",
+                "Configures provisioning domain",
+                "Sets App Proxy domain"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The Publisher domain displays the verified domain of the application publisher, helping users identify legitimate applications.",
+              "optionReasons": [
+                "Not SSO domain.",
+                "Correct. Publisher domain shows verified publisher domain for user trust.",
+                "Not provisioning domain.",
+                "Not App Proxy domain."
+              ],
+              "source": "Microsoft Learn: Enterprise apps, App Proxy, SaaS, and consent"
+            }
+          ]
+        },
+        {
+          "title": "3.3 Plan and implement app registrations",
+          "overview": "App registrations create application objects and service principals. Key components: redirect URIs, credentials (client secrets, certificates, federated credentials), API permissions (delegated, application), admin consent, and authentication settings (implicit flow, public client, live SDK).",
+          "content": "## In one line\nApp registration creates global app definition and local service principal with redirect URIs, credentials, API permissions, and consent settings.\n\n## Why this exists\nDevelopers need to register applications with Entra ID for authentication and API access. App registration defines how apps authenticate, what permissions they request, and how users consent.\n\n## The mental model\nApp registration = global app definition (like a blueprint). Creates application object (global) and service principal (in home tenant). Redirect URIs = where users go after auth. Credentials = how app proves identity. API permissions = what app can do.\n\n## Everything you need to know, in order\n1. APP REGISTRATION creates APPLICATION OBJECT (global definition) and SERVICE PRINCIPAL (local representation in home tenant).\n2. REDIRECT URIs (reply URLs): Where auth server sends user after authentication (e.g., https://myapp.com/callback). Must be HTTPS (except localhost for dev). Multiple URIs allowed.\n3. CREDENTIALS: CLIENT SECRET (string, like password) or CERTIFICATE (X.509, public key uploaded, private key held by app). Client secrets expire; certificates preferred for production. FEDERATED CREDENTIALS enable workload identity federation (OIDC tokens from external issuers).\n4. API PERMISSIONS: App requests DELEGATED PERMISSIONS (acting as signed-in user, e.g., User.Read) or APPLICATION PERMISSIONS (acting as app itself, e.g., Mail.Read.All). Permissions are MICROSOFT GRAPH, MICROSOFT APIs (e.g., Azure Service Management), or CUSTOM APIs (your own APIs).\n5. ADMIN CONSENT: Application permissions always require admin consent. Delegated permissions may require admin consent based on permission classification. Admin consent grants permission for all users in tenant.\n6. AUTHENTICATION SETTINGS: Implicit flow (deprecated, for SPAs), allow public client flows (mobile/desktop), live SDK support. Public client flows enable device code, interactive auth for mobile/desktop.\n6. CERTIFICATE MANAGEMENT: Upload public key (.cer), keep private key. Monitor expiry. Use key vault for production secrets.\n7. BRANDING: Logo, homepage, terms of service, privacy statement. Used in consent prompts.\n8. OWNERS: Users/groups who can manage registration. Owners can update registration, add credentials, configure permissions.",
+          "doc_url": "https://learn.microsoft.com/en-us/entra/identity-platform/app-registrations",
+          "doc_label": "Microsoft Learn: App registrations, API permissions, and app roles",
+          "est_minutes": 45,
+          "tasks": [
+            "[object Object]",
+            "[object Object]",
+            "[object Object]"
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between application object and service principal?",
+              "a": "Application object = global definition (blueprint). Service principal = local representation in each tenant where app is used. One app object, many service principals.",
+              "why": "App object defines app globally; service principal represents it in each tenant for consent, permissions, and authentication."
+            },
+            {
+              "q": "When would you use client secret vs certificate?",
+              "a": "Client secret: simple, expires, good for dev/test. Certificate: no expiration (longer), more secure, preferred for production, supports workload identity federation.",
+              "why": "Secrets expire and are less secure; certs are more secure, longer-lived, and support advanced scenarios."
+            },
+            {
+              "q": "What is the difference between delegated and application permissions?",
+              "a": "Delegated: app acts as signed-in user (user context required). Application: app acts as itself (no user context, daemon/service scenarios).",
+              "why": "Delegated needs user sign-in; application permissions work for background services without user interaction."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "App registration with redirect URIs and credentials",
+              "whatToShow": "App registration > Authentication showing redirect URIs, client secrets, certificates, federated credentials.",
+              "source": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app"
+            },
+            {
+              "caption": "API permissions with admin consent granted",
+              "whatToShow": "App registration > API permissions showing Microsoft Graph delegated and application permissions with green 'Granted' status.",
+              "source": "https://learn.microsoft.com/en-us/entra/identity-platform/permissions-consent-overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "What does an app registration create?",
+              "options": [
+                "App object and service principal",
+                "Only app object",
+                "Only service principal",
+                "User account"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "App registration creates an application object (global definition) and a service principal (local representation in the home tenant).",
+              "optionReasons": [
+                "This is the correct answer.",
+                "This describes a different feature or scope.",
+                "This value or path is not the one the product uses.",
+                "This is not what the fact sheet specifies."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is a redirect URI in app registration?",
+              "options": [
+                "App homepage URL",
+                "Where user goes after auth",
+                "API endpoint URL",
+                "Logout redirect URL"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Redirect URI (reply URL) is where the authorization server sends the user after authentication (e.g., https://myapp.com/callback).",
+              "optionReasons": [
+                "Not homepage.",
+                "Correct. Redirect URI is where auth server sends user after authentication.",
+                "Not API endpoint.",
+                "Not logout URL."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What credential types are supported for app registration?",
+              "options": [
+                "Client secret only",
+                "Certificate only",
+                "Client secret or certificate",
+                "Password only"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "App registration supports client secret (string like password) or certificate (X.509 public key uploaded, private key held by app).",
+              "optionReasons": [
+                "Not secret only.",
+                "Not cert only.",
+                "Correct. Supports client secret (string) or certificate (X.509).",
+                "Not password."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "Which is preferred for production app credentials?",
+              "options": [
+                "Client secret",
+                "Both equal",
+                "Password",
+                "Certificate"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Certificates are preferred for production because they are more secure, longer-lived, and don't have the expiration issues of client secrets.",
+              "optionReasons": [
+                "Secrets expire.",
+                "Certs preferred.",
+                "Not password.",
+                "Correct. Certificates preferred for production: longer-lived, more secure."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the difference between delegated and application permissions?",
+              "options": [
+                "Delegated=as user; Application=as app",
+                "No difference",
+                "Delegated=as app; Application=as user",
+                "Both are user context"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Delegated permissions allow the app to act as the signed-in user; application permissions allow the app to act as itself without a user context.",
+              "optionReasons": [
+                "Correct. Delegated=acting as signed-in user; Application=acting as app itself (daemon).",
+                "They differ significantly.",
+                "Reversed.",
+                "Application is app context."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What permissions always require admin consent?",
+              "options": [
+                "Delegated only",
+                "Application only",
+                "Both types",
+                "Neither type"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Application permissions always require admin consent because they allow the app to act as itself with elevated privileges.",
+              "optionReasons": [
+                "Delegated may not.",
+                "Correct. Application permissions always require admin consent.",
+                "Not both.",
+                "Application always requires."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is a federated credential in app registration?",
+              "options": [
+                "Client secret alias",
+                "Certificate alias",
+                "Trust config for external OIDC issuer",
+                "Redirect URI alias"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A federated credential configures trust between an external OIDC issuer (e.g., GitHub, Kubernetes) and the app registration for workload identity federation.",
+              "optionReasons": [
+                "Not secret alias.",
+                "Not cert alias.",
+                "Correct. Federated credential configures trust with external OIDC issuer for workload identity federation.",
+                "Not URI alias."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of admin consent?",
+              "options": [
+                "Allow user consent",
+                "Disable user consent",
+                "Revoke all permissions",
+                "Grant permissions for all users"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Admin consent grants the requested permissions (especially application permissions) for all users in the tenant, bypassing individual user consent.",
+              "optionReasons": [
+                "Not allow user consent.",
+                "Not disable consent.",
+                "Not revoke.",
+                "Correct. Admin consent grants the requested permissions for all users in the tenant."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What authentication flows are configured in app registration?",
+              "options": [
+                "Implicit flow, public client flows",
+                "Only authorization code",
+                "Only client credentials",
+                "Only device code"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Authentication settings configure implicit flow (deprecated for SPAs), allow public client flows (enables device code, interactive auth for mobile/desktop), and live SDK support.",
+              "optionReasons": [
+                "Correct. Configures implicit flow (legacy SPA), public client flows (mobile/desktop).",
+                "Not only auth code.",
+                "Not only client creds.",
+                "Not only device code."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'allow public client flows' setting?",
+              "options": [
+                "Enable SPA auth",
+                "Enable mobile/desktop interactive auth",
+                "Enable daemon auth",
+                "Enable service-to-service"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The 'allow public client flows' setting enables authentication flows for public clients (mobile apps, desktop apps) such as device code flow and interactive authentication.",
+              "optionReasons": [
+                "Not SPA.",
+                "Correct. Enables public client flows: device code, interactive auth for mobile/desktop apps.",
+                "Not daemon.",
+                "Not service-to-service."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the maximum number of redirect URIs per app registration?",
+              "options": [
+                "1",
+                "10",
+                "No documented hard limit",
+                "100"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "There is no documented hard limit on the number of redirect URIs per app registration, though practical limits exist.",
+              "optionReasons": [
+                "Not 1.",
+                "Not 10.",
+                "Correct. No documented hard limit; practical limits apply.",
+                "Not 100."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'implicit flow' setting?",
+              "options": [
+                "Enable modern SPA auth",
+                "Enable mobile auth",
+                "Enable daemon auth",
+                "Legacy SPA flow (deprecated)"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The implicit flow setting enables the legacy OAuth 2.0 implicit flow for single-page applications; deprecated in favor of authorization code flow with PKCE.",
+              "optionReasons": [
+                "Not modern SPA.",
+                "Not mobile.",
+                "Not daemon.",
+                "Correct. Implicit flow is legacy flow for SPAs, deprecated in favor of auth code with PKCE."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of branding in app registration?",
+              "options": [
+                "Customize logo, name, URLs for consent prompt",
+                "Configure permissions",
+                "Configure redirect URIs",
+                "Configure credentials"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Branding in app registration customizes the logo, application name, homepage URL, terms of service, and privacy statement shown in user consent prompts.",
+              "optionReasons": [
+                "Correct. Branding customizes logo, name, homepage, terms, privacy for user consent prompts.",
+                "Not permissions.",
+                "Not redirect URIs.",
+                "Not credentials."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'owners' field in app registration?",
+              "options": [
+                "Grant admin consent",
+                "Users/groups who can manage registration",
+                "Configure API permissions",
+                "Set redirect URIs"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Owners are users or groups who have permission to manage the app registration, including updating settings, adding credentials, and configuring permissions.",
+              "optionReasons": [
+                "Not grant consent.",
+                "Correct. Owners are users/groups who can manage the app registration (update, add creds, config perms).",
+                "Not API perms.",
+                "Not redirect URIs."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the difference between client secret and certificate expiration?",
+              "options": [
+                "Both never expire",
+                "Certs expire; secrets never",
+                "Secrets expire; certs can be longer",
+                "Both expire same time"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Client secrets have maximum expiry periods (typically 24 months); certificates can be issued for longer validity periods and are preferred for production.",
+              "optionReasons": [
+                "Both can expire.",
+                "Reversed.",
+                "Correct. Client secrets have max expiry (e.g., 24 months); certificates can be issued for longer periods.",
+                "Different expiry models."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'supported account types' setting?",
+              "options": [
+                "Set redirect URIs",
+                "Set API permissions",
+                "Set credentials",
+                "Define who can use the app (single/multi-tenant, personal)"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The supported account types setting defines who can use the application: single tenant (my org only), multi-tenant (any Entra ID org), or personal Microsoft accounts.",
+              "optionReasons": [
+                "Not redirect URIs.",
+                "Not API permissions.",
+                "Not credentials.",
+                "Correct. Defines who can use the app: single tenant, multi-tenant, personal Microsoft accounts."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'application ID URI'?",
+              "options": [
+                "Unique identifier for the app",
+                "Redirect URI",
+                "Homepage URL",
+                "Logout URL"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The Application ID URI (e.g., api://myapp) uniquely identifies the application for defining scopes and permissions in token requests.",
+              "optionReasons": [
+                "Correct. App ID URI uniquely identifies the app for permission scoping (e.g., api://myapp).",
+                "Not redirect URI.",
+                "Not homepage.",
+                "Not logout."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of 'expose an API' in app registration?",
+              "options": [
+                "Consume other APIs",
+                "Define scopes/permissions for your API",
+                "Configure SSO",
+                "Configure App Proxy"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The 'Expose an API' section defines the scopes (permissions) that your API exposes, allowing other applications to request access to your API.",
+              "optionReasons": [
+                "Not consume APIs.",
+                "Correct. Expose an API defines scopes (permissions) that other apps can request for your API.",
+                "Not SSO.",
+                "Not App Proxy."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is a scope in 'expose an API'?",
+              "options": [
+                "Redirect URI",
+                "Credential type",
+                "Permission for your API",
+                "Consent setting"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A scope in 'Expose an API' defines a specific permission (e.g., MyAPI.Read, MyAPI.Write) that client applications can request when accessing your API.",
+              "optionReasons": [
+                "Not redirect URI.",
+                "Not credential.",
+                "Correct. Scope defines a permission that client apps can request for your API.",
+                "Not consent setting."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the difference between authorized client applications and authorized APIs?",
+              "options": [
+                "No difference",
+                "Client apps = APIs your app calls; Authorized APIs = apps calling your API",
+                "Both are client apps",
+                "Client apps = apps calling your API; Authorized APIs = APIs your app calls"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Authorized client applications are apps pre-authorized to call your API; authorized APIs are the APIs your application is allowed to call.",
+              "optionReasons": [
+                "They differ.",
+                "Reversed.",
+                "Not both client apps.",
+                "Correct. Authorized client apps = apps allowed to call your API. Authorized APIs = APIs your app is allowed to call."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of 'pre-authorized applications'?",
+              "options": [
+                "Auto-grant consent for specific apps",
+                "Block specific apps",
+                "Require admin consent",
+                "Disable user consent"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Pre-authorized applications automatically receive consent for specified scopes, allowing seamless integration without user or admin consent prompts.",
+              "optionReasons": [
+                "Correct. Pre-authorized apps automatically get consent for specified scopes without user/admin prompt.",
+                "Not block.",
+                "Not require admin consent.",
+                "Not disable consent."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'logo' in app registration branding?",
+              "options": [
+                "Used for SSO",
+                "Shown in consent prompts and My Apps",
+                "Used for provisioning",
+                "Used for App Proxy"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The logo in app registration branding is displayed in user consent prompts and in the My Apps portal for application identification.",
+              "optionReasons": [
+                "Not SSO.",
+                "Correct. Logo appears in user consent prompts and My Apps portal.",
+                "Not provisioning.",
+                "Not App Proxy."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'terms of service URL' in branding?",
+              "options": [
+                "Redirect after sign-in",
+                "SSO endpoint",
+                "Link to terms shown in consent prompt",
+                "Logout URL"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The terms of service URL in branding is displayed in the user consent prompt, allowing users to review terms before granting consent.",
+              "optionReasons": [
+                "Not sign-in redirect.",
+                "Not SSO endpoint.",
+                "Correct. Terms of service URL is displayed in consent prompt for user review.",
+                "Not logout URL."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'privacy statement URL' in branding?",
+              "options": [
+                "Redirect after sign-out",
+                "SSO endpoint",
+                "Logout URL",
+                "Link to privacy policy in consent prompt"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The privacy statement URL in branding is displayed in the user consent prompt, allowing users to review the privacy policy before granting consent.",
+              "optionReasons": [
+                "Not sign-out.",
+                "Not SSO endpoint.",
+                "Not logout URL.",
+                "Correct. Privacy statement URL is displayed in consent prompt for user review."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'authorization endpoint' in app registration?",
+              "options": [
+                "Where app sends auth requests",
+                "Where app receives tokens",
+                "Where app stores secrets",
+                "Where app logs errors"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The authorization endpoint is the URL where the application redirects users to initiate the authentication flow (e.g., https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize).",
+              "optionReasons": [
+                "Correct. Authorization endpoint is where the app redirects users to initiate authentication.",
+                "Not token endpoint.",
+                "Not secret storage.",
+                "Not error logging."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'token endpoint' in app registration?",
+              "options": [
+                "Initiate auth",
+                "Exchange code for tokens",
+                "Store credentials",
+                "Log errors"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The token endpoint is where the application exchanges the authorization code for access tokens and refresh tokens (e.g., https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token).",
+              "optionReasons": [
+                "Not initiate auth.",
+                "Correct. Token endpoint exchanges authorization code for access/refresh tokens.",
+                "Not store creds.",
+                "Not log errors."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'JWKS URI' in app registration?",
+              "options": [
+                "Store client secrets",
+                "Store redirect URIs",
+                "Publish public keys for token validation",
+                "Store certificates"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The JWKS URI (JSON Web Key Set URI) publishes the public keys used to validate the signatures of tokens issued by the application.",
+              "optionReasons": [
+                "Not secrets.",
+                "Not redirect URIs.",
+                "Correct. JWKS URI publishes JSON Web Key Set for validating token signatures.",
+                "Not certificates."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'logout URL' in app registration?",
+              "options": [
+                "Where user goes after sign-in",
+                "Where app stores tokens",
+                "Where app logs errors",
+                "Where user goes after sign-out"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The logout URL specifies where the user is redirected after signing out of the application.",
+              "optionReasons": [
+                "Not sign-in.",
+                "Not token storage.",
+                "Not error logging.",
+                "Correct. Logout URL is where the user is redirected after signing out of the application."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'web' platform in app registration?",
+              "options": [
+                "Traditional web apps with server-side auth",
+                "Mobile apps",
+                "SPAs only",
+                "Daemon apps"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The 'Web' platform in app registration is for traditional server-side web applications that use the authorization code flow with server-side secret storage.",
+              "optionReasons": [
+                "Correct. Web platform is for traditional server-side web applications using authorization code flow.",
+                "Not mobile.",
+                "Not SPA only.",
+                "Not daemon."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'SPA' platform in app registration?",
+              "options": [
+                "Traditional web apps",
+                "Single-page applications (browser-based)",
+                "Mobile apps",
+                "Desktop apps"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The 'SPA' platform is for single-page applications running in the browser, using authorization code flow with PKCE (no client secret).",
+              "optionReasons": [
+                "Not traditional web.",
+                "Correct. SPA platform is for single-page applications running in browser using auth code with PKCE.",
+                "Not mobile.",
+                "Not desktop."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            },
+            {
+              "prompt": "What is the purpose of the 'mobile and desktop' platform?",
+              "options": [
+                "Web apps",
+                "SPAs",
+                "Native mobile/desktop apps",
+                "Daemon services"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The 'Mobile and desktop' platform is for native mobile and desktop applications that use interactive authentication or device code flow.",
+              "optionReasons": [
+                "Not web apps.",
+                "Not SPAs.",
+                "Correct. Mobile and desktop platform for native apps using interactive auth or device code flow.",
+                "Not daemon."
+              ],
+              "source": "Microsoft Learn: App registrations, API permissions, and app roles"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
