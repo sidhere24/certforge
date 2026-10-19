@@ -466,7 +466,7 @@ if (!DRY) {
     const fixed = repairDuplicates(def, pristine || baseline);
     if (fixed) {
       console.log(`   repaired ${fixed} question(s) with duplicated options from the baseline`);
-      fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\\n`, 'utf8');
+      fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\n`, 'utf8');
     }
     console.log(`\n!! ${dupes.length} question(s) have two identical options (duplicated options in the file you just wrote):`);
     for (const d of dupes) console.log(`   #${d.i + 1} "${d.text}"`);

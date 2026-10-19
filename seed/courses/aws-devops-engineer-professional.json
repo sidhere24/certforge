@@ -1,271 +1,1332 @@
 {
-  "exam": "AWS-DOP",
+  "exam": "DOP-C02",
   "slug": "aws-devops-engineer-professional",
   "source": "authored",
-  "title": "AWS Certified DevOps Engineer – Professional",
-  "summary": "CI/CD, automation and platforms on AWS.",
-  "description": "CI/CD, automation and platforms on AWS.",
+  "title": "AWS Certified DevOps Engineer - Professional (DOP-C02)",
+  "summary": "Continuous delivery, infrastructure as code, resilience, monitoring, incident response and security on AWS.",
+  "description": "Professional-level DevOps course built from the official six DOP-C02 exam domains, with scenario questions that test judgement on pipelines, orchestration, operations and trade-offs.",
   "modules": [
     {
-      "title": "SDLC automation (22%)",
-      "summary": "Domain objectives for SDLC automation at weight 22%.",
+      "title": "Domain 1: SDLC Automation (22%)",
+      "summary": "Task statements 1.1-1.4: CI/CD pipeline implementation, automated testing, artifact management, and deployment strategies for instance, container and serverless environments.",
       "lessons": [
         {
-          "title": "Concepts: SDLC automation",
-          "overview": "Core concepts, services and objectives for SDLC automation.",
-          "content": "This lesson covers the SDLC automation domain of AWS Certified DevOps Engineer – Professional (22%). Focus on official vendor guidance, service limits, security baselines and typical failure modes. Key study points: understand the services involved, their limits and default settings; map each service to the exam objectives; know when to select managed vs self-hosted; review IAM roles and service-to-service trust; validate monitoring and logging coverage. Recommended activities: hands-on labs, practice questions, and reviewing official documentation for edge cases.",
-          "est_minutes": 25,
+          "title": "1.1 Implement CI/CD pipelines",
+          "overview": "AWS CodePipeline stage and action model, single- and multi-account pipeline patterns, CodeBuild build configuration, and managing build and deployment secrets with AWS Secrets Manager and AWS Systems Manager Parameter Store.",
+          "content": "## In one line\nAWS CodePipeline orchestrates continuous delivery as a sequence of stages, each holding actions that connect source, build, test, approval and deploy steps, with AWS CodeBuild performing the compilation and packaging work and secrets injected at build time from AWS Secrets Manager or AWS Systems Manager Parameter Store.\n\n## Everything you need to know, in order\n1. **Pipeline structure.** A pipeline is a sequence of stages; each stage contains one or more actions. Action types are Source, Build, Deploy, Invoke and Approval. A stage is created only when every action in it succeeds, so failures halt the pipeline until the failed action is retried.\n2. **Pipeline versions.** V1 and V2 pipelines share the same concepts. V2 adds cross-Region actions, CloudFormation actions, change detection, and support for Amazon S3 versioned source objects. Existing V1 pipelines can be migrated to V2.\n3. **Change detection.** A V2 pipeline can start automatically when a change occurs, using a CloudWatch Events or EventBridge event, an EventBridge rule that matches the pipeline execution change, or a webhook. V1 pipelines use source polling or webhooks.\n4. **Cross-account pipelines.** A pipeline in a tooling account can deploy to workload accounts by attaching a cross-account role to the deploy action. The role trust policy must allow the CodePipeline service to assume it, and the account must be in the same AWS Organization. CodePipeline supports a maximum of 50 actions in a pipeline.\n5. **CodeBuild buildspec.** Build configuration lives in a buildspec file, by default `buildspec.yaml` in the root of the source directory. It holds phases, `env` variables, `artifacts`, `reports` and `cache` sections. The `batch` section enables builds of multiple commits into a single build.\n6. **CodeBuild environment variables.** The `env` block supports `variables`, `secrets-manager`, `parameter-store` and `exported-variables`. Values can be `PLAINTEXT`, `PARAMETER_STORE`, `SECRETS_MANAGER` or `SSM_STORE`. A plain-text value is masked in the logs, a parameter-store value is decrypted at runtime, and a secrets-manager value is resolved from the secret ARN and version stage.\n7. **CodeBuild compute and concurrency.** Builds run in a managed container on a compute type such as `GENERAL1_SMALL`. A CodeBuild account can have up to 10 concurrent builds in one Region; additional builds queue. Build timeouts are configurable from 5 to 60 minutes. `privilegedMode: true` grants the build container elevated Docker permissions, needed for Docker-in-Docker builds.\n8. **Reports and coverage.** The `reports` block publishes test and coverage output to CodeBuild Reports, and can publish JUnit and JaCoCo coverage results to Amazon S3 for later analysis.\n9. **Version control.** AWS CodeCommit remains available to existing customers but is not available to new customers; GitHub and other providers integrate through AWS CodeStar connections. A source stage maps a repository, branch, file path and provider to the pipeline.\n10. **Secrets choice.** AWS Systems Manager Parameter Store holds configuration values, with the Standard tier allowing 4 KB per value at no charge and the Advanced tier allowing 1 MB per value plus higher throughput. AWS Secrets Manager stores secrets, supports rotation and cross-Region replication, and allows 64 KB per secret value.\n11. **Pipeline execution.** A CodePipeline execution records the state of every action, its start and end times, and the provider's details. A failed action can be retried, and the execution can be resumed.\n12. **Artifact repositories.** AWS CodeArtifact stores packages such as npm, Maven, PyPI and NuGet, with upstream repositories that mirror and cache public package sources, reducing repeated external fetches.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain1.html",
+          "doc_label": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation",
+          "est_minutes": 45,
           "tasks": [
-            "Review official exam guide for this domain",
-            "Complete a lab for SDLC automation",
-            "Document five key services and their limits"
+            "Build a CodePipeline with a source, build, approval and deploy stage, then trigger it on an EventBridge change-detection rule.",
+            "Configure a CodeBuild project whose environment pulls a database password from AWS Secrets Manager and a non-secret timeout from Parameter Store.",
+            "Create a cross-account deploy action that assumes a role in a workload account, and confirm the pipeline can deploy without copying pipeline definitions."
+          ],
+          "interview": [
+            {
+              "q": "When would you choose a cross-account pipeline over duplicating pipelines in every workload account?",
+              "a": "A cross-account pipeline keeps one definition in a central tooling account and attaches a role per target account, so pipeline logic is consistent and centrally auditable while deployments still land in the correct account. Duplicating pipelines in each account multiplies maintenance and risks drift between environments."
+            },
+            {
+              "q": "What is the difference between the Parameter Store and Secrets Manager in a build?",
+              "a": "Parameter Store is a key-value configuration store whose Standard tier holds 4 KB values and Advanced tier 1 MB values, with no per-parameter charge on Standard. Secrets Manager is built for credentials, offers scheduled rotation, cross-Region replication and 64 KB values, and produces CloudTrail entries for every retrieval."
+            },
+            {
+              "q": "Why would you enable privilegedMode in a CodeBuild buildspec?",
+              "a": "CodeBuild builds run inside a managed container that is not a Docker daemon by default, so Docker-in-Docker builds fail. Setting privilegedMode to true grants the container elevated permissions, which is required when the build itself creates container images."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "CodePipeline pipeline definition with stage and action list",
+              "whatToShow": "The pipeline view showing the source, build, approval and deploy stages and the action type of each action.",
+              "source": "https://docs.aws.amazon.com/codepipeline/latest/userguide/welcome.html"
+            },
+            {
+              "caption": "CodeBuild project environment variable configuration",
+              "whatToShow": "The environment variables panel showing a parameter-store entry and a secrets-manager entry with the secret ARN and version stage.",
+              "source": "https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref.html"
+            }
           ],
           "questions": [
             {
-              "prompt": "[AWS-DOP] Concepts: In the SDLC automation domain, which is a recommended best practice?",
+              "prompt": "A fintech team runs an AWS CodePipeline pipeline that builds, stages and then promotes a release into a production account. Business policy forbids the pipeline from deploying to production without a named release manager's sign-off, and that sign-off must be recorded in the?",
               "options": [
-                "Skip documentation",
-                "Follow vendor best practices and least privilege",
-                "Hard-code credentials in code",
-                "Disable logging to reduce cost"
+                "The Approval action type",
+                "The Manual action type",
+                "The SignOff action type",
+                "The Release action type"
               ],
-              "correct": 1,
+              "correct": 0,
               "difficulty": 2,
-              "explanation": "Best practices include least privilege, monitoring and vendor guidance.",
+              "explanation": "CodePipeline supports an Approval action that pauses the pipeline and waits for a human decision, recording who approved and when. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: aligns with best practices.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Correct: The Approval action type pauses the pipeline for a human decision and records the approver, so the sign-off is.",
+                "Wrong: The Manual action type is not a CodePipeline action type; approvals are handled by the dedicated Approval action.",
+                "Wrong: The SignOff action type does not exist in CodePipeline, so a pipeline using it would fail to validate.",
+                "Wrong: The Release action type is not available in CodePipeline; release handling is managed by CodeDeploy."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "[AWS-DOP] Concepts: For SDLC automation, the most critical skill is?",
+              "prompt": "An organisation runs its CodePipeline in a shared DevOps account and deploys to workload accounts inside the same AWS Organization. Pipelines must reach any member account without copying pipeline definitions into each account. What must be attached to the deploy action?",
               "options": [
-                "Guessing values",
-                "Understanding service limits and quotas",
-                " Avoiding all automation",
-                " Ignoring capacity planning"
+                "An IAM user in each workload account",
+                "A cross-account role that pipeline assumes",
+                "An Organizations service control policy",
+                "A public key pair stored in Secrets Manager"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Operations requires capacity planning, limits awareness and tuning.",
+              "explanation": "A CodePipeline deploy action can attach a cross-account role in the target account, and the pipeline assumes it to perform the deployment. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: matches operational needs.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: IAM users in workload accounts are a long-term credential pattern that pipelines should avoid in favour of roles.",
+                "Correct: A cross-account role that the pipeline assumes lets one pipeline definition deploy into many member accounts.",
+                "Wrong: A service control policy restricts what accounts may do; it grants no permissions and cannot let a pipeline.",
+                "Wrong: A key pair is for SSH access to instances and is not a mechanism for authorizing a pipeline deploy action."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "[AWS-DOP] Concepts: Monitoring and troubleshooting in SDLC automation should rely on...",
+              "prompt": "A team's CodeBuild project compiles a Java service that needs a specific JDK version, a Maven cache location and a post-build Sonar analysis, all different from the CodeBuild defaults. Where should these settings live so every build inherits them?",
               "options": [
-                "No monitoring",
-                "Dashboards, metrics and cloud/vendor logs",
-                "Guessing from symptoms",
-                "Manual restarts only"
+                "In the CodeBuild project's environment section",
+                "In a JSON file named project.json in the repo",
+                "In a buildspec file named buildspec.yml",
+                "In a CodePipeline source action definition"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A buildspec file, by default named buildspec. yaml and placed in the root of the source directory, declares the phases, environment variables, artifacts, reports and cache for a CodeBuild project.",
+              "optionReasons": [
+                "Wrong: The environment section holds only environment variables and cannot express build phases, artifacts, reports or.",
+                "Wrong: A file named project.json is not a CodeBuild configuration file and is ignored by the build service.",
+                "Correct: A buildspec file named buildspec.yml in the source root carries phases, env vars, artifacts, reports and cache.",
+                "Wrong: The source action only identifies the repository, branch and file path; it has no settings for build tooling or."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A build must read a third-party API key from AWS Secrets Manager. The team wants the value resolved at build time and the secret version visible in the build log for auditing, without ever writing the key into the source repository or the buildspec?",
+              "options": [
+                "PLAINTEXT with the secret ARN typed into the file",
+                "PARAMETER_STORE with the secret name as the key",
+                "SSM_STORE with the secret version identifier",
+                "SECRETS_MANAGER with the secret ARN as the value"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Declaring the variable with type SECRETS_MANAGER and the secret ARN as the value makes CodeBuild resolve the secret at build time and show the ARN and version stage in the build log. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: PLAINTEXT stores the value as literal text in the buildspec, so the secret would be committed to source control.",
+                "Wrong: PARAMETER_STORE resolves values from Parameter Store, which holds configuration rather than rotated managed.",
+                "Wrong: SSM_STORE reads a parameter from Systems Manager, not a versioned secret from AWS Secrets Manager.",
+                "Correct: SECRETS_MANAGER with the secret ARN as the value resolves the secret at build time and logs its version stage."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A platform team stores build configuration in AWS Systems Manager Parameter Store and plans to move from the Standard tier to the Advanced tier. Before migrating they want to confirm the maximum size of a single parameter value in the Advanced tier, since a template exceeds?",
+              "options": [
+                "4 KB of data per parameter value",
+                "64 KB of data per parameter value",
+                "1 MB of data per parameter value",
+                "256 KB of data per parameter value"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The Standard tier of Parameter Store allows 4 KB per value at no charge, while the Advanced tier allows up to 1 MB per value, charges per parameter, and provides higher throughput. The 64 KB figure belongs to AWS Secrets Manager secret values instead.",
+              "optionReasons": [
+                "Wrong: 4 KB of data per parameter value is the Standard tier maximum, which is the limit the team is trying to escape.",
+                "Wrong: 64 KB of data per parameter value is the limit for an AWS Secrets Manager secret value, not a parameter.",
+                "Correct: 1 MB of data per parameter value is the Advanced tier maximum, compared with 4 KB on the Standard tier.",
+                "Wrong: 256 KB of data per parameter value exceeds the documented Advanced tier maximum of 1 MB per parameter."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company was founded in 2026 and wants a new source repository for its pipeline, but the internal platform team has an existing CodeCommit repository that must keep working. Which statement about AWS CodeCommit is accurate here?",
+              "options": [
+                "It is available to all customers, new and existing",
+                "It is not available to new customers, though existing ones may continue",
+                "It was replaced by CodeArtifact for source control",
+                "It only supports repositories in a single Region"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "AWS CodeCommit is not available to new customers, so a company founded in 2026 must choose another provider such as GitHub or Bitbucket, unless it already holds an entitlement. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: New customers cannot create new CodeCommit repositories, so a 2026-founded company cannot adopt it as a.",
+                "Correct: It is not available to new customers, though existing ones may continue using their repositories and migrate.",
+                "Wrong: CodeArtifact is a package repository for dependencies such as npm and Maven, not a source control system.",
+                "Wrong: Repository Region behaviour is not the defining constraint; the new-customer restriction is what governs this."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A Java build resolves dependencies from Maven Central on every run, which has become slow and unreliable. The team wants to cache those public packages inside AWS and keep a single source of truth for the internal versions it also publishes. Which feature addresses this?",
+              "options": [
+                "An upstream repository connected to Maven Central",
+                "A CodeBuild cache section pointing at the home directory",
+                "An artifact lifecycle policy on a CodeBuild project",
+                "A CodePipeline artifact action with versioning"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A CodeArtifact upstream repository caches packages from an external public source such as Maven Central, so builds pull from the cache instead of the public endpoint, and packages that arrive are also available to linked repositories.",
+              "optionReasons": [
+                "Correct: An upstream repository connected to Maven Central caches public packages locally and can feed linked.",
+                "Wrong: A CodeBuild cache section only speeds up the build's own dependency directories and does not proxy a public.",
+                "Wrong: Artifact lifecycle rules govern storage retention of build output, not caching of upstream public packages.",
+                "Wrong: A CodePipeline artifact action passes build output between stages and does not cache external package sources."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A release pipeline rebuilds an application on every commit to the main branch, which takes 40 minutes and wastes compute. The team wants the pipeline to start automatically only when a change is actually pushed, using a V2 pipeline. Which change detection option applies?",
+              "options": [
+                "Polling the repository for new commits on a schedule",
+                "A CloudWatch Events or EventBridge change detection rule",
+                "A CloudFormation stack update triggered by schedule",
+                "An AWS Lambda function that polls Git every hour"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Dashboards, metrics and logs provide actionable signals.",
+              "explanation": "A V2 CodePipeline supports change detection using CloudWatch Events or EventBridge events, an EventBridge rule matching the pipeline execution change, or a webhook. This starts the pipeline as soon as a change is detected instead of running on a poll cycle.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: evidence-driven operations.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: Repository polling is the older source-detection approach and continues to run builds on a fixed interval.",
+                "Correct: A CloudWatch Events or EventBridge change detection rule starts the V2 pipeline immediately when the change.",
+                "Wrong: A CloudFormation update is an action type that deploys infrastructure and is unrelated to detecting source.",
+                "Wrong: A polling Lambda reintroduces the same delay that change detection removes and adds needless running cost."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "[AWS-DOP] Concepts: Security in the SDLC automation area is strengthened by...",
+              "prompt": "A team runs a CodeBuild project that compiles 40 separate commits from one branch and needs a single build report covering all of them, so that a test suite run across each commit appears as one result. Which buildspec section should the team add?",
               "options": [
-                "Wide-open access for everyone",
-                "Least privilege, MFA/encryption and audit logging",
-                "Disable encryption",
-                "Public endpoints by default"
+                "A reports section with a JUnit result path",
+                "A cache section with a shared path prefix",
+                "An artifacts section with a base directory",
+                "A batch section listing the builds to combine"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The batch section of a buildspec lists builds that should be run together in a single CodeBuild build, with on-failure, on-success and on-cancelled behaviour. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A reports section publishes test output files but does not combine multiple source commits into one build.",
+                "Wrong: An artifacts section describes files published from a build, and it cannot merge multiple commits into one.",
+                "Wrong: A batch section lists the builds to combine, and CodeBuild runs them together as a single batch build.",
+                "Correct: A cache section reuses dependency directories between builds to save time, not to group separate builds."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A pipeline definition for a regulated workload is very long, and the team has been warned that AWS CodePipeline enforces a hard ceiling on the number of actions a single pipeline may contain. What is that maximum number of actions?",
+              "options": [
+                "Ten actions per pipeline",
+                "Twenty-five actions per pipeline",
+                "Fifty actions per pipeline",
+                "One hundred actions per pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "CodePipeline allows a maximum of 50 actions in a pipeline. Beyond that, the pipeline must be split into several pipelines with cross-pipeline orchestration, which is the usual pattern for very large delivery estates.",
+              "optionReasons": [
+                "Wrong: Ten actions is far too low; real pipelines routinely use several stages with several actions each.",
+                "Wrong: Twenty-five actions is not a documented CodePipeline limit and would incorrectly fail a valid definition.",
+                "Correct: Fifty actions per pipeline is the documented maximum, above which the pipeline must be split.",
+                "Wrong: One hundred actions is not a CodePipeline limit; no pipeline may hold that many actions in one definition."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A shared build account runs many CodeBuild projects for 40 teams. Reports show builds queueing for long periods, and the platform owner wants to confirm the documented ceiling on concurrent builds in a single Region. What is that limit?",
+              "options": [
+                "Ten concurrent builds per account",
+                "Five concurrent builds per account",
+                "Twenty concurrent builds per account",
+                "A large fixed pool of concurrent builds"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "CodeBuild allows up to 10 concurrent builds in one Region per account by default, and additional build requests are queued. Teams that need more parallelism can request a quota increase or distribute projects across Regions to use separate concurrency pools.",
+              "optionReasons": [
+                "Correct: Ten concurrent builds per account per Region is the documented default, with further build requests queued.",
+                "Wrong: Five concurrent builds is below the documented default and would understate the account's real capacity.",
+                "Wrong: Twenty concurrent builds exceeds the default quota and would require a granted increase to be usable.",
+                "Wrong: Concurrency is capped by quota rather than open-ended, so a shared account can genuinely hit the ceiling."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A CodeBuild project runs a Docker build that itself executes a docker build to produce a container image. The build fails with an error indicating the Docker daemon is unreachable, and the team cannot install a daemon on the managed build host. Which change resolves this?",
+              "options": [
+                "Raise the build timeout to sixty minutes",
+                "Move the build to a larger compute type",
+                "Enable Docker layer caching in the project",
+                "Set privilegedMode to true in the buildspec"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "CodeBuild runs builds inside a managed container without a Docker daemon, so Docker-in-Docker builds need elevated container permissions. Setting privilegedMode to true in the buildspec grants them, allowing the inner docker build to create images.",
+              "optionReasons": [
+                "Wrong: A longer timeout only allows the failing build to run for longer and does not provide a Docker daemon.",
+                "Wrong: Setting privilegedMode to true grants the build container the elevated permissions required for Docker-in-Docker.",
+                "Wrong: Layer caching reuses previously built layers and does not address the missing Docker daemon or its permissions.",
+                "Correct: A larger compute type adds CPU and memory, but the build still lacks the daemon privileges it needs."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants a V2 CodePipeline to deploy a CloudFormation template into a second Region as part of the same release. V1 pipelines could not do this. Which capability added in V2 makes the cross-Region deploy possible?",
+              "options": [
+                "Support for a versioned Amazon S3 source bucket",
+                "The ability to add cross-Region action to pipeline",
+                "Automatic retry of failed source actions",
+                "The addition of a new Approval action type"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "V2 pipelines can include actions that operate in a different Region from the pipeline, which lets a single release deploy across Regions. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: Versioned S3 source support affects how source objects are read, not whether an action may target another Region.",
+                "Correct: Automatic retry of source actions changes failure handling behaviour rather than the Region an action targets.",
+                "Wrong: The ability to add a cross-Region action is the V2 feature that allows a pipeline to deploy into a second Region.",
+                "Wrong: The Approval action type is available in both pipeline versions and has nothing to do with cross-Region."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company publishes its own Java libraries to an internal Maven repository hosted in AWS, and needs developers in every account to fetch them without separate credentials per account. Which CodeArtifact concept should the team configure?",
+              "options": [
+                "A CodePipeline artifact action configured for each account",
+                "An Amazon S3 bucket with a bucket policy per account",
+                "A CodeArtifact domain with cross-account repository permissions",
+                "An EC2 Image Builder distribution for each account"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "CodeArtifact organizes repositories into domains, and a domain can be granted to other AWS accounts through a resource policy, letting those accounts read and write packages in a shared repository.",
+              "optionReasons": [
+                "Wrong: A CodePipeline artifact action moves build output between stages and grants other accounts no access to packages.",
+                "Wrong: An S3 bucket policy can share objects but does not provide the Maven repository protocol that builds require.",
+                "Correct: A CodeArtifact domain with cross-account repository permissions lets several accounts share one internal.",
+                "Wrong: EC2 Image Builder distributions produce machine images and container images, not language package repositories."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A regulated team stores an API key in AWS Secrets Manager and must rotate it every 30 days without downtime for the calling service. Which capability makes that rotation pattern possible with the least application change?",
+              "options": [
+                "A scheduled rotation Lambda that updates the secret version",
+                "Cross-Region replication of the secret to a second Region",
+                "A Parameter Store SecureString referencing the secret ARN",
+                "A KMS key policy that denies decryption outside one VPC"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "AWS Secrets Manager supports scheduled rotation driven by a Lambda function, which creates a new secret version on a schedule and updates the underlying credential, so applications that read the secret ARN pick up the new value without redeployment.",
+              "optionReasons": [
+                "Correct: A Parameter Store SecureString stores a reference and adds no scheduled rotation behaviour of its own.",
+                "Wrong: Cross-Region replication copies a secret to another Region for availability and does not change the credential.",
+                "Wrong: A scheduled rotation Lambda updates the secret on a schedule, producing new versions that applications pick up.",
+                "Wrong: A restrictive KMS key policy limits who can decrypt and has no effect on how often the credential value changes."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team reviews pipeline failures and notices each execution lists the failing action, its provider and the time it started and ended. The team wants to retain this diagnostic history so that post-incident reviews can trace what ran and in which order. What should they configure?",
+              "options": [
+                "Add an S3 bucket as the artifact store for the pipeline",
+                "Enable CodePipeline CloudWatch log group for pipeline",
+                "Enable a CodeBuild report group for build output",
+                "Attach a CodeDeploy configuration to the deploy stage"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Least privilege and audit/encryption reduce risk.",
+              "explanation": "CodePipeline publishes its execution history to Amazon CloudWatch Logs when a log group is configured, which gives durable records of each action, its provider and its timing. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: applies security controls.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: An S3 artifact store receives the output produced by actions, not a record of which actions ran and failed.",
+                "Correct: Enabling a CloudWatch log group for the pipeline records action-level execution history for later diagnosis.",
+                "Wrong: A CodeBuild report group collects test and coverage output from builds and does not describe pipeline execution.",
+                "Wrong: A CodeDeploy configuration controls how traffic is shifted during a deployment and holds no pipeline run history."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "[AWS-DOP] Concepts: Hands-on practice for SDLC automation should include...",
+              "prompt": "A pipeline's source stage points at a Git repository hosted outside AWS on a third-party provider, and the team needs the pipeline to trigger on a commit. What must the team create so CodePipeline can reach that provider?",
               "options": [
-                "Only reading theory",
-                "One lab and document outcomes",
-                "Memorising acronyms only",
-                "Skipping practice exams"
+                "An IAM instance profile with the provider's API token",
+                "A public read-only repository in AWS CodeCommit",
+                "A CodeStar connection for the third-party provider",
+                "A CodePipeline webhook hosted in the provider's network"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A CodeStar connection stores the authorization needed to reach a third-party source provider such as GitHub or Bitbucket, and the source action then references that connection. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: An instance profile attaches to compute resources and grants no access to an external source provider.",
+                "Wrong: A CodeCommit repository is AWS-hosted and cannot mirror a private third-party repository as a pipeline source.",
+                "Correct: A CodeStar connection holds the credentials that let the source action reach a third-party repository provider.",
+                "Wrong: CodePipeline webhooks are configured on the AWS side and do not replace the provider authorization a connection."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team has a single monolithic CodePipeline that fans out to 60 deployment actions across 20 workload accounts and the definition is becoming unwieldy. Which approach best preserves one logical release process while staying within CodePipeline constraints?",
+              "options": [
+                "Move the deploy actions into a single manual runbook",
+                "Enable S3 versioning so the single pipeline can grow",
+                "Add a second approval action for every existing stage",
+                "Split into several pipelines orchestrated by parent pipeline"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "CodePipeline supports a parent pipeline that orchestrates child pipelines, which keeps a single logical release while splitting the 50-action ceiling across several definitions. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A manual runbook removes the automation the team is trying to preserve and reintroduces human error at every.",
+                "Wrong: S3 versioning lets a source action read a specific object version and does not raise the action limit.",
+                "Wrong: Additional approval actions add governance but also add actions, pushing the pipeline further towards the.",
+                "Correct: Splitting into several pipelines orchestrated by a parent keeps one release process and stays within the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A build publishes JaCoCo coverage results and a JUnit report to an Amazon S3 bucket each night so that a coverage trend can be tracked. Which buildspec block declares these published reports and their destination?",
+              "options": [
+                "The artifacts block with a base directory and files list",
+                "The reports block with report format and location",
+                "The cache block with a shared path prefix",
+                "The phases block with a post_build command"
               ],
               "correct": 1,
-              "difficulty": 2,
-              "explanation": "Hands-on labs consolidate skills; document learnings and gaps.",
+              "difficulty": 3,
+              "explanation": "The reports block of a buildspec declares report formats such as JUNIT and JACOCO along with their file locations, and CodeBuild publishes them to CodeBuild Reports. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: lab-based learning.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: The artifacts block publishes build output for a later deploy stage, not test and coverage reports for trend.",
+                "Correct: The cache block reuses dependency directories between builds and stores no reports.",
+                "Wrong: The reports block with report format and location declares JUnit and JaCoCo outputs and their S3 destinations.",
+                "Wrong: The phases block sequences build commands and can invoke a coverage tool, but it does not declare report."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A build environment needs a database hostname and a database password. The hostname changes rarely and is not sensitive; the password rotates weekly and must not appear in build logs. Which configuration meets both requirements?",
+              "options": [
+                "Both values stored as parameters in Parameter Store Standard",
+                "Both values as PLAINTEXT environment variables in the buildspec",
+                "Hostname from Parameter Store, password from Secrets Manager",
+                "Both values as PLAINTEXT in the CodeBuild console"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Splitting by sensitivity is the intended pattern: non-secret configuration such as a hostname is read from Parameter Store, while the rotating credential is resolved from Secrets Manager at build time and is masked in the log.",
+              "optionReasons": [
+                "Correct: A Parameter Store hostname plus a Secrets Manager password matches the differing sensitivity and rotation.",
+                "Wrong: Plain-text variables in the buildspec commit the password to source control and expose it in the repository.",
+                "Wrong: Parameter Store Standard holds configuration, and its values are not a substitute for a managed, rotated secret.",
+                "Wrong: Console-level plain-text values are visible to anyone with project settings access and are not version."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company wants a pipeline to promote an artifact through development, staging and production accounts, and the promotion must be gated by a different approver in each environment. Which design best supports that requirement?",
+              "options": [
+                "One pipeline with an Approval action in each promotion stage",
+                "One pipeline with a single Approval action before the first stage",
+                "Three pipelines each with own Approval action and shared artifact store",
+                "Three pipelines each using only a Build action and no approval"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Separate pipelines per environment each carry their own Approval action, so approvers and permissions can differ per environment while the built artifact moves forward through a shared artifact store.",
+              "optionReasons": [
+                "Wrong: A single pipeline with one Approval action per stage can gate stages, but it keeps one credential set and one.",
+                "Wrong: Three pipelines with per-environment Approval actions and a shared artifact store give isolated promotion with.",
+                "Correct: A single Approval action before the first stage gates everything at once and cannot give each environment its.",
+                "Wrong: Pipelines with no approval action deploy to production unattended, which is the opposite of the stated control."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A release pipeline fails during the build action with a permissions error when the build tries to pull a container image from a private repository. The pipeline itself reaches the action successfully. What is the most likely cause?",
+              "options": [
+                "The CodePipeline service role lacks a trust relationship",
+                "The artifact bucket has no S3 versioning enabled",
+                "The source stage has no change detection rule configured",
+                "The CodeBuild service role lacks permission to pull image"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The pipeline action executed, so the pipeline role is working. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A missing trust relationship would stop the pipeline from assuming the role, so the build action would never.",
+                "Wrong: S3 versioning on the artifact store is unrelated to authenticating to a private container registry.",
+                "Wrong: Change detection governs when a pipeline starts, not what the build is authorized to do once it is running.",
+                "Correct: The CodeBuild service role authorizes the image pull, so a missing pull permission explains a failure inside."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A platform team wants every pipeline in a shared account to write its build output to one location that the deployment stage can consume, and the output must be encrypted with a customer managed KMS key. Which combination satisfies both requirements?",
+              "options": [
+                "A CodePipeline artifact store with an encrypted S3 bucket",
+                "A CodeBuild report group with a report location in S3",
+                "A CodeArtifact domain with an upstream repository configured",
+                "A Secrets Manager secret with the KMS key as its key"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "CodePipeline requires an artifact store, an S3 bucket, to pass build output between stages, and that bucket can be encrypted with a customer managed KMS key to meet the encryption requirement. Report groups hold test output rather than deployable artefacts.",
+              "optionReasons": [
+                "Correct: A CodePipeline artifact store in an encrypted S3 bucket passes output between stages and meets the KMS.",
+                "Wrong: A CodeBuild report group holds test and coverage output, which is not the deployable artefact the deploy stage.",
+                "Wrong: A CodeArtifact domain stores language packages, not the compiled output of a build that a deploy stage consumes.",
+                "Wrong: A Secrets Manager secret stores a credential, and a KMS key defined as its key is not how artefact encryption is."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             }
           ]
         },
         {
-          "title": "Scenario practice: SDLC automation",
-          "overview": "Scenario-based questions and troubleshooting for SDLC automation.",
-          "content": "Apply SDLC automation concepts to realistic scenarios: choose correct service combinations, sizing and security settings, detect misconfigurations and troubleshoot outcomes. Compare trade-offs across performance, cost and reliability. Practice exam-style scenarios and justify each answer with documentation.",
-          "est_minutes": 25,
+          "title": "1.2 Integrate automated testing into CI/CD pipelines",
+          "overview": "Choosing the right test types for each pipeline stage, running builds on pull requests, load and performance testing at scale, measuring application health from exit codes, code coverage automation, and invoking AWS services from a pipeline for testing.",
+          "content": "## In one line\nA pipeline should run the cheapest, fastest checks first, so unit tests and static analysis gate every commit, integration and security scans run once per merge, and load, performance and acceptance testing run against deployed environments late in the pipeline where they are expensive.\n\n## Everything you need to know, in order\n1. **Test types.** Unit tests exercise one component in isolation and are fast. Integration tests verify components work together, including databases and messaging. Acceptance tests confirm a user-visible business flow. User interface tests drive a browser or client. Security scans find vulnerabilities in code and dependencies.\n2. **Placement in the pipeline.** Unit tests belong in the pre-commit or pull request stage so a developer gets feedback within minutes. Integration and security scans belong in the post-commit build stage. Acceptance, user interface and performance tests run after deployment to a test environment. Load and stress tests need representative data volume and are normally scheduled rather than run on every commit.\n3. **Triggering on pull requests.** A source stage can watch a branch, and a webhook triggers the pipeline when a pull request is opened or updated. Running the build on the pull request rather than only after merge prevents broken code entering the integration branch.\n4. **Code coverage.** Coverage reports are produced by the test tool, for example JaCoCo for Java or Istanbul for JavaScript, and the `reports` block of the buildspec publishes them. A coverage threshold can be enforced by a build command that exits non-zero, which fails the stage and blocks promotion.\n5. **Exit codes and health.** A command that returns exit code 0 succeeded; any non-zero value signals failure. A CodeBuild step that runs a health check script and exits non-zero fails the build. This is the standard way to turn application health into a pipeline decision, and it is what `on-failure` and `on-success` in the batch section depend on.\n6. **Load and stress testing.** Load testing measures behaviour at expected peak load. Stress testing pushes past the limit to find the breaking point. Benchmarking compares performance against a known baseline. In AWS, load is usually generated by many clients, for example AWS Distributed Load Testing on AWS, which provisions the load generators on demand so the test infrastructure does not distort the result.\n7. **Testing at scale on AWS.** AWS Distributed Load Testing on AWS uses CloudFormation to orchestrate load generators across multiple Availability Zones and scales them automatically, allowing high request rates without hand-provisioning.\n8. **Invoking AWS services from a pipeline.** A test stage can call AWS services directly, for example creating a temporary DynamoDB table, seeding test data, or starting a canary environment with CloudFormation and then tearing it down after the test. AWS Step Functions can orchestrate the create-test-destroy sequence with error handling and compensation.\n9. **Synthetic monitoring.** CloudWatch Synthetics runs scripted canaries on a schedule that behave like real users, which complements pipeline testing by detecting problems between releases rather than during them.\n10. **Pipeline testing stages.** A CodePipeline stage can contain an action of type Invoke that runs a Lambda function, which is a common way to run custom test logic, send results to a test reporting service, or fail the pipeline on a failed assertion.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain1.html",
+          "doc_label": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation",
+          "est_minutes": 40,
           "tasks": [
-            "Solve three scenario questions with trade-off explanations",
-            "Write a runbook for a common failure in SDLC automation"
+            "Configure a CodeBuild project to run unit tests and a JaCoCo coverage report, and fail the build when coverage falls below a threshold.",
+            "Add a webhook trigger so a pull request on the integration branch runs a build and a static analysis scan before merge.",
+            "Run a load test with AWS Distributed Load Testing on AWS against a staging deployment and record the results in the pipeline history."
+          ],
+          "interview": [
+            {
+              "q": "Why should unit tests run before integration tests in a pipeline stage order?",
+              "a": "Unit tests are fast, isolated and pinpoint the exact component at fault, so failing fast on them gives developers quick feedback and avoids spending integration environment time on code that is already broken. Integration tests are slower and depend on shared infrastructure, so they earn their cost only once the cheap checks pass."
+            },
+            {
+              "q": "How do you make a test failure block a pipeline promotion?",
+              "a": "A test command that returns a non-zero exit code fails the CodeBuild step, which fails the build action, which fails the stage, and the pipeline will not advance to the deploy stage. Coverage thresholds are enforced the same way, by having the check script exit non-zero when the threshold is not met."
+            },
+            {
+              "q": "When would you schedule a load test rather than run it on every commit?",
+              "a": "Load tests are expensive in time, cost and environment setup, and they need representative data volumes, so running them on every commit slows feedback and wastes capacity. A scheduled run against a stable environment gives a periodic performance signal, while a smaller smoke test can still run per commit."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "CodeBuild test and coverage report output",
+              "whatToShow": "The CodeBuild build history page showing the test report and the JaCoCo coverage report produced by the reports block.",
+              "source": "https://docs.aws.amazon.com/codebuild/latest/userguide/working-report-groups.html"
+            },
+            {
+              "caption": "Pipeline test stage ordering with a security scan",
+              "whatToShow": "A CodePipeline stage list showing a build stage with test and scan actions ahead of the deploy stage.",
+              "source": "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-reference.html"
+            }
           ],
           "questions": [
             {
-              "prompt": "[AWS-DOP] Scenario: In the SDLC automation domain, which is a recommended best practice?",
+              "prompt": "A developer pushes a branch with a broken unit test to the integration branch. The team wants the developer to learn about the failure before the code is merged, without waiting for a nightly job. Which pipeline arrangement delivers that outcome most directly?",
               "options": [
-                "Skip documentation",
-                "Troubleshoot with metrics, logs and runbooks",
-                "Avoid all automation",
-                "Ignore service-level agreements"
+                "A scheduled CodeBuild job that runs every night",
+                "A CloudFormation stack updated on a fixed schedule",
+                "A webhook trigger running build on pull request events",
+                "A CodeDeploy configuration with a canary traffic shift"
               ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "Best practices include least privilege, monitoring and vendor guidance.",
-              "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: aligns with best practices.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            },
-            {
-              "prompt": "[AWS-DOP] Scenario: For SDLC automation, the most critical skill is?",
-              "options": [
-                "Guess configuration values",
-                "Right-size and optimise within cost and reliability limits",
-                "Avoid all monitoring",
-                "Ignore capacity planning"
-              ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "Operations requires capacity planning, limits awareness and tuning.",
-              "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: matches operational needs.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            },
-            {
-              "prompt": "[AWS-DOP] Scenario: Monitoring and troubleshooting in SDLC automation should rely on...",
-              "options": [
-                "No monitoring",
-                "Dashboards, metrics and cloud/vendor logs",
-                "Guessing from symptoms",
-                "Manual restarts only"
-              ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "Dashboards, metrics and logs provide actionable signals.",
-              "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: evidence-driven operations.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
-            },
-            {
-              "prompt": "[AWS-DOP] Scenario: Security in the SDLC automation area is strengthened by...",
-              "options": [
-                "Wide-open access for everyone",
-                "Least privilege, MFA/encryption and audit logging",
-                "Disable encryption",
-                "Public endpoints by default"
-              ],
-              "correct": 1,
+              "correct": 2,
               "difficulty": 2,
-              "explanation": "Least privilege and audit/encryption reduce risk.",
+              "explanation": "Configuring the source stage to trigger on pull request creation runs the build as soon as a pull request is opened or updated, so the developer sees the unit test result before merging. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: applies security controls.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: A nightly scheduled build runs too late to influence the merge decision for the branch in question.",
+                "Wrong: A scheduled CloudFormation update provisions infrastructure and has no connection to pull request test results.",
+                "Correct: A webhook trigger running the build on pull request events gives pre-merge feedback to the developer directly.",
+                "Wrong: A CodeDeploy canary configuration shifts live traffic and is a deployment mechanism, not a code review gate."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "[AWS-DOP] Scenario: Hands-on practice for SDLC automation should include...",
+              "prompt": "A team wants to enforce that every pull request has at least 80 percent statement coverage. The coverage tool can already compute the percentage, and the team cannot change the tool's configuration. How should the pipeline enforce the threshold?",
               "options": [
-                "Only reading theory",
-                "One lab plus written post-mortem",
-                "Memorising only",
-                "Skipping validation"
+                "Add check that exits non-zero when coverage is below 80",
+                "Set the pipeline timeout so the build stops early",
+                "Add an approval action that a reviewer reads manually",
+                "Enable verbose logging so reviewers can read the number"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Exit codes are the standard mechanism: a script that compares the computed coverage to the threshold and exits non-zero fails the build, which fails the stage and stops promotion. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: A check that exits non-zero when coverage is below 80 fails the build, so the pipeline blocks the promotion.",
+                "Wrong: A pipeline timeout only limits how long a build may run and cannot evaluate a measured coverage percentage.",
+                "Wrong: A manual approval leaves the decision to a person and does not automatically enforce a numeric threshold.",
+                "Wrong: Verbose logging surfaces the number for inspection but leaves the pipeline free to promote uncovered code."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team runs a microservices test suite where 300 unit tests take 90 seconds but the integration suite needs a shared database and takes 20 minutes. The team's feedback loop is too slow. Which change gives the greatest improvement in the pipeline?",
+              "options": [
+                "Move the integration suite to run in parallel with the unit tests",
+                "Run the unit suite first and only run integration after it passes",
+                "Replace the integration suite with a unit test suite",
+                "Increase the CodeBuild timeout so both suites run together"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Hands-on labs consolidate skills; document learnings and gaps.",
+              "explanation": "Ordering the cheap, fast suite first means a broken unit test fails the pipeline in 90 seconds, so the 20-minute integration suite runs only on code that is already sound. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Plausible near-miss; not the best fit.",
-                "Correct: lab-based learning.",
-                "Plausible near-miss; not the best fit.",
-                "Plausible near-miss; not the best fit."
-              ]
+                "Wrong: Running the suites in parallel still consumes the integration environment and gives no early failure signal.",
+                "Correct: Replacing integration tests with unit tests removes the only coverage of interactions between components and.",
+                "Wrong: Running the unit suite first and integration after it passes short-circuits the slow suite on broken code.",
+                "Wrong: Raising the timeout only allows the slow suite to finish; it does not avoid running it on failing changes."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team needs to run a load test that generates 200,000 requests per second against a staging deployment, and the load generators must not distort the results with under-provisioned client hardware. Which AWS service is designed for this?",
+              "options": [
+                "Amazon CloudWatch Synthetics canaries",
+                "AWS Performance Insights for RDS",
+                "AWS Distributed Load Testing on AWS",
+                "Amazon CloudWatch Application Insights"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "AWS Distributed Load Testing on AWS provisions load generators on demand across multiple Availability Zones using CloudFormation and scales them automatically, so large request rates can be generated without the client side becoming the bottleneck.",
+              "optionReasons": [
+                "Wrong: CloudWatch Synthetics runs small scheduled canaries that check availability, not sustained high-volume load.",
+                "Wrong: Performance Insights analyzes database performance and does not generate traffic against an application under.",
+                "Correct: AWS Distributed Load Testing on AWS provisions and scales load generators so high request rates do not distort.",
+                "Wrong: Application Insights is a monitoring and observability service and has no facility to drive load against a."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants a pipeline to create a temporary DynamoDB table, seed it with test data, run an integration test against it, and delete it afterwards, including cleanup if the test fails midway. Which AWS service is the documented fit for this sequence?",
+              "options": [
+                "Amazon CloudWatch with a composite alarm and SNS",
+                "AWS Batch with a job queue and a retry policy",
+                "Amazon EventBridge with a scheduled rule and a target",
+                "AWS Step Functions with state machine and error handling"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "AWS Step Functions models the work as a workflow of states with explicit success, failure and compensation branches, so the temporary table can be deleted whether the test passed or failed. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: CloudWatch alarms and SNS notify on threshold crossings and provide no way to run an ordered multi-step workflow.",
+                "Wrong: AWS Batch runs queued compute jobs and suits bulk processing rather than a conditional cleanup sequence.",
+                "Wrong: EventBridge routes event patterns to targets and is useful for triggers, but it cannot sequence a compensating.",
+                "Correct: Step Functions expresses the create, seed, test and destroy sequence with branches and compensation for the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A pipeline runs a health check script after deploying to a test environment. The script must signal success or failure so the pipeline stops before the production stage. Which mechanism does CodeBuild use to interpret the result of the script?",
+              "options": [
+                "The severity level written to standard error",
+                "The number of lines the script printed to the console",
+                "The process exit code returned by the command",
+                "The build duration compared with the configured timeout"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "CodeBuild evaluates the exit status of each command in a phase. A command that exits with status 0 is treated as successful, and a non-zero status fails the phase, which fails the build action and stops the pipeline before the production stage.",
+              "optionReasons": [
+                "Wrong: The severity level of standard error text is captured in the log but does not determine build success.",
+                "Wrong: The volume of console output is not a success signal and carries no semantic meaning to the build.",
+                "Correct: The process exit code returned by the command is how CodeBuild decides whether a phase step succeeded.",
+                "Wrong: Build duration only triggers a timeout, which is a different condition from a failed health check."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants a pipeline stage to run custom test logic, send results to an internal test reporting system and fail the pipeline on a failed assertion. Which CodePipeline action type fits this requirement most directly?",
+              "options": [
+                "A Deploy action that targets an Application Load Balancer",
+                "An Invoke action that runs an AWS Lambda function",
+                "A Build action that runs a CodeBuild project with no source",
+                "A Source action that pulls an additional repository"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "An Invoke action runs a Lambda function within the pipeline and can call any AWS service, report results and raise an error that fails the action. Deploy actions are for delivery targets, build actions run CodeBuild, and source actions only read repositories.",
+              "optionReasons": [
+                "Wrong: A Deploy action delivers an artefact to a target such as a load balancer and does not run arbitrary test logic.",
+                "Correct: An Invoke action runs a Lambda function that can execute test logic, report results and fail the pipeline on.",
+                "Wrong: A CodeBuild project needs a source configuration and is less suited to bespoke test reporting than a Lambda.",
+                "Wrong: A Source action reads repository content and cannot run tests or report results against a deployed environment."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A security team wants dependency vulnerabilities such as known CVEs in libraries to block a release, and it wants this to happen on every merge without slowing developer feedback on unit tests. Where should this check run?",
+              "options": [
+                "In post-commit build stage, alongside integration tests",
+                "In the pre-commit stage, before the unit tests execute",
+                "In the deploy stage, after traffic has already shifted",
+                "In the source stage, while the repository is being read"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Security scanning of dependencies belongs in the post-commit build stage, where it runs once per merge alongside integration tests and can fail the build. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: The post-commit build stage runs the dependency scan once per merge and can block the release before.",
+                "Wrong: The pre-commit stage should stay fast with unit tests, since a full dependency scan there slows every local push.",
+                "Wrong: A deploy stage check happens after the release has begun, which is too late to protect the release.",
+                "Wrong: The source stage only reads the repository and is not a place where scanning steps are defined."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team runs tests through a Java test framework and wants the JUnit output to appear as a test report in the CodeBuild console, with results visible per test case rather than as raw log text. Which buildspec section publishes that output?",
+              "options": [
+                "The artifacts block with a JUNIT files list",
+                "The reports block with JUNIT report format entry",
+                "The cache block with a JUNIT path prefix",
+                "The env block with a JUNIT report variable"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Declaring the JUNIT report format in the reports block makes CodeBuild parse the test output and render a structured test report showing pass, fail and skip counts per case. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: The artifacts block publishes files for later stages and does not produce the rendered test report view.",
+                "Correct: The reports block with a JUNIT report format entry makes CodeBuild render structured per-case test results.",
+                "Wrong: The cache block reuses dependency directories between builds and has no bearing on test report parsing.",
+                "Wrong: The env block declares environment variables and cannot instruct CodeBuild how to parse test output."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A service has a customer-facing endpoint that a synthetic canary checks every five minutes from three Regions. The team wants this to continue catching problems between releases, not only during a pipeline run. Which service provides this capability?",
+              "options": [
+                "AWS CodeBuild with a scheduled build project",
+                "Amazon EventBridge with a five-minute scheduled rule",
+                "AWS X-Ray with a service map and a sampling rule",
+                "Amazon CloudWatch Synthetics with scheduled canaries"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Amazon CloudWatch Synthetics runs scripted canaries on a schedule that mimic real user journeys from multiple locations, producing screenshots and metrics that detect problems between releases. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A scheduled CodeBuild project runs a build on a timer, which is not the same as a user-journey canary.",
+                "Wrong: EventBridge routes scheduled events to targets and does not itself simulate user requests to an endpoint.",
+                "Wrong: X-Ray traces inbound requests that are already occurring and generates no synthetic traffic of its own.",
+                "Correct: CloudWatch Synthetics schedules scripted canaries that emulate user journeys and alert when they fail between."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team measures the same request latency on each release and wants to detect when a release makes the service significantly slower than its own historical baseline. Which approach identifies that regression automatically?",
+              "options": [
+                "A static threshold alarm on a fixed latency value",
+                "A dashboard that plots the latency over the last week",
+                "An anomaly detection band on the latency metric",
+                "A metric filter that counts occurrences of the latency metric"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "CloudWatch anomaly detection builds a statistical model from the metric's own history and creates a band of expected values, so an alarm fires when the metric deviates from its own baseline. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A static threshold compares against a fixed number and generates false alarms whenever the normal level drifts.",
+                "Wrong: A dashboard visualises metrics for a human and does not evaluate a threshold or notify anyone.",
+                "Correct: An anomaly detection band models the metric's own history and alarms on deviation from that learned baseline.",
+                "Wrong: A metric filter transforms log events into a metric and takes no view of whether the value is abnormal."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team runs a pipeline on a branch and wants the source stage to notice new commits within a short interval rather than waiting for the next scheduled run. Which source configuration option achieves that for a repository hosted in AWS CodeCommit?",
+              "options": [
+                "Specify the branch name and the repository to watch",
+                "Enable change detection and rely on the default polling",
+                "Set the source action to output an S3 object version",
+                "Enable the CloudFormation deployment action in the stage"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The source action identifies the repository and branch, and CodeCommit integration starts the pipeline when new commits arrive on that branch. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: Specifying the repository and branch lets the CodeCommit source action start the pipeline on new commits.",
+                "Wrong: Polling introduces delay and is the fallback for providers that cannot push a notification.",
+                "Wrong: Selecting an S3 object version changes which source object is read, not when the pipeline starts.",
+                "Wrong: A CloudFormation action deploys templates and provides no mechanism for detecting new commits."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team must run a browser-driven user interface test against a deployed staging environment, using a script that clicks through the checkout flow and captures screenshots on failure. Which testing style does this describe?",
+              "options": [
+                "A unit test that asserts a single function's return value",
+                "An acceptance test that validates a business outcome",
+                "A security scan that inspects dependencies for known issues",
+                "A user interface test that drives the rendered application"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Driving a rendered application through a browser and capturing artefacts of the interaction is a user interface test, and it sits in the acceptance or end-to-end part of the suite because it needs a deployed environment.",
+              "optionReasons": [
+                "Wrong: A unit test asserts on a single component without rendering the application or interacting with it.",
+                "Wrong: An acceptance test validates a business outcome, which may or may not involve a rendered user interface.",
+                "Wrong: A security scan inspects code and dependencies for vulnerabilities and does not exercise any user journey.",
+                "Correct: A user interface test drives the rendered application and captures screenshots of the interaction on failure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team runs a long integration suite that occasionally leaves test data behind, which breaks later runs. The team wants the pipeline to clean up regardless of the test outcome. Which buildspec mechanism addresses this?",
+              "options": [
+                "An on-failure entry in the batch section of the buildspec",
+                "A post_build command that runs after the test phase",
+                "A cache section with a temporary path prefix",
+                "A report group configured with a delete rule"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A post_build command in the buildspec runs after the build phases and is the documented place for cleanup that should happen regardless of test results, so leftover test data is removed either way.",
+              "optionReasons": [
+                "Wrong: An on-failure entry in the batch section controls grouped batch build behaviour, not general teardown of test.",
+                "Correct: A post_build command runs after the build phases and is the documented mechanism for unconditional cleanup of.",
+                "Wrong: A cache section reuses dependency directories between builds and leaves any test data it finds in place.",
+                "Wrong: A report group collects test and coverage output and has no lifecycle behaviour that deletes test data."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A release pipeline needs to prove that a new build behaves the same as the previous one under identical load, so any change in throughput is meaningful. Which testing concept does this describe?",
+              "options": [
+                "Load testing at expected peak request volume",
+                "Stress testing beyond the expected capacity limit",
+                "Performance benchmarking against a known baseline",
+                "Unit testing of the performance-critical functions"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Benchmarking compares the performance of a build against a known reference or baseline under the same conditions, which is what makes a throughput change interpretable. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: Load testing measures behaviour at expected peak load but does not by itself compare against a previous build.",
+                "Wrong: Stress testing pushes past the limit to find the breaking point, which is a different goal from proving.",
+                "Correct: Performance benchmarking against a known baseline is what isolates a change in throughput caused by the new.",
+                "Wrong: Unit testing of individual functions does not exercise the full system under load and yields no throughput."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A pipeline must run a scan that inspects the built container image for known vulnerabilities before it is pushed to a production registry. Where should this step sit so the image cannot reach production if the scan finds a critical issue?",
+              "options": [
+                "In build stage, after image is built and before the deploy stage",
+                "In the source stage, before the repository is cloned",
+                "In the deploy stage, after the new task definition is registered",
+                "In a manual runbook executed after the release is announced"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Scanning the image in the build stage means the finding fails the build action, so the pipeline never reaches the deploy stage and the vulnerable image is never promoted. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: Scanning in the build stage before deploy lets a critical finding fail the build and prevent promotion.",
+                "Wrong: The source stage deals with repository content and has no image to scan at that point in the pipeline.",
+                "Wrong: A deploy stage check runs after the task definition is registered, by which time the change may already be.",
+                "Wrong: A manual runbook after announcement provides no automated gate and depends on someone noticing and acting."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants the pipeline to test that a deployed version still answers correctly, without adding any new test code, by replaying a recorded set of real production requests against the test environment. Which approach should the team use?",
+              "options": [
+                "A load testing service with a custom distributed harness",
+                "A CloudWatch Synthetics canary script on a schedule",
+                "A CloudTrail lookup for the previous week's API calls",
+                "An AWS X-Ray service map configured for tracing"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "CloudWatch Synthetics canaries are scripted journeys that run on a schedule and can replay a defined set of interactions against an endpoint, producing screenshots and metrics when they fail. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A load test measures throughput and saturation and does not assert that responses are still correct.",
+                "Correct: A Synthetics canary script on a schedule replays defined interactions and alerts when behaviour regresses.",
+                "Wrong: A CloudTrail lookup retrieves recorded API activity for audit and cannot replay traffic against a test.",
+                "Wrong: X-Ray instruments requests that already happen and generates no replayed traffic of its own."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A pipeline runs a test suite in the build stage, and the team wants the result visible as a per-case pass and fail list rather than raw console output. Which CodeBuild feature produces that view?",
+              "options": [
+                "A CodePipeline artifact store with an S3 bucket",
+                "A CloudWatch log group with a retention period",
+                "A CodeBuild report group declared in the buildspec",
+                "A CodeDeploy configuration with a traffic routing rule"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A CodeBuild report group, declared in the reports section of the buildspec, collects the test output and renders a structured list of test cases with their outcomes in the build console. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: An artifact store holds build output for later stages and shows no structured list of individual test cases.",
+                "Wrong: A CloudWatch log group stores console output as log events and offers no per-case pass and fail rendering.",
+                "Correct: A CodeBuild report group declared in the buildspec renders the per-case test results in the build console.",
+                "Wrong: A CodeDeploy configuration decides how traffic is shifted during a deployment and has no test result view."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team has a pipeline that runs a test suite of 400 cases and finds the results slow to review because failures are scattered through the console log. Which change most improves the team's ability to diagnose the failures?",
+              "options": [
+                "Enable verbose logging in the CodeBuild project settings",
+                "Increase the build timeout so the suite can run in parallel",
+                "Move the test stage to run after the deploy stage",
+                "Publish results to CodeBuild report group and coverage report"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Publishing JUnit output to a report group gives a structured list of cases with pass, fail and skip states, and adding a coverage report shows which parts of the code the failing cases touch. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: Verbose logging adds more raw text to sift through and makes locating the failing cases harder, not easier.",
+                "Wrong: Increasing the timeout changes only how long the suite may run and does not reorganise the results for review.",
+                "Wrong: Moving the test stage after deploy delays the feedback the team is trying to speed up and risks shipping broken.",
+                "Correct: Publishing to a report group plus a coverage report gives a structured failure list that points at the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company wants a pipeline to prove that a change to a public API does not break existing consumers before it reaches customers. Which test type is best suited to that specific goal?",
+              "options": [
+                "A unit test covering one function's return value in isolation",
+                "A contract or consumer-driven test against the published API",
+                "An integration test joining a service to its message broker",
+                "A security scan listing dependencies with known CVEs"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A contract or consumer-driven test asserts that the published interface still satisfies the expectations recorded by its consumers, which is exactly the compatibility guarantee needed for a public API change.",
+              "optionReasons": [
+                "Wrong: A unit test checks one function in isolation and says nothing about the compatibility of a published interface.",
+                "Correct: A contract or consumer-driven test validates that the API change still honours what existing consumers expect.",
+                "Wrong: An integration test proves the service works with its dependencies rather than with the consumers of its API.",
+                "Wrong: A security scan reports vulnerable dependencies and does not assess whether an interface change is backward."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             }
           ]
-        }
-      ]
-    },
-    {
-      "title": "Exam strategy and review: AWS-DOP",
-      "summary": "Study plan, domains and final review.",
-      "lessons": [
+        },
         {
-          "title": "Study plan and exam-day strategy for AWS-DOP",
-          "overview": "How to structure preparation and tackle the exam.",
-          "content": "Structure preparation around AWS Certified DevOps Engineer – Professional domains and weightings. Spend more time on high-weight domains, complete labs, take timed practice exams and review wrong answers. On exam day: read constraints, eliminate options, watch for absolute wording, manage time and revisit flagged items. Track progress with the LMS domain readiness and heatmap.",
-          "est_minutes": 15,
+          "title": "1.3 Build and manage artifacts, and implement deployment strategies",
+          "overview": "Artifact repositories and lifecycle, build tooling that generates artifacts, EC2 Image Builder for machine and container images, and deployment strategies for EC2, ECS, EKS and Lambda including mutable versus immutable patterns and blue/green and canary methods.",
+          "content": "## In one line\nArtifacts should be built once and promoted unchanged through environments, and the deployment strategy should match the platform: blue/green and canary through AWS CodeDeploy for EC2, ECS and EKS, and Lambda alias plus weighted routing for serverless.\n\n## Everything you need to know, in order\n1. **Artifact use cases.** An artifact is the packaged output of a build: a jar or wheel, a container image, a machine image, or a versioned static site. Storing artifacts in a repository gives the deploy stage a single immutable source of truth and makes promotion between environments safe.\n2. **Artifact repositories.** Amazon S3 stores build output, with lifecycle policies expiring old versions and versioning keeping a history. Amazon ECR stores container images and supports image scanning, immutable tags and replication. AWS CodeArtifact stores language packages such as npm, Maven, PyPI and NuGet.\n3. **Artifact lifecycle.** Tag with a version, keep the version tied to the commit that produced it, and apply retention so old versions expire rather than accumulating cost. ECR lifecycle policies expire untagged images, and S3 lifecycle rules move or delete objects by age.\n4. **Secure artifact access.** Grant pull access through IAM policies scoped to the artifact resource and repository policy, and reference the role rather than long-lived keys. Secrets used to pull private images belong in Secrets Manager or ECR credential helpers, never in the buildspec.\n5. **Build tools that generate artifacts.** CodeBuild packages output according to the `artifacts` block of the buildspec, supporting S3 and CodePipeline artifact stores. AWS Lambda can also package artefacts, for example zipping an application and uploading it to S3.\n6. **EC2 Image Builder.** EC2 Image Builder automates the creation, testing and distribution of machine images. A pipeline references an image recipe, an infrastructure configuration and a distribution configuration, and the output is an AMI that can be encrypted, copied to other Regions and shared.\n7. **Mutable versus immutable.** A mutable deployment changes the running instances in place, so different instances can briefly run different code and a rollback means re-deploying old code. An immutable deployment replaces instances with new ones built from a versioned image, so rollback means pointing back at the previous image, which is faster and safer.\n8. **Deployment strategies.** All-at-once replaces everything immediately. Rolling replaces instances in batches. Blue/green maintains two identical environments and switches traffic, with the old environment available for rollback. Canary sends a small proportion of traffic to the new version and expands it gradually, with automatic rollback if alarms fire.\n9. **CodeDeploy deployment types.** In-place, blue/green and traffic routing are the deployment types. In-place applies files to existing instances. Blue/green creates a replacement set of instances. Traffic routing (canary) shifts a percentage of traffic to a new task set or deployment group.\n10. **Traffic routing configurations.** AllAtOnce, Canary, Linear10PercentEvery1Minute, Linear10PercentEvery10Minutes and Monolith are the available configurations, which control how quickly traffic moves to the new version. A traffic shift of zero reverts the deployment.\n11. **CodeDeploy lifecycle hooks.** BeforeInstall, AfterInstall, AfterAllowTestTraffic, BeforeAllowTestTraffic, BeforeBlockTraffic, AfterBlockTraffic, ApplicationStop and ValidateService run at defined points, and hooks can be scripts or Lambda functions. A validation hook that fails stops the deployment.\n12. **Deployment agents.** The CodeDeploy agent runs on EC2 instances and lets CodeDeploy copy and run scripts and move traffic. CodeDeploy also supports the blue/green and traffic routing modes for ECS and EKS without an agent, and for Lambda it uses aliases and weighted routing rather than instances.\n13. **Troubleshooting deployments.** Check the CodeDeploy deployment group and target group health checks, confirm the agent is running and can reach the CodeDeploy endpoint, verify the revision was created and the IAM role allows S3 read, and read the deployment logs for the failing lifecycle hook.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain1.html",
+          "doc_label": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation",
+          "est_minutes": 50,
           "tasks": [
-            "Build a 4-week domain-weighted study plan",
-            "Take one timed mock exam and review errors"
+            "Create a CodeArtifact repository for internal npm packages with an upstream repository to cache public packages, and verify a build resolves both.",
+            "Build an AMI with EC2 Image Builder using a recipe, an infrastructure configuration and a distribution configuration, then launch an instance from it.",
+            "Run a CodeDeploy traffic routing deployment to an ECS service using a canary configuration and confirm the traffic shift and rollback path."
+          ],
+          "interview": [
+            {
+              "q": "When is a mutable deployment acceptable and when is immutable clearly better?",
+              "a": "Mutable in-place deployment is acceptable for long-lived servers where patching in place is the operational norm and configuration is already managed externally. Immutable deployment is better whenever you need a fast, trustworthy rollback, because the previous version is a known image and rollback means repointing rather than trying to reverse changes in place."
+            },
+            {
+              "q": "How do canary and blue/green differ in risk and in rollback behaviour?",
+              "a": "Blue/green maintains a full parallel environment and switches traffic in one step, giving a very fast rollback but doubling the compute cost and exposing a single cutover moment. Canary shifts a small percentage of traffic first and widens it over time, containing the blast radius of a bad release at the cost of a longer, more complex deployment."
+            },
+            {
+              "q": "Why store artifacts in a repository rather than rebuilding in each environment?",
+              "a": "Building once and promoting the same immutable artefact removes the risk that a rebuild in another environment produces different output, and it makes the deployed version traceable to a commit. It also shortens promotion time, since the expensive build happens once rather than per environment."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "EC2 Image Builder pipeline with recipe and distribution configuration",
+              "whatToShow": "The EC2 Image Builder console showing the image recipe, infrastructure configuration and distribution configuration linked to the pipeline.",
+              "source": "https://docs.aws.amazon.com/imagebuilder/latest/userguide/what-is-image-builder.html"
+            },
+            {
+              "caption": "CodeDeploy traffic routing deployment with canary configuration",
+              "whatToShow": "The CodeDeploy deployment configuration page showing the traffic routing configuration and the deployment group target settings.",
+              "source": "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html"
+            }
           ],
           "questions": [
             {
-              "prompt": "For AWS-DOP, a high-weight domain should receive...",
+              "prompt": "A team promotes the same release from staging to production and has twice found that rebuilding in production produced a different binary than the one tested in staging. Which change eliminates this class of problem?",
               "options": [
-                "Least study time",
-                "Study time roughly proportional to its weight",
-                "No study time",
-                "Only reading without labs"
+                "Build once and promote the same immutable artefact unchanged",
+                "Add an extra unit test stage in the production pipeline",
+                "Enable S3 versioning on the production artefact bucket",
+                "Tag both builds with the release name for traceability"
               ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Allocate time proportional to domain weight while covering all objectives.",
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Building once and promoting the same artefact removes the possibility of a different build output, so what was tested in staging is exactly what runs in production. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Wrong: under-invests in key domains.",
-                "Correct: follows published weightings.",
-                "Wrong: skips high-value content.",
-                "Wrong: no practical skills."
-              ]
+                "Correct: Building once and promoting the same immutable artefact guarantees the tested bytes are the deployed bytes.",
+                "Wrong: An extra test stage checks behaviour but does not stop the production build from producing different output.",
+                "Wrong: S3 versioning keeps older objects for recovery and does not make the two builds identical.",
+                "Wrong: Tagging with a release name aids tracing but still allows the rebuilt binary to differ from the tested one."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             },
             {
-              "prompt": "For AWS-DOP, after a practice quiz the best next step is to...",
+              "prompt": "A team running Amazon ECS wants a deployment that sends five percent of traffic to the new task set, watches alarms, and widens the share over time before completing. Which CodeDeploy traffic routing configuration expresses that behaviour?",
               "options": [
-                "Ignore explanations",
-                "Review each missed question and update weak-domain notes",
-                "Only retake the quiz",
-                "Skip hands-on practice"
+                "AllAtOnce with a replacement environment",
+                "Monolith with all traffic moving at once",
+                "Canary with percentage-based traffic shift",
+                "In-place with an ApplicationStop hook"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The Canary traffic routing configuration sends a defined percentage of traffic to the new task set and then increases it in steps, with CloudWatch alarms able to stop or roll back the shift. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: AllAtOnce moves the entire traffic to the new version immediately and removes any gradual exposure.",
+                "Wrong: Monolith shifts all traffic to the new version in a single step, which is the opposite of a gradual rollout.",
+                "Correct: A Canary configuration sends a small traffic percentage first and widens it in steps with alarm-based rollback.",
+                "Wrong: In-place replaces tasks without a controlled split, so it offers no controlled exposure to the new version."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants to deploy a Lambda function so that a small share of production traffic exercises the new version while the rest stays on the stable alias. Which deployment approach achieves this without managing instances?",
+              "options": [
+                "An EC2 Auto Scaling group with a rolling update policy",
+                "An ALB target group with a slow start duration setting",
+                "A CodeDeploy in-place deployment to an EC2 fleet",
+                "A Lambda alias with weighted routing deployment configuration"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "For Lambda, CodeDeploy shifts traffic between two function versions referenced by aliases using a weighted routing configuration, and the deployment can be configured to roll back on alarm. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: An EC2 Auto Scaling group replaces instances and has no meaning for a Lambda function's traffic.",
+                "Wrong: An ALB target group distributes traffic to registered targets, and Lambda is not registered as a target.",
+                "Wrong: An in-place deployment to an EC2 fleet requires instances, which a serverless function architecture deliberately.",
+                "Correct: A Lambda alias with weighted routing moves a percentage of invocations to the new version without any instance."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team deploys to EC2 instances that must have a package installed before traffic reaches them, and it must be able to abort the deployment if the package cannot be applied. Which CodeDeploy lifecycle hook should it use?",
+              "options": [
+                "The AfterInstall hook, run once the revision is downloaded",
+                "The BeforeInstall hook, run before the revision is downloaded",
+                "The ApplicationStop hook, run before the instances are stopped",
+                "The ValidateService hook, run after the deployment completes"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The AfterInstall hook runs after the application revision has been downloaded to the instance and before the install step completes, so it is the documented place to install packages and to fail the deployment if the installation does not succeed.",
+              "optionReasons": [
+                "Correct: The AfterInstall hook runs after the revision is present on the instance and can fail the deployment if the.",
+                "Wrong: The BeforeInstall hook runs before the revision is downloaded, so a package requiring the new artefacts is not.",
+                "Wrong: The ApplicationStop hook runs as part of deregistration and traffic shifting, which is after installation.",
+                "Wrong: The ValidateService hook runs after the deployment has completed and cannot prevent a failed deployment from."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team automates the creation of a hardened AMI with a base image, a component for a security agent, and copying to two Regions with encryption. Which service and construct combination covers this need?",
+              "options": [
+                "CodeBuild with a buildspec and an S3 artifact declaration",
+                "AWS CodeArtifact with a domain and a repository policy",
+                "EC2 Image Builder with recipe, infrastructure and distribution configuration",
+                "Amazon ECR with a repository and a lifecycle policy"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "EC2 Image Builder is the service for producing machine images, and it separates the image recipe and components from the infrastructure configuration and the distribution configuration that handles encryption and copying.",
+              "optionReasons": [
+                "Wrong: CodeBuild compiles application code into artefacts and does not create or distribute machine images.",
+                "Wrong: CodeArtifact stores language packages such as npm and Maven and has no image building capability.",
+                "Correct: EC2 Image Builder with a recipe, infrastructure configuration and distribution configuration produces the.",
+                "Wrong: ECR stores container images and scans them, but it does not create AMIs or distribute them across Regions."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A rolling deployment on an EC2 Auto Scaling group is failing because a batch of instances terminates before its replacement is healthy, leaving the group below the desired capacity. Which change to the rolling update policy addresses this?",
+              "options": [
+                "Raise MinInstancesInService and set MinSuccessfulPercentagePercent",
+                "Set the policy to deploy all instances in a single batch",
+                "Change the Auto Scaling group to a launch configuration",
+                "Attach a CodeDeploy agent to each running instance"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "MinInstancesInService defines the minimum number of instances that must stay in service during the update, and MinSuccessfulPercentagePercent governs how many of the newly launched instances must reach a healthy state for the update to continue.",
+              "optionReasons": [
+                "Correct: A launch configuration is an older template mechanism and does not change the update policy's safety.",
+                "Wrong: Deploying every instance in one batch removes the safety of the rolling update and is more likely to cause the.",
+                "Wrong: A CodeDeploy agent is for scripted deployments and does not alter Auto Scaling group rolling update behaviour.",
+                "Wrong: Raising MinInstancesInService and setting MinSuccessfulPercentagePercent keeps capacity up and aborts an."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team's ECR repository accumulates hundreds of untagged image layers, and the registry cost is climbing. The team wants older images removed while tagged release versions are retained. Which approach achieves this?",
+              "options": [
+                "Turn on ECR image scanning on every push to the repository",
+                "Enable an ECR lifecycle policy that expires untagged images",
+                "Configure ECR replication to a second Region for durability",
+                "Set the repository to private with a restrictive access policy"
               ],
               "correct": 1,
-              "difficulty": 2,
-              "explanation": "Reviewing missed questions and reinforcing weak domains improves retention.",
+              "difficulty": 3,
+              "explanation": "An ECR lifecycle policy can expire untagged images after a set number of days while leaving tagged release images in place, which is the documented way to reclaim storage from abandoned builds. This is the documented behaviour for the service in the scenario.",
               "optionReasons": [
-                "Wrong: misses learning opportunity.",
-                "Correct: targeted improvement.",
-                "Wrong: masks gaps.",
-                "Wrong: reduces practical capability."
-              ]
+                "Wrong: Image scanning reports vulnerabilities in images and does not remove anything from the repository.",
+                "Correct: An ECR lifecycle policy that expires untagged images removes abandoned layers while keeping tagged releases.",
+                "Wrong: Replication copies images to another Region, increasing rather than reducing storage, and does not delete.",
+                "Wrong: A repository access policy controls who may pull or push and leaves the storage footprint completely unchanged."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A release can be rolled back in under a minute on one team because the previous version is still available, while another team needs to rebuild and redeploy the old code. What is the difference between the two setups?",
+              "options": [
+                "The first team uses blue/green, the second uses a canary",
+                "The first team builds artifacts, the second rebuilds them",
+                "The first team deploys immutably, second mutates instances in place",
+                "The first team uses CodeDeploy, the second uses CodeBuild"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An immutable deployment replaces running instances with new ones created from a versioned image, so the previous image is retained and rollback is a repoint. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: Blue/green and canary are traffic routing strategies and both can be applied to mutable or immutable artefacts.",
+                "Wrong: Whether the team builds artefacts or rebuilds them is a pipeline detail and does not itself create a fast.",
+                "Correct: The first team deploys immutably and can roll back by reusing the previous image, while the second mutates.",
+                "Wrong: CodeDeploy and CodeBuild are the delivery and build services; the rollback difference comes from the deployment."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A CodeDeploy deployment to an EC2 Auto Scaling group fails before any traffic change, and the team sees the deployment reach the AfterInstall step and then abort. Which item is the most useful to check first?",
+              "options": [
+                "The health check configuration of the target group",
+                "The IAM role attached to the CodeDeploy service role",
+                "The retention setting of the source S3 bucket",
+                "The subnet CIDR ranges of the deployment group"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A failure at AfterInstall usually means the script or hook could not run, which commonly comes from the CodeDeploy service role lacking permissions such as reading the revision from S3 or writing to the target instances.",
+              "optionReasons": [
+                "Wrong: Target group health checks matter for traffic shifting in a blue/green deployment, not for a failure before that.",
+                "Wrong: The source bucket retention setting affects how long revisions are kept and is not what aborts an install step.",
+                "Wrong: Subnet CIDR ranges are chosen at launch configuration time and do not cause an install hook to abort.",
+                "Correct: The CodeDeploy service role's permissions, checked with the deployment log, are the usual cause of a failure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team deploys an ECS service and needs a new task definition to receive a small percentage of traffic before the rest, with an automatic rollback if the error rate alarm fires. Which CodeDeploy mode supports this requirement?",
+              "options": [
+                "In-place deployment with a validation hook",
+                "Blue/green deployment with an all-at-once switchover",
+                "Traffic routing deployment with canary configuration",
+                "Blue/green deployment with an after-install script"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "For ECS, CodeDeploy offers an in-place mode, a blue/green mode and a traffic routing mode. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: In-place deployment replaces tasks without splitting traffic, so no percentage of traffic reaches the new task.",
+                "Wrong: A blue/green deployment with an all-at-once switchover moves the full traffic in one step and cannot be narrowed.",
+                "Correct: A traffic routing deployment with a canary configuration shifts a percentage of traffic and supports.",
+                "Wrong: A blue/green deployment with an after-install script still switches traffic in one step, not a graduated."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A build pulls a private container image and must not embed credentials in the source repository. The team wants the pull to work in any environment the pipeline runs in, including developer laptops. Which approach should it adopt?",
+              "options": [
+                "Store the password in the buildspec under a variables key",
+                "Store registry password in Secrets Manager and reference secret from IAM and build role",
+                "Embed the password in the image tag name in the buildspec",
+                "Place the password in the ECR repository description field"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Keeping the registry credential in Secrets Manager and granting the build role permission to read it lets the pull succeed without the secret ever entering source control, and the same mechanism can be used from a developer workstation.",
+              "optionReasons": [
+                "Wrong: A buildspec variable is a file in the repository, so the password would be committed and visible in its history.",
+                "Correct: Secrets Manager holds the credential and IAM grants the build role read access, so no password is committed to.",
+                "Wrong: An image tag is part of the image reference and has no facility for carrying or resolving a secret.",
+                "Wrong: An ECR repository description is documentation and is never used to authenticate a pull operation."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company keeps its build output in Amazon S3 and has been retaining every historical version indefinitely, which is now the largest line in its storage bill. Which change reduces that cost while keeping recent releases recoverable?",
+              "options": [
+                "Add an S3 lifecycle rule that expires older object versions",
+                "Enable S3 versioning on the artefact bucket instead",
+                "Move the artefacts to a Glacier Instant Retrieval bucket",
+                "Add a CloudTrail rule that records every object change"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "An S3 lifecycle rule can expire previous non-current versions after a defined period, so recent releases stay recoverable while old ones are removed. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: An S3 lifecycle rule expiring older non-current versions keeps recent releases and removes the accumulation of.",
+                "Wrong: Enabling versioning on a bucket that stores build output retains more copies and would increase rather than.",
+                "Wrong: Moving to Glacier Instant Retrieval changes the storage class but keeps the same number of objects retained.",
+                "Wrong: A CloudTrail rule records API calls for audit and has no effect on how long objects are kept in S3."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team deploys with a blue/green configuration for an Amazon ECS service and the new task set is healthy, but the cutover has not happened. Which setting most directly controls the moment traffic is switched?",
+              "options": [
+                "The listener port that the load balancer is bound to",
+                "The container image tag applied to the new task definition",
+                "The traffic routing configuration and its switchover rules",
+                "The desired count of the ECS service cluster"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "In a blue/green deployment the traffic routing configuration governs when and how traffic moves to the replacement target set, with rules such as waiting for healthy targets and stopping on alarm.",
+              "optionReasons": [
+                "Wrong: The listener port tells the load balancer where to listen and has no bearing on when traffic moves to a new.",
+                "Correct: The traffic routing configuration and its switchover rules determine when traffic moves to the replacement.",
+                "Wrong: The desired count sizes the service and does not determine the timing of the traffic switchover.",
+                "Wrong: The container image tag identifies the revision but the switchover timing is governed by the routing."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team must ensure a private container image can only be pulled by the pipeline's build role and by nothing else, and wants the same rule applied to every repository in the organisation. Which approach meets that requirement?",
+              "options": [
+                "An IAM policy on the developer group allowing all ECR actions",
+                "A bucket policy attached to the S3 artefact bucket",
+                "A security group rule restricting access to the build VPC",
+                "An ECR repository policy granting pull to the specific role"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "An ECR repository policy is a resource-based policy that controls who may pull images from that specific repository, so restricting it to the build role prevents other principals from taking the image.",
+              "optionReasons": [
+                "Wrong: Allowing all ECR actions for a developer group widens access instead of narrowing it to the build role.",
+                "Wrong: A bucket policy governs S3 objects and has no effect on permissions to pull from an ECR repository.",
+                "Wrong: A security group filters network traffic and does not implement per-resource access control for ECR.",
+                "Correct: An ECR repository policy granting pull to the specific build role restricts image access to that principal."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants its pipeline to produce a Lambda deployment package and place it in Amazon S3 so a later stage can deploy it. Which build tooling arrangement does this most directly?",
+              "options": [
+                "An ECR lifecycle policy that expires untagged container images",
+                "A CodeArtifact repository with a generic package format",
+                "A CodeBuild phase using an install command to package and upload zip",
+                "An EC2 Image Builder distribution to a container recipe"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A CodeBuild install or build command can run a packaging tool to produce the deployment zip and upload it to the S3 artifact store, which the deploy stage then consumes. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: An ECR lifecycle policy expires untagged container images and plays no part in producing a Lambda package.",
+                "Wrong: A CodeArtifact repository holds dependency packages such as npm or Maven artifacts, not deployable function code.",
+                "Correct: A CodeBuild phase running a packaging and upload command produces the Lambda zip in the S3 artifact store.",
+                "Wrong: An EC2 Image Builder distribution builds machine and container images, not a Lambda deployment package."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team runs an EC2 deployment with CodeDeploy and the instances report that the agent is not running, so the deployment cannot copy the revision. Which is the correct first remediation step?",
+              "options": [
+                "Confirm CodeDeploy agent is installed and running on target instances",
+                "Recreate the Auto Scaling group with a larger launch template",
+                "Increase the deployment group's minimum healthy host count",
+                "Grant the CodeDeploy role permission to read from Amazon S3"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The CodeDeploy agent must be installed and running on the instance for the deployment to copy files and run scripts on it, and the agent is what surfaces this error. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Correct: Confirming the CodeDeploy agent is installed and running is the correct first step when the agent itself is.",
+                "Wrong: Recreating the Auto Scaling group changes instance capacity and does not install or start the missing agent.",
+                "Wrong: Raising the minimum healthy host count affects deployment gating rather than the state of the agent on an.",
+                "Wrong: The S3 read permission matters for the service role, but the reported error is that the agent is not running on."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team wants to verify that a new release handles peak traffic without the service degrading, and it must generate realistic load from many source locations. Which approach best fits that requirement?",
+              "options": [
+                "A unit test suite run in the build stage of the pipeline",
+                "A scheduled canary that clicks through the checkout flow",
+                "A dependency scan that reports known vulnerable packages",
+                "A load test run against release using distributed load generators"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Testing behaviour under peak traffic from many sources is load testing, which needs distributed load generators so the client side does not become the bottleneck. This is the documented behaviour for the service in the scenario.",
+              "optionReasons": [
+                "Wrong: A unit test suite runs in isolation and generates no concurrent traffic against the running release.",
+                "Wrong: A synthetic canary exercises one scripted journey and reports availability, not behaviour under peak load.",
+                "Wrong: A dependency scan inspects package manifests and never places concurrent load on the deployed service.",
+                "Correct: A load test with distributed load generators reproduces realistic peak traffic and reveals degradation."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team stores internal Python wheels in AWS CodeArtifact and wants the build to fall back to the public index only when a package is genuinely missing. Which configuration delivers that behaviour?",
+              "options": [
+                "Enable a CodeBuild artifact store with the public index as its name",
+                "Create an upstream repository pointing at PyPI for CodeArtifact domain",
+                "Add a public S3 bucket as the CodeArtifact repository origin",
+                "Configure an ECR upstream repository that mirrors the wheel index"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "An upstream repository attached to a CodeArtifact domain caches packages from the external source, so clients resolve from the cached copy and only fetch from the public index when a package is not yet cached.",
+              "optionReasons": [
+                "Wrong: A CodeBuild artifact store holds build output and has no connection to package resolution from a public index.",
+                "Correct: An upstream repository pointing at PyPI caches public packages so they resolve from CodeArtifact and fall back.",
+                "Wrong: A public S3 bucket cannot act as a package index, and making packages public would defeat the purpose.",
+                "Wrong: ECR upstream repositories cache container images and are unrelated to Python package resolution."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A team deploys a new version to an EC2 fleet and wants the deployment to abort automatically if the new instances fail their load balancer health checks within a defined period. Which feature supports that requirement?",
+              "options": [
+                "A rolling update policy on the Auto Scaling group only",
+                "A blue/green switchover that ignores health check results",
+                "A canary traffic routing configuration with alarm monitoring",
+                "An in-place deployment with no validation hook attached"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A canary traffic routing configuration with CloudWatch alarm monitoring is designed to detect that the new version is unhealthy and stop or roll back the shift automatically, which is exactly the guard described.",
+              "optionReasons": [
+                "Wrong: A rolling update policy replaces instances in batches and does not roll back on health check failure.",
+                "Wrong: A blue/green switchover that ignores health checks would cut over traffic to unhealthy instances.",
+                "Correct: A canary configuration with alarm monitoring aborts and rolls back the deployment when the new instances fail.",
+                "Wrong: An in-place deployment with no validation hook has no mechanism to stop the deployment on failure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            },
+            {
+              "prompt": "A company's build produces a container image and a set of Helm charts that must move together from staging to production as one release unit. Which pipeline design best preserves that coupling?",
+              "options": [
+                "Publish both to versioned repositories and promote same release identifiers",
+                "Rebuild the image in production so it matches the current code",
+                "Combine the image and charts into a single S3 object and upload it",
+                "Deploy the charts first and let the image pull the latest build"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Publishing both artefacts to versioned repositories and promoting identical release identifiers keeps the image and the charts as one consistent unit, so production runs exactly the combination that was tested.",
+              "optionReasons": [
+                "Correct: Promoting the same release identifiers for both artefacts keeps the image and charts consistent across.",
+                "Wrong: Rebuilding the image in production reintroduces the risk of deploying something other than what was tested.",
+                "Wrong: Combining an image and a chart set into a single S3 object is not a workable packaging approach for either.",
+                "Wrong: Deploying charts first decouples the release and allows the image to resolve to a different build than the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
             }
           ]
         }
