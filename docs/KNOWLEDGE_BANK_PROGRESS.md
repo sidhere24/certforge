@@ -10,7 +10,8 @@ Source of truth for what to write: the **official vendor study guide** for each 
 
 ## Resume here
 
-- Current exam: **SC-300** (Microsoft Certified: Identity and Access Administrator Associate), in progress.
+- **SC-300 complete** (option-shape repaired, difficulty rebalanced): 16 lessons, 443 questions.
+- **AZ-104 complete** (imported from the AZ-104 PDF question bank): 14 lessons, 300 questions.
 - **MB-230 complete**: 10 lessons, 317 questions.
 - **MS-700 complete**: 12 lessons, 360 questions.
 - **MS-721 complete**: 7 lessons, 208 questions.
@@ -21,9 +22,11 @@ Source of truth for what to write: the **official vendor study guide** for each 
 - **SC-401 complete**: 9 lessons, 270 questions.
 - **AZ-900 complete**: 11 lessons, 335 questions.
 - **SC-200 complete**: 9 lessons, 269 questions.
-- Combined gate: 3,142 questions, 0 duplicates, all reason arrays aligned, 0 errors under
-  `node tools/validate-content.mjs --strict seed/courses/mb-230.json seed/courses/ms-700.json seed/courses/ms-721.json seed/courses/sc-100.json seed/courses/md-102.json seed/courses/ms-102.json seed/courses/sc-500.json seed/courses/sc-401.json seed/courses/az-900.json seed/courses/sc-200.json`.
-- Next exam: **SC-300** (see `data/content-queue.json`), then SC-900, …
+- Combined gate (17 course files, 4,986 questions): 0 duplicates, all reason arrays
+  aligned, 0 errors under `node tools/validate-content.mjs --strict`.
+- Remaining: ~25 stub exam files (AWS specialties/pro, GCP, Cisco) still hold
+  placeholder questions and fail the quality gate. They are the fan-out targets.
+- Next exam: **SC-900** (see `data/content-queue.json`).
 
 ## MB-230 roadmap (maps 1:1 to the skills measured as of 2026-03-11) — COMPLETE
 
@@ -206,11 +209,71 @@ Modules: 1 = Describe cloud concepts (25–30%), 2 = Describe Azure architecture
 
 Modules: 1 = Manage a security operations environment (40–45%), 2 = Respond to security incidents (35–40%), 3 = Perform threat hunting (20–25%).
 
+## SC-300 roadmap (maps 1:1 to the skills measured, 4 domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Configure and manage a Microsoft Entra tenant | done | 28 |
+| 1.2 | Create, configure, and manage Microsoft Entra identities | done | 37 |
+| 1.3 | Implement and manage identities for external users and tenants | done | 25 |
+| 1.4 | Implement and manage hybrid identity | done | 27 |
+| 2.1 | Plan, implement, and manage Microsoft Entra user authentication | done | 26 |
+| 2.2 | Plan, implement, and manage Microsoft Entra Conditional Access | done | 15 |
+| 2.3 | Manage risk by using Microsoft Entra ID Protection | done | 20 |
+| 2.4 | Implement Global Secure Access | done | 26 |
+| 3.1 | Plan and implement identities for applications and Azure workloads | done | 24 |
+| 3.2 | Plan, implement, and monitor the integration of enterprise applications | done | 28 |
+| 3.3 | Plan and implement app registrations | done | 31 |
+| 3.4 | Manage and monitor app access by using Microsoft Defender for Cloud Apps | done | 32 |
+| 4.1 | Plan and implement entitlement management in Microsoft Entra | done | 26 |
+| 4.2 | Plan, implement, and manage access reviews in Microsoft Entra | done | 24 |
+| 4.3 | Plan and implement privileged access | done | 34 |
+| 4.4 | Monitor identity activity by using logs, workbooks, and reports | done | 40 |
+
+Modules: 1 = Implement and manage user identities, 2 = Implement authentication and
+access management, 3 = Plan and implement workload identities, 4 = Plan and automate
+identity governance.
+
+Repair note: the original 505-question draft put the correct option materially the
+longest in 74% of items; options were rewritten to one shape and near-duplicate
+questions dropped (16 lessons, 443 questions, option-length ratio 1.31). Difficulty
+was re-spread from 78% level-2 to 30/38/22/10 via `kb/rebalance-difficulty.mjs`.
+
+## AZ-104 roadmap (maps 1:1 to the five official domains) — COMPLETE
+
+| Lesson | Official objective | Status | Questions |
+|---|---|---|---|
+| 1.1 | Manage Microsoft Entra users, groups, and identities | done | 23 |
+| 1.2 | Manage access and permissions with Azure RBAC | done | 13 |
+| 1.3 | Manage subscriptions, governance, and resource organization | done | 22 |
+| 2.1 | Configure access and redundancy for storage | done | 25 |
+| 2.2 | Configure and manage blob storage and lifecycle | done | 15 |
+| 2.3 | Configure Azure Files, Azure File Sync, and migration | done | 18 |
+| 3.1 | Automate deployment of resources using ARM and Bicep | done | 9 |
+| 3.2 | Create and configure virtual machines | done | 37 |
+| 3.3 | Configure containers and Azure App Services | done | 22 |
+| 4.1 | Configure virtual networks and hybrid routing | done | 27 |
+| 4.2 | Configure secure access to virtual networks | done | 20 |
+| 4.3 | Configure load balancing and hybrid connectivity | done | 23 |
+| 5.1 | Monitor resources using Azure Monitor | done | 27 |
+| 5.2 | Implement backup and recovery | done | 19 |
+
+Modules: 1 = Manage Azure identities and governance (15–20%), 2 = Implement and
+manage storage (15–20%), 3 = Deploy and manage Azure compute resources (20–25%),
+4 = Implement and manage virtual networking (20–25%), 5 = Monitor and maintain
+Azure resources (10–15%).
+
+Import note: built by `incoming/az104/convert.mjs` from the "AZ-104 Master Knowledge
+Base and 300Q Bank" PDF. The PDF wrote the answer as a full explanatory sentence, so
+the option text is trimmed to distractor length and the reasoning is kept in
+`explanation` (option-length ratio 1.03, materially-longest 0%).
+
 ## Queue
 
-`data/content-queue.json` lists 52 exams; 0 are marked built in
-`data/content-queue-state.json`. After MB-230, work down the queue in order
-(MS-700, MS-721, SC-100, MD-102, MS-102, SC-500, SC-401, AZ-900, SC-200, …).
+`data/content-queue.json` lists 53 exams. The Microsoft block is built; the AWS
+associate/professional exams (CCP, DVA, SAA, SAP) are built, and the remaining
+AWS specialties, GCP and Cisco files are still placeholder stubs. `data/content-queue-state.json`
+records the build state per exam.
 
 Get the live view any time with:
 
