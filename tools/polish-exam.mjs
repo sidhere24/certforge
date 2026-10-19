@@ -40,7 +40,7 @@ const BANDS = {
 // is not a reason to throw a rewrite away).
 const STRICT = {
   prompt: [130, 340],
-  explanation: [150, 320],
+  explanation: [150, 340],
   reason: [60, 160],
 };
 
@@ -79,59 +79,60 @@ function overlap(before, after) {
   return hit / a.size;
 }
 
-function validate(original, rewritten) {
-  const problems = [];
-  if (!Array.isArray(rewritten) || rewritten.length !== original.length) {
-    return [`question count ${rewritten?.length ?? 0} != ${original.length}`];
+// A question is judged on its own. A chunk is not thrown away because one
+// question in it was a near-miss: the good questions are kept, the one that
+// failed keeps its original wording.
+function questionIssues(original, q, i) {
+  const o = original[i];
+  const issues = [];
+  if (!q || typeof q.prompt !== 'string') return ['no prompt'];
+  if (!Array.isArray(q.options) || q.options.length !== 4) issues.push('not 4 options');
+  if (q.correct !== o.correct) issues.push(`correct index changed ${o.correct} -> ${q.correct}`);
+  if (q.difficulty !== o.difficulty) issues.push(`difficulty changed ${o.difficulty} -> ${q.difficulty}`);
+  if (q.prompt.length < STRICT.prompt[0] || q.prompt.length > STRICT.prompt[1]) issues.push(`prompt ${q.prompt.length}c outside ${STRICT.prompt}`);
+  if (typeof q.explanation !== 'string' || q.explanation.length < STRICT.explanation[0] || q.explanation.length > STRICT.explanation[1]) {
+    issues.push(`explanation ${String(q.explanation || '').length}c outside ${STRICT.explanation}`);
   }
-  rewritten.forEach((q, i) => {
-    const o = original[i];
-    const at = `Q${i + 1}`;
-    if (!q || typeof q.prompt !== 'string') { problems.push(`${at}: no prompt`); return; }
-    if (!Array.isArray(q.options) || q.options.length !== 4) problems.push(`${at}: not 4 options`);
-    // The answer must not move. This one is never forgiven.
-    if (q.correct !== o.correct) problems.push(`${at}: correct index changed ${o.correct} -> ${q.correct}`);
-    if (q.difficulty !== o.difficulty) problems.push(`${at}: difficulty changed ${o.difficulty} -> ${q.difficulty}`);
-    if (q.prompt.length < STRICT.prompt[0] || q.prompt.length > STRICT.prompt[1]) problems.push(`${at}: prompt ${q.prompt.length}c outside ${STRICT.prompt}`);
-    if (typeof q.explanation !== 'string' || q.explanation.length < STRICT.explanation[0] || q.explanation.length > STRICT.explanation[1]) {
-      problems.push(`${at}: explanation ${String(q.explanation || '').length}c outside ${STRICT.explanation}`);
-    }
-    const rs = q.optionReasons;
-    if (!Array.isArray(rs) || rs.length !== 4) problems.push(`${at}: optionReasons not 4`);
-    else {
-      // The Correct:/Wrong: labels are mechanical: the correct index is known
-      // and enforced, so a mislabelled reason is fixed rather than rejected.
-      rs.forEach((r, ri) => {
-        const want = ri === q.correct ? 'Correct' : 'Wrong';
-        const text = String(r).trim();
-        if (!new RegExp(`^${want}:`, 'i').test(text)) {
-          const stripped = text.replace(/^(?:Correct|Wrong)\s*:\s*/i, '');
-          rs[ri] = `${want}: ${stripped}`;
-        }
-        if (String(rs[ri]).length < STRICT.reason[0] || String(rs[ri]).length > STRICT.reason[1]) {
-          problems.push(`${at}: reason ${ri + 1} ${String(rs[ri]).length}c outside ${STRICT.reason}`);
-        }
-      });
-    }
-    // Absolute words give a distractor away when they sit in an OPTION. A
-    // vignette may legitimately say "you must never allow...", so only the
-    // options are checked.
-    if ((q.options || []).some((x) => BANNED.test(String(x)))) problems.push(`${at}: banned absolute word in an option`);
-
-    // The correct option has to keep the substance of the original answer.
-    // If the rewrite dropped the key term (it expanded "Jitter" into a
-    // definition that never says "jitter"), the original text is restored -
-    // the answer stays exactly as accurate as it was.
-    if (Array.isArray(q.options) && Array.isArray(o.options)) {
-      const before = o.options[o.correct];
-      const after = q.options[q.correct];
-      if (typeof before === 'string' && typeof after === 'string' && overlap(before, after) < 0.5) {
-        q.options[q.correct] = before;
-        restored += 1;
+  const rs = q.optionReasons;
+  if (!Array.isArray(rs) || rs.length !== 4) issues.push('optionReasons not 4');
+  else {
+    rs.forEach((r, ri) => {
+      const want = ri === q.correct ? 'Correct' : 'Wrong';
+      const text = String(r).trim();
+      if (!new RegExp(`^${want}:`, 'i').test(text)) {
+        const stripped = text.replace(/^(?:Correct|Wrong)\s*:\s*/i, '');
+        rs[ri] = `${want}: ${stripped}`;
       }
+      if (String(rs[ri]).length < STRICT.reason[0] || String(rs[ri]).length > STRICT.reason[1]) {
+        issues.push(`reason ${ri + 1} ${String(rs[ri]).length}c outside ${STRICT.reason}`);
+      }
+    });
+  }
+  if ((q.options || []).some((x) => BANNED.test(String(x)))) issues.push('banned absolute word in an option');
+  // The correct option has to keep the substance of the original answer. If the
+  // rewrite dropped the key term (it expanded "Jitter" into a definition that
+  // never says "jitter"), the original text is restored.
+  if (Array.isArray(q.options) && Array.isArray(o.options)) {
+    const before = o.options[o.correct];
+    const after = q.options[q.correct];
+    if (typeof before === 'string' && typeof after === 'string' && overlap(before, after) < 0.5) {
+      q.options[q.correct] = before;
+      issues.push('correct option restored (it had lost the key term)');
     }
-  });
-  return problems;
+  }
+  return issues;
+}
+
+// Already at the target? Then leave it alone, so a second run only picks up
+// the questions that still need work.
+function alreadyGood(q) {
+  if (!q || typeof q.prompt !== 'string') return false;
+  if (q.prompt.length < 180) return false;
+  if (String(q.explanation || '').length < 190) return false;
+  const rs = q.optionReasons || [];
+  if (rs.length !== 4) return false;
+  if (rs.some((r) => String(r).length < 90)) return false;
+  return true;
 }
 
 async function callModel(chunk, examLabel, lessonTitle) {
@@ -229,7 +230,7 @@ const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const examLabel = def.title || def.exam || path.basename(FILE, '.json');
 const CHUNK = Number(arg('chunk', 8));
 const LIMIT = Number(arg('lessons', 0)); // 0 = every lesson; a small number = small batch test
-let accepted = 0, kept = 0, failed = 0, touched = 0, restored = 0;
+let accepted = 0, kept = 0, failed = 0, touched = 0, restored = 0, polishedQuestion = 0, keptQuestion = 0;
 
 outer: for (const mod of def.modules || []) {
   for (const lesson of mod.lessons || []) {
@@ -253,35 +254,27 @@ outer: for (const mod of def.modules || []) {
         lessonOk = false;
         break;
       }
-      const problems = validate(chunk, rewritten);
-      if (problems.length) {
-        // The most common rejection is the model nudging the correct index.
-        // That is exactly what the check is for, but a second, smaller attempt
-        // often gets it right - so try once more before giving up.
-        const indexMoved = problems.some((p) => p.includes('correct index changed'));
-        if (indexMoved) {
-          try {
-            const again = await callModelWithRetry(chunk.slice(0, 3), examLabel, lesson.title);
-            const problems2 = validate(chunk.slice(0, 3), again);
-            if (!problems2.length) {
-              rebuilt.push(...again);
-              const rest = chunk.slice(3);
-              if (rest.length) {
-                const tail = await callModelWithRetry(rest, examLabel, lesson.title);
-                const p3 = validate(rest, tail);
-                if (p3.length) { failed += 1; lessonOk = false; break; }
-                rebuilt.push(...tail);
-              }
-              continue;
-            }
-          } catch { /* fall through to the rejection below */ }
-        }
+      if (!Array.isArray(rewritten) || rewritten.length !== chunk.length) {
         failed += 1;
-        console.log(`  - ${mod.title} > ${lesson.title}: chunk kept as-is (${problems.length} issue(s): ${problems.slice(0, 2).join('; ')})`);
+        console.log(`  - ${mod.title} > ${lesson.title}: chunk kept as-is (wrong number of questions)`);
         lessonOk = false;
         break;
       }
-      rebuilt.push(...rewritten);
+      // Per question: keep the rewrite where it passes every check, keep the
+      // original where it does not. One near-miss question never costs a whole
+      // chunk - it just costs that one question.
+      chunk.forEach((originalQ, i) => {
+        const candidate = rewritten[i];
+        const issues = questionIssues(chunk, candidate, i);
+        if (!issues.length) {
+          rebuilt.push(candidate);
+          polishedQuestion += 1;
+        } else {
+          rebuilt.push(originalQ);
+          keptQuestion += 1;
+          console.log(`      · ${mod.title} > ${lesson.title} Q${i + 1}: kept the original (${issues.slice(0, 2).join('; ')})`);
+        }
+      });
     }
     if (!lessonOk || rebuilt.length !== lesson.questions.length) { kept += 1; continue; }
     lesson.questions = rebuilt;
