@@ -74,14 +74,21 @@ function ensureExam(code) {
   const entry = examByCode.get(key);
   if (!entry) return null;
   const existing = get('SELECT id FROM exams WHERE id = ?', entry.id);
-  if (existing) return entry.id;
+  if (existing) {
+    // The vendor is a fact about the exam, not something the exam row should
+    // be able to drift away from.
+    if (entry.vendor && existing.vendor !== entry.vendor) {
+      run('UPDATE exams SET vendor = ? WHERE id = ?', entry.vendor, entry.id);
+    }
+    return entry.id;
+  }
   const pos = get('SELECT COALESCE(MAX(position), 0) AS p FROM exams').p + 1;
   run(
-    `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position, vendor)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.id, entry.shortCode || entry.code || entry.id, entry.name || entry.code || entry.id,
     entry.level || null, entry.workloadHours ?? null, entry.passingScore ?? null,
-    entry.description || '', entry.badgeClass || null, pos,
+    entry.description || '', entry.badgeClass || null, pos, entry.vendor || 'Other',
   );
   return entry.id;
 }

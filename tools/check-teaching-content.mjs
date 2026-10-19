@@ -35,7 +35,10 @@ const STRICT = process.argv.includes('--strict');
 const ISSUES_ONLY = process.argv.includes('--issues');
 const FILE = arg('file', null);
 
-export const LIMITS = { min: 900, max: 9000, minHeadings: 2, maxTask: 220, minTask: 8 };
+// A lesson over 9,000 characters is a deep dive and should be split when the
+// topic allows it; 12,000 is the hard ceiling, past which the lesson is
+// carrying more than one idea.
+export const LIMITS = { min: 900, max: 12000, minHeadings: 2, maxTask: 220, minTask: 8 };
 
 // Phrases that give the answer away.
 const LEAK = /\b(the correct (answer|option) is|option [a-d] is correct|the answer (to (this|the) question) is|remember that (the|this) (exam|question)|as (mentioned|stated) in the (question|prompt))\b/i;

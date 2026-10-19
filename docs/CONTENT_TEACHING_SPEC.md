@@ -78,12 +78,14 @@ practice" are never dropped**.
 | | Characters | Reading time |
 |---|---|---|
 | Minimum | 900 | ~1.5 min |
-| Target | 1,800 - 3,200 | ~3-5 min |
-| Maximum | 5,000 | ~8 min |
+| Target | 2,500 - 9,000 | ~4-14 min |
+| Hard ceiling | 12,000 | ~18 min |
 
 A lesson under 900 characters is a stub and is **not shippable** - this is
-checked automatically. A lesson over 5,000 characters is carrying more than
-one idea and should be split into two lessons.
+checked automatically. A lesson over 12,000 characters is carrying more than
+one idea and must be split into two lessons. Between 9,000 and 12,000 is a
+deep dive: acceptable when the topic genuinely needs it, and the next thing
+to split when it does not.
 
 ---
 
