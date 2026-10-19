@@ -50,7 +50,19 @@ function keyIntegrity(file, before) {
     }
     const out = execFileSync(process.execPath, ['tools/verify-polish-answers.mjs', tmp, file], { cwd: ROOT, encoding: 'utf8' });
     const m = /correct index held on (\d+)\/(\d+)[\s\S]*?answer moved or lost substance: (\d+)/.exec(out);
-    return { ok: !m || Number(m[3]) === 0, note: m ? `${m[1]}/${m[2]} held, ${m[3]} moved` : out.split('\n')[1] };
+    const moved = m ? Number(m[3]) : 0;
+    if (moved === 0) return { ok: true, note: `${m[1]}/${m[2]} held, 0 moved` };
+    // A reworded prompt shifts the index alignment, so the index-based diff
+    // can report a move that did not happen. The second opinion matches the
+    // questions by their text, and it is the one that counts.
+    try {
+      const cmp = execFileSync(process.execPath, ['tools/compare-answer-keys.mjs', file], { cwd: ROOT, encoding: 'utf8' });
+      const c = /same answer, same option text : (\d+)[\s\S]*?answer index moved\s+: (\d+)[\s\S]*?same slot, different text\s+: (\d+)/.exec(cmp);
+      if (c && Number(c[2]) === 0 && Number(c[3]) === 0) {
+        return { ok: true, note: `${m[1]}/${m[2]} held by position; by prompt: ${c[1]} questions, 0 moved` };
+      }
+    } catch { /* fall through to the failure below */ }
+    return { ok: false, note: `${m[1]}/${m[2]} held, ${moved} moved` };
   } catch (e) {
     return { ok: false, note: String(e.stdout || e.message).split('\n').slice(0, 3).join(' ') };
   } finally {

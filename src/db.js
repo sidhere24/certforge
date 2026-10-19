@@ -281,6 +281,16 @@ CREATE TABLE IF NOT EXISTS activity (
   UNIQUE (user_id, day)
 );
 
+-- The streak freezes. One row for a freeze the learner has earned and one for
+-- a day a freeze has been used on. The activity table has one row per user per
+-- day, so it cannot hold both.
+CREATE TABLE IF NOT EXISTS streak_freezes (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,
+  kind    TEXT NOT NULL DEFAULT 'used'
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

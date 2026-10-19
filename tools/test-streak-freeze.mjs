@@ -10,16 +10,16 @@ const { streakState, useStreakFreeze, streak } = await import('../src/streak.js'
 const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 // The activity table has a foreign key on the user, so the test needs a real
 // one.
-let userId = db.prepare("SELECT id FROM users WHERE role = 'learner' LIMIT 1").get()?.id;
-if (!userId) userId = db.prepare("SELECT id FROM users LIMIT 1").get().id;
-const testUser = 999001;
+const userId = db.prepare("SELECT id FROM users WHERE role = 'learner' LIMIT 1").get()?.id
+  || db.prepare('SELECT id FROM users LIMIT 1').get().id;
 
-// clean slate
-db.prepare("DELETE FROM activity WHERE user_id = ?").run(userId);
-db.prepare("INSERT INTO activity(user_id, day, minutes, kind) VALUES(?, ?, ?, 'activity')").run(userId, day(0), 10);
-db.prepare("INSERT INTO activity(user_id, day, minutes, kind) VALUES(?, ?, ?, 'activity')").run(userId, day(2), 10);
-db.prepare("INSERT INTO activity(user_id, day, minutes, kind) VALUES(?, ?, ?, 'activity')").run(userId, day(3), 10);
-db.prepare("INSERT INTO activity(user_id, day, minutes, kind) VALUES(?, ?, ?, 'streak_freeze_earned')").run(userId, day(0), 0);
+// clean slate: active two days ago and three days ago, nothing since, so
+// yesterday is the missed day.
+db.prepare('DELETE FROM activity WHERE user_id = ?').run(userId);
+db.prepare('DELETE FROM streak_freezes WHERE user_id = ?').run(userId);
+db.prepare('INSERT INTO activity(user_id, day, minutes) VALUES(?, ?, ?)').run(userId, day(2), 10);
+db.prepare('INSERT INTO activity(user_id, day, minutes) VALUES(?, ?, ?)').run(userId, day(3), 10);
+db.prepare("INSERT INTO streak_freezes(user_id, day, kind) VALUES(?, ?, 'earned')").run(userId, day(0));
 
 console.log('before the freeze:');
 let s = streakState(userId);
@@ -33,6 +33,7 @@ s = streakState(userId);
 console.log(`  streak is now ${s.current} | at risk: ${s.atRisk} | freezes left: ${s.freezes}`);
 
 // clean up
-db.prepare("DELETE FROM activity WHERE user_id = ?").run(userId);
+db.prepare('DELETE FROM activity WHERE user_id = ?').run(userId);
+db.prepare('DELETE FROM streak_freezes WHERE user_id = ?').run(userId);
 console.log('\ncleaned up the test rows');
 db.close();
