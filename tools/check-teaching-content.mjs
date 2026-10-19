@@ -65,8 +65,13 @@ function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
 //   - Term (expansion) - what it is
 export function isDefined(text, term) {
   const t = escapeRe(term);
+  // The term may sit anywhere inside the bold run ("**Recovery Time
+  // Objective (RTO)**"), and the definition may follow the bold run with or
+  // without a verb ("- **RTO** is ...").
   const patterns = [
-    new RegExp(`\\*\\*${t}[^*]{0,70}\\*\\*\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]`, 'i'),
+    new RegExp(`\\*\\*[^*]{0,70}\\b${t}\\b[^*]{0,70}\\*\\*\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]`, 'i'),
+    new RegExp(`\\*\\*[^*]{0,70}\\*\\*\\s*\\(\\s*${t}\\s*\\)\\s*[-–—:]`, 'i'),
+    new RegExp(`\\*\\*[^*]{0,70}\\b${t}\\b[^*]{0,70}\\*\\*\\s+(is|are|means|refers to|describes|denotes|stands for)\\b`, 'i'),
     new RegExp(`\\b${t}\\b\\s*(\\([^)]{0,70}\\))?\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`, 'i'),
     new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
     new RegExp(`\\b${t}\\b\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
