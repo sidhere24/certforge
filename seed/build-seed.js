@@ -64,7 +64,9 @@ function checkedQuestion(q, where) {
 // Insert one course definition (modules, lessons, tasks, labs, questions) and
 // return the new course id and question count. Shared by the full seed and the
 // additive top-up so new authored exams can be added without touching progress.
-function importCourseDef(def, position, resolveExam, sourceMeta = 'authored') {
+// Exported so tools/publish-exam.mjs can publish one course into a live
+// database without re-seeding the whole thing.
+export function importCourseDef(def, position, resolveExam, sourceMeta = 'authored') {
   const info = run(
     `INSERT INTO courses(slug, exam_id, title, summary, description, published, position)
      VALUES(?, ?, ?, ?, ?, 1, ?)`,
