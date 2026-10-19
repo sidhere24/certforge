@@ -9,6 +9,7 @@ import {
   weakestDomains,
 } from '../queries.js';
 import { escapeHtml, relativeTime, sendHtml, truncate } from '../util.js';
+import { masteryMatrix, nextActionPanel } from '../mastery.js';
 import {
   activityHeatmap, badgeGrid, continueCard, domainBars, habitMatrixHtml, jumpRow, passingComparison,
   readinessRing, scoreSparkline, sessionCountdown, streakChart,
@@ -91,16 +92,36 @@ function renderLanding(req, res) {
       <div class="course-card-meta"><span>${c.module_count} modules</span><span>${c.lesson_count} lessons</span><span>${c.question_count} questions</span></div>
     </a>`).join('\n');
 
+  // The landing page is the shop window. It used to say "study smarter,
+  // track everything" and show six course cards - a promise, not a proof.
+  // What it now does is show what the learner actually gets, with the
+  // numbers, and group it by vendor so a visitor can find their exam in one
+  // glance.
+  const totalCourses = listCourses().length;
+  const totalQuestions = listCourses().reduce((a, c) => a + (c.question_count || 0), 0);
+  const totalLessons = listCourses().reduce((a, c) => a + (c.lesson_count || 0), 0);
+  const vendors = [...new Set(listCourses().map((c) => c.exam_vendor).filter(Boolean))];
+
+  const vendorRows = vendors.map((v) => {
+    const own = listCourses().filter((c) => c.exam_vendor === v);
+    const q = own.reduce((a, c) => a + (c.question_count || 0), 0);
+    return `<a class="vendor-pill" href="/vendors#${escapeHtml(String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">
+      <span class="vendor-pill-name">${escapeHtml(v)}</span>
+      <span class="vendor-pill-count">${own.length} exam${own.length === 1 ? '' : 's'} · ${q} questions</span>
+    </a>`;
+  }).join('');
+
   const content = `
     <section class="hero">
-      <h1>Study smarter, track everything</h1>
-      <p class="lead">A self-hosted LMS for Microsoft certification tracks: structured lessons, hands-on labs, exam-style questions with explanations, spaced-repetition recall and readiness tracking across every exam domain.</p>
+      <h1>Learn the exam, not the wording</h1>
+      <p class="lead">Every lesson here is written for somebody who does not know the subject yet: the terms are defined, the walkthrough is real, and each question explains why the other three answers are wrong. ${totalLessons} lessons, ${totalQuestions} questions, ${totalCourses} certification tracks across ${vendors.length} vendors.</p>
       <div class="hero-actions">
         ${hasUsers
           ? '<a class="btn btn-primary" href="/login">Sign in</a><a class="btn btn-ghost" href="/register">Create account</a>'
           : '<a class="btn btn-primary" href="/register">Create the first account</a>'}
-        <a class="btn btn-ghost" href="/catalog">Browse library</a>
+        <a class="btn btn-ghost" href="/catalog">Browse the library</a>
       </div>
+      <div class="vendor-pills">${vendorRows}</div>
     </section>
     <div class="grid-cards">${cards}</div>`;
   sendHtml(res, layout({
@@ -293,7 +314,9 @@ function renderInsights(req, res, user) {
     </tr>`).join('\n');
 
   // Study-core breakdown for the primary course.
-  const course = enrolled[0] || listCourses()[0] || null;
+  // Study-core breakdown for the primary course - the one the learner is
+  // actually working through, not simply the one they enrolled in first.
+  const course = primaryCourse(user) || listCourses()[0] || null;
   const domains = course ? domainReadiness(user.id, course.id) : [];
   const pace = course ? pacing(user.id, course.id) : null;
 
@@ -328,9 +351,11 @@ function renderInsights(req, res, user) {
       ${statCard(`${today}m`, 'Logged today')}
       ${statCard(String(enrolled.length), 'Courses enrolled')}
     </div>
+    ${nextActionPanel(user.id, course ? course.id : null)}
     <div class="bento">
       ${pacePanel}
       ${domainPanel}
+      ${masteryMatrix(user.id, course ? course.id : null)}
       <section class="panel span-6">
         <h2>Daily habits <span class="muted small">· last 14 days</span></h2>
         ${habitMatrixHtml(habitMatrix(user.id, 14), { interactive: true })}

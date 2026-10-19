@@ -258,10 +258,11 @@ export function registerCatalogRoutes(router) {
     const ordered = VENDOR_ORDER.filter((v) => groups.has(v));
     for (const v of groups.keys()) if (!ordered.includes(v)) ordered.push(v);
     const renderGroup = (title, items) => {
+      const anchor = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const rows = items
         .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
         .join('\n');
-      return `<section class="vendor-group">
+      return `<section class="vendor-group" id="${anchor}">
         <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length === 1 ? '' : 's'}</span></h2>
         <div class="catalog-list">${rows || emptyState('No courses yet', 'Add authorised courses to seed/courses.')}</div>
       </section>`;
