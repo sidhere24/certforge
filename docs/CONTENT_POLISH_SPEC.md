@@ -58,10 +58,15 @@ meaning** - the same requirement, the same answer, expressed in exam prose.
 **Do not stop at a partial polish.** If you are running low on context, polish as many
 lessons as you can and leave the file valid JSON — but a file whose average prompt is
 still under 120c is NOT polished and will be sent back. Verify your own averages
-before reporting.
+before reporting. Write the file after every lesson so a stopped session still keeps
+the work it finished.
 
 ## Method
 
+0. **Save after every lesson.** Write the file back to disk as soon as a lesson
+   is polished, not at the end. A session that runs out of room half way
+   through must still leave the finished lessons on disk. Never report a lesson
+   as done before it is written.
 1. Read the assigned course file. Plan module by module.
 2. Rewrite **one lesson at a time** to bound context: enrich prompts into realistic
    scenario form (grounded in the vendor's official objectives for that domain),
