@@ -85,7 +85,11 @@ export function checkLesson(lesson, opts = {}) {
     if (content.length < LIMITS.min) problems.push(`content is ${content.length}c, under the ${LIMITS.min}c floor`);
     if (content.length > LIMITS.max) problems.push(`content is ${content.length}c, over the ${LIMITS.max}c ceiling - split the lesson`);
     const headings = (content.match(/^##\s+\S/gm) || []).length;
-    if (headings < LIMITS.minHeadings) problems.push(`only ${headings} section heading(s) - a wall of text is hard to study`);
+    // A bold lead-in on its own line is a section too. The writers use both
+    // forms ("## The key ideas" and "**What this is:**"), and a lesson that
+    // opens five bold paragraphs is structured, not a wall of text.
+    const leadIns = (content.match(/^\*\*.{3,60}\*\*:?\s*$/gm) || []).length;
+    if (headings + leadIns < LIMITS.minHeadings) problems.push(`only ${headings + leadIns} section heading(s) - a wall of text is hard to study`);
     if (LEAK.test(content)) problems.push('the content leaks an answer');
     if (/\[object Object\]/.test(content)) problems.push('the content contains the literal string "[object Object]"');
   }

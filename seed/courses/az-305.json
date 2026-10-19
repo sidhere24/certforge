@@ -2046,6 +2046,720 @@
           }
         }
       ]
+    },
+    {
+      "title": "Domain 3: Design business continuity solutions",
+      "summary": "Covers the 15-20% of AZ-305 that tests how you meet recovery objectives: choosing Azure Backup and Azure Site Recovery for Azure and hybrid workloads, backing up compute, databases and unstructured data, and designing high availability for relational and semi-structured data.",
+      "lessons": [
+        {
+          "title": "3.1 Design solutions for backup and disaster recovery",
+          "overview": "Matching the recovery objectives to the mechanism: Azure Backup for data protection, Azure Site Recovery for failover orchestration, the vault and policy model, the storage redundancy and immutability of the backup data, and the specific backup story for virtual machines, databases and unstructured data.",
+          "content": "## In one line\nBackup answers how you get the data back; disaster recovery answers how the service comes back; and the two are chosen by the recovery point and recovery time objectives the business has signed off.\n\n## Everything you need to know, in order\n1. **The split.** Azure Backup focuses on data protection, taking snapshots and workload-aware backups and keeping recovery points in a vault. Azure Site Recovery provides the failover and failback orchestration, replicating workloads to a secondary location. A datacentre loss for a fleet of Hyper-V servers is a Site Recovery failover with Backup supplying the recovery points.\n2. **The objectives drive the policy.** The recovery point objective is the data loss the business will tolerate, and the recovery time objective is how quickly the service must be back. The backup policy's schedule and frequency deliver the recovery point objective, and retention delivers the retention rule. Redundancy changes where the copies live, not how often a copy is taken.\n3. **Two vault types.** The Recovery Services vault protects virtual machines and the hybrid agent based workloads. The Backup vault is the resource manager based vault for newer workloads such as Azure Blob and Azure Database for PostgreSQL, and it supports Azure RBAC with fine grained control over which workloads the vault can reach.\n4. **Backup vault data isolation.** The backup data is stored in a Microsoft-managed subscription and tenant, so external users and guests have no direct access to the storage or its contents, and existing backups cannot be tampered with or deleted from a compromised production environment.\n5. **Encryption and identity in the Backup vault.** Data is encrypted with Microsoft managed keys by default, and a customer managed key can be supplied instead. Access is enforced through managed identities, either system assigned and tied to the vault lifecycle, or user assigned and decoupled from it.\n6. **Where the backup data lives.** Locally redundant storage keeps three copies in one datacentre in the primary region. Geo-redundant storage is the default and recommended option, replicating to the paired secondary region. Zone-redundant storage keeps the copies in the availability zones of one region with no downtime. Cross region restore on top of geo-redundant storage makes the secondary recovery points usable for drills even when the primary region is healthy, and those backups are billed at read-access geo-redundant rates.\n7. **Ransomware defences on the backup data.** Soft delete retains deleted backup data for a defined period, and immutable backup locks recovery points so they can neither be modified nor deleted. Role-based access control restricts who can reach the backup resources at all.\n8. **Virtual machines.** Azure Backup takes a snapshot of the virtual machine and transfers it to a vault without impacting the running workload, and that stored copy supports restoring the whole machine or individual files from it. For on-premises files, folders and system state, the Microsoft Azure Recovery Server agent offloads the backup to a Recovery Services vault.\n9. **Azure Site Recovery in detail.** It replicates virtual machines between regions, from an extended zone to its region, and on-premises Hyper-V, VMware, Azure Stack and physical servers. Replication frequency can be as low as 30 seconds for Hyper-V, and application-consistent recovery points capture the disk data, the data in memory and the transactions in process. Planned failovers can run with zero data loss, and unplanned failovers with minimal data loss depending on the replication frequency.\n10. **Recovery plans and drills.** A recovery plan groups machines, sequences their failover and recovery, and can carry scripts and manual actions, with integration into Azure Automation runbooks. Site Recovery also lets you run disaster recovery drills and test recoveries without affecting the ongoing replication.\n11. **Databases.** Azure Database for PostgreSQL Flexible Server is protected in a Backup vault, where cross region restore gives access to the secondary region's recovery points. Cosmos DB offers continuous backup with point-in-time restore for corruption and accidental deletion, and multi-region accounts for region loss. Azure SQL Database uses automated backups, point-in-time restore and long-term retention, with failover groups for a live geo-secondary.\n12. **Unstructured data.** Azure Blob backup protects block blobs and requires blob versioning or soft delete to be enabled on the account first. Azure Files backup protects file shares on a policy while the shares stay available over SMB. Azure Data Lake Storage has its own vaulted backup.\n13. **Designing the estate.** The documented considerations are the workload type and its protection requirements, the recovery objectives, the retention and compliance requirements, and how vaults are planned across subscriptions, regions and environments so that isolation, scalability and management all work.\n14. **Long-term retention at low cost.** The vault-archive tier stores backup data in an archived state for recovery points that are retained mainly to meet compliance requirements and are rarely read.\n\n## Exam relevance\nThis lesson covers the four backup and disaster recovery objectives: recommending a recovery solution for Azure and hybrid workloads that meets recovery objectives, a backup and recovery solution for compute, a backup and recovery solution for databases, and a backup and recovery solution for unstructured data. Expect questions that name an outage, an objective or a workload and ask which mechanism answers it.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/backup/backup-overview",
+          "doc_label": "Microsoft Learn: What is Azure Backup?",
+          "est_minutes": 28,
+          "tasks": [
+            "Write a backup and disaster recovery design for one workload, stating the recovery point objective, the recovery time objective, the vault, the policy and the restore path for each.",
+            "Configure a backup policy on a test virtual machine, restore a single deleted file from it, and time the restore.",
+            "Run a test recovery in Azure Site Recovery and record the actual time to bring the application back against the agreed objective."
+          ],
+          "interview": [
+            {
+              "q": "When is Azure Backup enough on its own, and when do you need Azure Site Recovery as well?",
+              "a": "Azure Backup is enough when the requirement is data protection and a point-in-time restore, such as recovering a deleted file or a corrupted database. You need Site Recovery when the requirement is to keep the workload running through a site or region failure, because it replicates the workload and orchestrates the failover that the business continuity plan depends on."
+            },
+            {
+              "q": "How do you decide between a Recovery Services vault and a Backup vault?",
+              "a": "By workload and by access model. Virtual machines and the hybrid agent based workloads use a Recovery Services vault. The newer workloads such as Azure Blob and Azure Database for PostgreSQL use a Backup vault, which is resource manager based and supports Azure RBAC for finer control over which workloads the vault can reach."
+            },
+            {
+              "q": "What stops an attacker who owns the production subscription from destroying your backups?",
+              "a": "Three things working together. Backup vault data isolation keeps the backup data in a Microsoft-managed subscription and tenant, so a compromised production environment cannot reach it. Soft delete retains deleted backup data for a defined period, and immutable backup locks recovery points so they can neither be modified nor deleted at all."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Backup policy and recovery points",
+              "whatToShow": "The backup policy blade showing the schedule, frequency and retention, with the list of recovery points and their storage state beneath it.",
+              "source": "https://learn.microsoft.com/en-us/azure/backup/backup-overview"
+            },
+            {
+              "caption": "Recovery plan sequence",
+              "whatToShow": "The recovery plan view showing the grouped machines, the ordered failover and recovery steps, and the custom action attached to the database tier.",
+              "source": "https://learn.microsoft.com/en-us/azure/site-recovery/site-recovery-overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "You are designing continuity for a fleet of on-premises Hyper-V servers that must keep serving through a datacentre failure, and the business has signed off a four hour recovery time objective. Which pair of services covers the design?",
+              "options": [
+                "Both services replicate the workload continuously, and neither of them performs a failover",
+                "Azure Backup performs the failover, and Site Recovery is used only for long-term retention",
+                "Azure Site Recovery for the failover orchestration, and Azure Backup for the data protection",
+                "Azure Backup for the failover orchestration, and Azure Site Recovery for the data protection"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Azure Backup focuses on data protection, while Azure Site Recovery replicates the workload and orchestrates the failover. A four hour recovery time objective through a datacentre loss is a Site Recovery failover, with Backup supplying the recovery points.",
+              "optionReasons": [
+                "Wrong: Backup does not replicate a running workload, and Site Recovery is the service that fails over.",
+                "Wrong: Site Recovery is not a retention mechanism, and the failover for a site failure comes from Site Recovery.",
+                "Correct: Site Recovery owns the failover and Backup owns the recovery points, which is the documented split.",
+                "Wrong: The two are the other way round, because Backup is data protection and Site Recovery is failover."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A finance team will accept the loss of at most fifteen minutes of transactions if the ledger database is corrupted, and no backup policy has been defined yet. What should the architect specify first?",
+              "options": [
+                "A backup policy whose schedule and frequency deliver a recovery point objective inside fifteen minutes",
+                "A geo-redundant storage account, which reduces the recovery point objective to zero by itself",
+                "A recovery plan in Azure Site Recovery, which defines how often the snapshots are taken",
+                "A backup policy that keeps every recovery point for seven years to satisfy the retention rule"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The recovery point objective is the data loss the business will tolerate, and the backup policy's schedule and frequency are what deliver it. Retention sets how long points are kept, and neither redundancy nor a recovery plan changes how often a copy is taken.",
+              "optionReasons": [
+                "Correct: The frequency of the backup is what determines the point to which data can be recovered.",
+                "Wrong: Geo-redundant storage changes where the copy is held, and it does not change the loss window.",
+                "Wrong: A recovery plan sequences failover and recovery, and it does not set the backup schedule.",
+                "Wrong: Retention controls how long points are kept, and it does not determine how much data can be lost."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A team must protect Azure Blobs and an Azure Database for PostgreSQL Flexible Server, and it wants role-based access control over which workloads the vault can reach. Which vault type should it use?",
+              "options": [
+                "A Recovery Services vault with soft delete, which gives the same RBAC model as a Backup vault",
+                "A storage account with versioning, which replaces the vault for every backup workload",
+                "A Recovery Services vault, which is required for blob storage and PostgreSQL backups",
+                "A Backup vault, which is resource manager based and supports Azure RBAC for the newer workloads"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Backup vaults are the resource manager based vaults for the newer workloads, and they support Azure RBAC with fine grained control over what the vault can reach. Recovery Services vaults remain the choice for virtual machines and hybrid agents.",
+              "optionReasons": [
+                "Wrong: Soft delete retains deleted backup data, and it has nothing to do with the access model.",
+                "Wrong: A storage account holds data, and it is not a substitute for a backup vault and its policies.",
+                "Wrong: A Recovery Services vault does not hold the newer Blob and PostgreSQL flexible server workloads.",
+                "Correct: The Backup vault is the resource manager based vault for these workloads and it supports Azure RBAC."
+              ],
+              "source": "Microsoft Learn: Overview of Backup vaults - Azure Backup"
+            },
+            {
+              "prompt": "A bank requires that a compromise of its production subscription must not let an attacker delete the recovery points already held in its backup vault. Which feature of the Backup vault provides that guarantee?",
+              "options": [
+                "Zone-redundant storage, because the copies are spread across the availability zones",
+                "Data isolation, because the backup data is held in a Microsoft-managed subscription and tenant",
+                "Customer managed keys, because the bank controls the key that protects the backup data",
+                "Azure RBAC on the vault, because role assignments are enforced by the platform for the vault"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Backup vault data isolation stores the backup data in a Microsoft-managed subscription and tenant, so guests have no direct access and existing backups cannot be tampered with or deleted from a compromised environment.",
+              "optionReasons": [
+                "Wrong: Zone redundancy protects against the loss of a zone, and it says nothing about who can delete the data.",
+                "Correct: Keeping the backup data outside the production tenant is what makes deletion from production impossible.",
+                "Wrong: A customer managed key governs encryption, and it does not prevent a deletion of the recovery points.",
+                "Wrong: RBAC limits who can act on the vault, and it does not move the data out of reach of the production tenant."
+              ],
+              "source": "Microsoft Learn: Overview of Backup vaults - Azure Backup"
+            },
+            {
+              "prompt": "An architect is choosing the storage redundancy for a new backup vault that must survive a regional outage and still allow a restore from the secondary region during a drill with the primary region healthy. Which setting should be selected?",
+              "options": [
+                "Locally redundant storage, which keeps three copies in the primary region at the lowest cost",
+                "Geo-redundant storage, with cross region restore so the secondary can be used without an outage",
+                "Microsoft managed keys, which replicate the backup data between the primary and paired region",
+                "Zone-redundant storage, which spreads the copies across the availability zones with no downtime"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Geo-redundant storage is the default and recommended replication option for Azure Backup, and adding cross region restore makes the secondary recovery points usable even when the primary region is healthy.",
+              "optionReasons": [
+                "Wrong: Locally redundant storage holds its copies in one region, and it cannot cover a regional disaster.",
+                "Correct: Geo-redundant storage with cross region restore is what makes a drill possible without a declared outage.",
+                "Wrong: Microsoft managed keys control encryption of the backup data, and they do not replicate it between regions.",
+                "Wrong: Zone redundancy keeps the copies inside the primary region, and it does not give a secondary restore path."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A security team is worried that an attacker with production credentials will reach the backup vault and delete the recovery points so that a ransomware incident cannot be rolled back. Which pair of features addresses that?",
+              "options": [
+                "Isolated vault storage, which keeps the data in a separate subscription, and zone redundancy",
+                "The vault-archive tier, which moves old recovery points out of reach, and soft delete",
+                "Customer managed keys, which revoke access when the vault is compromised, and role-based access",
+                "Soft delete, which retains deleted backup data, and immutable backup, which locks the recovery points"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Soft delete retains deleted backup data for a defined period so a deletion can be undone, and immutable backup locks recovery points so they can neither be modified nor deleted. The other features protect durability, encryption and reach.",
+              "optionReasons": [
+                "Wrong: Vault isolation and zone redundancy reduce exposure, and neither prevents a deletion of the recovery points.",
+                "Wrong: The archive tier is a long-term retention state, and it does not protect recent recovery points from deletion.",
+                "Wrong: A customer managed key and role assignments control who can act, and they do not make the points undeletable.",
+                "Correct: Retention after deletion and a lock on the recovery points are the two defences against this attack."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A retailer wants to protect its virtual machines with Azure Backup and needs to bring back a single file that was deleted from inside a virtual machine disk. What should the architect tell the team?",
+              "options": [
+                "Azure Backup snapshots the virtual machine into a vault, and a file level restore works from that copy",
+                "Azure Backup stores whole disk images only, so a file restore needs a separate recovery vault",
+                "The Azure Storage service protects virtual disks and can restore one file at a time from them",
+                "Azure Site Recovery replicates the disk continuously, so a file can be restored from the replica"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Azure Backup takes a snapshot of the virtual machine and transfers it to a vault without affecting the running workload, and the stored copy supports restoring a whole machine or individual files from it.",
+              "optionReasons": [
+                "Correct: The vaulted copy of the machine is what supports restoring either the whole machine or a single file.",
+                "Wrong: Azure Backup supports file level restore from the stored copy, and no second vault is needed.",
+                "Wrong: The storage service holds the disks, and it does not provide backup and restore of virtual machines.",
+                "Wrong: Site Recovery replicates for failover, and it is not the service that restores an individual file."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A hospital protects file servers and system state in its own datacentre and wants to offload the backups to Azure without buying a second datacentre or running backup servers itself. What should the architect recommend?",
+              "options": [
+                "Azure Site Recovery, which replicates the on-premises file servers as if they were virtual machines",
+                "A virtual machine backup policy, which schedules snapshots of the on-premises hosts in Azure",
+                "The MARS agent, which backs up on-premises files and system state into a Recovery Services vault",
+                "A Backup vault, which pulls files from the on-premises file server over the internet by itself"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The Microsoft Azure Recovery Server agent backs up on-premises files, folders and system state into a Recovery Services vault, which offloads the backup infrastructure to the cloud. Site Recovery replicates virtual machines for failover.",
+              "optionReasons": [
+                "Wrong: Site Recovery replicates virtual machines and physical servers for failover, and it does not take file backups.",
+                "Wrong: A virtual machine policy schedules backups of Azure virtual machines, and it does not cover on-premises hosts.",
+                "Correct: The MARS agent is the documented way to back up on-premises files and system state to Azure.",
+                "Wrong: A Backup vault holds backup data, and it does not pull from the customer network by itself."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "An architect is setting the recovery point objective for a Hyper-V estate and has been told the platform can replicate as often as every thirty seconds. What does that figure let the team commit to?",
+              "options": [
+                "A restore time of thirty seconds, because the replication interval is the restore interval",
+                "A recovery time objective of thirty seconds, because that is how quickly a failover completes",
+                "A recovery point objective measured in seconds, because the replication frequency sets the data loss window",
+                "A guarantee that no data is lost in a regional outage, because the writes are continuous"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The replication frequency is the interval at which changes are copied, so it determines the recovery point objective, which is how much data a failover could lose. The recovery time objective is how quickly the service comes back.",
+              "optionReasons": [
+                "Wrong: Restoring a workload takes far longer than the replication interval that protects it in the first place.",
+                "Wrong: The recovery time objective is how fast the service returns, and it is not the replication interval.",
+                "Correct: The interval between replications is what sets how much data a failover of the account would lose.",
+                "Wrong: Replication frequency limits the loss window, and it does not promise that nothing can be lost."
+              ],
+              "source": "Microsoft Learn: About Azure Site Recovery"
+            },
+            {
+              "prompt": "A payments platform cannot be restored from a crash consistent snapshot because the database log is not left in a consistent state. What should the architect configure in Azure Site Recovery?",
+              "options": [
+                "A recovery plan with a manual action, which replays the log before the virtual machine starts",
+                "Application-consistent recovery points, which capture the disk data, memory and the transactions in process",
+                "Crash consistent recovery points, which capture every transaction committed before the crash point",
+                "The replication frequency alone, because it is what makes the recovered application consistent"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "An application-consistent recovery point captures the disk data, the data held in memory and the transactions that were in process, so the recovered application is usable straight away. Replication frequency changes how often a point is taken.",
+              "optionReasons": [
+                "Wrong: A manual action in a recovery plan sequences failover, and it does not make a recovery point consistent.",
+                "Correct: Capturing memory and the transactions in flight is what makes the recovered application consistent.",
+                "Wrong: A crash consistent point is the one the platform already cannot restore from, and it does not fix the log.",
+                "Wrong: Replication frequency changes the interval between points, and it does not change their consistency."
+              ],
+              "source": "Microsoft Learn: About Azure Site Recovery"
+            },
+            {
+              "prompt": "A retail application has a web tier, an application tier and a database tier that must come back in that order after a failover, and each tier needs a custom step during recovery. What should the architect build?",
+              "options": [
+                "A recovery plan that groups the machines, sequences the tiers and adds the custom steps they need",
+                "A backup policy per tier with a different frequency, so each tier restores from a recent point",
+                "A load balancer with a health probe on each tier, so traffic returns to the tiers in order",
+                "An availability set for each tier, so the tiers fail over into their own zone in sequence"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A recovery plan groups machines, sequences their failover and recovery, and can carry scripts and manual actions with integration into Azure Automation runbooks. Load balancing, availability sets and backup policies distribute or protect traffic and data.",
+              "optionReasons": [
+                "Correct: Grouping, sequencing and custom actions in a recovery plan is exactly the mechanism for a tiered application.",
+                "Wrong: A backup policy sets frequency and retention, and it does not orchestrate the order of a failover.",
+                "Wrong: A health probe stops sending traffic to a failed instance, and it does not order the recovery of tiers.",
+                "Wrong: An availability set groups machines for hardware fault tolerance, and it does not sequence a recovery."
+              ],
+              "source": "Microsoft Learn: About Azure Site Recovery"
+            },
+            {
+              "prompt": "A business wants to prove its disaster recovery plan works before a real outage, and the platform team must not disturb the live replication to the secondary site. What does Azure Site Recovery allow them to do?",
+              "options": [
+                "Enable a forced failover in Azure Cosmos DB, which exercises only the database tier",
+                "Run a test failover, which fails over the production environment and fails it back afterwards",
+                "Restore a recovery point from the vault, which proves the backup rather than the failover",
+                "Run a test recovery, which validates the failover without affecting the ongoing replication"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Site Recovery lets you run disaster recovery drills and test recoveries that validate the plan without affecting the ongoing replication to the secondary site. A failover moves production, and a vault restore only exercises the backup path.",
+              "optionReasons": [
+                "Wrong: That option exercises a Cosmos DB account, and it proves nothing about this estate's recovery plan.",
+                "Wrong: A test failover moves the production environment, and it is not a rehearsal that leaves replication alone.",
+                "Wrong: A vault restore proves that the backup can be restored, and it does not test the failover design.",
+                "Correct: A test recovery validates the plan on a copy, and the ongoing replication is left undisturbed."
+              ],
+              "source": "Microsoft Learn: About Azure Site Recovery"
+            },
+            {
+              "prompt": "A team must protect an Azure Database for PostgreSQL Flexible Server, and the compliance rule requires the backups to be reachable from a second region for testing even when the primary region is healthy. What should the architect specify?",
+              "options": [
+                "A local copy of the backups on the database host, which can be uploaded on demand to the second region",
+                "A Recovery Services vault with zone-redundant storage, which keeps a second copy inside the region",
+                "Azure Site Recovery for the PostgreSQL server, which replicates it continuously to a paired region",
+                "A Backup vault using geo-redundant storage, with cross region restore enabled for the PostgreSQL backups"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Cross region restore on a Backup vault with geo-redundant storage makes the secondary region's recovery points available for restore and drills even when the primary region is healthy, and those backups are billed at read-access geo-redundant rates.",
+              "optionReasons": [
+                "Wrong: A manual copy on the database host is outside the service and does not meet the resilience requirement.",
+                "Wrong: A Recovery Services vault does not hold this newer workload, and zone redundancy stays in one region.",
+                "Wrong: Site Recovery replicates virtual machines, and the managed PostgreSQL service is protected through Backup.",
+                "Correct: Cross region restore on a geo-redundant Backup vault is what makes the secondary usable for a drill."
+              ],
+              "source": "Microsoft Learn: Overview of Backup vaults - Azure Backup"
+            },
+            {
+              "prompt": "An application uses Azure Cosmos DB and the team must recover from documents that were deleted by accident inside a container, and separately from the loss of a whole region. Which combination does the service provide?",
+              "options": [
+                "Point-in-time restore for both cases, because the backup retains every region automatically",
+                "Continuous backup with point-in-time restore for the deletion, and a multi-region account for the region loss",
+                "A Recovery Services vault backup, because it can restore a Cosmos DB container into another region",
+                "Zone redundancy for the deletion, because it keeps a second copy of every document in the zone"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cosmos DB continuous backup with point-in-time restore covers corruption and accidental deletion, and a multi-region account covers a region outage with failover between regions. Zone redundancy protects against a zone failure within a region.",
+              "optionReasons": [
+                "Wrong: Point-in-time restore addresses deletion and corruption, and it does not provide a live regional standby.",
+                "Correct: The two failure types are handled by the two capabilities that are designed for each of them.",
+                "Wrong: A Recovery Services vault protects workloads it supports, and it does not restore Cosmos DB containers.",
+                "Wrong: Zone redundancy protects against a zone outage, and it does not recover deleted documents."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A team wants to back up block blobs in Azure Storage, and the documentation requires blob versioning or soft delete to be enabled on the account before the backup can run. Which requirement is this?",
+              "options": [
+                "A prerequisite of Azure Blob backup, which stores the protected blobs in a backup vault",
+                "A prerequisite of Azure Site Recovery, which needs a versioned account to replicate blobs",
+                "A prerequisite of Azure Files backup, which shares the same blob account requirement",
+                "A prerequisite of the storage account redundancy, which cannot copy unversioned blobs"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Azure Blob backup is the workload-aware backup for block blobs, and it requires blob versioning or soft delete to be enabled so that changes to the data can be captured. Site Recovery replicates virtual machines.",
+              "optionReasons": [
+                "Correct: Versioning or soft delete is the documented prerequisite that makes the blob backup work.",
+                "Wrong: Site Recovery replicates virtual machines and physical servers, and it does not back up blobs.",
+                "Wrong: Azure Files backup covers file shares, and it does not require blob versioning on the account.",
+                "Wrong: The redundancy setting decides where the copies are kept, and it does not restrict what can be backed up."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A hospital needs scheduled backups of its Azure file shares that Windows servers access over SMB, and it wants them protected on the same policy as its other workloads. What should the architect specify?",
+              "options": [
+                "Azure Site Recovery, which replicates the file servers and their shares continuously",
+                "Azure Backup for Azure Blobs, which covers the file share contents through the blob endpoint",
+                "Azure Backup for Azure Files, which backs up the file shares into a vault on the defined policy",
+                "A storage account lifecycle rule, which moves the file shares to the archive tier each night"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Azure Files backup protects file shares on a policy, taking file level backups into a vault while the shares stay available over SMB. Site Recovery protects the servers rather than the share data, a lifecycle rule changes tiers rather than taking backups.",
+              "optionReasons": [
+                "Wrong: Site Recovery replicates the servers for failover, and it does not take scheduled file backups.",
+                "Wrong: The blob backup protects block blobs, and file shares are a different service and a different workload.",
+                "Correct: Azure Files backup is the workload-aware backup for file shares, and it runs on a policy.",
+                "Wrong: A lifecycle rule transitions blobs between tiers, and it does not create a recoverable backup."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "An organisation has business units in three regions and a rule that no two units may share a backup vault, but the platform team has put every workload into one vault for simplicity. What should the architect recommend?",
+              "options": [
+                "Keep a single vault, because the number of vaults is the main driver of the backup bill",
+                "Plan the vault layout across subscriptions, regions and environments so isolation and management scale",
+                "Move every workload to a Backup vault, because the vault type removes the isolation rule",
+                "Create one vault per business unit, because a vault can only hold data from one region"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The documented design consideration is to plan how vaults are organised across subscriptions, regions and environments so that isolation, scalability and management all work. The vault type does not remove the isolation requirement.",
+              "optionReasons": [
+                "Wrong: The number of vaults is a management and isolation question, and it is not the main cost driver.",
+                "Correct: Planning the vault layout by subscription, region and environment is the documented design step.",
+                "Wrong: A Backup vault does not override an organisational isolation rule, and it does not change who may share a vault.",
+                "Wrong: A vault can hold workloads from several regions, and one vault per unit is not the documented pattern."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            },
+            {
+              "prompt": "A regulator requires recovery points to be kept for seven years but read only rarely, and the compliance team wants to reduce the storage cost of those points. What should the architect specify?",
+              "options": [
+                "The cool access tier on the storage account holding the vault, which works the same way",
+                "Geo-redundant storage on the vault, which stores old points in the secondary region",
+                "A longer retention policy in the same online tier, which reduces the cost as data ages",
+                "The vault-archive tier in the backup vault, which stores recovery points in an archived state"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Azure Backup has a vault-archive tier that stores backup data in an archived state for long-term retention at lower cost, and that is what it is for. Blob access tiers are a different mechanism on a storage account.",
+              "optionReasons": [
+                "Wrong: The cool access tier is a blob service concept, and it is not the same as the vault-archive tier.",
+                "Wrong: Geo-redundant storage replicates the points, and it does not move them into an archived state.",
+                "Wrong: Extending retention in the online tier keeps the points online, and it does not reduce the cost.",
+                "Correct: The vault-archive tier exists for recovery points kept long term and read very rarely."
+              ],
+              "source": "Microsoft Learn: What is Azure Backup?"
+            }
+          ],
+          "source_key": "d3s1",
+          "video": {
+            "id": "OQeHXQij6bM",
+            "title": "Azure vs AWS Resiliency: Tenant-Level Resiliency comparison",
+            "channel": "CyberComparison",
+            "duration": 458,
+            "url": "https://www.youtube.com/watch?v=OQeHXQij6bM",
+            "topic": "business continuity and disaster recovery on Azure"
+          }
+        },
+        {
+          "title": "3.2 Design for high availability",
+          "overview": "Surviving the failures you expect: availability zones and availability sets for compute, the layer 4, layer 7 and DNS routing services that steer traffic to whatever is still running, and the high availability options for relational data and for semi-structured and unstructured data.",
+          "content": "## In one line\nHigh availability means the service keeps serving through the failures you expect, so the design decisions are which failures you survive, where the spare capacity sits, and how traffic reaches whatever is still running.\n\n## Everything you need to know, in order\n1. **Availability zones.** There are three per supported Azure region, and each is a physically separate datacentre grouping with its own power, networking and cooling. Spreading a workload across them protects against the loss of a zone or a datacentre inside the region.\n2. **Availability sets.** A logical grouping of virtual machines, where running two or more together meets the 99.95 per cent virtual machine availability SLA against host hardware failure and planned maintenance. Scale sets are the other grouping, and they can be deployed across multiple zones, into a single zone, or regionally.\n3. **The routing services.** Standard Load Balancer is the layer 4 service for TCP and UDP across virtual machines and scale sets, and it is built on a zero trust model where the public IP is closed to inbound by default and network security groups must explicitly permit traffic. Application Gateway is the layer 7 service that routes on URL path and host header, terminates TLS, runs the web application firewall, autoscales and is zone redundant. Front Door is the global layer 7 edge service, and Traffic Manager is the DNS based global router.\n4. **Traffic Manager** resolves a public endpoint to the healthy regional endpoint using DNS, monitors endpoint health, applies a routing method and fails over automatically, and it also serves external endpoints outside Azure. Application Gateway and Load Balancer both operate inside a single region.\n5. **Retirements to plan for.** Basic Load Balancer was retired on 30 September 2025, and it was the tier that was open to the internet by default and carried no SLA. The Application Gateway v1 SKUs retired on 28 April 2026, and v2 is the supported generation.\n6. **Relational data.** A failover group manages the geo-secondary, the listener and the automatic promotion of the standby when the primary region is lost. Business Critical adds zone-redundant high availability, and read scale-out adds read-only replicas inside the region.\n7. **Semi-structured data.** Cosmos DB zone redundancy spreads the replicas of an account across the availability zones of the region, with no effect on latency or throughput and no change to the consistency level or the application, and it is configured per region rather than per account. Multiple read regions with a single write region, or multiple write regions, address a region outage.\n8. **The failover modes on a Cosmos DB account.** Per-partition automatic failover moves individual partitions to a secondary region, typically within about three minutes. A forced failover takes the write region offline so a read region becomes the write region, usually in a few seconds. Service-managed failover waits for Microsoft to declare the outage, which can take an hour or more. A change write region is a planned operation and needs healthy regions, so it cannot be used during an outage.\n9. **Consistency and the recovery point objective.** For a region outage, strong consistency has a recovery point objective of zero, session, consistent prefix and eventual have less than fifteen minutes, and bounded staleness is bounded by the staleness window. Multiple write regions do not support strong consistency.\n10. **Unstructured data.** Zone-redundant storage keeps three copies across the availability zones of the region, geo-redundant storage adds asynchronous replication to the paired region, and the read-access variants let the application read the secondary through the -secondary endpoint while the primary region is down.\n11. **Capacity for a region loss.** The surviving regions take the request volume, so a provisioned throughput plan must cover the loss of a region or over-provision, and autoscale is the practical way to absorb the extra load.\n12. **Transient faults.** Short intermittent failures are normal in a distributed environment, so applications should retry with exponential back-off. The Cosmos DB SDKs already implement automatic retries and honour rate limit responses, which is why a brief zone outage can surface as application errors even when the database stays available.\n\n## Exam relevance\nThis lesson covers the three high availability objectives: recommending a high availability solution for compute, for relational data, and for semi-structured and unstructured data. Expect questions that name a failure to survive and ask which mechanism covers it, and comparison questions that test the difference between the routing services.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/reliability/availability-zones-overview",
+          "doc_label": "Microsoft Learn: Availability zones overview",
+          "est_minutes": 26,
+          "tasks": [
+            "Sketch a zonal design for a three tier web application and annotate which control covers which failure mode.",
+            "Map four routing requirements onto Traffic Manager, Front Door, Application Gateway and Load Balancer, and state the layer each one operates at.",
+            "Run a Cosmos DB zone outage drill and record the client side errors observed and the retry behaviour that the SDK applied."
+          ],
+          "interview": [
+            {
+              "q": "How do you decide whether a workload needs zones or a second region?",
+              "a": "Zones cover a zone or datacentre failure inside one region, and they are the right answer for almost every workload because they are cheap and largely transparent to the application. A second region is only needed when the business has an availability requirement that survives a regional outage, and that decision should be driven by the recovery time objective and the cost of standing up a second site."
+            },
+            {
+              "q": "Why is Traffic Manager the right answer for a global application rather than Front Door?",
+              "a": "Traffic Manager routes on DNS, so it works for any internet facing endpoint including ones outside Azure, and it gives you the routing methods and health monitoring you need for failover. Front Door is the global layer 7 edge service that terminates TLS and caches content, which is what you want for web performance, and the two are often combined."
+            },
+            {
+              "q": "What happens to your throughput plan when one Cosmos DB region goes offline?",
+              "a": "The surviving regions take the request volume of the region that was lost, so a plan sized for one region is undersized. You either plan capacity for the loss of a region, over-provision, or use autoscale to absorb the extra load, and the documentation calls this out explicitly."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Zonal deployment across availability zones",
+              "whatToShow": "A diagram of virtual machines spread across three availability zones with the load balancer in front, and the zone failure path marked.",
+              "source": "https://learn.microsoft.com/en-us/azure/reliability/availability-zones-overview"
+            },
+            {
+              "caption": "Application Gateway v2 routing and WAF",
+              "whatToShow": "The Application Gateway v2 blade showing the listener, the routing rules by URL path and the web application firewall policy attached.",
+              "source": "https://learn.microsoft.com/en-us/azure/application-gateway/overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "You are placing virtual machines for a regional business application and want the design to survive the loss of a datacentre inside that region. What does an availability zone give the design?",
+              "options": [
+                "A separate virtual network with isolated subnets, and three zones per region",
+                "A replica of the virtual machine in the paired region, and three zones per region",
+                "A physically separate zone with its own power, network and cooling, and three zones per region",
+                "A dedicated host that runs only your virtual machines, and one zone per region"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "An availability zone is a physically separate datacentre grouping within a region, each with distinct power, networking and cooling, and Azure has three per supported region. Virtual network separation and cross-region replicas address different failures.",
+              "optionReasons": [
+                "Wrong: Virtual network separation is a routing and isolation control, and it is not a datacentre boundary.",
+                "Wrong: A replica in the paired region is a disaster recovery design, and it answers a different failure.",
+                "Correct: Three physically separate zones with independent infrastructure is what the zone design is built on.",
+                "Wrong: A dedicated host isolates hardware for a tenant, and it does not give zone level failure cover."
+              ],
+              "source": "Microsoft Learn: Availability options for Azure Virtual Machines"
+            },
+            {
+              "prompt": "A team runs two web servers and a database server and needs a design that keeps the service running through a host hardware failure and through planned maintenance. What should the architect specify?",
+              "options": [
+                "An availability set, which groups the virtual machines so two or more meet the availability SLA",
+                "A virtual machine scale set with a minimum instance count of three and manual termination",
+                "An availability zone deployment, which places each virtual machine in a different zone",
+                "A dedicated host group with a fault domain of three, which isolates the hardware per tenant"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "An availability set is a logical grouping of virtual machines, and running two or more in one meets the 99.95 per cent virtual machine availability SLA against host hardware failure and planned maintenance.",
+              "optionReasons": [
+                "Correct: The availability set is the documented grouping that delivers the virtual machine availability SLA.",
+                "Wrong: A scale set scales the instance count automatically, and it does not group a fixed set of machines.",
+                "Wrong: A zonal deployment spreads the machines across zones, and it is a different pattern from a set.",
+                "Wrong: A dedicated host group isolates physical hardware for a tenant, and it is not the availability grouping."
+              ],
+              "source": "Microsoft Learn: Availability options for Azure Virtual Machines"
+            },
+            {
+              "prompt": "An architect needs to expose a TCP service on port 443 to a pool of virtual machines across three availability zones, and the platform standard requires inbound access to stay closed unless it is explicitly permitted. Which service and tier meet that?",
+              "options": [
+                "Standard Load Balancer, which is layer 4 and closed to inbound connections by default",
+                "Application Gateway, which terminates TLS and routes by URL path before the backend pool",
+                "Basic Load Balancer, which is layer 4 and open to the internet by default",
+                "Traffic Manager, which resolves the public endpoint to the healthy region by DNS"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Standard Load Balancer is the layer 4 service for TCP and UDP across virtual machines and scale sets, and it is built on a zero trust model where the public IP is closed to inbound by default and network security groups must explicitly permit the traffic.",
+              "optionReasons": [
+                "Correct: Standard Load Balancer is the current layer 4 tier and it denies inbound traffic until a rule permits it.",
+                "Wrong: Application Gateway operates at layer 7 and routes on URL paths, and it is not the layer 4 answer.",
+                "Wrong: Basic Load Balancer was retired in September 2025, and it was open to the internet by default.",
+                "Wrong: Traffic Manager works on DNS to route between regions, and it does not load balance a backend pool."
+              ],
+              "source": "Microsoft Learn: What is Azure Load Balancer?"
+            },
+            {
+              "prompt": "A team needs to route requests to different backend pools by URL path, terminate TLS at the gateway and run a web application firewall in front of the application. Which service and generation should the architect choose?",
+              "options": [
+                "Traffic Manager, which routes by URL path to the closest healthy regional endpoint",
+                "Application Gateway v2, which routes at layer 7 with web application firewall and zone redundancy",
+                "Load Balancer Standard, which routes by URL path and terminates TLS at the load balancer",
+                "Application Gateway v1, which is the current generation of the web traffic load balancer"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Application Gateway operates at layer 7 and routes on HTTP attributes such as URL path and host header, with SSL termination, web application firewall, autoscaling and zone redundancy, and v2 is the current generation after v1 was retired in April 2026.",
+              "optionReasons": [
+                "Wrong: Traffic Manager resolves a name to an endpoint, and it does not route on the request path.",
+                "Correct: Layer 7 routing, TLS termination and the web application firewall are all v2 Application Gateway features.",
+                "Wrong: Load Balancer is layer 4, and it routes on address and port rather than on the URL path.",
+                "Wrong: The v1 SKUs were retired in April 2026, and the v2 generation is the one that is supported."
+              ],
+              "source": "Microsoft Learn: What is Azure Application Gateway"
+            },
+            {
+              "prompt": "A global application runs in three regions and the requirement is to send each user to the nearest healthy endpoint, with automatic failover when a region is lost. Which service delivers that behaviour?",
+              "options": [
+                "Application Gateway, which distributes requests across the backends inside one region",
+                "Front Door, which routes at layer 7 on the edge and caches content for the end user",
+                "Traffic Manager, which routes on DNS with endpoint health monitoring and automatic failover",
+                "Load Balancer, which distributes layer 4 traffic across the backend pool in one region"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Traffic Manager is the DNS based global traffic load balancer: it monitors endpoint health, applies a routing method and fails over automatically, and it works with endpoints outside Azure as well. Application Gateway and Load Balancer stay in one region.",
+              "optionReasons": [
+                "Wrong: Application Gateway distributes within a region, and it does not route users between global regions.",
+                "Wrong: Front Door is the global layer 7 service, and it terminates and caches rather than resolving by DNS.",
+                "Correct: DNS based routing with health monitoring and automatic failover is what Traffic Manager provides.",
+                "Wrong: Load Balancer distributes layer 4 traffic inside one region, and it is not the global router."
+              ],
+              "source": "Microsoft Learn: Azure Traffic Manager overview"
+            },
+            {
+              "prompt": "A company asks which Azure service to use for each of four different routing and distribution needs across the estate. Which mapping between the requirement and the service is correct, and why?",
+              "options": [
+                "DNS based global routing to Front Door, layer 7 web routing to Load Balancer, and layer 4 to Traffic Manager",
+                "DNS based global routing to Application Gateway, layer 7 web routing to Traffic Manager, and layer 4 to Front Door",
+                "DNS based global routing to Load Balancer, layer 7 web routing to Front Door, and layer 4 to Application Gateway",
+                "DNS based global routing to Traffic Manager, layer 7 web routing to Application Gateway, and layer 4 to Load Balancer"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Microsoft's own guidance separates the three: Traffic Manager for DNS based global routing without TLS termination, Application Gateway for layer 7 web routing and the web application firewall, and Load Balancer for transport layer distribution.",
+              "optionReasons": [
+                "Wrong: Front Door is layer 7, Load Balancer is layer 4, and Traffic Manager is the DNS router in this estate.",
+                "Wrong: Application Gateway does not resolve on DNS, and Traffic Manager does not route on the request path.",
+                "Wrong: Load Balancer does not do DNS routing and Application Gateway is layer 7 rather than layer 4.",
+                "Correct: Each service is matched to the layer and the scope that the documentation says it handles."
+              ],
+              "source": "Microsoft Learn: Azure Traffic Manager overview"
+            },
+            {
+              "prompt": "A bank has an Azure SQL Database in London that must survive a regional outage with a standby in Frankfurt, and it wants that standby promoted automatically when the primary region is lost. Which feature delivers this?",
+              "options": [
+                "A failover group, which manages the geo-secondary and can promote it automatically on an outage",
+                "Zone redundancy on the Business Critical tier, which places the standby in the same region",
+                "Read scale-out, which adds a read-only replica in the same region for reporting queries",
+                "A geo-redundant backup, which restores the database in Frankfurt from a recovery point"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A failover group manages the geo-secondary, the listener and the automatic promotion when the primary region is lost, which is what a regional outage needs. Zone redundancy and read scale-out both work inside one region.",
+              "optionReasons": [
+                "Correct: The failover group owns the geo-secondary and the automatic promotion that the RTO depends on.",
+                "Wrong: Zone redundancy protects against a zone failure in the primary region, and it does not create a standby region.",
+                "Wrong: Read scale-out is a read-only replica in the same region, and it does not survive a regional outage.",
+                "Wrong: A geo-redundant backup is a restore from a recovery point, and it is not a promoted live secondary."
+              ],
+              "source": "Microsoft Learn: Failover groups with Azure SQL Database"
+            },
+            {
+              "prompt": "A Cosmos DB account runs in a single region and the architect wants the service to survive the loss of an availability zone without changing the consistency level or the application code. What should they enable?",
+              "options": [
+                "Multiple write regions, which remove the dependency on any single availability zone in the account",
+                "Zone redundancy for the account, which spreads the replicas across the availability zones in that region",
+                "The serverless account type, which places the containers across every zone automatically",
+                "A geo-zone-redundant storage account for the container, which protects the item store"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Zone redundancy distributes the replicas of a Cosmos DB account across the availability zones of the region, with no effect on latency or throughput and no change to the consistency level or the application. It is configured per region.",
+              "optionReasons": [
+                "Wrong: Multiple write regions address a region outage, and they do not spread replicas across zones in one region.",
+                "Correct: Zone redundancy is the documented way to survive a zone outage in a single region account.",
+                "Wrong: The serverless account type changes the billing model, and it does not place containers across zones.",
+                "Wrong: Storage redundancy belongs to a storage account, and it is not a Cosmos DB account setting."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "During a write region outage the team needs write availability back within minutes, and Microsoft has not yet declared the outage. Which action should they take on the Cosmos DB account?",
+              "options": [
+                "Wait for service-managed failover, which Microsoft triggers once it declares the outage",
+                "Change the write region, which promotes the next region in the priority list for the account",
+                "Perform a forced failover, taking the write region offline so a read region becomes the write region",
+                "Enable per-partition automatic failover and wait for the partition to migrate on its own"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A forced failover is the customer managed action that restores availability quickly, and the next read region by priority becomes the write region, with downtime usually a few seconds rather than an hour or more.",
+              "optionReasons": [
+                "Wrong: Service-managed failover waits on Microsoft declaring the outage, and that can take an hour or more.",
+                "Wrong: A change write region requires healthy regions, so it cannot be used while a region is down.",
+                "Correct: The forced failover is the action that restores write availability in minutes rather than hours.",
+                "Wrong: Per-partition automatic failover helps with a partial failure, and it is not the full write region answer."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A team runs a multi-region Cosmos DB account with strong consistency and asks what data loss they should expect if a whole region is lost. What is the published answer for that figure?",
+              "options": [
+                "Less than fifteen minutes of data loss, which is the figure given for eventual consistency",
+                "Data loss bounded by the staleness window, which is the bounded staleness figure",
+                "Data loss equal to the replication lag, which depends only on the number of regions",
+                "No data loss, because strong consistency has a recovery point objective of zero in a region outage"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The published table gives a recovery point objective of zero for strong consistency in a region outage, less than fifteen minutes for session, consistent prefix and eventual, and a value bounded by the staleness window for bounded staleness.",
+              "optionReasons": [
+                "Wrong: Less than fifteen minutes is the figure for session, consistent prefix and eventual consistency.",
+                "Wrong: The staleness window bounds the loss for bounded staleness, and it is not the strong consistency figure.",
+                "Wrong: The recovery point objective follows from the consistency level, and it does not depend on region count.",
+                "Correct: Strong consistency is the only level with a zero recovery point objective for a region outage."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A media company keeps its master video library in a storage account and must be able to read it from a second region while the primary region is down, without declaring a failover. Which redundancy setting meets that requirement?",
+              "options": [
+                "Read-access geo-zone-redundant storage, which keeps a readable secondary copy in the paired region",
+                "Geo-redundant storage, which keeps the secondary copy but only after a failover is declared",
+                "Zone-redundant storage, which spreads three copies across the availability zones of the region",
+                "Locally redundant storage, which holds three copies in a single datacentre inside the region"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The read-access variants expose the secondary region for reads, and the secondary endpoint carries the -secondary suffix, so the library stays readable during a primary outage. Plain geo-redundant storage waits for a failover.",
+              "optionReasons": [
+                "Correct: Read access geo-zone-redundant is what makes the secondary readable without a failover first.",
+                "Wrong: Plain geo-redundant storage keeps the copy, and it is only available after the failover completes.",
+                "Wrong: Zone redundancy keeps every copy inside the primary region, and it does not help in a regional outage.",
+                "Wrong: Locally redundant storage holds its copies in one datacentre, and it cannot survive the region."
+              ],
+              "source": "Microsoft Learn: Data redundancy - Azure Storage"
+            },
+            {
+              "prompt": "A multi-region Cosmos DB account uses provisioned throughput and the architect has sized the capacity for the traffic of one region. What does the guidance advise when a region is lost?",
+              "options": [
+                "Reduce the consistency level, which frees the throughput that the lost region was using",
+                "Plan capacity for the loss of a region, or over-provision, so the surviving regions are not overloaded",
+                "Rely on autoscale alone, which will always add the capacity the lost region was serving",
+                "Add a second read region, which divides the surviving traffic evenly between the two"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "When one region goes offline the remaining regions take the request volume, so the guidance advises planning capacity for that loss or over-provisioning, with autoscale as the practical way to absorb it.",
+              "optionReasons": [
+                "Wrong: The consistency level governs the write quorum, and it does not release throughput capacity.",
+                "Correct: Capacity planning for the loss of a region is the documented step when throughput is provisioned.",
+                "Wrong: Autoscale helps absorb the extra load, and it is not a substitute for planning the capacity.",
+                "Wrong: A second read region adds a place to read from, and it does not spread the surviving load."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A Cosmos DB application throws errors during a brief availability zone outage even though the database itself stayed available. What does the guidance say the application should do?",
+              "options": [
+                "Enable strong consistency, because retrying is not safe when writes are involved",
+                "Fail the account over to another region, because a zone outage always requires a region change",
+                "Retry the affected requests, because the SDKs already implement retries and honour rate limit responses",
+                "Increase the provisioned throughput, because zone outages are always caused by low capacity"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Transient faults are normal in a distributed environment, and the Cosmos DB SDKs already implement automatic retries and honour rate limit responses, so the application should follow the transient fault handling guidance.",
+              "optionReasons": [
+                "Wrong: Strong consistency governs the write quorum, and it is not what makes a retry unsafe or safe.",
+                "Wrong: A zone outage is handled inside the region, and it does not require failing the account over.",
+                "Correct: The documented guidance for transient faults is to retry, and the SDKs already do much of it.",
+                "Wrong: A zone outage is a platform event, and the throughput capacity of the account is not its cause."
+              ],
+              "source": "Microsoft Learn: Reliability in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A colleague says that spreading virtual machines across availability zones is a disaster recovery solution. How should the architect correct that understanding for the business owner?",
+              "options": [
+                "Both terms describe the same design, and the distinction is only in the documentation",
+                "Zones give disaster recovery for a region, while high availability needs two machines side by side",
+                "Disaster recovery requires an availability set, and zones are only used for scaling workloads",
+                "Zones give high availability within a region, while disaster recovery needs replication or backups in a second region"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Availability zones protect a workload from a zone or datacentre failure inside one region, which is a high availability design. Surviving a regional outage needs replication or backups held in a second region.",
+              "optionReasons": [
+                "Wrong: The terms describe different failure scopes, and the distinction is a design one rather than a naming one.",
+                "Wrong: The scope is reversed, because a zonal design does not carry a workload through a region outage.",
+                "Wrong: An availability set is a grouping within a zone context, and it is not the disaster recovery mechanism.",
+                "Correct: The two halves answer different failure scopes, and only the second half covers a region loss."
+              ],
+              "source": "Microsoft Learn: Availability options for Azure Virtual Machines"
+            }
+          ],
+          "source_key": "d3s2",
+          "video": {
+            "id": "dhvGnqbx7zM",
+            "title": "How to design Highly Available Architecture? | High Availability & Disaster Recovery | Tech Primers",
+            "channel": "Tech Primers",
+            "duration": 650,
+            "url": "https://www.youtube.com/watch?v=dhvGnqbx7zM",
+            "topic": "high availability architecture for resilient services"
+          }
+        }
+      ]
     }
   ]
 }
