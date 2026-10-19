@@ -41,6 +41,9 @@ making the *presentation* exam-realistic, not changing what is being asked:
 **Exam-dump-derived banks** (content imported from a real exam dump, e.g.
 AZ-104): the wording is authentic, so a rewrite must **not lose the original
 meaning** - the same requirement, the same answer, expressed in exam prose.
+Do not add facts the original item did not have, and do not go looking for
+other leaked material to "improve" the bank. Where the vendor's official
+objectives and documentation are the source, use those.
 
 ## 1. Texture targets (do not undershoot)
 

@@ -47,6 +47,37 @@ question:{ prompt, options[4], correct, difficulty, explanation, optionReasons[4
   quiz for the same objective.
 - Flashcards (`seed/raw/EXAM_TRAP_FLASHCARDS.json`) are not yours to edit.
 
+### Sources you may use (and sources you may not)
+
+**Use these - they are published by the vendor for exactly this purpose:**
+
+- The official exam guide and its "Skills measured" / task statements. Write
+  questions that test the same *task* the guide names, and mirror its verbs
+  ("design", "implement", "choose", "recommend", "troubleshoot", "plan").
+- The vendor's **free official practice assessment** and sample questions
+  (Microsoft Learn practice assessment, AWS Skill Builder sample questions,
+  Cisco's free practice questions). They show the real item style, the level of
+  detail and what the distractors look like.
+- The vendor's current product documentation, pricing and limits pages, release
+  notes and architecture guidance.
+- The vendor's own certification guide PDF, which lists the domains and their
+  weights.
+
+**Do not use these:**
+
+- Leaked exam content: braindumps, "exam dumps", "real questions" sites,
+  re-uploaded exam PDFs, Telegram or Discord question channels, or a question
+  bank copied from a training provider. It is stolen material, it is usually out
+  of date, and copying it into the product would make CertForge a copyright
+  problem and a certification-fraud problem.
+- If you come across such material while researching, do not copy from it, do
+  not paraphrase it, and do not mention it in your report. Build the question
+  from the official objective and the official documentation instead - that is
+  where the authoritative wording lives.
+
+When a vendor's own practice questions are available, use them to check the
+**style and difficulty** of what you wrote, never to copy items.
+
 ## Question rules (the validator enforces these)
 
 1. **4 options of the same shape and similar length.** The correct option must NOT
