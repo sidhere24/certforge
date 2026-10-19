@@ -614,83 +614,79 @@
           "content": "**What this is and why it matters:** Data-store questions on this exam are almost never about syntax - they are about access patterns. Which key design spreads load, which consistency level a read actually gets, whether the request is a Query or a Scan, and which specialized store fits a search, cache, or relational need. Candidates who design keys and read consistency from the access pattern forward score highly.\n\n**Decision rules a candidate must hold:**\n- **Keys and cardinality:** the partition key spreads load - one distinct value means one partition carries all traffic. Low-cardinality keys (region, status, year) create hot partitions that throttle no matter how much capacity is configured; the fix is cardinality (composite keys, shard suffixes), not capacity. A sort key orders items grouped under the same partition key and enables range queries.\n- **Consistency:** reads are eventually consistent by default; strong reads cost double RCU and exist only on the base table. GSIs support only eventually consistent reads and update asynchronously, so an index query can miss a write it just received. Read your own writes from the base table when it matters.\n- **Query vs Scan:** Query uses a partition key condition and reads only the matching partitions; Scan walks the whole table, and a FilterExpression is applied AFTER items are read - every evaluated item is billed. Prefer Query; use parallel Scan only for bulk exports.\n- **Indexes:** a GSI has its own partition and sort keys (alternate access paths) with projection choices (KEYS_ONLY, INCLUDE, ALL); an LSI extends the sort key but keeps the base table's partition key, so it cannot serve lookups on a different partition key.\n- **Serialization:** store nested data with DynamoDB's native document types (Map and List) so inner attributes can be filtered, projected, and indexed; a stringified JSON blob is opaque until the application parses it.\n- **Management:** point-in-time recovery restores the table to any second in the last 35 days; on-demand backups capture snapshots for long-term retention; deletion protection guards production tables.\n- **Lifecycle:** TTL deletes items whose expiry attribute has passed, at no write-capacity cost; DynamoDB Streams capture changes for triggers and replication.\n- **Caching:** DAX is the DynamoDB-compatible in-memory cache - write-through, microsecond reads, drop-in API compatibility; ElastiCache (Redis) is the app-side cache when the pattern is not DynamoDB-shaped.\n- **Specialized stores:** OpenSearch for full-text, fuzzy, and relevance-ranked search; Aurora/Relational Database Service for relational queries; Neptune for graph traversal. Pick the store that matches the access pattern, not the one you know.\n\n**Worked example:** An orders table uses order ID (high cardinality) as partition key and creation timestamp as sort key. A GSI on customer ID plus date serves customer history lookups. TTL on an abandoned-at attribute cleans up abandoned carts. DAX fronts the hot read path, PITR is enabled, and reporting uses Query on indexes rather than table-wide Scans.\n\n**Exam traps:**\n- Adding read or write capacity to fix a hot partition - cardinality is the only real fix.\n- Expecting a GSI query to return a write made a moment ago.\n- Believing a FilterExpression reduces read cost - it only reduces returned data.\n- Storing JSON as a string and then wondering why inner fields cannot be queried.\n- Reaching for a Scan with a filter when the access pattern fits a key condition.\n- Choosing ElastiCache when the requirement is API-compatible DynamoDB caching (DAX).",
           "questions": [
             {
-              "prompt": "Which DynamoDB operation reads every item in a table and evaluates each one?",
+              "prompt": "A retail application must review every record in a DynamoDB table during a nightly reconciliation. The developer needs an operation that reads across the table and applies filtering to each item without relying on a key condition. Which operation should the developer use?",
               "options": [
-                "BatchGetItem",
-                "Scan",
-                "Query",
-                "GetItem"
+                "BatchGetItem retrieves specified keys",
+                "Scan evaluates every item in a table",
+                "Query retrieves items by key conditions",
+                "GetItem retrieves one item by exact key"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "A Scan walks the entire table (or index) and evaluates every item it reads, which is why it is the most expensive way to retrieve a small result set.",
+              "explanation": "Scan traverses the requested table or index and evaluates each item, applying filters after reading. BatchGetItem instead retrieves only specified keys. Query can be more efficient when a partition key condition exists, but it does not examine every item.",
               "optionReasons": [
-                "Wrong: BatchGetItem fetches specific keys, not whole tables.",
-                "Correct: Scan traverses the whole table and filters as it goes.",
-                "Wrong: Query is bounded by a partition key condition.",
-                "Wrong: GetItem fetches one item by its exact key."
-              ],
-              "source": "AWS docs - DynamoDB Developer Guide: Scan"
+                "Wrong: Scan reads and evaluates every item in a table or index, then can apply a filter to the results.",
+                "Correct: BatchGetItem retrieves selected items by known keys, so it does not evaluate every item in the table or index.",
+                "Wrong: Query uses a partition key condition, with an optional sort key condition, so it does not read and evaluate the entire table.",
+                "Wrong: GetItem retrieves one item using its complete primary key, so it cannot support the requested review of every table record."
+              ]
             },
             {
-              "prompt": "How does the read cost of a DynamoDB strongly consistent read compare to an eventually consistent read of the same item?",
+              "prompt": "A DynamoDB application reads one 4 KB item frequently. The developer can choose an eventually consistent read for lower cost or a strongly consistent read when the latest committed value is required. Compared with the equivalent eventually consistent read, what is the read cost of the strongly consistent read?",
               "options": [
-                "It costs ten times an eventual read",
-                "It costs half of an eventual read",
-                "It costs the same as an eventual read",
+                "Costs ten times the eventual-read charge",
+                "Costs half the eventual-read charge",
+                "Costs the same as the eventual-read charge",
                 "It costs double an eventual read"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "A strongly consistent read of a 4 KB item costs two read capacity units, twice the single unit an equivalent eventually consistent read costs.",
+              "explanation": "For a 4 KB item, a strongly consistent read consumes two read capacity units. An eventually consistent read of the same item consumes one RCU, so the strong read costs twice as much. DynamoDB charges per capacity consumed, and consistency is selected for each request.",
               "optionReasons": [
-                "Wrong: no consistency level multiplies cost tenfold.",
-                "Wrong: nothing in DynamoDB discounts reads below the base rate.",
-                "Wrong: equal cost describes eventually consistent reads.",
-                "Correct: a 4 KB strong read charges two RCUs."
-              ],
-              "source": "AWS docs - DynamoDB read consistency"
+                "Wrong: A consistency level does not multiply the request charge by ten; DynamoDB prices the provisioned read capacity units consumed.",
+                "Wrong: DynamoDB does not discount a strongly consistent read below the base read charge; its strong-read RCU cost is higher.",
+                "Wrong: Eventually consistent reads normally consume one RCU for a 4 KB item, while a strong read consumes two, so costs differ.",
+                "Correct: A strong read of a 4 KB item consumes two RCUs, twice the one RCU used for an eventually consistent read of that item."
+              ]
             },
             {
-              "prompt": "In a DynamoDB table with a partition key and a sort key, what does the sort key do?",
+              "prompt": "A DynamoDB table uses a partition key and a sort key. The developer must list related records under one customer and query a date range efficiently within that customer's records. Which responsibility belongs to the sort key in this design?",
               "options": [
-                "Spreads items across partitions evenly",
-                "Encrypts the item at rest",
-                "Defines the item's retention period",
+                "Distributes items among partition keys",
+                "Encrypts each item at rest",
+                "Defines ordering within a partition key",
                 "Orders items within one partition key"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Sort key values order the items that share a partition key and enable range queries; distribution across partitions comes from the partition key's cardinality.",
+              "explanation": "The sort key is the second component of the primary key and determines the order of items that have the same partition key value. It also supports range conditions within that partition. Distribution across partitions is determined by partition key cardinality, not the sort key.",
               "optionReasons": [
-                "Wrong: spread across partitions comes from partition key cardinality.",
-                "Wrong: encryption is handled by AWS owned or KMS keys.",
-                "Wrong: retention is TTL's job, not the sort key's.",
-                "Correct: the sort key orders items grouped under one partition key."
-              ],
-              "source": "AWS docs - DynamoDB primary keys"
+                "Wrong: The partition key determines partition distribution, while its cardinality affects whether keys are spread across separate partitions.",
+                "Wrong: DynamoDB handles encryption at rest through AWS owned keys or KMS keys; the sort key does not perform encryption.",
+                "Wrong: Time to Live can set an item's expiration timestamp, but that is a separate feature from the sort key's ordering role.",
+                "Correct: Within a fixed partition key value, the sort key defines item order and supports efficient range conditions for those records."
+              ]
             },
             {
-              "prompt": "A table uses a partition key with only three distinct values while write traffic keeps growing. What is the likely effect?",
+              "prompt": "An application's DynamoDB partition key has only three distinct values, while write traffic continues to increase. The developer asks how DynamoDB distributes this load and whether the table can automatically move requests away from the busiest key. What outcome should the architect expect?",
               "options": [
-                "Items are rejected once a partition fills up",
-                "Reads automatically become eventually consistent",
-                "The table adds partitions until the load spreads",
-                "Hot partitions absorb the traffic and throttle"
+                "Items are rejected after a partition reaches a fixed size limit",
+                "Reads automatically switch to eventual consistency",
+                "The table creates partitions as traffic volume rises",
+                "Hot partitions absorb the traffic and can cause throttling"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Three key values map to three partitions, so all traffic concentrates there; partitions come from key cardinality, and no amount of table-level capacity moves load off a hot partition.",
+              "explanation": "Each distinct partition key value maps to a logical partition, so three values concentrate the growing write traffic in three places. DynamoDB does not create extra partitions to balance traffic, and partitions have no fixed item limit. These hot partitions can cause throttling.",
               "optionReasons": [
-                "Wrong: partitions do not fill up at a fixed item count.",
-                "Wrong: consistency level is unrelated to load.",
-                "Wrong: partitions derive from key cardinality, not traffic volume.",
-                "Correct: three key values mean three partitions carry all traffic."
-              ],
-              "source": "AWS docs - DynamoDB partition key design (cardinality)"
+                "Wrong: DynamoDB partitions do not have a fixed item-count capacity, and items are not rejected simply because a partition becomes large.",
+                "Wrong: Read consistency is selected independently for requests; increasing write traffic does not automatically change read consistency.",
+                "Wrong: Partitions are derived from partition key values, so higher traffic does not make the table create or redistribute them.",
+                "Correct: Three key values map to three logical partitions, concentrating writes and creating hot partitions that can trigger throttling."
+              ]
             },
             {
-              "prompt": "What consistency do DynamoDB reads use unless the request explicitly asks for something else?",
+              "prompt": "An application team reads order records from DynamoDB and needs to choose a consistency setting for each request. The team wants to know what behavior applies when the request does not explicitly request another consistency mode, including the cost trade-off for stronger reads.",
               "options": [
                 "Transactional consistency",
                 "Eventually consistent",
@@ -699,90 +695,85 @@
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Eventual consistency is the default; a caller opts into strong consistency per read (at double cost), and transactions are a separate API entirely.",
+              "explanation": "DynamoDB table reads are eventually consistent unless the request specifies ConsistentRead=true. A strongly consistent read is available at a higher unit cost, while transactional reads use the separate TransactGetItems API. Quorum-based consistency is not a standard DynamoDB read option.",
               "optionReasons": [
-                "Wrong: transactions are a separate API, not a read default.",
-                "Correct: eventual is the default; strong reads must be requested.",
-                "Wrong: strong reads cost double and are never implicit.",
-                "Wrong: DynamoDB does not use quorum-based reads."
-              ],
-              "source": "AWS docs - DynamoDB read consistency"
+                "Wrong: Transactional consistency applies to transactions, while a standard DynamoDB read defaults to eventual consistency.",
+                "Correct: DynamoDB uses eventual consistency by default; strong consistency must be requested for an individual read.",
+                "Wrong: Strongly consistent reads return current data, but they cost more and are not selected by default.",
+                "Wrong: Quorum-based consistency is not a standard DynamoDB read consistency option for application requests in this service."
+              ]
             },
             {
-              "prompt": "Which managed cache is API-compatible with DynamoDB and caches items in memory with microsecond reads?",
+              "prompt": "A cloud application makes frequent DynamoDB requests for product details and needs a managed cache that preserves its existing DynamoDB API calls. The team also wants cached-item responses in microseconds and must select the appropriate AWS service for this design.",
               "options": [
-                "DynamoDB Accelerator (DAX)",
-                "AWS Global Accelerator",
-                "Amazon CloudFront cache",
+                "Amazon DynamoDB Accelerator (DAX)",
+                "AWS Global Accelerator network service",
+                "Amazon CloudFront service",
                 "Amazon ElastiCache for Redis"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "DAX is DynamoDB's write-through in-memory cache: the same API calls work unchanged, and reads return in microseconds instead of single-digit milliseconds.",
+              "explanation": "DynamoDB Accelerator (DAX) is a managed, write-through in-memory cache that works with existing DynamoDB API calls. It can return cached items in microseconds. Global Accelerator routes network traffic, CloudFront caches delivered content, and ElastiCache requires a Redis client.",
               "optionReasons": [
-                "Correct: DAX is DynamoDB's API-compatible in-memory cache.",
-                "Wrong: Global Accelerator routes traffic, it does not cache items.",
-                "Wrong: CloudFront caches HTTP responses at edge locations.",
-                "Wrong: Redis caches well but needs an application-side client layer."
-              ],
-              "source": "AWS docs - In-memory caching for DynamoDB (DAX)"
+                "Correct: DAX is DynamoDB's API-compatible in-memory cache and can serve cached items with microsecond response times.",
+                "Wrong: Global Accelerator improves network routing for applications, but it does not provide an item cache.",
+                "Wrong: CloudFront caches HTTP content at edge locations rather than exposing a DynamoDB-compatible item API.",
+                "Wrong: ElastiCache for Redis is an in-memory data store, but it does not accept DynamoDB API calls unchanged."
+              ]
             },
             {
-              "prompt": "Which DynamoDB capability automatically deletes items once a timestamp attribute passes its expiry value?",
+              "prompt": "A DynamoDB table stores session records with an expiration timestamp. The team needs the service to remove eligible records automatically after their expiration time, without an application process issuing deletion requests or adding write-capacity charges.",
               "options": [
-                "Table lifecycle policies",
-                "DynamoDB Streams",
-                "Time to Live (TTL)",
-                "Point-in-time recovery"
+                "DynamoDB table lifecycle policies",
+                "DynamoDB Streams change capture",
+                "DynamoDB Time to Live (TTL)",
+                "DynamoDB point-in-time recovery"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "TTL marks items with an epoch expiry attribute and removes them in the background at no write-capacity cost - DynamoDB has no S3-style lifecycle policies.",
+              "explanation": "DynamoDB Time to Live (TTL) examines a numeric epoch timestamp attribute and deletes eligible items in the background without additional write-capacity charges. Lifecycle policies, Streams, and point-in-time recovery serve other purposes and do not provide this expiration behavior.",
               "optionReasons": [
-                "Wrong: DynamoDB has no S3-style lifecycle policies.",
-                "Wrong: streams capture item changes for triggering consumers.",
-                "Correct: TTL deletes expired items in the background for free.",
-                "Wrong: PITR restores data, it never deletes items."
-              ],
-              "source": "AWS docs - DynamoDB Time to Live"
+                "Wrong: DynamoDB does not provide S3-style table lifecycle policies for expiring individual item attributes.",
+                "Wrong: DynamoDB Streams captures item changes for event-driven processing rather than expiring timed records.",
+                "Correct: TTL uses an item's epoch-format expiration attribute to delete eligible items in the background.",
+                "Wrong: Point-in-time recovery restores table data to an earlier time and is not a scheduled item-expiration mechanism."
+              ]
             },
             {
-              "prompt": "A reporting job uses Scan with a FilterExpression over a 50-million-item table to find 200 orders. Which change cuts read cost the most?",
+              "prompt": "A reporting job uses DynamoDB Scan with a FilterExpression to locate 200 orders in a table containing 50 million items. The developer needs the greatest read-cost reduction while preserving the job's ability to retrieve those orders from the table's key structure.",
               "options": [
-                "Switch the table to on-demand capacity",
+                "Switch table to on-demand capacity",
                 "Query on the orders' partition key",
-                "Run the scan with parallel segments",
-                "Narrow the scan with ProjectionExpression"
+                "Run scan with parallel segments",
+                "Narrow scan with ProjectionExpression"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Query reads only the partitions identified by the key condition, while a scan - parallel or projected - still reads every item in the table and pays for all of it.",
+              "explanation": "A Query can retrieve matching orders by partition key and key condition, reading the relevant items rather than evaluating the entire table. Parallel Scan can improve throughput, and ProjectionExpression can reduce returned data size, but both still require a full-table scan.",
               "optionReasons": [
-                "Wrong: paying a different rate does not reduce the work.",
-                "Correct: Query reads only the matching partitions.",
-                "Wrong: parallel scans finish sooner but still read every item.",
-                "Wrong: projection trims item size, not the 50-million-item walk."
-              ],
-              "source": "AWS docs - DynamoDB Developer Guide: Query"
+                "Wrong: On-demand billing changes the capacity pricing model, but the job would still examine the full table.",
+                "Correct: A Query uses the partition key and key condition to read matching items rather than scanning the table.",
+                "Wrong: Parallel Scan segments can increase throughput, but each segment still evaluates items across the full table.",
+                "Wrong: ProjectionExpression reduces returned attributes, but the scan still reads every evaluated item before filtering."
+              ]
             },
             {
-              "prompt": "A game's leaderboard must show a player their own score the instant it is saved. Which read guarantees seeing the new value?",
+              "prompt": "A game leaderboard service writes each player's score to Amazon DynamoDB and must display the newly saved score immediately afterward. The team needs a read operation that guarantees the latest completed write rather than allowing a brief stale result.",
               "options": [
-                "A strongly consistent read on the base table",
-                "A scan filtered by player ID",
-                "A query against the table's GSI",
-                "An eventually consistent read on the base table"
+                "Read the base table with a strongly consistent read",
+                "Perform a table scan filtered by the player's ID",
+                "Query a global secondary index on the same table",
+                "Read the base table with an eventually consistent read"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Only a strongly consistent read on the base table guarantees the latest write; eventual reads may lag briefly, and GSIs never offer strong consistency.",
+              "explanation": "A strongly consistent DynamoDB base-table read returns the latest completed write. An eventually consistent read may return an older value, while a GSI supports only eventually consistent queries and a filtered scan does not change read consistency.",
               "optionReasons": [
-                "Correct: only strong base-table reads guarantee the latest write.",
-                "Wrong: a scan does not strengthen consistency.",
-                "Wrong: GSIs support only eventually consistent reads.",
-                "Wrong: eventual reads can lag behind the write briefly."
-              ],
-              "source": "AWS docs - DynamoDB read consistency"
+                "Correct: A strongly consistent base-table read returns the latest write; an eventual read may return an older value.",
+                "Wrong: A filtered scan may find the item, but it does not provide strong consistency or guarantee the newest score.",
+                "Wrong: A GSI query can return items, but DynamoDB supports only eventual consistency for global secondary indexes.",
+                "Wrong: An eventually consistent read may return a stale score after the write, so it does not guarantee immediate visibility."
+              ]
             },
             {
               "prompt": "A Node.js developer stores each object as a stringified JSON attribute. What is the main drawback?",
@@ -804,118 +795,112 @@
               "source": "AWS docs - DynamoDB attribute data types"
             },
             {
-              "prompt": "Requirement: users search product descriptions in natural language with fuzzy matching and relevance ranking. Which data store fits?",
+              "prompt": "An online store lets shoppers search product descriptions with typos, natural-language terms, and ranked results. The application team needs a managed data store designed for full-text retrieval, fuzzy matching, and relevance scoring.",
               "options": [
-                "Amazon DynamoDB with a GSI",
-                "Amazon S3 with Select queries",
-                "Amazon OpenSearch Service",
-                "Amazon ElastiCache for Redis"
+                "Use Amazon DynamoDB with a global secondary index",
+                "Use Amazon S3 Select queries for product data",
+                "Use Amazon OpenSearch Service for text search",
+                "Use Amazon ElastiCache for Redis as a cache"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "OpenSearch indexes text for full-text, fuzzy, and relevance-ranked search; key-value stores and caches match exact keys, not linguistic similarity.",
+              "explanation": "Amazon OpenSearch Service provides full-text search capabilities, including analysis, fuzzy matching, and relevance scoring. DynamoDB and Redis primarily support key-based or exact lookups, while S3 Select can query object content but does not provide relevance-ranked search.",
               "optionReasons": [
-                "Wrong: a GSI queries exact key attributes, not text relevance.",
-                "Wrong: S3 Select scans objects, it does not rank matches.",
-                "Correct: OpenSearch is built for ranked full-text search.",
-                "Wrong: Redis serves cached lookups, not language-aware search."
-              ],
-              "source": "AWS docs - What is Amazon OpenSearch Service"
+                "Wrong: A DynamoDB GSI queries indexed keys and does not provide fuzzy matching or relevance-ranked full-text results.",
+                "Wrong: S3 Select can query structured object data, but it does not provide the fuzzy matching and relevance ranking required here.",
+                "Correct: Amazon OpenSearch Service provides full-text analysis, fuzzy matching, and relevance scoring for product searches.",
+                "Wrong: ElastiCache for Redis supports fast key-based access and caching, not language-aware full-text relevance ranking."
+              ]
             },
             {
-              "prompt": "A team overwrites items throughout the day and must be able to restore the table to any moment in the last 35 days. Which feature provides this?",
+              "prompt": "A production DynamoDB table receives continuous updates during the trading day. Operations must be able to restore the table to a specific second from the preceding 35 days after an accidental overwrite, without restoring each item separately.",
               "options": [
-                "Point-in-time recovery (PITR)",
-                "Daily on-demand backups",
-                "DynamoDB Streams replay",
-                "Cross-Region table replication"
+                "Configure point-in-time recovery (PITR) for the table",
+                "Schedule daily on-demand table backups",
+                "Replay captured DynamoDB Streams records",
+                "Enable cross-Region table replication"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "PITR keeps continuous backups so the table can be restored to any second within the 35-day window; manual snapshots and replication capture single moments or current state only.",
+              "explanation": "Point-in-time recovery (PITR) maintains continuous backups that allow a DynamoDB table to be restored to a specific second within the configured 35-day window. Daily on-demand backups capture selected moments, streams replay changes, and replication maintains copies.",
               "optionReasons": [
-                "Correct: PITR restores to any second inside the window.",
-                "Wrong: manual backups capture one moment, not every second.",
-                "Wrong: streams replay changes, they do not restore a table.",
-                "Wrong: replication copies current state, not a chosen moment."
-              ],
-              "source": "AWS docs - Point-in-time recovery for DynamoDB"
+                "Correct: PITR uses continuous backups to restore the table to any second within the configured 35-day recovery window.",
+                "Wrong: Daily on-demand backups restore to particular backup times, not to an arbitrary second across the full window.",
+                "Wrong: DynamoDB Streams can replay change events, but replaying them is not the managed table restoration provided by PITR.",
+                "Wrong: Cross-Region replication maintains replicas and can promote them, but it does not restore a chosen point in time."
+              ]
             },
             {
-              "prompt": "A sensor table keyed by 'region' (5 values) throttles constantly at 80,000 WCU. Which key redesign spreads the write load?",
+              "prompt": "A telemetry service records sensor events in a DynamoDB table whose partition key is region, covering five active regions. The table sustains 80,000 WCU, but writes repeatedly target one hot partition. Which key redesign distributes the workload while preserving region-based access for the same reporting dashboard?",
               "options": [
-                "Switch the table to on-demand capacity",
-                "Enable write auto-scaling on the base table",
-                "Add a GSI partition-keyed by region",
-                "Partition key of region plus a shard suffix"
+                "Move the table to on-demand capacity",
+                "Enable write auto-scaling and monitor provisioned throughput",
+                "Create a GSI partitioned by region",
+                "Use region plus a shard suffix as the partition key"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "Cardinality is the only real fix for a hot partition: a shard suffix spreads writes over many partitions, while scaling and capacity modes raise ceilings without moving load off the hotspot.",
+              "explanation": "A partition key of region plus a high-cardinality shard suffix distributes writes across multiple physical partitions, removing the single hot partition. On-demand mode and write auto-scaling manage capacity, but they do not redistribute keys; a GSI keyed only by region repeats the same concentration.",
               "optionReasons": [
-                "Wrong: on-demand changes billing, not the partition ceiling.",
-                "Wrong: scaling raises ceilings but the hot partition stays hot.",
-                "Wrong: an index on the same low key repeats the hotspot.",
-                "Correct: a high-cardinality suffix spreads writes over partitions."
-              ],
-              "source": "AWS docs - DynamoDB partition key design (hot partition)"
+                "Wrong: Adding a high-cardinality shard suffix distributes writes across physical partitions and removes the regional hot spot.",
+                "Wrong: On-demand capacity changes billing and provisioning behavior, but it does not redistribute writes across partitions.",
+                "Wrong: Write auto-scaling adjusts throughput for the table, while the concentrated write load remains on one partition.",
+                "Correct: A GSI partitioned only by region preserves the same low-cardinality concentration and does not spread base writes."
+              ]
             },
             {
-              "prompt": "Table key: GameID (partition) plus timestamp (sort). Queries must also look up games by PlayerID. Which index design works?",
+              "prompt": "A gaming application stores match records in DynamoDB with GameID as the partition key and timestamp as the sort key. The operations team needs a separate lookup path that retrieves games for a given PlayerID without scanning the table. Which index design meets the requirement for the game's leaderboard screen?",
               "options": [
-                "A GSI with PlayerID as partition key",
-                "An LSI with PlayerID as sort key",
-                "A filtered scan on PlayerID each time",
-                "A GSI repeating GameID and timestamp"
+                "A GSI with PlayerID as the partition key",
+                "An LSI with PlayerID as the sort key",
+                "Run a filtered scan for PlayerID on every request",
+                "Create a GSI repeating GameID and timestamp"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "A GSI brings its own partition and sort keys, making PlayerID a first-class lookup path; an LSI extends the sort key but remains bound to the table's partition key.",
+              "explanation": "A global secondary index has its own partition and sort keys, so PlayerID can support direct game lookups. An LSI must use the table's partition key and can add only a sort key, while a repeated base-key index creates no PlayerID path. A filtered scan also reads unrelated items and scales poorly.",
               "optionReasons": [
-                "Correct: a GSI's own keys make PlayerID directly queryable.",
-                "Wrong: an LSI keeps the table's partition key, blocking that lookup.",
-                "Wrong: scanning per request scales poorly and ignores the design.",
-                "Wrong: repeating base keys adds no new access path."
-              ],
-              "source": "AWS docs - DynamoDB global secondary indexes"
+                "Correct: A GSI can use PlayerID as its partition key, creating a direct access path for game lookups.",
+                "Wrong: An LSI must share the base table's partition key, so PlayerID alone cannot serve as the lookup key.",
+                "Wrong: A filtered scan examines unrelated items on each request, increasing capacity use and slowing as data grows.",
+                "Wrong: A GSI repeating GameID and timestamp duplicates the base access pattern and provides no PlayerID lookup."
+              ]
             },
             {
-              "prompt": "A payment service writes an item and immediately reads it back through the table's GSI, but the item is missing. Why?",
+              "prompt": "After a payment service writes a transaction item to a DynamoDB table, an application immediately queries the table's global secondary index for that item, but the new record is not visible. The service confirms the payment before showing a success message, and the table uses a GSI for reporting. Which behavior explains the result?",
               "options": [
-                "The query hit the 1 MB result set limit",
+                "The query reached the 1 MB maximum result-set size",
                 "GSI reads are eventually consistent only",
-                "Index updates require a transactional write request",
-                "On-demand mode delays index propagation"
+                "The write required a transaction to update the secondary index properly",
+                "On-demand mode delayed propagation into the secondary index"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Global secondary indexes update asynchronously and never offer strong reads, so an index query can lag a fresh base-table write; read the base table when you must see your own write.",
+              "explanation": "DynamoDB propagates updates to a global secondary index asynchronously, and a GSI query does not support strongly consistent reads. The index can lag a new base-table write, so read the base table when the application must immediately confirm its write. A result-size boundary does not explain propagation lag.",
               "optionReasons": [
-                "Wrong: the 1 MB cap truncates results, it does not hide fresh writes.",
-                "Correct: GSIs cannot return a strongly consistent read.",
-                "Wrong: index maintenance is automatic, no transaction involved.",
-                "Wrong: capacity mode does not control index propagation."
-              ],
-              "source": "AWS docs - DynamoDB global secondary index propagation"
+                "Wrong: GSI updates are asynchronous and GSI queries lack strong consistency, so a fresh item may not appear yet.",
+                "Correct: The 1 MB result boundary affects returned pages, but it does not explain why a newly written item is absent.",
+                "Wrong: DynamoDB maintains the index automatically; the write does not need a transactional request for propagation.",
+                "Wrong: On-demand mode governs capacity provisioning, not the propagation timing of updates into a GSI."
+              ]
             },
             {
-              "prompt": "A Query with a FilterExpression matches 2 of 100 evaluated items. How is the read capacity charged?",
+              "prompt": "An application runs a DynamoDB Query against a 100-item result set. The FilterExpression retains only two matching items, and the operation consumes 4 KB of read capacity. The query reads candidate items from the table's partition and applies the filter after evaluation. Which statement is correct?",
               "options": [
-                "All 100 reads count; the filter runs after",
-                "Only the two matching items are charged",
-                "Queries with filters bill at double the rate",
-                "Only the returned 4 KB is billed"
+                "Count all 100 evaluated items because the filter runs after the read",
+                "Count only the two matching items returned to the application",
+                "Apply the standard query rate for filtered results without an extra multiplier",
+                "Count only the 4 KB payload returned for the matching items"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "FilterExpression is applied after items are read, so every evaluated item is billed; the filter only trims what is returned, never what is consumed.",
+              "explanation": "DynamoDB applies a FilterExpression after reading the queried items. Consequently, all 100 evaluated items consume read capacity even though only two are returned. The filter reduces output, not consumed capacity, and it neither doubles the billing rate nor limits billing to the returned payload size.",
               "optionReasons": [
-                "Correct: filtering happens after the read, so all items are billed.",
-                "Wrong: the filter cannot reduce what was already read.",
-                "Wrong: filters do not change the query's billing rate.",
-                "Wrong: capacity reflects items evaluated, not just bytes returned."
-              ],
-              "source": "AWS docs - Working with DynamoDB queries (FilterExpression)"
+                "Correct: The filter is applied after reads, so all 100 evaluated items consume read capacity despite returning two.",
+                "Wrong: Only two items are returned, but filtering cannot reduce the capacity consumed by reading all evaluated items.",
+                "Wrong: FilterExpression changes the result set, not the per-unit read rate charged for capacity consumed.",
+                "Wrong: Read capacity consumption is based on item size and units evaluated, not merely the returned 4 KB payload."
+              ]
             }
           ]
         }
@@ -1029,39 +1014,39 @@
               ]
             },
             {
-              "prompt": "A backend service assumes an IAM role through AWS STS before accessing S3. What credential set does the SDK receive and use in later AWS API calls?",
+              "prompt": "A backend service must assume an IAM role through AWS STS before reading objects from S3. After the role is assumed, which credential set does the AWS SDK receive and use to sign its subsequent API requests?",
               "options": [
-                "An OpenID token for the target account",
-                "A refreshed IAM user access key",
-                "The assumed role's permission policy document",
+                "An OpenID token issued for the target account",
+                "A refreshed set of long-term IAM user access keys",
+                "The assumed role’s attached permissions policy",
                 "Temporary security credentials for the assumed role"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "STS AssumeRole returns temporary security credentials: an access key, secret key, and session token. The SDK signs later AWS API requests with these credentials, and their permissions come from the assumed role.",
+              "explanation": "AWS STS AssumeRole returns temporary security credentials consisting of an access key, secret key, and session token. The SDK signs later AWS API requests with these credentials, whose effective permissions derive from the assumed role.",
               "optionReasons": [
-                "Wrong: An OpenID token carries identity claims; STS returns access key, secret key, and session token for a role session.",
-                "Wrong: IAM users can have long-lived access keys, but AssumeRole issues a separate temporary session for the assumed role.",
-                "Wrong: An IAM policy defines permissions, while STS returns credentials used to request those permissions.",
-                "Correct: AssumeRole returns temporary access key, secret key, and session token credentials for the role session."
+                "Wrong: An OpenID token contains identity claims, while STS returns an access key, secret key, and session token for the role session.",
+                "Wrong: IAM users may have long-term access keys, but AssumeRole issues separate temporary credentials for the assumed role.",
+                "Wrong: An IAM policy defines permissions, whereas STS returns the credentials used to exercise those permissions.",
+                "Correct: AssumeRole returns a temporary access key, secret key, and session token that the SDK uses for the role session."
               ]
             },
             {
-              "prompt": "Corporate employees authenticate through the company SAML identity provider and need one portal for AWS accounts across the organization. Which service should provide this workforce access?",
+              "prompt": "A company’s employees authenticate through its corporate SAML identity provider. The company wants one sign-on portal from which users can access permitted AWS accounts across the organization. Which service should provide this workforce access?",
               "options": [
-                "Cognito user pool with SAML federation",
-                "IAM users with console passwords per account",
-                "IAM Identity Center with SAML federation",
-                "AWS Directory Service in each account"
+                "Cognito user pool configured with SAML federation",
+                "IAM users with separate console passwords in each account",
+                "IAM Identity Center configured with SAML federation",
+                "AWS Directory Service deployed in each AWS account"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "IAM Identity Center supports federation with a corporate SAML identity provider and provides a single sign-on portal with access to multiple AWS accounts in an organization.",
+              "explanation": "IAM Identity Center supports federation with a corporate SAML identity provider and provides a single sign-on portal for access to multiple AWS accounts. A Cognito user pool is intended primarily for application users, not organization-wide workforce access.",
               "optionReasons": [
-                "Wrong: A Cognito user pool is designed for application user identities rather than centralized workforce access across AWS accounts.",
-                "Wrong: Separate IAM users in each account duplicate administration and do not provide a unified single sign-on experience.",
+                "Wrong: A Cognito user pool supports application user identities, but it is not the service for centralized workforce access across accounts.",
+                "Wrong: IAM users in each account require separate administration and do not provide the requested unified single sign-on portal.",
                 "Correct: IAM Identity Center connects the corporate SAML provider to a portal that grants access across AWS accounts.",
-                "Wrong: AWS Directory Service supports directory workloads, but it does not provide the requested federated AWS sign-on portal."
+                "Wrong: AWS Directory Service supports directory workloads but does not provide the requested federated AWS sign-on portal."
               ]
             },
             {
@@ -1083,21 +1068,21 @@
               ]
             },
             {
-              "prompt": "An API must validate Cognito-issued JWT access tokens while minimizing request latency and avoiding per-request network calls. Which verification approach should the API implement?",
+              "prompt": "A serverless API authenticates users through an Amazon Cognito user pool. The team wants each request checked against Cognito-issued JWT access tokens without adding a network call to the token endpoint for every request. Which verification approach should the API implement?",
               "options": [
-                "Store each issued token in DynamoDB and look it up",
-                "Call the user pool token endpoint on every request",
-                "Verify locally with Cognito's published JWKS keys",
-                "Decrypt the token with a KMS data key"
+                "Save every issued access token in DynamoDB for validation",
+                "Call the Cognito token endpoint during each request",
+                "Verify locally using Cognito's published JWKS keys",
+                "Use a KMS data key to decrypt each access token"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Cognito publishes JSON Web Key Set keys for token verification. The API can retrieve and cache the keys, then validate signatures and claims locally. JWTs are signed rather than encrypted.",
+              "explanation": "Amazon Cognito publishes JSON Web Key Set keys for token verification. The API can retrieve and cache the JWKS keys, then validate token signatures and claims locally. Calling the token endpoint for every request adds unnecessary latency, while DynamoDB or KMS approaches are not appropriate for JWT validation.",
               "optionReasons": [
-                "Wrong: A DynamoDB lookup for every token adds storage and latency while losing the stateless validation benefit of JWTs.",
-                "Wrong: Calling the user pool token endpoint per request adds a network round trip and duplicates functions the API can perform locally.",
-                "Correct: Cognito's published JWKS keys allow local signature and claim validation without a network call for each request.",
-                "Wrong: Cognito JWTs are signed, not encrypted, so verification uses public keys from JWKS rather than decryption with KMS."
+                "Wrong: A DynamoDB token lookup adds storage and latency and forfeits the stateless benefit of local JWT validation.",
+                "Wrong: Calling the token endpoint for every request adds a network round trip when the API can validate the JWT locally.",
+                "Correct: Cognito's published JWKS keys support cached local signature and claim validation without per-request network calls.",
+                "Wrong: Cognito JWTs are signed rather than encrypted, so verification uses public JWKS keys instead of KMS decryption."
               ]
             },
             {
@@ -1599,21 +1584,21 @@
               ]
             },
             {
-              "prompt": "A support engineer must identify a customer’s payment card in transaction logs while minimizing exposure. Which value should the application write to the log record?",
+              "prompt": "A support engineer is troubleshooting a failed transaction and needs to correlate the event with a customer’s payment card while limiting sensitive data in application logs. Which value should the application write?",
               "options": [
-                "Write a masked card prefix with its expiration date",
+                "Write the card’s last four digits",
                 "Retain only the card’s last four digits",
-                "Store the complete card number with encryption at rest",
-                "Record an unsalted hash of the card number"
+                "Store the full card number encrypted at rest",
+                "Record an unsalted hash of the number"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "PCI DSS permits storage of a truncated card number when the first 12 to 14 digits are masked. Keeping only the last four digits supports identification without retaining the full PAN; a visible prefix still exposes prohibited digits.",
+              "explanation": "Retaining only the card’s last four digits supports customer identification and transaction correlation without logging the full PAN. The leading distractor remains unsuitable because a visible prefix and expiration date disclose more sensitive information than needed for support.",
               "optionReasons": [
-                "Wrong: a visible card prefix and expiration date expose digits that must be masked under PCI DSS.",
-                "Correct: retaining only the last four digits permits support correlation without exposing the full PAN.",
-                "Wrong: encrypting a logged card number reduces exposure at rest but retains the complete PAN unnecessarily.",
-                "Wrong: an unsalted hash of a card number is vulnerable to enumeration because card numbers have a limited value space."
+                "Wrong: retaining an unsalted hash is impractical because card numbers have a limited value space and are vulnerable to enumeration.",
+                "Correct: the card’s last four digits support support correlation without retaining the full PAN or other unnecessary details.",
+                "Wrong: a masked prefix with the expiration date still exposes card data beyond what is needed to identify the transaction.",
+                "Wrong: encrypting the full card number at rest does not prevent sensitive data from appearing in application logs."
               ]
             },
             {
@@ -1707,22 +1692,23 @@
               ]
             },
             {
-              "prompt": "A security team discovers that customer credit card numbers may have been uploaded to objects in an Amazon S3 bucket. Which AWS service should it use to discover and classify this sensitive data natively?",
+              "prompt": "A security team must find credit card numbers accidentally stored in S3 objects. Which service does this natively?",
               "options": [
-                "Amazon Macie",
+                "AWS Config rules",
                 "Amazon Macie",
                 "Amazon Inspector",
                 "CloudWatch Logs Insights"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Amazon Macie uses machine learning and pattern matching to discover sensitive data, including credit card numbers, in Amazon S3 objects. Config checks configurations, Inspector checks workloads, and Logs Insights searches log events rather than object contents.",
+              "explanation": "Macie uses machine learning and pattern matching to discover sensitive data such as card numbers inside S3 objects.",
               "optionReasons": [
-                "Wrong: AWS Config rules evaluate resource configuration and compliance, not sensitive data inside object content.",
-                "Correct: Amazon Macie natively discovers and classifies sensitive data such as payment card numbers in S3.",
-                "Wrong: Amazon Inspector focuses on vulnerabilities and operational security findings in supported compute workloads.",
-                "Wrong: CloudWatch Logs Insights queries existing log events and does not scan Amazon S3 objects for sensitive data."
-              ]
+                "Wrong: Config evaluates resource configuration compliance, not object contents.",
+                "Correct: Macie is the sensitive-data discovery service for S3.",
+                "Wrong: Inspector scans workloads for software vulnerabilities.",
+                "Wrong: Logs Insights queries log data, not stored documents."
+              ],
+              "source": "AWS docs - Amazon Macie (sensitive data discovery)"
             },
             {
               "prompt": "A SaaS application must keep each tenant's records in that tenant's own AWS account while one deployed application serves all tenants. Which architecture provides the required account-level data boundary?",
@@ -1743,22 +1729,23 @@
               ]
             },
             {
-              "prompt": "A microservice running in AWS account B must read a secret stored in AWS account A. Which configuration permits the cross-account read while applying both resource-based and identity-based access controls?",
+              "prompt": "A microservice in account B must read a secret stored in account A. What must be configured?",
               "options": [
+                "Attach the secret directly to the caller's role",
                 "Secret resource policy plus caller IAM",
-                "Secret resource policy plus caller IAM",
-                "Copy the secret into account B",
-                "Enable AWS RAM for the organization"
+                "Copy the secret into account B at deploy",
+                "Enable RAM sharing for the organization"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Cross-account access to a secret requires a secret resource policy in account A and an IAM identity policy in account B. The resource policy grants account B access, while the caller policy allows the specific read action on the secret.",
+              "explanation": "Both layers must allow the access: a resource policy on the secret in account A names account B, and B's identity policy grants the secret read action.",
               "optionReasons": [
-                "Wrong: A role can reference permissions, but the secret is a separate resource and is not attached directly to it.",
-                "Correct: A secret resource policy plus caller IAM provides the required two-layer cross-account access grant.",
-                "Wrong: Copying the secret into account B creates another secret that can drift and expands the sensitive data footprint.",
-                "Wrong: AWS RAM shares supported resources but is not the access-control mechanism for granting a secret read."
-              ]
+                "Wrong: roles hold policies; secrets are separate resources, not attachments.",
+                "Correct: resource policy plus identity policy is the two-layer cross-account grant.",
+                "Wrong: copying creates a second copy that drifts from the original.",
+                "Wrong: RAM is not the mechanism for granting secret access."
+              ],
+              "source": "AWS docs - Cross-account access to secrets"
             },
             {
               "prompt": "An analytics team needs stable pseudonymous identifiers for customer email addresses, while authorized support staff must recover the original values after approval. Which design should the logging pipeline use?",
@@ -1836,21 +1823,21 @@
               ]
             },
             {
-              "prompt": "A Lambda function includes native binaries and its dependency tree makes a ZIP archive exceed practical deployment limits. Which packaging approach is the best fit for deploying the function without changing the runtime architecture?",
+              "prompt": "A Lambda function includes native binaries, and its full dependency tree makes a ZIP deployment package exceed practical upload limits. The team must retain Lambda as the compute service and avoid changing the function's runtime architecture. Which packaging approach best fits?",
               "options": [
-                "A container image pushed to ECR",
-                "An EC2 AMI baked with the runtime",
-                "A larger zip uploaded through the console",
-                "A shared file system mounted at deploy"
+                "Store the deployment package in an ECR container image",
+                "Bake the function and runtime into an EC2 AMI",
+                "Upload a larger ZIP package through the console",
+                "Mount dependencies from a shared file system"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A Lambda container image supports an image size of up to 10 GB and can include native binaries with their dependencies. Simply uploading a larger ZIP does not bypass the ZIP deployment size limit, while an AMI or mounted file system does not package the function.",
+              "explanation": "A Lambda container image can include native binaries and dependencies and supports images up to 10 GB. A larger ZIP does not bypass Lambda's deployment package limits. An EC2 AMI changes the compute service, while a mounted file system supplies runtime data rather than packaging the function.",
               "optionReasons": [
-                "Correct: A container image in ECR can package native binaries and a large dependency tree for Lambda deployment.",
-                "Wrong: An AMI is an EC2 compute image and is not a supported Lambda deployment artifact.",
-                "Wrong: A larger ZIP upload still must comply with Lambda's deployment package size limit.",
-                "Wrong: A mounted shared file system provides data at runtime but does not package the function and its dependencies."
+                "Correct: An ECR container image packages native binaries and dependencies for Lambda while supporting images up to 10 GB.",
+                "Wrong: An EC2 AMI packages an EC2 instance rather than serving as a supported Lambda deployment artifact.",
+                "Wrong: A larger console upload must still comply with Lambda's limits for ZIP deployment packages.",
+                "Wrong: A shared file system can provide runtime data, but it does not package the function's code and dependencies."
               ]
             },
             {
@@ -2103,21 +2090,21 @@
               ]
             },
             {
-              "prompt": "A developer is validating a Lambda handler before deployment and wants to run it locally in a container with a test event. The feedback loop must be quick and should not publish resources to AWS during this check.",
+              "prompt": "Before releasing a new AWS Lambda function, a developer must run its handler in a local container with a test event. The team wants fast feedback and requires this validation step to avoid publishing resources to AWS.",
               "options": [
-                "sam local invoke",
-                "sam build --use-container",
-                "sam logs --tail",
-                "sam deploy --guided"
+                "Run sam local invoke with a test event to execute the Lambda handler locally.",
+                "Use sam build --use-container to package the application in a build container.",
+                "Use sam logs --tail to follow logs from an existing Lambda function.",
+                "Use sam deploy --guided to publish the application through a guided deployment."
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "The sam local invoke command runs a Lambda function locally, using a container and supplied event, so developers can test handler behavior without deploying resources to AWS.",
+              "explanation": "sam local invoke executes a Lambda handler locally in a container using the supplied test event, giving developers quick feedback without publishing resources to AWS. sam build --use-container only builds and packages the application, so it does not validate handler behavior.",
               "optionReasons": [
-                "Correct: sam local invoke runs the handler locally in a container using the supplied test event.",
-                "Wrong: sam build --use-container packages and builds the application but does not execute the handler.",
-                "Wrong: sam logs --tail retrieves logs for deployed functions rather than running local test code.",
-                "Wrong: sam deploy --guided publishes the application through guided deployment instead of testing it locally."
+                "Correct: sam local invoke runs the handler in a container with a test event, supporting local validation without publishing AWS resources.",
+                "Wrong: sam build --use-container builds and packages the application in a container; it does not execute the Lambda handler.",
+                "Wrong: sam logs --tail follows log output for an existing function; it does not run the handler or provide local invocation.",
+                "Wrong: sam deploy --guided publishes the application through guided deployment rather than performing a local handler test."
               ]
             },
             {
@@ -2175,21 +2162,21 @@
               ]
             },
             {
-              "prompt": "A development team wants each commit to trigger its hosted pytest suite before changes are merged. Which AWS service should run the tests in a managed build environment?",
+              "prompt": "A platform team needs every commit to run a hosted pytest suite before changes can be merged. Which AWS service should execute the tests in a managed build environment as part of the delivery workflow?",
               "options": [
-                "AWS CodeBuild",
-                "AWS CodePipeline",
-                "AWS X-Ray",
-                "AWS CodeDeploy"
+                "Use AWS CodeBuild for the tests",
+                "Use AWS CodePipeline to execute them",
+                "Use AWS X-Ray to run the suite",
+                "Use AWS CodeDeploy to validate commits"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "AWS CodeBuild provides managed build environments that compile source code and run test suites on demand or for each commit. AWS CodePipeline coordinates pipeline stages but does not execute the test code itself.",
+              "explanation": "AWS CodeBuild provides managed build environments that can run pytest on demand or when each commit triggers a build. AWS CodePipeline coordinates workflow stages and source actions, but it does not execute the test code itself.",
               "optionReasons": [
-                "Correct: AWS CodeBuild runs test suites in managed build environments, including commits that trigger builds.",
-                "Wrong: AWS CodePipeline orchestrates pipeline stages and source actions but does not execute test suites.",
-                "Wrong: AWS X-Ray traces requests and service calls for analysis rather than running application tests.",
-                "Wrong: AWS CodeDeploy deploys artifacts to compute targets and does not execute a hosted pytest suite."
+                "Correct: AWS CodeBuild runs pytest in managed build environments, supporting on-demand builds and builds triggered by each commit.",
+                "Wrong: AWS CodePipeline coordinates pipeline stages and source actions, but it does not execute the hosted test suite.",
+                "Wrong: AWS X-Ray analyzes traces and service calls, so it does not provide the managed environment that runs pytest.",
+                "Wrong: AWS CodeDeploy deploys application artifacts to compute targets and does not run a hosted pytest suite for commits."
               ]
             },
             {
@@ -2370,7 +2357,7 @@
           "content": "**What this is and why it matters:** Deployment-testing questions ask how a known-good version reaches an environment and how the pipeline proves it works before traffic moves. The exam rewards candidates who treat versions, environments, and templates as one system.\\n\\n**Decision rules a candidate must hold:**\\n- **Test events:** Lambda test events are JSON payloads saved in the console or supplied by sam local invoke; the shape must match the real trigger (S3 notification, API Gateway proxy, SQS record batch). Event patterns in EventBridge route by content, they do not execute tests.\\n- **Approved versions:** Lambda aliases are the pointer a test stage invokes - code updates move the alias only after tests pass. ECR image tags pin container versions; Amplify branches map to environments; ECS services pin a task definition revision. The pattern is always the same: immutable version plus a movable pointer.\\n- **Environments from templates:** one SAM or CloudFormation template deploys to many environments by overriding parameters (stack name, stage, instance size) per environment - separate template copies per environment drift and are an exam trap.\\n- **Per-service environments:** API Gateway differentiates environments with stages (and stage variables for backend selection); ECS with services and task definition revisions; Lambda with aliases; Amplify with branches.\\n- **Amazon Q Developer:** generates unit tests from existing code to seed coverage - it writes candidate tests, a human still reviews them.\\n- **Automation:** a deployment test runs after the artifact is built and before the traffic shift; it invokes the pinned version with representative test events and gates promotion.\\n\\n**Worked example:** A pipeline builds a SAM app, deploys the staging stack with staging parameters, and leaves the Lambda alias pointing at the previous version. A test stage invokes the alias with saved test events (API Gateway proxy JSON, S3 notification) and runs Q-generated unit tests in CodeBuild. Only on success does the deploy stage move the alias to the new version, and the production stack consumes the same template with production parameter values.\\n\\n**Exam traps:**\\n- Pointing the test stage at $LATEST instead of an alias.\\n- Creating a second copy of the template per environment.\\n- Assuming EventBridge event patterns run tests.\\n- Using mutable image tags like latest as the approved version.",
           "questions": [
             {
-              "prompt": "A developer is validating a new Lambda handler before release. The JSON payload is saved in the Lambda console so the function can be invoked repeatedly with data shaped like a production event. What is this saved artifact called?",
+              "prompt": "A developer is preparing a Lambda release and repeatedly invokes the handler from the console using JSON that matches a production event. Under the console’s event testing workflow, what is the reusable saved input called?",
               "options": [
                 "A dead-letter queue",
                 "An EventBridge event pattern",
@@ -2379,12 +2366,12 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "A test event is a saved JSON payload used to invoke a Lambda function from the console. It represents the event shape expected by the handler. A dead-letter queue instead receives records from failed asynchronous invocations.",
+              "explanation": "A saved test event is reusable JSON data entered in the Lambda console to invoke a function with a production-like event shape. A dead-letter queue is not that artifact; it receives failed asynchronous invocation records for troubleshooting or redrive.",
               "optionReasons": [
-                "Wrong: a saved test event is JSON data used for console invocations of a Lambda function.",
-                "Wrong: a dead-letter queue stores failed invocation records for later investigation or redrive.",
-                "Wrong: an EventBridge event pattern filters incoming events and does not serve as a test payload.",
-                "Correct: a resource policy governs access permissions and does not contain event data for testing."
+                "Wrong: A saved test event stores JSON input in the Lambda console for invoking handlers with a production-like payload.",
+                "Wrong: A dead-letter queue receives failed asynchronous invocation records for troubleshooting or redrive, not test input.",
+                "Wrong: An EventBridge event pattern filters events for routing; it does not store input for Lambda test invocations.",
+                "Correct: A Lambda resource policy defines access permissions, not JSON data used to test handler invocations."
               ]
             },
             {
@@ -2964,7 +2951,7 @@
               ]
             },
             {
-              "prompt": "After a release, a developer must identify every Lambda invocation on Tuesday that ran longer than 5 seconds. Reviewing logs one stream at a time is impractical, so the team needs a queryable way to filter historical execution records.",
+              "prompt": "After a production release, a developer must identify every AWS Lambda invocation on Tuesday that ran longer than 5 seconds. Because log streams contain many entries, the team needs a queryable method to filter historical execution records before deciding whether the release caused a performance regression.",
               "options": [
                 "AWS CloudTrail event history",
                 "The CloudWatch console log tail",
@@ -2973,11 +2960,11 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "CloudWatch Logs Insights queries log events across a selected time range and can filter duration fields. This finds all matching invocations without manually scanning each log stream.",
+              "explanation": "CloudWatch Logs Insights queries log events across a selected time range and can filter Lambda duration fields, making it suitable for finding all matching invocations. CloudTrail records API activity, log tail focuses on viewing streams, and X-Ray maps traced services rather than providing a complete duration query.",
               "optionReasons": [
                 "Wrong: CloudTrail event history records AWS API activity and does not provide Lambda execution-duration records.",
                 "Wrong: The CloudWatch log tail presents a live stream for viewing, not a historical cross-stream duration query.",
-                "Wrong: The X-Ray service map summarizes traced services and their relationships rather than every invocation duration.",
+                "Wrong: The X-Ray service map summarizes traced services and relationships rather than every invocation duration.",
                 "Correct: CloudWatch Logs Insights filters and aggregates historical log events, including Lambda duration fields."
               ]
             },
@@ -3231,21 +3218,21 @@
           "content": "**What this is and why it matters:** Observability questions test whether you can choose the right signal for the question asked. Logs answer 'what happened', metrics answer 'how much and how often', traces answer 'where did the time go' - and the right instrumentation is what makes the later root-cause question answerable at all.\\n\\n**Decision rules a candidate must hold:**\\n- **Three signals:** logs are event records; metrics are numeric time series; traces are request paths through services. Observability is the practice of combining them so system state can be inferred, not a specific product. Monitoring watches known indicators; observability explains unknown failures.\\n- **Logging strategy:** choose a level deliberately (info in production, debug enabled temporarily on demand), include context fields (request ID, user, action), and never log secrets. Structured logging writes JSON with named fields, which is what makes later queries possible; prose lines are write-only.\\n- **Custom metrics:** code publishes domain counters with PutMetricData (namespace plus metric name and unit), or uses the embedded metric format to have CloudWatch extract metrics from log lines at volume. Dashboards and alarms consume these metrics.\\n- **Tracing:** X-Ray SDK instrumentation produces segments; subsegments decompose a service's work; annotations are indexed and searchable (find all traces for user 123), metadata is stored but not searchable. Trace context propagates across async hops when the code carries the trace header - SQS message attributes, for example. Sampling rules control how much traffic is traced per service.\\n- **Alerting:** alarms on metrics (including service quota metrics) with SNS actions notify people and chat channels; EventBridge rules on service state changes (pipeline executions, deploy completions) drive EventBridge targets; the alarm or rule is the trigger, SNS or an EventBridge target is the delivery.\\n- **Health checks:** load balancer target groups probe a configurable path at an interval; a health check grace period lets a service warm up before checks count against it - removing checks entirely trades correctness for false health.\\n- **Correlation:** a request ID generated at the edge, written into every structured log line and attached as a trace annotation, is what turns 'the system is slow' into 'this request, in this service'.\\n\\n**Worked example:** API Gateway passes a request ID to Lambda; the function logs JSON lines carrying that ID, adds an annotation with the customer ID to its X-Ray subsegment, and emits an OrderProcessed metric with PutMetricData. An alarm on the error metric publishes to SNS for chat delivery; an EventBridge rule announces pipeline state changes to the same channel; the ALB target group probes /health with a grace period so warming instances are not killed.\\n\\n**Exam traps:**\\n- Treating metadata (unsearchable) as the way to find traces by value.\\n- Expecting trace context to cross async hops with no code change.\\n- Choosing a static threshold where the question describes anomaly-based detection.\\n- Raising log verbosity permanently instead of enabling debug on demand.\\n- Believing health checks should be disabled to stabilize a deployment.",
           "questions": [
             {
-              "prompt": "A team is instrumenting a distributed application and must choose appropriate telemetry for troubleshooting. Which statement best distinguishes logs, metrics, and traces?",
+              "prompt": "A support engineer is diagnosing a distributed application that spans multiple services. The team needs to determine whether latency increased, identify an individual failure event, and follow a request across service boundaries. Which telemetry types best serve these purposes?",
               "options": [
-                "Metrics capture measurements, logs capture events, and traces capture request paths",
-                "Observability requires collecting the largest possible volume of telemetry",
+                "Metrics capture measurements, logs record events, and traces follow request paths",
+                "Useful observability requires collecting the greatest possible volume of telemetry",
                 "Logs, metrics, and traces are interchangeable names for CloudWatch data",
                 "Metrics are sampled logs, while traces are aggregates of metric values"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "These signals answer different questions: metrics show how much, logs show what happened, and traces show where time went within a request. Selecting the appropriate signal type improves troubleshooting and telemetry correlation.",
+              "explanation": "The three signals answer different diagnostic questions: metrics quantify system behavior, logs record discrete events, and traces show how a request moves through services. Choosing each based on need supports correlation and effective troubleshooting.",
               "optionReasons": [
-                "Correct: Metrics quantify measurements, logs record events, and traces follow paths through a request.",
-                "Wrong: Observability depends on useful correlated signals rather than collecting data indiscriminately.",
-                "Wrong: Logs, metrics, and traces are distinct CloudWatch data types with different purposes.",
-                "Wrong: Metrics originate from instruments, while traces represent request paths rather than metric aggregates."
+                "Correct: Metrics quantify system behavior, logs record discrete events, and traces follow requests across service boundaries.",
+                "Wrong: Useful observability depends on relevant, correlated signals rather than maximizing the amount of telemetry collected.",
+                "Wrong: Logs, metrics, and traces are distinct CloudWatch data types used for different diagnostic purposes.",
+                "Wrong: Metrics come from measurements, while traces represent request paths and are not aggregates of metric values."
               ]
             },
             {
@@ -3321,99 +3308,94 @@
               ]
             },
             {
-              "prompt": "Code must publish a QueueDepth metric every minute. Which call does it make?",
+              "prompt": "A production worker must publish its QueueDepth metric to CloudWatch every minute, and the team wants to use the AWS SDK rather than the CLI. Which API call should the worker make, and what argument must identify the metric?",
               "options": [
-                "PutMetricData with the QueueDepth metric name",
-                "PutLogEvents with a metric-shaped payload",
-                "PutMetricFilter on the log group",
-                "Update the dashboard widget through the CloudWatch API"
+                "Call PutMetricData with QueueDepth as the metric name",
+                "Call PutLogEvents with a metric-shaped QueueDepth payload",
+                "Call PutMetricFilter and create a QueueDepth filter",
+                "Update a dashboard widget labeled QueueDepth metrics"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "PutMetricData is the API that accepts application-published metrics with a namespace, name, value, and unit.",
+              "explanation": "PutMetricData is the CloudWatch API for publishing application metrics, including a namespace, metric name, value, and unit. PutLogEvents only submits log records, while PutMetricFilter derives metrics from existing logs. Dashboard widgets present data and do not accept metric values.",
               "optionReasons": [
-                "Correct: PutMetricData publishes application metrics into CloudWatch.",
-                "Wrong: PutLogEvents writes log events, publishing no metric.",
-                "Wrong: metric filters run on logs; the code emits a direct metric.",
-                "Wrong: dashboards visualize metrics; they are not an ingestion API."
-              ],
-              "source": "AWS docs - PutMetricData"
+                "Correct: PutMetricData publishes application metrics to CloudWatch and accepts the QueueDepth name, value, and other required fields.",
+                "Wrong: PutLogEvents ingests log event records; it does not publish a CloudWatch metric or interpret a metric-shaped payload.",
+                "Wrong: PutMetricFilter creates a filter that derives metrics from log data, rather than receiving the directly published value.",
+                "Wrong: Updating a dashboard widget changes the visualization; it does not send the QueueDepth value to CloudWatch."
+              ]
             },
             {
-              "prompt": "Which AWS service collects traces by default from SDK-instrumented applications?",
+              "prompt": "A team is instrumenting a Node.js application with the AWS X-Ray SDK and wants the service to receive trace segments without building a custom trace pipeline. Which AWS service is the default destination for those SDK-generated traces?",
               "options": [
-                "Amazon Managed Grafana",
-                "AWS X-Ray",
-                "Amazon CloudWatch Synthetics",
-                "AWS CloudTrail"
+                "Amazon Managed Grafana for trace visualization and dashboards",
+                "AWS X-Ray service for collecting SDK trace segments",
+                "Amazon CloudWatch Synthetics for scheduled endpoint checks",
+                "AWS CloudTrail service for recording management API activity"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "The X-Ray SDK sends segment documents to X-Ray; the other services serve different purposes entirely.",
+              "explanation": "AWS X-Ray receives segment documents from applications instrumented with the X-Ray SDK, providing the default trace collection path. Amazon Managed Grafana visualizes data, CloudWatch Synthetics runs tests, and CloudTrail records API events rather than application trace segments.",
               "optionReasons": [
-                "Wrong: Grafana visualizes data; it collects no traces.",
-                "Correct: X-Ray is the tracing service the SDKs report to.",
-                "Wrong: Synthetics runs canary scripts against endpoints.",
-                "Wrong: CloudTrail records management and data API events."
-              ],
-              "source": "AWS docs - AWS X-Ray"
+                "Wrong: AWS X-Ray receives trace segments from applications instrumented with the X-Ray SDK and processes that trace data.",
+                "Correct: Amazon Managed Grafana provides dashboards and visualization for telemetry, but it is not the SDK's trace collection service.",
+                "Wrong: Amazon CloudWatch Synthetics runs configurable canary tests against endpoints rather than collecting SDK trace segments.",
+                "Wrong: AWS CloudTrail records API and management events for auditing; it does not receive application trace segments from the SDK."
+              ]
             },
             {
-              "prompt": "A request crosses Lambda, SQS, and DynamoDB. What carries the trace context across the async hop?",
+              "prompt": "A distributed application handles an order in Lambda, places it on SQS, and processes it in another Lambda that updates DynamoDB. The team must preserve one trace across the asynchronous boundary. What should carry the trace context from the producer to the consumer?",
               "options": [
-                "CloudWatch Logs correlation without code changes",
-                "The trace header embedded in the message",
-                "The execution role's trace policy",
-                "A shared X-Ray segment document on S3"
+                "CloudWatch Logs correlation IDs without code changes",
+                "The trace header embedded as an SQS message attribute",
+                "The execution role's configured X-Ray tracing policy",
+                "A shared X-Ray segment document stored in an Amazon S3 bucket"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Async hops need the trace header carried in the message (for example as an SQS message attribute) so the consuming function continues one trace.",
+              "explanation": "For an asynchronous SQS hop, the producer includes the trace header in the message, commonly as an SQS message attribute, so the consumer can continue the trace. Logs do not propagate context automatically, IAM roles govern permissions, and S3 storage does not carry trace links.",
               "optionReasons": [
-                "Wrong: log correlation is not automatic across independent services.",
-                "Correct: the header travels in the message and stitches the trace together.",
-                "Wrong: roles grant permissions; they carry no trace context.",
-                "Wrong: X-Ray stores trace data server-side, not in shared S3 documents."
-              ],
-              "source": "AWS docs - X-Ray SDK trace header propagation"
+                "Wrong: The trace header travels with the message, allowing the SQS consumer to link its work to the producer's existing trace.",
+                "Correct: CloudWatch Logs correlation can group related log entries, but it does not automatically carry trace context across services.",
+                "Wrong: The execution role controls AWS permissions and related tracing configuration; it does not contain or transport trace context.",
+                "Wrong: X-Ray stores trace data in its own service, while a shared S3 segment document does not propagate context through SQS."
+              ]
             },
             {
-              "prompt": "Which logging strategy best balances debuggability and cost in production?",
+              "prompt": "A production application generates routine operational events, but engineers need detailed diagnostic data during selected investigations. The team wants to control log volume and storage costs without losing useful context. Which logging strategy best balances debuggability and cost in production?",
               "options": [
-                "Debug level enabled across every environment",
-                "Info in production; debug on demand",
-                "Error-only logs with no context fields",
-                "Warn level for every code path"
+                "Enable debug-level logging continuously in every environment",
+                "Use Info in production; enable debug on demand",
+                "Log errors only and omit context fields",
+                "Record Warn on every code path"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Info keeps routine volume manageable while targeted debug sessions add detail exactly when an investigation needs it.",
+              "explanation": "Info in production provides routine operational context without the volume of continuous debug logging. Enabling debug on demand adds detail during an investigation. The leading alternative, continuous debug logging in every environment, increases cost and can obscure useful signals, making it less suitable for production.",
               "optionReasons": [
-                "Wrong: permanent debug floods storage and drowns signal in noise.",
-                "Correct: baseline info plus on-demand debug balances detail and volume.",
-                "Wrong: errors without context cannot be traced to a cause.",
-                "Wrong: warn everywhere degrades the meaning of real warnings."
-              ],
-              "source": "AWS docs - Lambda logging best practices"
+                "Wrong: Continuous debug logging in every environment raises log volume and costs, while obscuring useful production signals.",
+                "Correct: Info in production limits routine volume, and enabling debug on demand adds detail when an investigation requires it.",
+                "Wrong: Error-only logs omit context fields, making incidents harder to investigate and less useful for tracing causes.",
+                "Wrong: Warn on every path reduces the severity of meaningful warnings and adds noise without useful diagnostic detail."
+              ]
             },
             {
-              "prompt": "A deployment rolls back because targets are unhealthy during the first minute while the app warms up. Which change is most appropriate?",
+              "prompt": "A newly deployed service is rolling back because its load balancer targets are reported unhealthy during the first minute while the application initializes. The team needs to preserve readiness monitoring after startup rather than remove health checks or weaken traffic routing. What change is most appropriate?",
               "options": [
-                "Disable the health check entirely",
+                "Disable the service health check completely",
                 "Set a health check grace period on the service",
-                "Reduce the healthy threshold count to 1",
+                "Reduce the healthy threshold count to one",
                 "Replace the ALB with a Network Load Balancer and TCP checks"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A grace period allows warm-up time before checks count against the task, preserving real failure detection afterwards.",
+              "explanation": "A health check grace period lets targets initialize before health failures affect the deployment, while checks remain active afterward. Disabling the health check would allow traffic to reach genuinely unhealthy targets, so it does not address warm-up safely.",
               "optionReasons": [
-                "Wrong: disabling checks routes traffic to genuinely broken targets.",
-                "Correct: the grace period absorbs warm-up without hiding later failures.",
-                "Wrong: a lower threshold makes false failures more likely, not less.",
-                "Wrong: swapping to TCP checks verifies the port only, not readiness."
-              ],
-              "source": "AWS docs - ECS health check grace period"
+                "Wrong: Disabling health checks permits traffic to reach unhealthy targets and removes a useful readiness safeguard during deployment.",
+                "Correct: A grace period accommodates application warm-up while preserving health monitoring and failure detection after initialization.",
+                "Wrong: Reducing the healthy threshold to one can declare the service healthy prematurely and does not account for startup time.",
+                "Wrong: An NLB with TCP checks verifies listener reachability rather than application readiness, so it does not solve warm-up."
+              ]
             },
             {
               "prompt": "A support engineer is investigating a production 502 spike and must identify the single request that triggered it. Logs come from several services. Which approach best isolates the failing request without downloading every log stream for review?",

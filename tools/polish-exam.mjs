@@ -352,8 +352,22 @@ const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 // snapshot it now so a later pass can still tell what the original said.
 const baselinePath = BASELINE_ARG
   ? (path.isAbsolute(BASELINE_ARG) ? BASELINE_ARG : path.join(process.cwd(), BASELINE_ARG))
-  : path.join(path.dirname(path.dirname(FILE)), 'incoming', 'work', 'baselines', path.basename(FILE) + '.baseline.json');
+  : path.join(process.cwd(), 'incoming', 'work', 'baselines', path.basename(FILE) + '.baseline.json');
 let baseline = null;
+// The pristine copy: the file as it was BEFORE any polish. The per-run
+// baseline can itself contain a broken question from an earlier run, and the
+// repair must never restore from a broken source.
+const pristinePath = path.join(process.cwd(), 'incoming', 'work', 'baselines', path.basename(FILE) + '.pristine.json');
+let pristine = null;
+if (fs.existsSync(pristinePath)) {
+  try { pristine = JSON.parse(fs.readFileSync(pristinePath, 'utf8')); } catch { pristine = null; }
+} else {
+  try {
+    fs.mkdirSync(path.dirname(pristinePath), { recursive: true });
+    fs.copyFileSync(FILE, pristinePath);
+    pristine = JSON.parse(fs.readFileSync(pristinePath, 'utf8'));
+  } catch { /* not fatal */ }
+}
 if (fs.existsSync(baselinePath)) {
   try { baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')); } catch { baseline = null; }
 }
@@ -449,7 +463,7 @@ if (!DRY) {
   if (dupes.length) {
     // Repair rather than just report: a question with two identical options is
     // broken, so it goes back to the baseline wording.
-    const fixed = repairDuplicates(def, baseline);
+    const fixed = repairDuplicates(def, pristine || baseline);
     if (fixed) {
       console.log(`   repaired ${fixed} question(s) with duplicated options from the baseline`);
       fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\\n`, 'utf8');
