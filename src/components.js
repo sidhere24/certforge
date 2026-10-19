@@ -95,6 +95,46 @@ export function focusTimer(todayMinutes = 0) {
 }
 
 // ---- FIX 1: Quiz palette (question grid) ----
+// A quiz form that shows one question at a time.
+//
+// The same markup serves the lesson check, the practice drill and the timed
+// mock exam. The questions are all in the form (so the answer keys post
+// exactly as before); the script shows one at a time, with a palette, a
+// review screen before submitting, and a timer when the exam is timed.
+export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null }) {
+  const items = questions.map((q, i) => `
+          <fieldset class="question" data-question="${q.id}" data-question-index="${i}" id="q${i}">
+            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${flagButton(q.id, false)}</legend>
+            <div class="options">
+              ${q.options.map((opt, oi) => `
+                <label class="option">
+                  <input type="radio" name="q${q.id}" value="${oi}" required aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <span class="option-key">${String.fromCharCode(65 + oi)}</span>
+                  <span>${escapeHtml(opt)}</span>
+                </label>`).join('\n')}
+            </div>
+          </fieldset>`).join('\n');
+
+  return `
+      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1">
+        ${hidden}
+        <div class="quiz-stage" id="qStage">
+        ${items}
+        </div>
+        <div class="quiz-nav-row">
+          <button type="button" class="btn btn-ghost" id="qPrev">← Previous</button>
+          <span class="muted small quiz-position" id="qPosition">Question 1 of ${questions.length}</span>
+          <button type="button" class="btn btn-primary" id="qNext">Next →</button>
+          <button type="submit" class="btn btn-primary" id="qSubmit" hidden>${escapeHtml(submitLabel)}</button>
+        </div>
+      </form>
+      <div class="panel quiz-review" id="quizReview" hidden>
+        <h2>Before you submit</h2>
+        <p class="muted" id="quizReviewText"></p>
+        <div class="quiz-palette" id="quizReviewPalette"></div>
+      </div>`;
+}
+
 export function quizPalette(questions, flagged = new Set()) {
   const cells = questions.map((q, i) => {
     const isFlagged = flagged.has(q.id);

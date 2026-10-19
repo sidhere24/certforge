@@ -544,6 +544,20 @@ function setupQuizTimer() {
       clearInterval(interval);
       timer.textContent = '00:00';
       timer.classList.add('is-warning');
+      // The time is up: submit what the learner has. A mock exam that does
+      // not end on time teaches the wrong lesson about exam-day timing.
+      const form = document.getElementById('quizForm');
+      if (form && form.dataset.autosubmit === '1') {
+        const left = form.querySelectorAll('.question').length - form.querySelectorAll('.question input[type="radio"]:checked').length;
+        if (left > 0) {
+          const text = document.getElementById('quizReviewText');
+          if (text) text.textContent = `Time is up. ${left} question${left === 1 ? '' : 's'} unanswered - they will be marked wrong.`;
+          const review = document.getElementById('quizReview');
+          if (review) review.hidden = false;
+          return;
+        }
+        form.submit();
+      }
       return;
     }
     const m = String(Math.floor(remaining / 60)).padStart(2, '0');

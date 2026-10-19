@@ -15,6 +15,7 @@ import {
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
+import { singleQuizForm } from '../components.js';
 
 const SIZES = [10, 20, 40];
 const DEFAULT_SIZE = 20;
@@ -144,25 +145,13 @@ export function registerPracticeRoutes(router) {
         </div>
       </div>
       ${recent.length ? `<p class="muted small">Recent: ${recent.map((a) => `${a.score}/${a.total}`).join(' · ')}</p>` : ''}
-      <form method="post" action="/practice/${encodeURIComponent(exam.id)}" class="quiz-form">
-        <input type="hidden" name="session" value="${session.id}">
-        ${questions.map((q, i) => `
-          <fieldset class="question" data-question="${q.id}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
-            <div class="options">
-              ${q.options.map((opt, oi) => `
-                <label class="option">
-                  <input type="radio" name="q${q.id}" value="${oi}" required>
-                  <span class="option-key">${String.fromCharCode(65 + oi)}</span>
-                  <span>${escapeHtml(opt)}</span>
-                </label>`).join('\n')}
-            </div>
-          </fieldset>`).join('\n')}
-        <div class="quiz-actions">
-          <button class="btn btn-primary" type="submit">Submit answers</button>
-          <a class="btn btn-ghost" href="/practice">Leave</a>
-        </div>
-      </form>`;
+      ${singleQuizForm({
+        action: `/practice/${encodeURIComponent(exam.id)}`,
+        questions,
+        hidden: `<input type="hidden" name="session" value="${session.id}">`,
+        submitLabel: 'Submit answers',
+      })}
+      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>`;
 
     sendHtml(res, layout({ title: `Practice: ${exam.id}`, user, active: 'examsim', content }));
   });

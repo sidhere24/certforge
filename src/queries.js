@@ -755,6 +755,29 @@ export function weakestDomains(userId, courseId, n = 3) {
 // Every question belonging to an exam, reached through its course(s). A course
 // carries the exam in `exam_id`, and one course (the multi-track suite) carries
 // 'ALL', so an exam's pool is exactly the questions of the courses that name it.
+// The blueprint: the domains of an exam and the weight each one carries in
+// the real exam. The vendors publish these, and without them a practice draw
+// is a random sample of the bank rather than a rehearsal of the exam.
+//
+// A weight may be a range ("20-25%"), because that is how Microsoft and
+// Google publish it; the middle of the range is used.
+export function examBlueprint(examId) {
+  if (!examId) return [];
+  const rows = all('SELECT id, label, weight, sections FROM exam_domains WHERE exam_id = ? ORDER BY position, id', examId);
+  const out = [];
+  for (const r of rows) {
+    if (!r.weight) continue;
+    const m = String(r.weight).match(/(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?/);
+    if (!m) continue;
+    const lo = Number(m[1]);
+    const hi = m[2] ? Number(m[2]) : lo;
+    const share = (lo + hi) / 2 / 100;
+    if (!share) continue;
+    out.push({ label: r.label, share, sections: JSON.parse(r.sections || '[]') });
+  }
+  return out;
+}
+
 export function examPool(examId) {
   return all(
     `SELECT q.id, q.difficulty
@@ -851,14 +874,72 @@ export function drawPracticeQuestions(userId, examId, total) {
   const ids = [];
   const taken = new Set();
   const mix = { easy: 0, medium: 0, hard: 0, toppedUp: 0 };
+  const byDomain = {};
 
-  for (const tier of ['easy', 'medium', 'hard']) {
-    for (const row of orderTier(tiers[tier])) {
-      if (mix[tier] >= wanted[tier]) break;
-      if (taken.has(row.id)) continue;
-      taken.add(row.id);
-      ids.push(row.id);
-      mix[tier] += 1;
+  // The blueprint first. A practice set that follows the vendor's own weights
+  // is a rehearsal of the exam; a set drawn evenly from the bank is not. The
+  // weights are the exam's, so the set has the same shape as the real thing.
+  const blueprint = examBlueprint(examId);
+  if (blueprint.length) {
+    const poolRows = all(
+      `SELECT q.id, q.difficulty, l.source_key
+         FROM questions q
+         JOIN lessons l ON l.id = q.lesson_id
+         JOIN modules m ON m.id = l.module_id
+         JOIN courses c ON c.id = m.course_id
+        WHERE c.exam_id = ?`,
+      examId,
+    );
+    const byKey = new Map();
+    for (const r of poolRows) {
+      if (!r.source_key) continue;
+      if (!byKey.has(r.source_key)) byKey.set(r.source_key, []);
+      byKey.get(r.source_key).push(r);
+    }
+    // The slots each domain gets, from the vendor's weights.
+    const slots = blueprint.map((d) => ({
+      ...d,
+      rows: d.sections.flatMap((s) => byKey.get(s) || []),
+      want: Math.max(1, Math.round(n * d.share)),
+    }));
+    const allocated = slots.reduce((a, s) => a + s.want, 0);
+    // Trim or extend so the slots add up to the size of the set.
+    let over = allocated - n;
+    for (const s of slots) {
+      if (over <= 0) break;
+      const cut = Math.min(over, s.want - 1);
+      s.want -= cut;
+      over -= cut;
+    }
+    if (over > 0) for (const s of slots) { s.want += 1; over -= 1; if (over <= 0) break; }
+
+    for (const s of slots) {
+      const t = relativeTiers(s.rows);
+      const local = splitCounts(s.want);
+      let got = 0;
+      for (const tier of ['easy', 'medium', 'hard']) {
+        for (const row of orderTier(t[tier])) {
+          if (got >= local[tier]) break;
+          if (taken.has(row.id)) continue;
+          taken.add(row.id);
+          ids.push(row.id);
+          mix[tier] += 1;
+          got += 1;
+        }
+      }
+      byDomain[s.label] = got;
+    }
+  }
+
+  if (!ids.length) {
+    for (const tier of ['easy', 'medium', 'hard']) {
+      for (const row of orderTier(tiers[tier])) {
+        if (mix[tier] >= wanted[tier]) break;
+        if (taken.has(row.id)) continue;
+        taken.add(row.id);
+        ids.push(row.id);
+        mix[tier] += 1;
+      }
     }
   }
 
@@ -872,7 +953,7 @@ export function drawPracticeQuestions(userId, examId, total) {
     }
   }
 
-  return { ids, mix, poolSize: pool.length };
+  return { ids, mix, poolSize: pool.length, byDomain };
 }
 
 // The questions of a stored session, in draw order, with the same parsing the
