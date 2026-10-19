@@ -16,6 +16,18 @@ const readJson = (name, fallback) => {
 export const THEMES = readJson('THEME_PRESETS', [
   { id: 'studio-light', name: 'Studio', badge: 'Default Light', desc: '', swatches: ['#f8f7f4', '#ffffff', '#4338ca', '#1b1d1a'] },
 ]);
+
+// The six design directions the user chooses between on their profile. These
+// are whole designs - surface, ink, accent, radius, type stack - ported from
+// the preview pages, not colour swaps of one fixed layout.
+export const DESIGNS = readJson('DESIGN_PRESETS', [
+  { id: 'studio', name: 'Studio', tagline: 'The house default.', watchOut: '', swatches: ['#f8f7f4', '#ffffff', '#4338ca'] },
+]);
+export const DESIGN_IDS = new Set(DESIGNS.map((d) => d.id));
+export const DEFAULT_DESIGN = 'studio';
+export function normalizeDesign(id) { return DESIGN_IDS.has(id) ? id : DEFAULT_DESIGN; }
+export function designs() { return DESIGNS; }
+
 export const ACCENTS = readJson('ACCENT_PRESETS', [
   { id: 'default', label: 'Theme Default', color: 'var(--accent)' },
 ]);

@@ -7,7 +7,7 @@ import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
   generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo,
 } from '../queries.js';
-import { accents, avatars, avatarHtml, themes, DEFAULT_THEME } from '../appearance.js';
+import { accents, avatars, avatarHtml, designs, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, flashBlock, layout, pageHeader, assetVersion } from '../views.js';
 
@@ -25,7 +25,25 @@ export function registerStudyRoutes(router) {
 
     // Six design directions: five layouts plus the Studio default. These are real
     // design choices — palette, corner radius, reading voice — not colour swaps
-    // of one fixed design.
+    // of one fixed design. The user picks one; the choice is saved on their
+    // profile and applied to every page.
+    const renderDesignCard = (d) => {
+      const swatches = (d.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
+      return `<label class="design-card${prefs.design === d.id ? ' is-selected' : ''}">
+        <input type="radio" name="design" value="${escapeHtml(d.id)}" ${prefs.design === d.id ? 'checked' : ''}>
+        <span class="design-shot" aria-hidden="true">
+          <iframe src="/assets/designs/preview-${escapeHtml(d.id)}.html" loading="lazy" tabindex="-1" title="${escapeHtml(d.name)} preview"></iframe>
+        </span>
+        <span class="design-meta">
+          <span class="design-name">${escapeHtml(d.name)}</span>
+          <span class="design-tag">${escapeHtml(d.tagline || '')}</span>
+          ${d.watchOut ? `<span class="design-watch">Watch out: ${escapeHtml(d.watchOut)}</span>` : ''}
+          <span class="swatches">${swatches}</span>
+        </span>
+      </label>`;
+    };
+    const designCards = designs().map(renderDesignCard).join('\n');
+
     const renderThemeCard = (t) => {
       const swatches = (t.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
       return `<div class="skin-option${prefs.theme === t.id ? ' is-selected' : ''}">
@@ -80,8 +98,14 @@ export function registerStudyRoutes(router) {
         </section>
 
         <section class="panel">
+          <h2>Design</h2>
+          <p class="muted small">Six directions, each drawn as a complete design - not a colour swap. Pick one; it is saved to your account and applied on every device.</p>
+          <div class="design-grid">${designCards}</div>
+        </section>
+
+        <section class="panel">
           <h2>Theme</h2>
-          <p class="muted small">Six design directions. Studio is the default; the other five change layout, corners and reading voice too, not just colour. Your pick is saved to your account and applied on every device.</p>
+          <p class="muted small">The colour theme inside your design. Studio is the default; the rest are colour variants of it.</p>
           <div class="skin-grid">${themeCards}</div>
           ${legacyThemeCards ? `<details class="more-themes"><summary>More colour themes</summary><div class="skin-grid">${legacyThemeCards}</div></details>` : ''}
           <h2 style="margin-top:1rem">Accent</h2>
@@ -209,6 +233,7 @@ export function registerStudyRoutes(router) {
     const themeIds = new Set(themes().map((t) => t.id));
     const accentIds = new Set(accents().map((a) => a.id));
     const avatarIds = new Set(avatars().map((a) => a.id));
+    const designIds = new Set(designs().map((d) => d.id));
 
     let target = Math.round(Number(body.target_days) || 7);
     target = Math.max(1, Math.min(120, target));
@@ -219,6 +244,7 @@ export function registerStudyRoutes(router) {
       theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
       accent: accentIds.has(body.accent) ? body.accent : 'default',
       avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
+      design: designIds.has(body.design) ? body.design : DEFAULT_DESIGN,
       target_days: target,
       exam_date: examDate,
       auto_complete: body.auto_complete ? 1 : 0,

@@ -4,7 +4,7 @@ import { escapeHtml } from './util.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avatarHtml, normalizeAccent, normalizeTheme, themeColor } from './appearance.js';
+import { avatarHtml, normalizeAccent, normalizeDesign, normalizeTheme, themeColor } from './appearance.js';
 
 // --- icons ------------------------------------------------------------------
 // Inline lucide-style paths, no icon font and no CDN. One stroke weight (1.7)
@@ -23,9 +23,14 @@ const ICON = {
 };
 
 
+// The design's own stylesheet, loaded after the app's so it wins.
+export function designSheet(id) {
+  const d = normalizeDesign(id);
+  if (d === 'studio') return '';
+  return `<link rel="stylesheet" href="/assets/designs/${escapeHtml(d)}.css?v=${assetVersion()}">`;
+}
+
 // The version stamp for static assets. It changes whenever the file changes, so
-// a browser that cached the old app.js is forced to fetch the new one instead
-// of running yesterday's code against today's page.
 let assetVersionCache = null;
 export function assetVersion() {
   if (assetVersionCache) return assetVersionCache;
@@ -117,6 +122,10 @@ function seoHead(title, meta) {
 export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {} }) {
   const theme = normalizeTheme(user?.theme);
   const accent = normalizeAccent(user?.accent);
+  // The design direction the user chose on their profile. It layers over the
+  // colour controls, so the app keeps its own components and the design keeps
+  // its visual language.
+  const design = normalizeDesign(user?.design);
 
   const account = user
     ? `<div class="nav-account">
@@ -175,13 +184,14 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   </nav>` : '';
 
   return `<!DOCTYPE html>
-<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}">
+<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}" data-design="${escapeHtml(design)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{csrf}}">
 ${seoHead(title, meta)}
 <link rel="stylesheet" href="/assets/styles.css?v=${assetVersion()}">
+${designSheet(design)}
 <link rel="manifest" href="/assets/manifest.json">
 <meta name="theme-color" content="${escapeHtml(themeColor(theme))}">
 <link rel="icon" href="/assets/icon-192.png" type="image/png">

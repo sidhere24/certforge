@@ -376,6 +376,9 @@ function migrate(database) {
   addColumnIfMissing(database, 'exams', 'successor', 'successor TEXT');
   addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
   addColumnIfMissing(database, 'user_prefs', 'dashboard_widgets', 'dashboard_widgets TEXT');
+  // The design direction the user chose (pro, campus, arcade, balance, zen, studio).
+  // Saved on the profile so the choice follows the account, not the browser.
+  addColumnIfMissing(database, 'user_prefs', 'design', "design TEXT NOT NULL DEFAULT 'studio'");
   addColumnIfMissing(database, 'flashcard_reviews', 'level', 'level INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'flashcard_reviews', 'reps', 'reps INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'flashcard_reviews', 'due_at', 'due_at TEXT');
