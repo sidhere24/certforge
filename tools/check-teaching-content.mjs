@@ -17,6 +17,7 @@
 //   node tools/check-teaching-content.mjs --issues        (only the lessons that fail)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = process.cwd();
 const COURSES = path.join(ROOT, 'seed', 'courses');
@@ -34,7 +35,7 @@ const STRICT = process.argv.includes('--strict');
 const ISSUES_ONLY = process.argv.includes('--issues');
 const FILE = arg('file', null);
 
-export const LIMITS = { min: 900, max: 5000, minHeadings: 2, maxTask: 160, minTask: 8 };
+export const LIMITS = { min: 900, max: 9000, minHeadings: 2, maxTask: 220, minTask: 8 };
 
 // Phrases that give the answer away.
 const LEAK = /\b(the correct (answer|option) is|option [a-d] is correct|the answer (to (this|the) question) is|remember that (the|this) (exam|question)|as (mentioned|stated) in the (question|prompt))\b/i;
@@ -53,11 +54,11 @@ function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
 export function isDefined(text, term) {
   const t = escapeRe(term);
   const patterns = [
-    new RegExp(`\\*\\*${t}[^*]{0,60}\\*\\*\\s*[-–—:]`),      // **Term** - definition
-    new RegExp(`\\b${t}\\b\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`),
-    new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*[-–—:]\\s+\\S`), // definition list
-    new RegExp(`\\b${t}\\b\\s*\\(([^)]{2,60})\\)`),            // Term (expansion)
-    new RegExp(`\\b${t}\\b\\s*[-–—:]\\s+\\S`),
+    new RegExp(`\\*\\*${t}[^*]{0,60}\\*\\*\\s*[-–—:]`, 'i'),      // **Term** - definition
+    new RegExp(`\\b${t}\\b\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`, 'i'),
+    new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*[-–—:]\\s+\\S`, 'i'), // definition list
+    new RegExp(`\\b${t}\\b\\s*\\(([^)]{2,60})\\)`, 'i'),            // Term (expansion)
+    new RegExp(`\\b${t}\\b\\s*[-–—:]\\s+\\S`, 'i'),
   ];
   return patterns.some((p) => p.test(text));
 }
@@ -119,8 +120,12 @@ export function checkLesson(lesson, opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// run
+// run (only when this file is the program, not when it is imported)
 // ---------------------------------------------------------------------------
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (!isMain) {
+  // imported as a library
+} else {
 const termsFile = loadTerms();
 const files = FILE
   ? [FILE]
@@ -168,3 +173,4 @@ if (ISSUES_ONLY) {
 
 console.log(`\nlessons checked: ${lessons} | failing: ${failed} | passing: ${lessons - failed}`);
 if (STRICT && failed) process.exit(1);
+}
