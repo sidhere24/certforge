@@ -153,11 +153,11 @@ export function registerLearnRoutes(router) {
                 ${progress.completed ? 'Mark as not done' : 'Mark complete'}
               </button>
             </form>
-            <div class="watch">
+            ${lesson.video_url ? `<div class="watch">
               <label for="watch">Video watched: <span id="watchValue">${progress.watched_pct || 0}</span>%</label>
               <input id="watch" type="range" min="0" max="100" step="5" value="${progress.watched_pct || 0}"
                      data-url="/lessons/${lesson.id}/watch">
-            </div>
+            </div>` : ''}
           </div>
           <div class="panel lesson-notes">
             <h2>My notes</h2>
