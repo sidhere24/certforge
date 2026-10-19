@@ -140,6 +140,34 @@ export function registerLearnRoutes(router) {
        </ol>`,
     ) : '';
 
+    // One next action. The page used to offer a pomodoro, a completion
+    // button, a video slider, a quiz button, a next-lesson card and a
+    // previous button - all equal weight, none of them "the next thing".
+    // This strip is the one thing to do, and it changes with the state.
+    const nextAction = (() => {
+      if (questions.length) {
+        if (!attempt || !attempt.attempts) {
+          return { href: `/lessons/${lesson.id}/quiz`, label: `Check yourself - ${questions.length} questions`, kind: 'primary' };
+        }
+        const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
+        if (pct < 70) {
+          return { href: `/lessons/${lesson.id}/quiz`, label: `Retake - ${attempt.total - attempt.score} to fix`, kind: 'primary' };
+        }
+      }
+      if (nav.next) {
+        return { href: `/lessons/${nav.next.id}`, label: `Next: ${nav.next.title}`, kind: 'primary' };
+      }
+      if (questions.length) {
+        return { href: `/lessons/${lesson.id}/quiz`, label: 'Retake the check', kind: 'ghost' };
+      }
+      return { href: `/courses/${encodeURIComponent(lesson.course_slug)}`, label: 'Back to the course', kind: 'ghost' };
+    })();
+
+    const actionStrip = `
+      <div class="next-action">
+        <a class="btn btn-${nextAction.kind === 'primary' ? 'primary' : 'ghost'}" href="${nextAction.href}">${escapeHtml(nextAction.label)}</a>
+      </div>`;
+
     // The lesson's contract, shown before the reading: what the learner is
     // about to be able to do. It is derived from the checklist, so it is
     // always the real work, never a promise the page cannot keep.
@@ -196,6 +224,7 @@ export function registerLearnRoutes(router) {
             ${nav.prev ? `<a class="btn btn-ghost" href="/lessons/${nav.prev.id}">← ${escapeHtml(nav.prev.title)}</a>` : '<span></span>'}
             ${nav.next ? `<a class="btn btn-ghost" href="/lessons/${nav.next.id}">${escapeHtml(nav.next.title)} →</a>` : '<span></span>'}
           </div>
+          ${actionStrip}
           ${nextPreview}
         </article>
         <aside class="lesson-side">

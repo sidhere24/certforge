@@ -19,21 +19,33 @@ export function registerFlashcardRoutes(router) {
     const user = currentUser(req);
     const url = new URL(req.url, 'http://localhost');
     const examId = url.searchParams.get('exam') || null;
-    const cards = listFlashcards(examId);
+    const allCards = listFlashcards(examId);
     const reviews = user ? flashcardReviewDetails(user.id) : new Map();
     const now = Date.now();
-    const mastered = cards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;
+    const mastered = allCards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;
     const dueCount = user ? flashcardDueCount(user.id) : 0;
+
+    // A drill, not a wall. The due cards come first - they are the ones the
+    // schedule says to see now - and the session is bounded, because a page
+    // with 900 cards on it is a page nobody starts.
+    const SESSION = 20;
+    const withStatus = allCards.map((c) => {
+      const review = reviews.get(c.id);
+      const status = dueLabel(review, now);
+      return { card: c, review, status, isMastered: (review?.level ?? -1) >= 2 };
+    });
+    const due = withStatus.filter((c) => c.status.due && !c.isMastered);
+    const rest = withStatus.filter((c) => !c.status.due && !c.isMastered);
+    const masteredCards = withStatus.filter((c) => c.isMastered);
+    const session = [...due, ...rest].slice(0, SESSION);
+    const cards = session.length ? session : masteredCards.slice(0, SESSION);
 
     const examChips = [`<a class="chip${!examId ? ' is-active' : ''}" href="/flashcards">All exams</a>`]
       .concat(listExams().map((e) => `<a class="chip${examId === e.id ? ' is-active' : ''}" href="/flashcards?exam=${encodeURIComponent(e.id)}">${escapeHtml(e.short_code)}</a>`))
       .join('');
 
-    const cardsHtml = cards.map((c) => {
-      const review = reviews.get(c.id);
-      const status = dueLabel(review, now);
-      const isMastered = (review?.level ?? -1) >= 2;
-      return `<div class="flashcard${isMastered ? ' is-known' : ''}${status.due ? ' is-due' : ''}" data-card-id="${c.id}">
+    const cardsHtml = cards.map(({ card: c, review, status, isMastered }) => `
+      <div class="flashcard${isMastered ? ' is-known' : ''}${status.due ? ' is-due' : ''}" data-card-id="${c.id}">
         <button type="button" class="flashcard-face" aria-pressed="false">
           <span class="flashcard-cat">${escapeHtml(c.category || c.exam_id || 'General')}</span>
           <span class="flashcard-q">${escapeHtml(c.front)}</span>
@@ -43,6 +55,7 @@ export function registerFlashcardRoutes(router) {
         <div class="panel-row" style="margin:.5rem 0 0">
           <span class="fc-status">${escapeHtml(status.text)}${review && review.reps ? ` · seen ${review.reps}×` : ''}</span>
           ${isMastered ? '<span class="fc-status">mastered</span>' : ''}
+          ${c.category ? `<a class="fc-status" href="/flashcards?exam=${encodeURIComponent(c.exam_id || '')}">${escapeHtml(String(c.category).split(' > ').pop().slice(0, 40))}</a>` : ''}
         </div>
         <div class="grade-row">
           <button class="btn btn-ghost btn-sm grade-btn" data-review="${c.id}" data-grade="0">Again</button>
@@ -50,14 +63,14 @@ export function registerFlashcardRoutes(router) {
           <button class="btn btn-ghost btn-sm grade-btn" data-review="${c.id}" data-grade="2">Good</button>
           <button class="btn btn-ghost btn-sm grade-btn" data-review="${c.id}" data-grade="3">Easy</button>
         </div>
-      </div>`;
-    }).join('\n');
+      </div>`).join('\n');
 
-    const summary = user && cards.length ? `
+    const summary = user && allCards.length ? `
       <div class="panel">
-        <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${mastered}/${cards.length}</span></div>
-        ${progressBar(cards.length ? (mastered / cards.length) * 100 : 0)}
+        <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${mastered}/${allCards.length}</span></div>
+        ${progressBar(allCards.length ? (mastered / allCards.length) * 100 : 0)}
         <p class="muted small" style="margin-top:.5rem">${dueCount} card${dueCount === 1 ? '' : 's'} due across all exams. Grade each card and it returns when you are about to forget it.</p>
+        <p class="muted small">This session shows ${cards.length} of ${allCards.length} card${allCards.length === 1 ? '' : 's'} - the ones that are due first. Come back tomorrow for the rest.</p>
       </div>` : '';
 
     const content = `

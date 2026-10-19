@@ -23,11 +23,44 @@ function todayMinutes(userId) {
   return s.length ? s[0].minutes : 0;
 }
 
+// The course the Today page is about.
+//
+// It used to be "the most recently enrolled", which is not what a learner
+// means by "my course": after a week of studying SC-300, the page still
+// opened on whichever course was enrolled last. Now the course with the
+// most recent activity wins, and a course with a real question bank beats
+// one without - the legacy suite is a cross-track sampler, not a course
+// anybody is preparing an exam from.
 function primaryCourse(user) {
   const enrolled = enrollmentsFor(user.id);
-  if (enrolled.length) return enrolled[0];
-  const all_ = listCourses();
-  return all_.length ? all_[0] : null;
+  if (!enrolled.length) {
+    const all_ = listCourses();
+    return all_.length ? all_[0] : null;
+  }
+  const activity = new Map();
+  for (const r of all(
+    `SELECT l.module_id AS module_id, m.course_id AS course_id, MAX(lp.updated_at) AS last_at
+       FROM lesson_progress lp
+       JOIN lessons l ON l.id = lp.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE lp.user_id = ? AND lp.completed = 1
+      GROUP BY m.course_id`, user.id,
+  )) activity.set(r.course_id, r.last_at);
+
+  const scored = enrolled.map((c) => ({
+    course: c,
+    last: activity.get(c.id) || c.enrolled_at || '',
+    questions: c.question_count || 0,
+  }));
+  scored.sort((a, b) => {
+    // Something studied in the last week comes first; then the bigger bank.
+    const aRecent = a.last ? 1 : 0;
+    const bRecent = b.last ? 1 : 0;
+    if (aRecent !== bRecent) return bRecent - aRecent;
+    if (a.questions !== b.questions) return b.questions - a.questions;
+    return String(b.last).localeCompare(String(a.last));
+  });
+  return scored[0].course;
 }
 
 export function registerDashboardRoutes(router) {

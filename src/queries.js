@@ -3,9 +3,10 @@
 import { randomInt } from 'node:crypto';
 
 import { all, get, run } from './db.js';
+import { VENDOR_ORDER } from './vendor.js';
 
 export function listCourses({ publishedOnly = true } = {}) {
-  return all(
+  const rows = all(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
             e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
             e.vendor AS exam_vendor,
@@ -17,6 +18,23 @@ export function listCourses({ publishedOnly = true } = {}) {
       ${publishedOnly ? 'WHERE c.published = 1' : ''}
       ORDER BY c.position, c.id`,
   );
+  // Grouped by vendor, the way a learner thinks: "I am doing the CompTIA
+  // ones" is a real grouping, "I am doing the ones that happen to be
+  // course id 12" is not. Within a vendor, the biggest bank comes first, and
+  // the legacy cross-track sampler goes last because it is a sampler.
+  const order = VENDOR_ORDER;
+  return rows.sort((a, b) => {
+    const va = order.indexOf(a.exam_vendor || 'Other');
+    const vb = order.indexOf(b.exam_vendor || 'Other');
+    const ra = va < 0 ? 999 : va;
+    const rb = vb < 0 ? 999 : vb;
+    if (ra !== rb) return ra - rb;
+    const samplerA = a.exam_id === 'ALL' ? 1 : 0;
+    const samplerB = b.exam_id === 'ALL' ? 1 : 0;
+    if (samplerA !== samplerB) return samplerA - samplerB;
+    if ((b.question_count || 0) !== (a.question_count || 0)) return (b.question_count || 0) - (a.question_count || 0);
+    return String(a.title).localeCompare(String(b.title));
+  });
 }
 
 export function getCourseBySlug(slug) {
