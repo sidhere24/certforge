@@ -181,7 +181,7 @@ function publishFile(file, { replace = false } = {}) {
 // retire the old doubled-slug twin courses
 // ---------------------------------------------------------------------------
 function retireDoubled() {
-  const rows = all('SELECT id, slug, exam_id FROM courses').filter((c) => {
+  const rows = all('SELECT id, slug, exam_id, published FROM courses').filter((c) => {
     const p = c.slug.split('-');
     return p.length > 1 && p.slice(0, p.length / 2).join('-') === p.slice(p.length / 2).join('-');
   });

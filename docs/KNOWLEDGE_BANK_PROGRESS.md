@@ -345,3 +345,5 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - Polish spec tightened (targets raised: prompt 200-280c, expl 200-260c, reason 95-120c, scen 40%+, explicit no-partial-pass rule).
 - BANK: 30 built exams, 7,917 questions. 23 placeholders left (15 real stubs + 3 small-real + new-vendor wave not started).
 - Dispatched: polish gcp-pdo (nemotron), gcp-ace (minimax), ccnp-ent (big-pickle); build AZ-204 (beam), AZ-500 (mimo), gcp-cdl (longcat), gcp-adp (deepseek), gcp-pcde (glm). OpenRouter runner relaunched (rounds=1).
+
+- PUBLISHING IS NOW AUTOMATED: tools/publish-all.mjs publishes every built exam to the live DB and restarts the LMS if the server serves a stale snapshot. Live DB went 2,079 -> 9,636 questions, 56 published courses, 14 doubled-slug twins retired. Helpers added: tools/publish-exam.mjs (single exam), tools/publish-status.mjs (gap report), tools/normalize-course-slugs.mjs, tools/backup-db.mjs, tools/publish-all.mjs.

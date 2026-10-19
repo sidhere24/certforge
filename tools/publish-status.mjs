@@ -26,7 +26,12 @@ if (tables.includes('questions') && tables.includes('lessons') && tables.include
 }
 
 const examRows = tables.includes('exams') ? db.prepare('SELECT * FROM exams').all() : [];
-const examCodes = new Set(examRows.map((e) => String(e.code || e.id || e.exam_code || '').toUpperCase()).filter(Boolean));
+const examCodes = new Set();
+for (const e of examRows) {
+  for (const k of ['id', 'code', 'short_code', 'shortCode']) {
+    if (e[k]) examCodes.add(String(e[k]).toUpperCase());
+  }
+}
 
 console.log('=== published in live DB (course -> questions) ===');
 for (const [c, n] of [...perCourse].sort((a, b) => b[1] - a[1])) console.log('  ' + String(c).padEnd(36) + String(n).padStart(5) + ' Q');
