@@ -107,14 +107,13 @@ export function registerLearnRoutes(router) {
           </details>`).join('\n')}
       </section>` : '';
 
-    const labHtml = lab ? `
-      <section class="panel">
-        <h2>Lab playbook</h2>
-        ${lab.title ? `<p class="muted">${escapeHtml(lab.title)}</p>` : ''}
-        ${lab.arch_flow ? `<div class="chip-row">${JSON.parse(lab.arch_flow || '[]').map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('<span class="chip-arrow">→</span>')}</div>` : ''}
-        ${lab.code ? `<pre class="code"><code>${escapeHtml(lab.code)}</code></pre>` : ''}
-        ${lab.output ? `<details class="output"><summary>Expected output</summary><pre class="code"><code>${escapeHtml(lab.output)}</code></pre></details>` : ''}
-      </section>` : '';
+    const labHtml = lab ? disclosure(
+      'Lab playbook',
+      lab.title || 'hands-on walkthrough',
+      `${lab.arch_flow ? `<div class="chip-row">${JSON.parse(lab.arch_flow || '[]').map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('<span class="chip-arrow">→</span>')}</div>` : ''}
+       ${lab.code ? `<pre class="code"><code>${escapeHtml(lab.code)}</code></pre>` : ''}
+       ${lab.output ? `<details class="output"><summary>Expected output</summary><pre class="code"><code>${escapeHtml(lab.output)}</code></pre></details>` : ''}`,
+    ) : '';
 
     // Interview prep: the same subdomain, asked the way an interviewer asks it.
     // Stored as JSON on the lesson; a parse failure shows nothing rather than a
@@ -125,21 +124,21 @@ export function registerLearnRoutes(router) {
         return Array.isArray(parsed) ? parsed.filter((x) => x && (x.q || x.a)) : [];
       } catch { return []; }
     })();
-    const interviewPanel = interviewItems.length ? `
-      <section class="panel">
-        <h2>Interview prep</h2>
-        <p class="muted small">${interviewItems.length} question${interviewItems.length === 1 ? '' : 's'} an interviewer asks on this topic. Answer out loud before you open each one.</p>
-        <ol class="interview-list">
-          ${interviewItems.map((item) => `<li class="interview-item">
-            <div class="interview-q prose">${renderText(item.q || '')}</div>
-            <details class="interview-a">
-              <summary>Show a strong answer</summary>
-              <div class="prose">${renderText(item.a || '')}</div>
-              ${item.why ? `<p class="muted small">What they are testing: ${escapeHtml(item.why)}</p>` : ''}
-            </details>
-          </li>`).join('\n')}
-        </ol>
-      </section>` : '';
+    const interviewPanel = interviewItems.length ? disclosure(
+      'Interview prep',
+      `${interviewItems.length} question${interviewItems.length === 1 ? '' : 's'} an interviewer asks on this topic`,
+      `<p class="muted small">Answer out loud before you open each one.</p>
+       <ol class="interview-list">
+         ${interviewItems.map((item) => `<li class="interview-item">
+           <div class="interview-q prose">${renderText(item.q || '')}</div>
+           <details class="interview-a">
+             <summary>Show a strong answer</summary>
+             <div class="prose">${renderText(item.a || '')}</div>
+             ${item.why ? `<p class="muted small">What they are testing: ${escapeHtml(item.why)}</p>` : ''}
+           </details>
+         </li>`).join('\n')}
+       </ol>`,
+    ) : '';
 
     // The lesson's contract, shown before the reading: what the learner is
     // about to be able to do. It is derived from the checklist, so it is

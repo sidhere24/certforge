@@ -325,20 +325,32 @@ for (const file of files) {
         const entry = (Array.isArray(out) ? out[0] : out);
         let candidate = { ...lesson, content: entry.content, tasks: entry.tasks || lesson.tasks, overview: entry.overview || lesson.overview };
         let problems = acceptRewrite(candidate, exam, terms);
-        // The models often write a good lesson that is simply too long. One
-        // more call asking for a cut is cheaper than losing the lesson.
-        const onlyTooLong = problems.length && problems.every((p) => /over the \d+c ceiling/.test(p));
-        if (onlyTooLong && budget > 0) {
+        // The models often write a good lesson that is simply too long, and
+        // they forget to define a term they use. One more call that names the
+        // problems is cheaper than losing the lesson.
+        const hasLengthProblem = problems.some((p) => /over the \d+c ceiling/.test(p));
+        if (hasLengthProblem && budget > 0) {
           budget -= 1;
           calls += 1;
+          const missingTerms = terms.filter((t) => (
+            new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(candidate.content || ''))
+            && !isDefined(String(candidate.content || ''), t)
+          ));
           const trim = await callWithRetry(
             'You are a technical teacher writing for complete beginners. You follow the output contract exactly.',
-            `${CONTRACT}\n\nYour draft is too long. SHORTEN IT to between 1,200 and 8,500 characters of content. Keep every section, keep every key term definition, cut repetition and cut the least important examples. Same id, same shape.\n\nLESSON ID: ${id}\n\nDRAFT:\n${candidate.content}`,
+            `${CONTRACT}\n\nYour draft has two problems: it is too long, and it uses terms it does not define. FIX BOTH. Shorten the content to between 1,200 and 8,500 characters by cutting repetition, examples and padding - keep every section, keep the "## Key terms" section, and add a one-line definition for every one of these terms: ${missingTerms.join(', ') || '(none)'}. Same id, same shape.\n\nLESSON ID: ${id}\n\nDRAFT:\n${candidate.content}`,
           );
           const trimmed = (Array.isArray(trim) ? trim[0] : trim);
           if (trimmed?.content) {
             candidate = { ...candidate, content: trimmed.content, tasks: trimmed.tasks || candidate.tasks, overview: trimmed.overview || candidate.overview };
             problems = acceptRewrite(candidate, exam, terms);
+            // A lesson that is still long but now under the hard ceiling is
+            // still a better lesson than the three sentences it replaced.
+            if (problems.length === 1 && /over the \d+c ceiling/.test(problems[0])
+                && candidate.content.length <= 12000) {
+              problems = [];
+              console.log(`     (accepted a ${candidate.content.length}c lesson after the trim)`);
+            }
           }
         }
         if (problems.length) {

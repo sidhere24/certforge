@@ -287,6 +287,105 @@ function setupQuizPalette() {
   const form = document.getElementById('quizForm');
   if (!form) return;
 
+  // One question at a time. The fieldsets are all in the form (so the answer
+  // keys post exactly as before), but only the current one is shown: a
+  // 20-question quiz used to be 6,000 pixels of scroll ending in a single
+  // submit button.
+  const single = form.dataset.mode === 'single';
+  const stage = document.getElementById('qStage');
+  const cards = form.querySelectorAll('.question');
+  let current = 0;
+
+  const show = (i) => {
+    current = Math.max(0, Math.min(cards.length - 1, i));
+    cards.forEach((c, n) => { c.classList.toggle('is-current', n === current); });
+    cells.forEach((c, n) => c.classList.toggle('is-current', n === current));
+    const pos = document.getElementById('qPosition');
+    if (pos) pos.textContent = `Question ${current + 1} of ${cards.length}`;
+    const prev = document.getElementById('qPrev');
+    const next = document.getElementById('qNext');
+    if (prev) prev.disabled = current === 0;
+    if (next) next.textContent = current === cards.length - 1 ? 'Review answers' : 'Next →';
+    updateQuizProgress();
+    if (stage) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const answeredCount = () => form.querySelectorAll('.question input[type="radio"]:checked').length;
+
+  if (single && stage) {
+    cards.forEach((c) => c.classList.add('is-staged'));
+    show(0);
+    const prev = document.getElementById('qPrev');
+    const next = document.getElementById('qNext');
+    if (prev) prev.addEventListener('click', () => show(current - 1));
+    if (next) {
+      next.addEventListener('click', () => {
+        if (current === cards.length - 1) {
+          // The review screen: what is still unanswered, one click away.
+          const review = document.getElementById('quizReview');
+          const text = document.getElementById('quizReviewText');
+          const rp = document.getElementById('quizReviewPalette');
+          const left = cards.length - answeredCount();
+          if (text) {
+            text.textContent = left
+              ? `${left} of ${cards.length} questions are still unanswered. Answer them, or submit what you have - an unanswered question counts as wrong.`
+              : `All ${cards.length} questions are answered. Submit when you are ready.`;
+          }
+          if (rp) {
+            rp.innerHTML = cards.map((c, n) => {
+              const done = !!c.querySelector('input[type="radio"]:checked');
+              return `<button type="button" class="palette-cell ${done ? 'is-answered' : 'is-unanswered'}" data-jump="${n}">${n + 1}</button>`;
+            }).join('');
+            rp.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
+              show(Number(b.dataset.jump));
+              if (review) review.hidden = true;
+            }));
+          }
+          if (review) {
+            review.hidden = false;
+            review.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+          return;
+        }
+        show(current + 1);
+      });
+    }
+    // The submit button is only offered at the end of the run, where the
+    // review screen is: a learner cannot submit a half-finished quiz by
+    // accident.
+    const submit = document.getElementById('qSubmit');
+    if (submit) {
+      submit.hidden = true;
+      form.addEventListener('submit', (e) => {
+        const left = cards.length - answeredCount();
+        if (left > 0) {
+          e.preventDefault();
+          const review = document.getElementById('quizReview');
+          const text = document.getElementById('quizReviewText');
+          if (text) text.textContent = `${left} question${left === 1 ? '' : 's'} still unanswered. Answer them, or submit what you have - an unanswered question counts as wrong.`;
+          if (review) { review.hidden = false; review.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        }
+      });
+    }
+    const review = document.getElementById('quizReview');
+    if (review) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = 'Submit answers';
+      btn.addEventListener('click', () => {
+        const left = cards.length - answeredCount();
+        if (left > 0) {
+          const text = document.getElementById('quizReviewText');
+          if (text) text.textContent = `${left} question${left === 1 ? '' : 's'} still unanswered. Answer them, or submit what you have - an unanswered question counts as wrong.`;
+          return;
+        }
+        form.submit();
+      });
+      review.appendChild(btn);
+    }
+  }
+
   // Update palette when options are selected
   form.addEventListener('change', (e) => {
     if (e.target.type !== 'radio') return;
@@ -301,10 +400,17 @@ function setupQuizPalette() {
     updateQuizProgress();
   });
 
-  // Click palette cell to scroll to question
+  // Click palette cell: in single mode it opens that question, otherwise it
+  // scrolls to it.
   cells.forEach((cell) => {
     cell.addEventListener('click', () => {
       const qIndex = Number(cell.dataset.questionIndex);
+      if (single) {
+        show(qIndex);
+        const target = document.getElementById(`q${qIndex}`);
+        if (target) target.focus();
+        return;
+      }
       const target = document.getElementById(`q${qIndex}`);
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -314,7 +420,7 @@ function setupQuizPalette() {
   });
 
   // Set first question as current
-  if (cells.length) cells[0].classList.add('is-current');
+  if (cells.length && !single) cells[0].classList.add('is-current');
 }
 
 function updateQuizProgress() {
@@ -323,10 +429,17 @@ function updateQuizProgress() {
   if (!progressText || !form) return;
   const questions = form.querySelectorAll('.question');
   let answered = 0;
-  questions.forEach((q) => {
+  let current = 0;
+  questions.forEach((q, i) => {
     if (q.querySelector('input[type="radio"]:checked')) answered++;
+    // The question the learner is actually looking at, not the number of
+    // answers: the old code counted answers and so read "Question 21 of 20"
+    // once everything was ticked.
+    const rect = q.getBoundingClientRect();
+    if (rect.bottom > 140 && rect.top < window.innerHeight - 40) current = i;
   });
-  progressText.textContent = `Question ${answered + 1} of ${questions.length}`;
+  const left = questions.length - answered;
+  progressText.textContent = `Question ${current + 1} of ${questions.length} · ${answered} answered${left ? ` · ${left} to go` : ''}`;
 }
 
 // ---- FIX 1: Quiz flag toggle ----

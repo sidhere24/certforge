@@ -1076,15 +1076,18 @@ export function toggleQuestionFlag(userId, lessonId, questionId) {
 // ---- FIX 7: Related questions (same exam, different lesson) ----
 export function relatedQuestions(courseId, lessonId, limit = 3) {
   return all(
-    `SELECT q.id, q.prompt, q.options FROM questions q
-      JOIN lessons l ON l.id = q.lesson_id
-      JOIN modules m ON m.id = l.module_id
-     WHERE m.course_id = ? AND q.lesson_id != ?
-     ORDER BY RANDOM() LIMIT ?`,
+    `SELECT q.id, q.prompt, q.options, l.id AS lesson_id, l.title AS lesson_title
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND q.lesson_id != ?
+      ORDER BY RANDOM() LIMIT ?`,
     courseId, lessonId, limit,
   ).map((q) => {
     const options = jsonArray(q.options);
-    return { ...q, options };
+    // The link is what makes the panel worth anything: a question the learner
+    // cannot act on is filler.
+    return { ...q, options, url: `/lessons/${q.lesson_id}/quiz` };
   });
 }
 

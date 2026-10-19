@@ -287,18 +287,41 @@ export function reviewOptions(answer) {
     ? answer.optionReasons
     : null;
 
-  const items = options.map((opt, i) => {
-    const classes = [
-      i === answer.correct ? 'is-answer' : '',
-      i === answer.chosen && i !== answer.correct ? 'is-chosen' : '',
-    ].filter(Boolean).join(' ');
-    const tag = i === answer.correct
+  // The best thing this site owns is the per-option reason - why the right
+  // answer is right, and why each wrong one is not. It used to be a flat list
+  // with no headings, so it read as generic feedback. Now it is framed: the
+  // correct answer first, then the traps, and the learner's own choice called
+  // out.
+  const key = (i) => String.fromCharCode(65 + i);
+  const correct = options.find((_, i) => i === answer.correct);
+  const correctIndex = options.findIndex((_, i) => i === answer.correct);
+  const trapIndexes = options.map((_, i) => i).filter((i) => i !== answer.correct);
+
+  const renderOne = (i) => {
+    const isAnswer = i === answer.correct;
+    const isChosen = i === answer.chosen;
+    const classes = [isAnswer ? 'is-answer' : '', isChosen ? 'is-chosen' : ''].filter(Boolean).join(' ');
+    const tag = isAnswer
       ? '<span class="opt-tag opt-tag-answer">correct answer</span>'
-      : (i === answer.chosen ? '<span class="opt-tag opt-tag-chosen">your answer</span>' : '');
+      : (isChosen ? '<span class="opt-tag opt-tag-chosen">your answer</span>' : '');
     const why = reasons && reasons[i] ? `<div class="option-why">${escapeHtml(reasons[i])}</div>` : '';
-    return `<li class="${classes}"><span class="option-key">${String.fromCharCode(65 + i)}</span> `
-      + `${escapeHtml(opt)}${tag}${why}</li>`;
-  }).join('\n');
+    return `<li class="${classes}"><span class="option-key">${key(i)}</span> `
+      + `${escapeHtml(options[i])}${tag}${why}</li>`;
+  };
+
+  const correctBlock = correct !== undefined
+    ? `<div class="review-correct">
+         <h4>Why ${key(correctIndex)} is correct</h4>
+         <ul class="review-options">${renderOne(correctIndex)}</ul>
+       </div>`
+    : '';
+
+  const trapBlock = trapIndexes.length
+    ? `<div class="review-traps">
+         <h4>Why the other ${trapIndexes.length === 1 ? 'option is' : 'options are'} wrong</h4>
+         <ul class="review-options">${trapIndexes.map(renderOne).join('\n')}</ul>
+       </div>`
+    : '';
 
   // The stored one-line explanation is shown whenever it is not merely a repeat of
   // the correct option's own note. Content that carries both keeps its summary;
@@ -309,7 +332,7 @@ export function reviewOptions(answer) {
     ? `<div class="explanation"><strong>Why:</strong> ${escapeHtml(summary)}</div>`
     : '';
 
-  return `<ul class="review-options">\n${items}\n</ul>${fallback}`;
+  return `${correctBlock}${trapBlock}${fallback}`;
 }
 
 const STATUS_KINDS = { active: 'ok', pending: 'warn', suspended: 'bad' };

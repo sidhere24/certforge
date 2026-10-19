@@ -30,13 +30,20 @@ export function registerQuizRoutes(router) {
 
     if (reviewId) return renderReview(res, { user, lesson, questions, attemptId: Number(reviewId) });
 
+    // One question at a time, the way a CBT exam works. A 20-question quiz
+    // on one page is 6,000px of scroll with a single submit at the bottom,
+    // and a question missed at the top has to be found by scrolling. The
+    // all-on-one-page layout is still there behind ?mode=all.
+    const singleMode = url.searchParams.get('mode') !== 'all';
+
     const form = `
       <div class="breadcrumb"><a href="/lessons/${lesson.id}">← ${escapeHtml(lesson.title)}</a></div>
       <h1>${escapeHtml(lesson.title)} — knowledge check</h1>
       <p class="muted">${questions.length} questions${attempt && attempt.attempts ? ` · ${attempt.attempts} previous attempt${attempt.attempts === 1 ? '' : 's'}, best ${attempt.best}/${attempt.total || questions.length}` : ''}</p>
       ${quizStickyHeader(questions.length)}
       ${quizPalette(questions, flagged)}
-      <form method="post" action="/lessons/${lesson.id}/quiz" class="quiz-form" id="quizForm">
+      <form method="post" action="/lessons/${lesson.id}/quiz" class="quiz-form" id="quizForm" data-mode="${singleMode ? 'single' : 'all'}">
+        <div class="quiz-stage" id="qStage">
         ${questions.map((q, i) => `
           <fieldset class="question" data-question="${q.id}" data-question-index="${i}" id="q${i}">
             <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${flagButton(q.id, flagged.has(q.id))}</legend>
@@ -49,10 +56,23 @@ export function registerQuizRoutes(router) {
                 </label>`).join('\n')}
             </div>
           </fieldset>`).join('\n')}
+        </div>
+        ${singleMode ? `
+        <div class="quiz-nav-row">
+          <button type="button" class="btn btn-ghost" id="qPrev">← Previous</button>
+          <span class="muted small quiz-position" id="qPosition">Question 1 of ${questions.length}</span>
+          <button type="button" class="btn btn-primary" id="qNext">Next →</button>
+          <button type="submit" class="btn btn-primary" id="qSubmit">Submit answers</button>
+        </div>` : `
         <div class="quiz-actions">
           <button class="btn btn-primary" type="submit">Submit answers</button>
-        </div>
+        </div>`}
       </form>
+      ${singleMode ? `<div class="panel quiz-review" id="quizReview" hidden>
+        <h2>Before you submit</h2>
+        <p class="muted" id="quizReviewText"></p>
+        <div class="quiz-palette" id="quizReviewPalette"></div>
+      </div>` : ''}
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: `Quiz: ${lesson.title}`, user, active: 'library', content: form }));
@@ -179,6 +199,17 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
       </ul>
     </section>` : '';
 
+  // The review is ordered so the mistakes come first. The learner should spend
+  // their attention where the error is, not in attempt order.
+  const ordered = answers
+    .map((a, i) => ({ a, i }))
+    .sort((x, y) => {
+      const xOk = x.a.chosen === x.a.correct;
+      const yOk = y.a.chosen === y.a.correct;
+      if (xOk !== yOk) return xOk ? 1 : -1;
+      return x.i - y.i;
+    });
+
   const content = `
     <div class="breadcrumb"><a href="/lessons/${lesson.id}">← ${escapeHtml(lesson.title)}</a></div>
     <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
@@ -196,7 +227,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
     ${reviewPanel}
     ${domainBreakdown}
     <ol class="review-list">
-      ${answers.map((a, i) => {
+      ${ordered.map(({ a, i }) => {
         const ok = a.chosen === a.correct;
         const t = topics.get(a.questionId);
         return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
