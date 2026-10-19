@@ -72,6 +72,81 @@ export function lessonTasks(lessonId) {
   return all('SELECT * FROM lesson_tasks WHERE lesson_id = ? ORDER BY position, id', lessonId);
 }
 
+// Where a question is taught, and what to call that topic, so that a wrong
+// answer can send the learner straight back to the material that explains it.
+//
+// exam_domains.sections holds SECTION KEYS ("d1s1"), not question ids, so the
+// domain a question belongs to is found through the lesson that teaches it.
+let domainKeyCache = null;
+function domainLabelByKey() {
+  if (domainKeyCache) return domainKeyCache;
+  domainKeyCache = new Map();
+  for (const d of all('SELECT label, sections FROM exam_domains')) {
+    let keys = [];
+    try { keys = JSON.parse(d.sections || '[]'); } catch { keys = []; }
+    for (const k of keys) if (!domainKeyCache.has(String(k))) domainKeyCache.set(String(k), d.label);
+  }
+  return domainKeyCache;
+}
+
+export function questionTopic(questionId) {
+  const row = get(
+    `SELECT q.lesson_id, l.title AS lesson_title, l.source_key,
+            c.title AS course_title, c.slug AS course_slug
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE q.id = ?`,
+    questionId,
+  );
+  if (!row) return null;
+  const domainLabel = row.source_key ? domainLabelByKey().get(String(row.source_key)) : null;
+  return {
+    lessonId: row.lesson_id,
+    lessonTitle: row.lesson_title,
+    courseTitle: row.course_title,
+    courseSlug: row.course_slug,
+    topic: domainLabel || row.lesson_title,
+    domainLabel: domainLabel || null,
+    lessonKey: row.source_key || null,
+    url: `/lessons/${row.lesson_id}#content`,
+  };
+}
+
+// The same, for a whole batch of questions, in one query.
+export function questionTopics(questionIds) {
+  const map = new Map();
+  const ids = [...new Set((questionIds || []).filter((n) => Number.isInteger(n)))];
+  if (!ids.length) return map;
+  const ph = ids.map(() => '?').join(',');
+  const rows = all(
+    `SELECT q.id AS question_id, q.lesson_id, l.title AS lesson_title, l.source_key,
+            c.title AS course_title, c.slug AS course_slug
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE q.id IN (${ph})`,
+    ...ids,
+  );
+  const domains = domainLabelByKey();
+  for (const r of rows) {
+    const domainLabel = r.source_key ? domains.get(String(r.source_key)) : null;
+    map.set(r.question_id, {
+      lessonId: r.lesson_id,
+      lessonTitle: r.lesson_title,
+      courseTitle: r.course_title,
+      courseSlug: r.course_slug,
+      topic: domainLabel || r.lesson_title,
+      domainLabel: domainLabel || null,
+      lessonKey: r.source_key || null,
+      url: `/lessons/${r.lesson_id}#content`,
+    });
+  }
+  return map;
+}
+
 export function taskProgressMap(userId, lessonId) {
   if (!userId) return new Map();
   const rows = all(

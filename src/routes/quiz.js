@@ -4,7 +4,7 @@ import { requireUser } from '../auth.js';
 import { all, get, logActivity, run } from '../db.js';
 import {
   attemptSummary, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
-  lessonTasks, taskProgressMap, toggleQuestionFlag,
+  lessonTasks, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, emptyState, layout, progressBar, reviewOptions } from '../views.js';
@@ -122,13 +122,23 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
   const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
   const passed = pct >= 70;
 
+  // Where each question is taught, so a wrong answer can point the learner at
+  // the material. The topic is the exam domain when the lesson maps to one,
+  // otherwise the lesson title.
+  const topics = questionTopics(answers.map((a) => a.questionId));
+
   // FIX 1: Domain-level breakdown if exam_domains data exists
   const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
   let domainBreakdown = '';
   if (domains.length) {
     const domainRows = domains.map((d) => {
       const sections = JSON.parse(d.sections || '[]');
-      const domainAnswers = answers.filter((a) => sections.includes(a.questionId));
+      // sections are section keys; a question belongs to a domain through the
+      // lesson that teaches it, not through its own id.
+      const domainAnswers = answers.filter((a) => {
+        const t = topics.get(a.questionId);
+        return t && sections.includes(t.lessonKey);
+      });
       if (!domainAnswers.length) return '';
       const correct = domainAnswers.filter((a) => a.chosen === a.correct).length;
       const pctVal = Math.round((correct / domainAnswers.length) * 100);
@@ -145,6 +155,30 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
     }
   }
 
+  // The topics that were missed, each one a link into the course content.
+  const missedTopics = [];
+  const seenTopic = new Set();
+  for (const a of answers) {
+    if (a.chosen === a.correct) continue;
+    const t = topics.get(a.questionId);
+    if (!t) continue;
+    const key = `${t.lessonId}|${t.topic}`;
+    if (seenTopic.has(key)) continue;
+    seenTopic.add(key);
+    missedTopics.push(t);
+  }
+  const reviewPanel = missedTopics.length ? `
+    <section class="panel topic-review">
+      <h2>Topics to review</h2>
+      <p class="muted small">You missed ${answers.length - attempt.score} of ${attempt.total} question(s). These are the parts of the course to go back over.</p>
+      <ul class="topic-review-list">
+        ${missedTopics.map((t) => `<li>
+          <a class="topic-review-link" href="${t.url}">${escapeHtml(t.topic)} <span aria-hidden="true">→</span></a>
+          <span class="muted small">${escapeHtml(t.courseTitle)}</span>
+        </li>`).join('')}
+      </ul>
+    </section>` : '';
+
   const content = `
     <div class="breadcrumb"><a href="/lessons/${lesson.id}">← ${escapeHtml(lesson.title)}</a></div>
     <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
@@ -155,10 +189,16 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
         ${progressBar(pct)}
       </div>
     </div>
+    ${missedTopics.length ? `<div class="review-cta">
+      <a class="btn btn-primary" href="${escapeHtml(missedTopics[0].url)}">Review the topic you missed</a>
+      <a class="btn btn-ghost" href="/lessons/${lesson.id}">Back to the lesson content</a>
+    </div>` : ''}
+    ${reviewPanel}
     ${domainBreakdown}
     <ol class="review-list">
       ${answers.map((a, i) => {
         const ok = a.chosen === a.correct;
+        const t = topics.get(a.questionId);
         return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
           <div class="review-head">
             <span class="q-index">Q${i + 1}</span>
@@ -166,6 +206,11 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
           </div>
           <p class="review-prompt">${escapeHtml(a.prompt)}</p>
           ${reviewOptions(a)}
+          ${!ok && t ? `<div class="review-topic">
+            <span class="review-topic-label">Review this topic</span>
+            <a class="review-topic-link" href="${t.url}">${escapeHtml(t.topic)} <span aria-hidden="true">→</span></a>
+            <span class="muted small">${escapeHtml(t.courseTitle)}</span>
+          </div>` : ''}
         </li>`;
       }).join('\n')}
     </ol>

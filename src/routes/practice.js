@@ -10,7 +10,7 @@ import { logActivity } from '../db.js';
 import {
   completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool,
   getPracticeAttempt, openPracticeSession, practiceOverview, practiceQuestionsByIds,
-  practiceRecord, recentPracticeAttempts, recordQuestionsSeen, savePracticeAttempt,
+  practiceRecord, questionTopics, recentPracticeAttempts, recordQuestionsSeen, savePracticeAttempt,
   startPracticeSession,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -220,6 +220,31 @@ export function registerPracticeRoutes(router) {
     const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
     const passed = pct >= 70;
     const exam = practiceOverview(user.id).find((e) => e.id === attempt.exam_id);
+    // Where each question is taught, so a wrong answer points at the material.
+    const topics = questionTopics(answers.map((a) => a.questionId));
+
+    const missedTopics = [];
+    const seenTopic = new Set();
+    for (const a of answers) {
+      if (a.chosen === a.correct) continue;
+      const t = topics.get(a.questionId);
+      if (!t) continue;
+      const key = `${t.lessonId}|${t.topic}`;
+      if (seenTopic.has(key)) continue;
+      seenTopic.add(key);
+      missedTopics.push(t);
+    }
+    const reviewPanel = missedTopics.length ? `
+      <section class="panel topic-review">
+        <h2>Topics to review</h2>
+        <p class="muted small">These are the parts of the course worth going back over before you try again.</p>
+        <ul class="topic-review-list">
+          ${missedTopics.map((t) => `<li>
+            <a class="topic-review-link" href="${t.url}">${escapeHtml(t.topic)} <span aria-hidden="true">→</span></a>
+            <span class="muted small">${escapeHtml(t.courseTitle)}</span>
+          </li>`).join('')}
+        </ul>
+      </section>` : '';
 
     const content = `
       <div class="breadcrumb"><a href="/practice">← Practice</a></div>
@@ -234,6 +259,7 @@ export function registerPracticeRoutes(router) {
       <ol class="review-list">
         ${answers.map((a, i) => {
           const ok = a.chosen === a.correct;
+          const t = topics.get(a.questionId);
           return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
             <div class="review-head">
               <span class="q-index">Q${i + 1}</span>
@@ -241,6 +267,11 @@ export function registerPracticeRoutes(router) {
             </div>
             <p class="review-prompt">${escapeHtml(a.prompt)}</p>
             ${reviewOptions(a)}
+            ${!ok && t ? `<div class="review-topic">
+              <span class="review-topic-label">Review this topic</span>
+              <a class="review-topic-link" href="${t.url}">${escapeHtml(t.topic)} <span aria-hidden="true">→</span></a>
+              <span class="muted small">${escapeHtml(t.courseTitle)}</span>
+            </div>` : ''}
           </li>`;
         }).join('\n')}
       </ol>

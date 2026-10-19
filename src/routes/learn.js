@@ -125,8 +125,8 @@ export function registerLearnRoutes(router) {
           </div>
           <p class="muted small">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
           ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
-          ${lesson.overview ? `<section class="prose">${renderText(lesson.overview)}</section>` : ''}
-          ${lesson.content ? `<section class="prose">${renderText(lesson.content)}</section>` : ''}
+          ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
+          ${lesson.content ? `<section class="prose" id="content">${renderText(lesson.content)}</section>` : ''}
           ${taskList}
           ${video}
           ${labHtml}

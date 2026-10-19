@@ -9,6 +9,7 @@ import path from 'node:path';
 // rather than restating the rule here and drifting from it. Importing src/db.js only
 // defines where the database is; it does not open one until a query runs.
 import { domainReadiness, enrollmentsFor, listCourses } from '../src/queries.js';
+import { renderText } from '../src/util.js';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
@@ -220,7 +221,12 @@ check('lesson shows Completed badge', r.text.includes('Completed'));
     await req('POST', `/courses/${t.course_id}/enroll`, { form: { next: `/lessons/${t.lesson_id}` } });
     r = await req('GET', `/lessons/${t.lesson_id}`);
     check('interview prep panel renders', r.status === 200 && r.text.includes('Interview prep'));
-    check('interview answers render markdown lists, not literal dashes', /<ul><li>/.test(r.text));
+    // The rule under test is "a markdown list renders as a list, not as literal
+    // dashes". Most lessons answer in prose, so asserting the page always
+    // contains <ul><li> depends on data that may not exist. Check the rule on
+    // the renderer itself, then assert the page leaks no raw markdown.
+    check('markdown bullets render as a list, not literal dashes', /<ul><li>/.test(renderText('intro\n- first\n- second')));
+    check('the lesson page shows no literal markdown dashes', !/^\s*-\s/m.test(r.text));
     check('interview answer is collapsible', r.text.includes('<summary>Show a strong answer</summary>'));
     check('interview panel leaks no raw JSON', !r.text.includes('"why"'));
   } else {
