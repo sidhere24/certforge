@@ -112,10 +112,14 @@ async function callModel(chunk, examLabel, lessonTitle) {
   });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 160)}`);
   const json = await res.json();
-  const raw = json.choices?.[0]?.message?.content || '';
+  const choice = json.choices?.[0];
+  const raw = choice?.message?.content || '';
+  const reasoning = String(choice?.message?.reasoning || '');
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('no JSON object in the reply: ' + raw.slice(0, 100).replace(/\n/g, ' '));
+  if (start < 0 || end <= start) {
+    throw new Error(`no JSON in the reply (finish=${choice?.finish_reason}, content=${raw.length}c, reasoning=${reasoning.length}c, usage=${JSON.stringify(json.usage || {})})`);
+  }
   const obj = JSON.parse(raw.slice(start, end + 1));
   return Array.isArray(obj) ? obj : obj.questions;
 }
