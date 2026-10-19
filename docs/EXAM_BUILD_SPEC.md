@@ -32,6 +32,21 @@ question:{ prompt, options[4], correct, difficulty, explanation, optionReasons[4
 - `doc_url` / `doc_label` point at the official vendor documentation page.
 - Aim for **20–30 questions per lesson**.
 
+## Truthfulness — every question must trace to the official objectives
+
+- Build only from the **vendor's current official objectives** ("Skills measured"
+  on the vendor's exam guide) and its current documentation. Where our seed
+  catalog is stale, the vendor's live guide wins.
+- Never write a question from memory, and never invent a product name, command,
+  default, limit or behaviour. If you cannot verify it, leave it out.
+- Every question must sit inside the official domain its module is named after,
+  and must be answerable from that domain's objectives.
+- The `source` field points at the official document the fact came from.
+- The lesson `content`, `tasks`, `interview` and `screenshotPlan` are curriculum:
+  they must state only vendor-documented facts, and they must not contradict the
+  quiz for the same objective.
+- Flashcards (`seed/raw/EXAM_TRAP_FLASHCARDS.json`) are not yours to edit.
+
 ## Question rules (the validator enforces these)
 
 1. **4 options of the same shape and similar length.** The correct option must NOT

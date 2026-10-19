@@ -4,7 +4,45 @@ One exam per agent. Read this, then polish the assigned course file only.
 Goal: keep the bank **factually identical and gate-clean**, but give it the depth
 and texture of the gold standard (`seed/courses/az-104.json`).
 
-## Gold-standard targets (measured on az-104.json)
+## 0. Truthfulness and scope — the rules that matter most
+
+**Only the quiz text may change.** You may rewrite a question's `prompt`,
+`options`, `explanation` and `optionReasons`. You may **not** change:
+
+- module titles, lesson titles, lesson `overview`, lesson `content`
+- `tasks`, `interview`, `screenshotPlan`, `doc_url`, `doc_label`, `est_minutes`
+- the `source` field, the `exam`/`slug`/`title`/`summary`/`description` keys
+- the flashcards (`seed/raw/EXAM_TRAP_FLASHCARDS.json`) - never touch them
+- any other course file
+
+**A polished question must still test exactly what it tested before.** You are
+making the *presentation* exam-realistic, not changing what is being asked:
+
+- Keep the same fact, concept, command, limit or decision as the subject.
+- Keep the same question intent - if the original asked "which setting enforces
+  MFA for admins", the polished version must still ask that, with a real-world
+  situation wrapped around it.
+- **Never change which option is correct**, and never introduce a fact the
+  original did not have. Elaborating a correct answer ("Workload Identity" ->
+  "Through Workload Identity, which binds the pod to a Google identity") is fine;
+  replacing the answer with a different fact is not.
+- If you are unsure what the original meant, keep the original wording. A
+  conservative question is better than an invented one.
+
+**Every question must remain answerable from the vendor's official objectives.**
+- Check the current official exam guide (vendor site) for the domain the
+  question belongs to. The question must still sit inside that domain.
+- Verify any product name, command, default, limit or behaviour you mention
+  against the vendor's current documentation. Do not write from memory, and do
+  not invent features, defaults or behaviour.
+- If a question cannot be verified against the official objectives and the
+  vendor docs, leave that question's wording alone and say so in your report.
+
+**Exam-dump-derived banks** (content imported from a real exam dump, e.g.
+AZ-104): the wording is authentic, so a rewrite must **not lose the original
+meaning** - the same requirement, the same answer, expressed in exam prose.
+
+## 1. Texture targets (do not undershoot)
 
 | Metric | Target (do not undershoot) |
 |---|---|

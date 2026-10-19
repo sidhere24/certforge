@@ -49,6 +49,7 @@ function arg(name) {
 }
 
 const REPLACE = process.argv.includes('--replace');
+const SYNC = process.argv.includes('--sync');
 const ALL = process.argv.includes('--all');
 const RETIRE = process.argv.includes('--retire-doubled');
 const FILE = arg('file');
@@ -135,10 +136,18 @@ function publishFile(file, { replace = false } = {}) {
     return { slug, created: true, onDisk, after };
   }
 
-  if (!replace) {
+  if (!replace && !sync) {
     const after = questionsInCourse(course.id);
     console.log(`  = ${slug}: already published with ${after} question(s) (use --replace to refresh)`);
     return { slug, unchanged: true, onDisk, after };
+  }
+
+  if (sync) {
+    let res = null;
+    tx(() => { res = syncCourse(def, slug); });
+    const after = questionsInCourse(course.id);
+    console.log(`  ~ synced ${slug}: ${res.touched} question(s) written in place, ${after} live (lesson ids kept)`);
+    return { slug, synced: true, onDisk, after };
   }
 
   const progress = learnerProgress(course.id);
@@ -175,6 +184,64 @@ function publishFile(file, { replace = false } = {}) {
   after = questionsInCourse(newId);
   console.log(`  ~ replaced ${slug}: ${after} question(s) live`);
   return { slug, replaced: true, onDisk, after };
+}
+
+// ---------------------------------------------------------------------------
+// in-place sync: refresh the questions of the lessons the file owns, keeping
+// the lesson ids (and therefore any learner progress) exactly where they are.
+// Lessons in the database that the file does not mention are left alone, so
+// legacy content and a learner's history survive. This is the mode used for
+// polished banks, where the question text changed but the lesson set did not.
+// ---------------------------------------------------------------------------
+function syncCourse(def, slug) {
+  const course = get('SELECT id, position FROM courses WHERE slug = ?', slug);
+  if (!course) return null;
+  const dbModules = all('SELECT id, title, position FROM modules WHERE course_id = ?', course.id);
+  let touched = 0;
+  let kept = 0;
+
+  const insertQuestions = (lessonId, questions) => {
+    let pos = get('SELECT COALESCE(MAX(position), 0) AS p FROM questions WHERE lesson_id = ?', lessonId).p;
+    for (const q of questions || []) {
+      const prompt = q.prompt ?? q.q;
+      if (typeof prompt !== 'string') continue;
+      const options = Array.isArray(q.options) ? q.options : [];
+      const correct = Number.isInteger(q.correct) ? q.correct : Number(q.correct_index);
+      if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
+        throw new Error(`refusing to insert a question with an out-of-range answer index: "${prompt.slice(0, 60)}"`);
+      }
+      pos += 1;
+      run(
+        `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        lessonId, pos, prompt, JSON.stringify(options), correct,
+        Number.isInteger(q.difficulty) && q.difficulty >= 1 && q.difficulty <= 5 ? q.difficulty : 3,
+        q.explanation || '',
+        Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
+          ? JSON.stringify(q.optionReasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()))
+          : '[]',
+        def.source || 'authored',
+      );
+      touched += 1;
+    }
+  };
+
+  for (const mod of def.modules || []) {
+    const dbMod = dbModules.find((m) => m.title === mod.title);
+    if (!dbMod) { kept += 1; continue; } // a module the database does not have: leave it
+    for (const lesson of mod.lessons || []) {
+      const dbLesson = get('SELECT id, content, overview FROM lessons WHERE module_id = ? AND title = ?', dbMod.id, lesson.title);
+      if (!dbLesson) { kept += 1; continue; }
+      // wipe this lesson's questions and write the current file's version
+      run('DELETE FROM questions WHERE lesson_id = ?', dbLesson.id);
+      insertQuestions(dbLesson.id, lesson.questions);
+      if (typeof lesson.content === 'string' && lesson.content.length > (dbLesson.content || '').length) {
+        run('UPDATE lessons SET content = ?, overview = COALESCE(?, overview), est_minutes = COALESCE(?, est_minutes) WHERE id = ?',
+          lesson.content, lesson.overview || '', lesson.est_minutes ?? null, dbLesson.id);
+      }
+    }
+  }
+  return { touched, kept };
 }
 
 // ---------------------------------------------------------------------------
