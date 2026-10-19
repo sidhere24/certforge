@@ -1,6 +1,7 @@
 // Server-rendered HTML. One layout + small building blocks, no template engine.
 
 import { escapeHtml } from './util.js';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { avatarHtml, normalizeAccent, normalizeTheme, themeColor } from './appearance.js';
