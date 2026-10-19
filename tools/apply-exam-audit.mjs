@@ -37,42 +37,51 @@ const catalogIdFor = (code) => {
 };
 
 const retired = Object.entries(STATUS.exams).filter(([, v]) => v.status === 'retired');
-const successors = Object.entries(STATUS.exams).filter(([, v]) => v.successor);
+const scheduled = Object.entries(STATUS.exams).filter(([, v]) => v.status === 'scheduled');
+// The exams that replace something: the code (or codes) a retired exam points at.
+const successorCodes = new Set();
+for (const [, v] of [...retired, ...scheduled]) {
+  if (!v.successor) continue;
+  for (const s of String(v.successor).split(/[,/]/).map((x) => x.trim()).filter(Boolean)) successorCodes.add(s);
+}
 
-// 1 + 4: retire the files and the live courses -----------------------------
-fs.mkdirSync(RETIRED_DIR, { recursive: true });
-for (const [code, info] of retired) {
+// 1: mark the catalog and the queue ------------------------------------------
+const marked = [];
+for (const [code, info] of [...retired, ...scheduled]) {
   const id = catalogIdFor(code) || code;
-  for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json'))) {
-    const p = path.join(COURSES, f);
-    let def;
-    try { def = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; }
-    if (String(def.exam || '').toUpperCase() !== id.toUpperCase()) continue;
-    const dest = path.join(RETIRED_DIR, f);
-    if (DRY) { console.log(`  [dry] would retire file ${f} -> seed/superseded/retired/`); continue; }
-    fs.renameSync(p, dest);
-    console.log(`  retired file ${f} -> seed/superseded/retired/ (${info.retired || 'retired'})`);
+  const entry = catalog.find((x) => String(x.id).toUpperCase() === String(id).toUpperCase());
+  if (entry) {
+    entry.status = info.status;
+    entry.retiresOn = info.retires || info.retired || null;
+    entry.successor = info.successor || null;
+    const note = info.status === 'retired'
+      ? `RETIRED ${info.retired || ''}. ${info.name} can no longer be taken.`
+      : `Retires ${info.retires || ''}. ${info.name} cannot be taken after that date.`;
+    entry.description = `${note} ${info.note || ''}`.trim();
+    marked.push(`${code} (${info.status})`);
+  }
+  // The queue may reference the exam by its catalog id (MS-102), by its exam
+  // code (SAP-C02) or by the status key (AWS-SAP) - match all three.
+  const aliases = new Set([String(code).toUpperCase(), String(id).toUpperCase()]);
+  if (entry) {
+    for (const v of [entry.code, entry.shortCode]) if (v) aliases.add(String(v).toUpperCase());
+  }
+  for (const e of queue.queue) {
+    if (!aliases.has(String(e.code).toUpperCase()) && !aliases.has(String(e.slug).toUpperCase())) continue;
+    e.status = info.status;
+    e.retiresOn = info.retires || info.retired || null;
+    e.successor = info.successor || null;
+    // Never spend new effort on an exam that is dead or has a last day in the past.
+    e.replace = false;
   }
 }
 
-// 2: catalog + queue --------------------------------------------------------
-const removedCat = [];
-for (const [code] of retired) {
-  const id = catalogIdFor(code);
-  const idx = catalog.findIndex((x) => String(x.id).toUpperCase() === String(id || code).toUpperCase());
-  if (idx >= 0) { catalog.splice(idx, 1); removedCat.push(code); }
-}
-const removedQueue = [];
-for (const [code] of retired) {
-  const before = queue.queue.length;
-  queue.queue = queue.queue.filter((e) => String(e.code).toUpperCase() !== String(code).toUpperCase());
-  if (queue.queue.length !== before) removedQueue.push(code);
-}
-
-// 3: successors --------------------------------------------------------------
+// 2: add the successor exams --------------------------------------------------
 const BADGE = 'bg-blue-600/15 text-blue-300 border-blue-600/35';
 const added = [];
-for (const [code, info] of successors) {
+for (const code of successorCodes) {
+  const info = STATUS.exams[code];
+  if (!info) { console.log(`  successor ${code} is not in the status registry - skipped`); continue; }
   if (!catalog.find((x) => String(x.id).toUpperCase() === code.toUpperCase())) {
     catalog.push({
       id: code,
@@ -83,6 +92,8 @@ for (const [code, info] of successors) {
       workloadHours: 60,
       passingScore: 700,
       badgeClass: BADGE,
+      status: info.status || 'current',
+      retiresOn: info.retires || null,
       description: `${info.name}. ${info.note || ''}`.trim(),
       studyGuideUrl: info.source,
       domains: [],
@@ -91,7 +102,7 @@ for (const [code, info] of successors) {
     added.push(code);
   }
   if (!queue.queue.find((e) => e.code === code)) {
-    const slug = code.toLowerCase();
+    const slug = info.slug || code.toLowerCase();
     queue.queue.push({
       code,
       slug,
@@ -107,7 +118,7 @@ for (const [code, info] of successors) {
   }
 }
 
-// 5: Cisco CCIE entries get their real written-exam code --------------------
+// 3: Cisco CCIE entries get their real written-exam code ---------------------
 for (const e of catalog) {
   const s = STATUS.exams[e.id];
   if (s && s.vendor === 'Cisco' && /^CCIE-/.test(e.id)) {
@@ -123,36 +134,22 @@ for (const e of catalog) {
   }
 }
 
-if (!DRY) {
-  fs.writeFileSync(CATALOG, JSON.stringify(catalog, null, 2) + '\n');
-  fs.writeFileSync(QUEUE, JSON.stringify(queue, null, 2) + '\n');
-}
+fs.writeFileSync(CATALOG, JSON.stringify(catalog, null, 2) + '\n');
+fs.writeFileSync(QUEUE, JSON.stringify(queue, null, 2) + '\n');
 
 // 4: the live database -------------------------------------------------------
-if (!DRY) {
-  const db = new DatabaseSync(path.join(ROOT, 'data', 'lms.db'));
-  for (const [code] of retired) {
-    const id = catalogIdFor(code) || code;
-    const courses = db.prepare('SELECT id, slug FROM courses WHERE exam_id = ?').all(id);
-    for (const c of courses) {
-      const mods = db.prepare('SELECT id FROM modules WHERE course_id = ?').all(c.id);
-      for (const m of mods) {
-        const lessons = db.prepare('SELECT id FROM lessons WHERE module_id = ?').all(m.id);
-        for (const l of lessons) {
-          db.prepare('DELETE FROM lesson_tasks WHERE lesson_id = ?').run(l.id);
-          db.prepare('DELETE FROM lesson_labs WHERE lesson_id = ?').run(l.id);
-          db.prepare('DELETE FROM questions WHERE lesson_id = ?').run(l.id);
-        }
-        db.prepare('DELETE FROM lessons WHERE module_id = ?').run(m.id);
-      }
-      db.prepare('DELETE FROM modules WHERE course_id = ?').run(c.id);
-      db.prepare('DELETE FROM courses WHERE id = ?').run(c.id);
-      console.log(`  removed live course ${c.slug} (${code})`);
-    }
-    db.prepare('DELETE FROM exams WHERE id = ?').run(id);
-  }
-  db.close();
+const db = new DatabaseSync(path.join(ROOT, 'data', 'lms.db'));
+for (const [code, info] of [...retired, ...scheduled]) {
+  const id = catalogIdFor(code) || code;
+  db.prepare('UPDATE exams SET status = ?, retires_on = ?, successor = ? WHERE id = ?')
+    .run(info.status, info.retires || info.retired || null, info.successor || null, id);
+  // Also cover an exam whose id in the database is the successor-style code.
+  db.prepare('UPDATE exams SET status = ?, retires_on = ?, successor = ? WHERE id = ?')
+    .run(info.status, info.retires || info.retired || null, info.successor || null, code);
 }
+db.close();
 
-console.log(`\ncatalog: removed ${removedCat.join(', ') || '(none)'} | added ${added.join(', ') || '(none)'}`);
-console.log(`queue:   removed ${removedQueue.join(', ') || '(none)'} | size now ${queue.queue.length}`);
+console.log(`marked ${marked.length} exam(s): ${marked.join(', ')}`);
+console.log(`successors added: ${added.join(', ') || '(none)'}`);
+console.log(`queue size now ${queue.queue.length}; catalog size ${catalog.length}`);
+console.log('nothing was deleted: retired exams stay published, labelled, and out of the build queue.');

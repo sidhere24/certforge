@@ -153,10 +153,11 @@ export function seedDatabase({ force = false } = {}) {
     // ---- exams ----
     CATALOG.forEach((e, i) => {
       run(
-        `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position, status, retires_on, successor)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         e.id, e.shortCode || e.code || e.id, e.name || e.code || e.id, e.level || null,
         e.workloadHours ?? null, e.passingScore ?? null, e.description || '', e.badgeClass || null, i,
+        e.status || 'current', e.retiresOn || null, e.successor || null,
       );
     });
     const examIds = new Set(CATALOG.map((e) => e.id));

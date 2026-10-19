@@ -367,6 +367,13 @@ function migrate(database) {
   addColumnIfMissing(database, 'users', 'approved_at', 'approved_at TEXT');
   addColumnIfMissing(database, 'users', 'approved_by', 'approved_by INTEGER');
   database.exec('CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);');
+  // Exam currency: 'current', 'retired' (it can no longer be sat) or
+  // 'scheduled' (still takeable, but there is a last day). A retired exam is
+  // study material for a certification nobody can take any more, and the site
+  // has to say so next to the badge.
+  addColumnIfMissing(database, 'exams', 'status', "status TEXT NOT NULL DEFAULT 'current'");
+  addColumnIfMissing(database, 'exams', 'retires_on', 'retires_on TEXT');
+  addColumnIfMissing(database, 'exams', 'successor', 'successor TEXT');
   addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
   addColumnIfMissing(database, 'user_prefs', 'dashboard_widgets', 'dashboard_widgets TEXT');
   addColumnIfMissing(database, 'flashcard_reviews', 'level', 'level INTEGER NOT NULL DEFAULT 0');

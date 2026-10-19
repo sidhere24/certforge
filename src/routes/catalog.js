@@ -11,6 +11,43 @@ import { emptyState, flashBlock, layout, pageHeader, progressBar } from '../view
 import { publicAccessNote, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
+// A retired or soon-to-retire exam is still worth showing - people on legacy
+// systems still sit it, and the page keeps its search value - but the learner
+// has to know which version of the exam they are preparing for.
+export function examStatusMark(c) {
+  if (!c || !c.exam_status || c.exam_status === 'current') return '';
+  if (c.exam_status === 'retired') {
+    const when = c.exam_retires_on || '';
+    return `<span class="exam-status is-retired" title="This certification was retired${when ? ' on ' + escapeHtml(when) : ''} and can no longer be taken">Retired${when ? ' ' + escapeHtml(when) : ''}</span>`;
+  }
+  if (c.exam_status === 'scheduled') {
+    const when = c.exam_retires_on || '';
+    return `<span class="exam-status is-scheduled" title="This exam retires${when ? ' on ' + escapeHtml(when) : ''}. After that it can no longer be taken.">Retires${when ? ' ' + escapeHtml(when) : ''}</span>`;
+  }
+  return '';
+}
+
+// The banner on a course page whose exam is retired or has a retirement date.
+export function examStatusNotice(c) {
+  if (!c || !c.exam_status || c.exam_status === 'current') return '';
+  if (c.exam_status === 'retired') {
+    const when = c.exam_retires_on ? ` on ${c.exam_retires_on}` : '';
+    const next = c.exam_successor ? ` The current replacement is <strong>${escapeHtml(c.exam_successor)}</strong>.` : '';
+    return `<div class="exam-notice is-retired" role="note">
+      <strong>This certification was retired${escapeHtml(when)}</strong> and can no longer be taken.
+      The material below is kept for learners on legacy systems and for reference.${next}
+    </div>`;
+  }
+  if (c.exam_status === 'scheduled') {
+    const when = c.exam_retires_on ? `on ${c.exam_retires_on}` : 'soon';
+    return `<div class="exam-notice is-scheduled" role="note">
+      <strong>This exam retires ${escapeHtml(when)}</strong> and cannot be taken after that date.
+      If you plan to sit it, book your session before the last day.
+    </div>`;
+  }
+  return '';
+}
+
 // One course, one row. The only colour is a 7px vendor dot and the vendor name is
 // written next to it, so the row still reads with no colour vision at all.
 function courseRow(c, prog) {
@@ -19,10 +56,11 @@ function courseRow(c, prog) {
   if (c.lesson_count) bits.push(`${c.lesson_count} lesson${c.lesson_count === 1 ? '' : 's'}`);
   if (c.question_count) bits.push(`${c.question_count} questions`);
   if (c.workload_hours) bits.push(`${c.workload_hours}h`);
-
+  const statusMark = examStatusMark(c);
+  
   const p = progressState(c, prog);
   return `<a class="crow" data-vendor="${fam.group}" href="/courses/${encodeURIComponent(c.slug)}">
-        <span class="ccode">${escapeHtml(c.exam_code || 'Track')}</span>
+        <span class="ccode">${escapeHtml(c.exam_code || 'Track')}${statusMark}</span>
         <span class="ctext">
           <span class="ctitle">${escapeHtml(c.title)}</span>
           <span class="csub">${bits.join('<span class="csep">·</span>')}</span>
@@ -170,6 +208,7 @@ export function registerCatalogRoutes(router) {
     const url = new URL(req.url, 'http://localhost');
     const content = `
       ${pageHeader(course.title, course.summary, action)}
+      ${examStatusNotice(course)}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
