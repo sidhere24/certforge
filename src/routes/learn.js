@@ -3,12 +3,13 @@
 import { currentUser, requireUser } from '../auth.js';
 import { logActivity, run } from '../db.js';
 import {
-  activitySeries, attemptSummary, getLesson, getLessonProgress, isEnrolled, lessonLab, lessonQuestions,
-  lessonTasks, relatedQuestions, siblingLessons, taskProgressMap,
+  activitySeries, attemptSummary, findFlashcard, getLesson, getLessonProgress, isEnrolled, lessonLab, lessonQuestions,
+  lessonTasks, relatedQuestions, reviewFlashcard, siblingLessons, taskProgressMap,
 } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
 import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
+import { cardCategory, parseKeyTerms } from '../terms.js';
 
 export function registerLearnRoutes(router) {
   router.get('/lessons/:id', (req, res, { params }) => {
@@ -49,19 +50,61 @@ export function registerLearnRoutes(router) {
         <p class="muted small" id="taskSummary"></p>
       </section>` : '';
 
-    const library = lesson.doc_url ? `
-      <section class="panel">
-        <h2>Reference</h2>
-        <p><a href="${escapeHtml(lesson.doc_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lesson.doc_label || lesson.doc_url)}</a></p>
-      </section>` : '';
+    // Optional panels are collapsed by default. Five panels of equal visual
+    // weight meant the learner scrolled past everything to reach the check;
+    // now the label says what is inside, so opening one is a choice.
+    const disclosure = (title, preview, body) => `
+      <details class="panel disclosure">
+        <summary>
+          <span class="disclosure-title">${escapeHtml(title)}</span>
+          ${preview ? `<span class="muted small">${escapeHtml(preview)}</span>` : ''}
+        </summary>
+        <div class="disclosure-body">${body}</div>
+      </details>`;
+
+    const library = lesson.doc_url ? disclosure(
+      'Reference',
+      lesson.doc_label || 'vendor documentation',
+      `<p><a href="${escapeHtml(lesson.doc_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lesson.doc_label || lesson.doc_url)}</a></p>`,
+    ) : '';
 
     const embed = youtubeEmbed(lesson.video_url);
-    const video = lesson.video_url ? `
-      <section class="panel">
-        <h2>Walkthrough</h2>
-        ${embed
-          ? `<div class="video-frame"><iframe src="${embed}" title="Lesson video" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
-          : `<p><a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lesson.video_url)}</a></p>`}
+    const video = lesson.video_url ? disclosure(
+      'Walkthrough',
+      [
+        lesson.video_title || 'video',
+        lesson.video_channel,
+        lesson.video_duration ? `${Math.round(lesson.video_duration / 60)} min` : null,
+      ].filter(Boolean).join(' · '),
+      `${embed
+        ? `<div class="video-frame"><iframe src="${embed}" title="${escapeHtml(lesson.video_title || 'Lesson walkthrough')}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
+        : `<p><a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lesson.video_url)}</a></p>`}
+       ${embed && lesson.video_url ? `<p class="muted small"><a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a> &middot; the text is the reference; the video is the walkthrough.</p>` : ''}`,
+    ) : '';
+
+    // "Try it first": the two key terms a learner is most likely to meet cold.
+    // Answering before reading is what makes the reading stick, and the
+    // answer the learner gives decides when the term comes back in Recall.
+    const keyTerms = parseKeyTerms(lesson.content);
+    const warmup = keyTerms.length ? `
+      <section class="panel warmup" id="warmup">
+        <h2>Try it first</h2>
+        <p class="muted">Two terms from this lesson, before the reading. Write what you think each one means, then open the answer. You will not get this right by guessing - that is the point. What you find here is what comes back to you in <a href="/flashcards">Recall</a>.</p>
+        ${keyTerms.slice(0, 2).map((t) => `
+          <details class="term-card">
+            <summary><strong>${escapeHtml(t.term)}</strong></summary>
+            <div class="term-body">
+              <p><label class="muted small" for="guess-${escapeHtml(t.term.replace(/[^a-z0-9]+/gi, '-'))}">Your guess, in one line (optional, but it makes the answer stick):</label></p>
+              <textarea id="guess-${escapeHtml(t.term.replace(/[^a-z0-9]+/gi, '-'))}" name="guess" rows="2" placeholder="In your own words..."></textarea>
+              <p class="term-answer"><strong>${escapeHtml(t.term)}</strong> &mdash; ${escapeHtml(t.definition)}</p>
+              <form method="post" action="/lessons/${lesson.id}/term-check" class="term-rating">
+                <input type="hidden" name="term" value="${escapeHtml(t.term)}">
+                <input type="hidden" name="next" value="/lessons/${lesson.id}">
+                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="0">I did not know it</button>
+                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="3">I knew it</button>
+              </form>
+            </div>
+          </details>`).join('\n')}
       </section>` : '';
 
     const labHtml = lab ? `
@@ -98,11 +141,25 @@ export function registerLearnRoutes(router) {
         </ol>
       </section>` : '';
 
+    // The lesson's contract, shown before the reading: what the learner is
+    // about to be able to do. It is derived from the checklist, so it is
+    // always the real work, never a promise the page cannot keep.
+    const contract = tasks.length ? `
+      <section class="panel lesson-contract">
+        <h2>In this lesson you will</h2>
+        <ul class="contract-list">
+          ${tasks.slice(0, 4).map((t) => `<li>${escapeHtml(t.text)}</li>`).join('\n')}
+        </ul>
+      </section>` : '';
+
+    // The check comes straight after the reading. Retrieval practice works
+    // best while the material is still warm, and it was the only panel with
+    // feedback attached - it should not be the last thing on the page.
     const quizPanel = questions.length ? `
-      <section class="panel">
-        <h2>Knowledge check</h2>
-        <p class="muted">${questions.length} question${questions.length === 1 ? '' : 's'}${attempt && attempt.attempts ? ` · best ${attempt.best}/${attempt.total || questions.length} over ${attempt.attempts} attempt${attempt.attempts === 1 ? '' : 's'}` : ' · not attempted yet'}</p>
-        <a class="btn btn-primary" href="/lessons/${lesson.id}/quiz">${attempt && attempt.attempts ? 'Retake quiz' : 'Start quiz'}</a>
+      <section class="panel quiz-cta">
+        <h2>Check yourself</h2>
+        <p class="muted">${questions.length} question${questions.length === 1 ? '' : 's'} on this lesson${attempt && attempt.attempts ? ` · best ${attempt.best}/${attempt.total || questions.length} over ${attempt.attempts} attempt${attempt.attempts === 1 ? '' : 's'}` : ' · not attempted yet'}. Each one explains why the other answers are wrong.</p>
+        <a class="btn btn-primary" href="/lessons/${lesson.id}/quiz">${attempt && attempt.attempts ? 'Retake the check' : `Start the ${questions.length}-question check`}</a>
       </section>` : '';
 
     // FIX 7: Related questions from the same course
@@ -125,13 +182,15 @@ export function registerLearnRoutes(router) {
           </div>
           <p class="muted small">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
           ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+          ${contract}
+          ${warmup}
           ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
           ${lesson.content ? `<section class="prose" id="content">${renderText(lesson.content)}</section>` : ''}
+          ${quizPanel}
           ${taskList}
           ${video}
           ${labHtml}
           ${interviewPanel}
-          ${quizPanel}
           ${library}
           ${relatedHtml}
           <div class="lesson-nav">
@@ -202,6 +261,30 @@ export function registerLearnRoutes(router) {
     );
     if (next) logActivity(user.id, 10);
     redirect(res, safeLessonNext(body.next, lessonId));
+  });
+
+  // The learner's own answer to a key term decides when that term comes back
+  // in the Recall deck. "I did not know it" puts it back in minutes; "I knew
+  // it" pushes it a day out. This is the one place the lesson page writes to
+  // the spaced-repetition schedule, and it is what makes the warm-up count.
+  router.post('/lessons/:id/term-check', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const lessonId = Number(params.id);
+    const lesson = getLesson(lessonId);
+    if (!lesson) return redirect(res, '/catalog');
+    const term = String(body.term || '').trim();
+    const grade = Number(body.grade) === 3 ? 3 : 0;
+    const card = findFlashcard(lesson.exam_id, cardCategory(lesson.module_title, lesson.title), term);
+    if (card) {
+      const result = reviewFlashcard(user.id, card.id, grade);
+      logActivity(user.id, 10);
+      const msg = grade === 3
+        ? `Noted: you knew <strong>${escapeHtml(term)}</strong>. It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
+        : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
+      redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
+    }
+    redirect(res, `/lessons/${lessonId}`);
   });
 
   router.post('/lessons/:id/notes', (req, res, { params, body }) => {

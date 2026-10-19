@@ -374,6 +374,14 @@ function migrate(database) {
   addColumnIfMissing(database, 'exams', 'status', "status TEXT NOT NULL DEFAULT 'current'");
   addColumnIfMissing(database, 'exams', 'retires_on', 'retires_on TEXT');
   addColumnIfMissing(database, 'exams', 'successor', 'successor TEXT');
+  // The vendor an exam belongs to. The pages group by it, so it is a fact on
+  // the exam rather than a guess made from the exam code.
+  addColumnIfMissing(database, 'exams', 'vendor', "vendor TEXT NOT NULL DEFAULT 'Other'");
+  // What a lesson's walkthrough video is, so the page can name it instead of
+  // showing an anonymous player.
+  addColumnIfMissing(database, 'lessons', 'video_title', 'video_title TEXT');
+  addColumnIfMissing(database, 'lessons', 'video_channel', 'video_channel TEXT');
+  addColumnIfMissing(database, 'lessons', 'video_duration', 'video_duration INTEGER');
   addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
   addColumnIfMissing(database, 'user_prefs', 'dashboard_widgets', 'dashboard_widgets TEXT');
   // The design direction the user chose (pro, campus, arcade, balance, zen, studio).

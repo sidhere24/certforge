@@ -64,10 +64,20 @@ export function courseTree(courseId, userId) {
 export function getLesson(lessonId) {
   return get(
     `SELECT l.*, m.title AS module_title, m.position AS module_position, m.course_id,
-            c.title AS course_title, c.slug AS course_slug
+            c.title AS course_title, c.slug AS course_slug, c.exam_id AS exam_id
        FROM lessons l JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id
       WHERE l.id = ?`,
     lessonId,
+  );
+}
+
+// The card that holds a lesson's key term, so the lesson page and the Recall
+// deck are talking about the same thing.
+export function findFlashcard(examId, category, term) {
+  if (!examId) return null;
+  return get(
+    `SELECT * FROM flashcards WHERE exam_id = ? AND category = ? AND front = ?`,
+    examId, category, `What is ${term}?`,
   );
 }
 
