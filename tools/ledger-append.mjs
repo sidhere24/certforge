@@ -3,12 +3,11 @@ const f = 'docs/KNOWLEDGE_BANK_PROGRESS.md';
 let t = fs.readFileSync(f, 'utf8');
 t += [
   '',
-  '- WAVE 2 OPENED (user: "go"). 15 new exams registered across six new vendors:',
-  '    CompTIA (CT-SEC-PLUS Security+, CT-NET-PLUS Network+, CT-CLOUD-PLUS Cloud+, CT-LINUX-PLUS, CT-DATASYS-PLUS, CT-AUTOOPS-PLUS - names taken from comptia.org/certifications, the 2026 role-based line-up), Red Hat (RHCSA EX294, RHCE EX294), Kubernetes (CKA, CKAD), HashiCorp (TF-ASSOC Terraform Associate), Snowflake (SF-CERT-ADV), Databricks (DBX-DE-PRO), and two more Microsoft role exams (AZ-305 Architect Expert, SC-400 Information Protection and Compliance Administrator).',
-  '    Where a numeric exam code could not be confirmed from a vendor page, the entry says "confirm the current code on the vendor exam page" - the build agents verify currency as step 0, which has already caught three retirements (AZ-500, C_TAW12_750, ITIL 4 -> 5).',
-  '- CCIE ENTRIES RETITLED: all six now carry their real written exam (CCIE-AUTO 350-901 AUTOCOR, CCIE-COL 350-801 CLCOR, CCIE-DC 350-601 DCCOR, CCIE-ENT 350-401 ENCOR, CCIE-SEC 350-701 SCOR, CCIE-SP 350-501 SPCOR) and say plainly that the written exam is the same exam as the matching CCNP, with the lab adding the design/build/troubleshooting scenarios.',
-  '- NEW TOOL: tools/gen-kilo-prompt.mjs prints a drop-in Kilo build prompt for any catalogued exam (gen-kilo-prompt.mjs <CODE> | --wave2 | --queue). docs/KILO_BUILD_PROMPTS_3.md holds all fifteen wave-2 prompts, generated from the catalog so they never drift from it.',
-  '- WAVE 2 BUILD AGENTS DISPATCHED: AZ-305, CT-SEC-PLUS, RHCSA.',
+  '- VENDOR GROUPING (user request): every exam now carries a canonical vendor. The site used to GUESS the vendor from the exam code prefix, which only knew Microsoft, AWS, Cisco and Google Cloud - so 30+ exams from Oracle, SAP, Salesforce, ServiceNow, CompTIA, Red Hat, Kubernetes, HashiCorp, Snowflake, Databricks and PeopleCert all collapsed into one "Other" bucket, and the Vendors page listed only three names.',
+  '    Now: seed/raw/MICROSOFT_EXAM_CATALOG.json carries `vendor` on all 92 exams; seed/raw/VENDOR_GROUPS.json is the generated manifest; the exams table gained a vendor column; the catalog filter chips and the /vendors page both group by the real vendor. 10 vendors have courses today: Microsoft 22, Cisco 17, AWS 12, Google Cloud 12, CompTIA 2, Oracle 2, Salesforce 2, PeopleCert 2, SAP 1, and the rest appear as their banks land.',
+  '    Also fixed: 8 exams whose numeric code could not be confirmed were showing a sentence where the badge code belongs - they now show their own id, with the "confirm the code" note moved into the description.',
+  '- Batch publisher: tools/verify-publish-batch.mjs runs the strict validator, gold check, duplicate-option scan and answer-key diff over a list of files and publishes only the ones that pass. It published 6 banks in one pass (pl-300, ms-203, ccie-ent, ct-linux-plus, or-ocaa-1072, aws-ai-practitioner) with 0 answer-key movements.',
+  '- AZ-305: the build agent found our catalog still had the pre-April-2026 three-domain outline; the current guide has four domains (identity/governance/monitoring 25-30%, data storage 20-25%, business continuity 15-20%, infrastructure 30-35%). The catalog now matches the live guide.',
   '',
 ].join('\n');
 fs.writeFileSync(f, t);

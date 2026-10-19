@@ -1,0 +1,1260 @@
+{
+  "exam": "CKA",
+  "slug": "cka-certified-kubernetes-administrator",
+  "source": "cka-v1.37-curriculum",
+  "title": "Certified Kubernetes Administrator (CKA)",
+  "summary": "Install, configure, manage, and troubleshoot production Kubernetes clusters for the CKA exam.",
+  "description": "An administrator-depth course for the CKA exam built from the official five exam domains. Each lesson walks the skills you are tested on and ends with exam-style questions, each option explained.",
+  "modules": [
+    {
+      "title": "Domain 1: Cluster Architecture, Installation and Configuration",
+      "summary": "RBAC, kubeadm cluster lifecycle, high-availability control plane, and cluster extension interfaces.",
+      "lessons": [
+        {
+          "title": "1.1 Manage Role-Based Access Control (RBAC)",
+          "overview": "RBAC API objects, Roles, ClusterRoles, RoleBindings, ClusterRoleBindings, verbs, apiGroups, subresources, resourceNames, aggregated ClusterRoles, default roles, and privilege escalation prevention.",
+          "content": "## In one line\nRBAC regulates access to Kubernetes resources based on roles, using four API object kinds: Role, ClusterRole, RoleBinding, and ClusterRoleBinding.\n\n## Everything you need to know, in order\n1. RBAC uses the rbac.authorization.k8s.io API group and is enabled via --authorization-mode=RBAC on the API server.\n2. A Role is namespaced; a ClusterRole is cluster-scoped. Permissions are purely additive with no deny rules.\n3. A RoleBinding grants a Role or ClusterRole within a specific namespace. A ClusterRoleBinding grants a ClusterRole cluster-wide.\n4. A RoleBinding can reference a ClusterRole, granting its permissions only within the RoleBinding's namespace.\n5. Rules specify apiGroups, resources, and verbs. Subresources use a slash delimiter (e.g., pods/log).\n6. The resourceNames field restricts a rule to specific named instances of a resource.\n7. Wildcards (*) can be used for apiGroups, resources, and verbs.\n8. The roleRef of a binding is immutable after creation; change it by deleting and recreating the binding.\n9. Aggregated ClusterRoles use an aggregationRule with a label selector to combine other ClusterRoles.\n10. Built-in roles: cluster-admin (super-user, bound to system:masters), admin, edit, view.\n11. Privilege escalation prevention: the escalate verb allows creating roles with permissions you do not have; the bind verb allows binding a role to others.\n12. kubectl auth reconcile creates or updates RBAC objects from a manifest and handles roleRef changes.\n13. Service account groups: system:serviceaccounts (all), system:serviceaccounts:<namespace> (per namespace).\n14. The NodeRestriction admission controller restricts labels with the node-restriction.kubernetes.io/ prefix.",
+          "doc_url": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/",
+          "doc_label": "Kubernetes Docs: Using RBAC Authorization",
+          "est_minutes": 15,
+          "tasks": [
+            "Create a Role that allows get, list, and watch on pods in a namespace, then bind it to a user with a RoleBinding.",
+            "Create a ClusterRole and bind it to a group with a ClusterRoleBinding for cluster-wide read access.",
+            "Use kubectl auth reconcile to apply an RBAC manifest and verify the bindings are created."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a Role and a ClusterRole?",
+              "a": "A Role is namespaced and grants permissions within a single namespace. A ClusterRole is cluster-scoped and can grant permissions on cluster-scoped resources or be bound across all namespaces."
+            },
+            {
+              "q": "Why can't you change the roleRef of an existing RoleBinding?",
+              "a": "The roleRef is immutable by design to prevent privilege escalation. Changing it requires deleting and recreating the binding, which kubectl auth reconcile handles automatically."
+            },
+            {
+              "q": "What is the purpose of the escalate verb?",
+              "a": "The escalate verb allows a subject to create or update roles with permissions they do not themselves hold, which is an explicit opt-in to prevent accidental privilege escalation."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Role and RoleBinding",
+              "whatToShow": "A Role manifest with rules for pods and a RoleBinding that references it.",
+              "source": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+            },
+            {
+              "caption": "ClusterRole and ClusterRoleBinding",
+              "whatToShow": "A ClusterRole with cluster-wide permissions and a ClusterRoleBinding granting it to a group.",
+              "source": "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A platform team needs to grant a developer read-only access to Pods in the \"staging\" namespace only, with no access to other namespaces. Which combination of RBAC objects should you create to accomplish this with least privilege?",
+              "options": [
+                "A ClusterRole named pod-reader plus a ClusterRoleBinding that references it",
+                "A Role named pod-reader in the staging namespace plus a RoleBinding that references it",
+                "A ClusterRole named pod-reader plus a RoleBinding in the staging namespace",
+                "A Role named pod-reader in the default namespace plus a ClusterRoleBinding"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Role is namespaced and grants permissions only within its own namespace, while a RoleBinding in that namespace binds the role to the subject. A ClusterRole with a ClusterRoleBinding would grant cluster-wide access, which exceeds the requirement.",
+              "optionReasons": [
+                "Wrong: A ClusterRole with a ClusterRoleBinding grants the permissions across all namespaces, which is broader than the staging-only requirement.",
+                "Correct: A Role is namespaced and a RoleBinding in the same namespace grants the permissions only within that namespace, matching the least-privilege requirement.",
+                "Wrong: A ClusterRole with a RoleBinding grants the role's permissions only within the RoleBinding's namespace, but defining a ClusterRole for a single-namespace grant is unnecessary.",
+                "Wrong: A Role must be in the same namespace as its subjects, and a ClusterRoleBinding cannot bind a namespaced Role cluster-wide."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You create a RoleBinding in the \"development\" namespace that references the built-in ClusterRole \"view\". A developer who is a subject of this binding reports they can list Pods in the development namespace but not in other namespaces. Why is access scoped this way?",
+              "options": [
+                "The RoleBinding's namespace determines where the ClusterRole permissions are granted",
+                "The view ClusterRole only contains rules for the development namespace",
+                "The developer lacks the list verb on Pods in other namespaces",
+                "ClusterRole permissions are always limited to the default namespace"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "When a RoleBinding references a ClusterRole, the permissions are granted only within the namespace of the RoleBinding. This lets you define common ClusterRoles once and reuse them per namespace.",
+              "optionReasons": [
+                "Correct: A RoleBinding that references a ClusterRole grants that role's permissions only within the RoleBinding's own namespace.",
+                "Wrong: The view ClusterRole contains cluster-wide rules; the scoping comes from the RoleBinding, not the role definition.",
+                "Wrong: The developer has the list verb from the view role; the namespace scope of the RoleBinding is what limits access to development.",
+                "Wrong: ClusterRole permissions are not limited to the default namespace; the binding type and namespace determine the scope."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "A user named jane needs read access to Secrets in the \"production\" namespace. You create a Role with rules for the secrets resource. Which apiGroup value must the Role rules reference for the core Secrets API?",
+              "options": [
+                "apps",
+                "batch",
+                "An empty string representing the core API group",
+                "rbac.authorization.k8s.io"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Secrets are part of the core API group, which is represented by an empty string \"\" in RBAC rules. The apps and batch groups contain workload resources, and rbac.authorization.k8s.io is the RBAC API group itself.",
+              "optionReasons": [
+                "Wrong: The apps API group contains workload resources like Deployments and ReplicaSets, not Secrets.",
+                "Wrong: The batch API group contains Jobs and CronJobs, not Secrets.",
+                "Correct: Secrets are in the core API group, which is represented by an empty string \"\" in the apiGroups field of an RBAC rule.",
+                "Wrong: The rbac.authorization.k8s.io group contains Role and ClusterRole objects, not Secrets."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "Which statement accurately describes how RBAC permissions are evaluated when multiple rules or bindings apply to the same subject?",
+              "options": [
+                "Deny rules take precedence over allow rules when both are present",
+                "Permissions are purely additive, and there are no deny rules in RBAC",
+                "The most restrictive rule always wins when permissions conflict",
+                "Only the first matching rule is evaluated and the rest are ignored"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "RBAC permissions are purely additive. There are no deny rules; a subject's effective permissions are the union of all permissions granted by all applicable roles and bindings.",
+              "optionReasons": [
+                "Wrong: RBAC does not support deny rules at all, so there is no precedence of deny over allow.",
+                "Correct: RBAC permissions are purely additive with no deny rules, so the effective permissions are the union of all granted permissions.",
+                "Wrong: RBAC does not evaluate restrictiveness; all granted permissions are combined additively.",
+                "Wrong: All matching rules are evaluated and combined, not just the first one."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to allow a user to read Pods and also access the log subresource for those Pods in the same Role. How should you represent the subresource in the resources list of the Role rule?",
+              "options": [
+                "Use resources: [\"pods\", \"pods/log\"] with a slash delimiter",
+                "Use resources: [\"pods\"] and add a separate subresources: [\"log\"] field",
+                "Use resources: [\"pods\"] and verbs: [\"get\", \"log\"]",
+                "Use resources: [\"pods/log\"] only, which implicitly includes pods"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Subresources are represented in RBAC by a slash-delimited string combining the resource and subresource names, such as \"pods/log\". This grants access to the log subresource of the pods resource.",
+              "optionReasons": [
+                "Correct: Subresources are represented as \"resource/subresource\" in the resources list, so \"pods/log\" grants access to the log subresource.",
+                "Wrong: There is no separate subresources field in RBAC rules; subresources are expressed as slash-delimited strings in the resources list.",
+                "Wrong: The log subresource is not a verb; it is expressed as a resource string \"pods/log\" in the resources list.",
+                "Wrong: \"pods/log\" alone grants access only to the log subresource, not to the pods resource itself; both must be listed."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "After creating a RoleBinding, you realize it references the wrong ClusterRole and you need to change the roleRef to point to a different role. What does Kubernetes allow you to do?",
+              "options": [
+                "Update the roleRef field directly using kubectl edit on the binding",
+                "Patch the roleRef field using kubectl patch with a merge strategy",
+                "Change the roleRef by updating the referenced ClusterRole's name",
+                "Delete the RoleBinding and create a new one with the correct roleRef"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The roleRef field of a RoleBinding or ClusterRoleBinding is immutable after creation. To change which role is granted, you must delete the binding and create a replacement with the correct roleRef.",
+              "optionReasons": [
+                "Wrong: The roleRef field is immutable and cannot be updated after creation; kubectl edit will return a validation error.",
+                "Wrong: Patching the roleRef is not allowed; the field is immutable by design to prevent privilege escalation.",
+                "Wrong: Renaming the referenced ClusterRole does not change the binding's roleRef, which still points to the original role name.",
+                "Correct: The roleRef is immutable, so you must delete the binding and create a new one that references the correct role."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "Which built-in ClusterRole is bound to the system:masters group by default and provides super-user access to perform any action on any resource in the cluster?",
+              "options": [
+                "cluster-admin",
+                "admin",
+                "edit",
+                "view"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The cluster-admin ClusterRole is bound to the system:masters group by default and grants super-user access. When used in a ClusterRoleBinding it gives full control over every resource in all namespaces.",
+              "optionReasons": [
+                "Correct: cluster-admin is bound to system:masters by default and allows any action on any resource across the cluster.",
+                "Wrong: The admin role is intended for namespace-scoped administration via a RoleBinding and does not provide cluster-wide super-user access.",
+                "Wrong: The edit role provides read/write access within a namespace but not cluster-wide super-user access.",
+                "Wrong: The view role provides read-only access within a namespace, not super-user access."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to grant a team lead the ability to create RoleBindings that grant the built-in \"admin\" ClusterRole to other users in their namespace, without giving the lead the admin permissions themselves. Which verb must the lead have on the admin ClusterRole?",
+              "options": [
+                "escalate",
+                "create",
+                "bind",
+                "grant"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The bind verb on a Role or ClusterRole allows a subject to create bindings that grant that specific role. This lets the team lead assign the admin role to others without holding the admin permissions themselves.",
+              "optionReasons": [
+                "Wrong: The escalate verb allows creating or updating roles with permissions the subject does not have, not binding existing roles to others.",
+                "Wrong: The create verb on rolebindings allows creating bindings, but the subject also needs the bind verb on the referenced role to grant it.",
+                "Correct: The bind verb on the admin ClusterRole allows the subject to create RoleBindings that grant that role to other users.",
+                "Wrong: There is no grant verb in RBAC; the bind verb controls the ability to bind a role to subjects."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You have a manifest file containing Role and RoleBinding objects and want to apply it while ensuring that any roleRef changes are handled by deleting and recreating bindings as needed. Which kubectl command should you use?",
+              "options": [
+                "kubectl apply -f manifest.yaml",
+                "kubectl create rolebinding -f manifest.yaml",
+                "kubectl replace -f manifest.yaml",
+                "kubectl auth reconcile -f manifest.yaml"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "kubectl auth reconcile creates or updates RBAC objects from a manifest and handles deleting and recreating binding objects when the roleRef needs to change, which normal apply cannot do because roleRef is immutable.",
+              "optionReasons": [
+                "Wrong: kubectl apply cannot change the immutable roleRef of an existing binding; it would fail with a validation error.",
+                "Wrong: kubectl create rolebinding creates a single binding but does not reconcile a manifest or handle roleRef changes.",
+                "Wrong: kubectl replace updates objects in place but cannot change the immutable roleRef of an existing binding.",
+                "Correct: kubectl auth reconcile creates or updates RBAC objects from a manifest and deletes/recreates bindings when the roleRef changes."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to restrict a Role so a subject can only get and update a specific ConfigMap named \"my-config\" in the namespace, not all ConfigMaps. Which field in the Role rule restricts access to named resource instances?",
+              "options": [
+                "resourceName",
+                "configMapNames",
+                "objectNames",
+                "resourceNames"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The resourceNames field in an RBAC rule restricts the rule to specific named instances of a resource. When specified, requests can only access the listed resource names, such as a single ConfigMap.",
+              "optionReasons": [
+                "Wrong: The field is resourceNames (plural), not resourceName; using the wrong field name would cause a validation error.",
+                "Wrong: There is no configMapNames field in RBAC rules; resourceNames is the correct field for restricting to named instances.",
+                "Wrong: There is no objectNames field in RBAC rules; resourceNames is the correct field for restricting to named instances.",
+                "Correct: The resourceNames field restricts the rule to specific named instances of the resource, such as the ConfigMap named my-config."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to grant read-only access to all service accounts in the \"qa\" namespace as a group. Which group name represents all service accounts in that specific namespace?",
+              "options": [
+                "system:serviceaccounts",
+                "system:authenticated:qa",
+                "system:serviceaccounts:qa",
+                "system:qa:serviceaccounts"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The group system:serviceaccounts:qa represents all service accounts in the qa namespace. The prefix system:serviceaccounts: (plural) is used for service account groups, with the namespace name appended.",
+              "optionReasons": [
+                "Wrong: system:serviceaccounts (without a namespace suffix) represents all service accounts across every namespace in the cluster.",
+                "Wrong: system:authenticated:qa is not a valid group name; system:authenticated represents all authenticated users cluster-wide.",
+                "Correct: system:serviceaccounts:qa represents all service accounts in the qa namespace specifically.",
+                "Wrong: The correct format is system:serviceaccounts:qa, not system:qa:serviceaccounts; the namespace comes after the prefix."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "A user should be able to create or update Role objects that contain permissions they themselves do not hold, for example to delegate a subset of their access. Which verb must they be granted on the roles or clusterroles resource?",
+              "options": [
+                "bind",
+                "impersonate",
+                "delegate",
+                "escalate"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The escalate verb on the roles or clusterroles resource allows a subject to create or update roles with permissions they do not themselves have. This is an explicit opt-in to prevent accidental privilege escalation.",
+              "optionReasons": [
+                "Wrong: The bind verb allows binding existing roles to subjects, not creating roles with new permissions.",
+                "Wrong: The impersonate verb allows acting as another user or group, not creating roles with escalated permissions.",
+                "Wrong: There is no delegate verb in RBAC; escalate is the verb that controls creating roles with permissions you do not have.",
+                "Correct: The escalate verb allows a subject to create or update roles containing permissions they do not themselves hold."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to combine several ClusterRoles into one combined ClusterRole using a label selector, so that new ClusterRoles matching the label are automatically included. Which field and mechanism does Kubernetes provide for this?",
+              "options": [
+                "A rules field that references other ClusterRole names directly",
+                "An aggregationRule with a clusterRoleSelectors label selector on the aggregate ClusterRole",
+                "A mergePolicy field set to Combine on the target ClusterRole",
+                "An inheritedFrom field listing the source ClusterRoles"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Aggregated ClusterRoles use an aggregationRule with a clusterRoleSelectors label selector. A controller watches for matching ClusterRoles and combines their rules into the aggregate role, overwriting any manually specified rules.",
+              "optionReasons": [
+                "Wrong: The rules field of an aggregate ClusterRole is overwritten by the control plane; you cannot manually list other ClusterRoles there.",
+                "Correct: An aggregationRule with clusterRoleSelectors defines a label selector that the control plane uses to combine matching ClusterRoles into the aggregate role.",
+                "Wrong: There is no mergePolicy field in ClusterRole; aggregation is controlled by the aggregationRule field.",
+                "Wrong: There is no inheritedFrom field; the aggregationRule with clusterRoleSelectors is the mechanism for combining ClusterRoles."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You need to grant a user read access to Pods across all namespaces in the cluster. Which combination of RBAC objects provides this cluster-wide access?",
+              "options": [
+                "A Role in the default namespace plus a RoleBinding in the default namespace",
+                "A ClusterRole plus a ClusterRoleBinding that references it",
+                "A ClusterRole plus a RoleBinding in each namespace",
+                "A Role in each namespace plus a ClusterRoleBinding"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A ClusterRole defines cluster-scoped permissions and a ClusterRoleBinding grants those permissions cluster-wide. A Role with a RoleBinding only grants access within a single namespace.",
+              "optionReasons": [
+                "Wrong: A Role with a RoleBinding grants permissions only within one namespace, not across all namespaces.",
+                "Correct: A ClusterRole defines the permissions and a ClusterRoleBinding grants them across the entire cluster.",
+                "Wrong: A ClusterRole with a RoleBinding grants access only within the RoleBinding's namespace; you would need one per namespace.",
+                "Wrong: A ClusterRoleBinding cannot bind namespaced Role objects; it only binds ClusterRoles."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "Which built-in user-facing ClusterRole provides read/write access to most objects in a namespace but does not allow viewing or modifying roles and role bindings, and also does not allow viewing Secrets?",
+              "options": [
+                "edit",
+                "admin",
+                "view",
+                "cluster-admin"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The edit role allows read/write access to most objects in a namespace but explicitly excludes roles, role bindings, and Secrets. The admin role adds the ability to manage roles and bindings within the namespace.",
+              "optionReasons": [
+                "Correct: The edit role provides read/write access to most namespace objects but excludes roles, role bindings, and Secrets.",
+                "Wrong: The admin role allows creating and modifying roles and role bindings within the namespace, which the requirement excludes.",
+                "Wrong: The view role is read-only and does not provide write access to objects.",
+                "Wrong: The cluster-admin role provides super-user access across the entire cluster, far beyond the namespace scope described."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You delete a ClusterRole that is referenced by an existing RoleBinding in one of your namespaces. What happens to the RoleBinding and the permissions it grants?",
+              "options": [
+                "The RoleBinding remains but grants no permissions because the referenced role no longer exists",
+                "The RoleBinding is automatically deleted along with the ClusterRole",
+                "The RoleBinding is updated to reference the cluster-admin role instead",
+                "Kubernetes prevents the deletion while any RoleBinding references the ClusterRole"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "RoleBindings can outlive the ClusterRole they reference. The binding object remains but grants no permissions because the role it points to no longer exists. This is why auditing bindings after role cleanup matters.",
+              "optionReasons": [
+                "Correct: The RoleBinding object persists after the ClusterRole is deleted, but it grants no permissions because the referenced role is gone.",
+                "Wrong: Deleting a ClusterRole does not cascade to delete the RoleBindings that reference it; the bindings remain.",
+                "Wrong: Kubernetes does not automatically reassign a binding to another role when the referenced role is deleted.",
+                "Wrong: Kubernetes does not block deletion of a ClusterRole that is referenced by RoleBindings; the bindings become inert."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "In an RBAC Role rule, which field specifies the API group that the resources belong to, such as \"apps\" for Deployments or an empty string for core resources?",
+              "options": [
+                "apiGroup",
+                "apiGroups",
+                "group",
+                "resourceGroup"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The apiGroups field in an RBAC rule specifies the API groups the rule applies to. It is a list, so the field name is plural. An empty string represents the core API group.",
+              "optionReasons": [
+                "Wrong: The field name is apiGroups (plural) because it accepts a list of API groups; apiGroup is not a valid field.",
+                "Correct: The apiGroups field is a list that specifies which API groups the rule applies to, with an empty string for the core group.",
+                "Wrong: There is no group field in RBAC rules; the correct field name is apiGroups.",
+                "Wrong: There is no resourceGroup field in RBAC rules; the correct field name is apiGroups."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            },
+            {
+              "prompt": "You want to grant a user the ability to perform any action on all current and future resources in the \"example.com\" API group. Which RBAC rule expresses this intent?",
+              "options": [
+                "apiGroups: [\"*\"], resources: [\"example.com\"], verbs: [\"*\"]",
+                "apiGroups: [\"example.com\"], resources: [\"*\"], verbs: [\"get\"]",
+                "apiGroups: [\"example.com\"], resources: [\"*\"], verbs: [\"*\"]",
+                "apiGroups: [\"\"], resources: [\"example.com\"], verbs: [\"*\"]"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Using the wildcard \"*\" for both resources and verbs within the example.com API group grants all actions on all current and future resources in that group. The apiGroups field must name the specific group.",
+              "optionReasons": [
+                "Wrong: The apiGroups value should be example.com, not a wildcard; the wildcard belongs in resources and verbs.",
+                "Wrong: The verbs wildcard is replaced with only get, which would not grant create, update, patch, or delete actions.",
+                "Correct: Wildcards for resources and verbs within the example.com API group grant all actions on all resources in that group.",
+                "Wrong: The apiGroups value should be example.com, not the empty string which represents the core API group."
+              ],
+              "source": "Kubernetes Docs: Using RBAC Authorization"
+            }
+          ]
+        },
+        {
+          "title": "1.2 Install and Manage Kubernetes Clusters with kubeadm",
+          "overview": "kubeadm prerequisites, init, join, configuration files, version skew, prechecks, image management, and node lifecycle.",
+          "content": "## In one line\nkubeadm bootstraps a production-ready Kubernetes cluster by automating control-plane setup, node joining, and lifecycle management.\n\n## Everything you need to know, in order\n1. Prerequisites: Linux hosts with 2+ GiB RAM, 2+ CPUs on control-plane nodes, a container runtime, and kubeadm installed on all hosts.\n2. kubeadm init initializes the control-plane node, running prechecks, downloading images, and starting static Pods for the control plane.\n3. The --apiserver-advertise-address flag sets the API server advertise address; --control-plane-endpoint sets the shared HA endpoint.\n4. The --cri-socket flag specifies a custom container runtime endpoint.\n5. The --pod-network-cidr flag sets the Pod network CIDR for the CNI plugin.\n6. After init, deploy a CNI plugin; CoreDNS will not start until a network is installed.\n7. kubeadm join adds worker nodes using a bootstrap token and CA cert hash for authentication.\n8. The --upload-certs flag during init encrypts and uploads control-plane certificates to the kubeadm-certs Secret.\n9. Version skew: kubeadm supports a kubelet up to three versions older and Kubernetes components up to one version older.\n10. kubeadm reset cleans up the node so it can be reinitialized or removed from the cluster.\n11. The kubeadm configuration file uses apiVersion kubeadm.k8s.io/v1beta4 with kind ClusterConfiguration.\n12. Control-plane nodes are tainted with node-role.kubernetes.io/control-plane:NoSchedule by default.\n13. kubeadm supports custom image repositories and pre-pulling images for offline installs.",
+          "doc_url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/",
+          "doc_label": "Kubernetes Docs: Creating a cluster with kubeadm",
+          "est_minutes": 15,
+          "tasks": [
+            "Initialize a single control-plane cluster with kubeadm init and deploy a CNI plugin.",
+            "Join a worker node using the kubeadm join command with the token and CA cert hash.",
+            "Remove a node cleanly with kubectl drain, kubeadm reset, and kubectl delete node."
+          ],
+          "interview": [
+            {
+              "q": "Why must you deploy a CNI plugin after kubeadm init?",
+              "a": "CoreDNS will not start until a Pod network is installed. The CNI plugin provides the network model so Pods can communicate, and only then will CoreDNS run."
+            },
+            {
+              "q": "What is the difference between --apiserver-advertise-address and --control-plane-endpoint?",
+              "a": "--apiserver-advertise-address sets the advertised IP for this node's API server. --control-plane-endpoint sets the shared endpoint (DNS or load balancer) for all control-plane nodes in an HA setup."
+            },
+            {
+              "q": "What does kubeadm reset do?",
+              "a": "kubeadm reset cleans up the kubeadm-installed state on a node, allowing it to be reinitialized or cleanly removed from the cluster. It does not clean up iptables or IPVS rules."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "kubeadm init output",
+              "whatToShow": "The successful initialization output with the join command and kubectl setup instructions.",
+              "source": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/"
+            },
+            {
+              "caption": "CNI plugin deployment",
+              "whatToShow": "Applying a CNI plugin manifest and verifying CoreDNS is Running.",
+              "source": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "You are preparing to install a new Kubernetes cluster with kubeadm on Ubuntu servers. Each machine has 4 CPUs and 8 GiB of RAM. Which of the following is a prerequisite that kubeadm requires on every host before you can initialize the cluster?",
+              "options": [
+                "A pre-configured etcd cluster running on separate machines before kubeadm init",
+                "A container runtime and kubeadm installed on all hosts, with full network connectivity among them",
+                "A cloud provider integration configured with the cloud-controller-manager",
+                "A CNI plugin already installed and running on all nodes before initialization"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "kubeadm requires a container runtime and the kubeadm binary installed on all hosts, plus full network connectivity. etcd is set up by kubeadm itself, and the CNI is installed after kubeadm init.",
+              "optionReasons": [
+                "Wrong: kubeadm sets up etcd itself during init; a separate etcd cluster is only needed for the external etcd topology.",
+                "Correct: kubeadm needs a container runtime and the kubeadm binary on all hosts with full network connectivity; etcd and CNI are handled after init.",
+                "Wrong: Cloud provider integration is optional and not a prerequisite for a basic kubeadm cluster installation.",
+                "Wrong: The CNI plugin must be installed after kubeadm init, not before; CoreDNS will not start until a network is installed."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "During kubeadm init, you want to set a custom advertise address for the API server that is different from the auto-detected IP. Which flag or configuration field should you use to set the API server advertise address for the control-plane node?",
+              "options": [
+                "--control-plane-endpoint flag or ClusterConfiguration.controlPlaneEndpoint",
+                "--pod-network-cidr flag or ClusterConfiguration.podSubnet",
+                "--apiserver-advertise-address flag or InitConfiguration.localAPIEndpoint",
+                "--cri-socket flag or InitConfiguration.nodeRegistration.criSocket"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The --apiserver-advertise-address flag sets the advertised address for this control-plane node's API server. The --control-plane-endpoint sets the shared endpoint for all control-plane nodes in an HA setup, which is a different purpose.",
+              "optionReasons": [
+                "Wrong: --control-plane-endpoint sets the shared endpoint for all control-plane nodes in HA, not the per-node advertise address.",
+                "Wrong: --pod-network-cidr sets the Pod network CIDR block, not the API server advertise address.",
+                "Correct: --apiserver-advertise-address sets the API server advertise address for the node, configurable via InitConfiguration.localAPIEndpoint.",
+                "Wrong: --cri-socket specifies the container runtime endpoint, not the API server advertise address."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are initializing a single control-plane kubeadm cluster and plan to add more control-plane nodes later to achieve high availability. Which flag should you include in kubeadm init to set a shared endpoint that will allow this future expansion?",
+              "options": [
+                "--control-plane-endpoint set to a DNS name or load balancer IP",
+                "--apiserver-advertise-address set to the node's primary IP",
+                "--upload-certs set to true to store certificates in a Secret",
+                "--pod-network-cidr set to the CNI provider's required CIDR"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Specifying --control-plane-endpoint during kubeadm init sets a shared endpoint for all control-plane nodes, which is required to later convert the cluster to high availability. Without it, turning a single control-plane cluster into HA is not supported.",
+              "optionReasons": [
+                "Correct: --control-plane-endpoint sets the shared endpoint for all control-plane nodes, enabling future HA expansion.",
+                "Wrong: --apiserver-advertise-address sets only this node's advertised IP, not the shared endpoint needed for HA.",
+                "Wrong: --upload-certs stores certificates for joining control-plane nodes but does not set the shared endpoint.",
+                "Wrong: --pod-network-cidr configures the Pod network range and is unrelated to the control-plane endpoint."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "After running kubeadm init successfully, you need to configure kubectl to work as a regular user. Which sequence of commands does kubeadm output for this purpose?",
+              "options": [
+                "export KUBECONFIG=/etc/kubernetes/admin.conf, then run kubectl config use-context default",
+                "mkdir -p $HOME/.kube, then copy /etc/kubernetes/admin.conf to $HOME/.kube/config, then chown the file",
+                "kubectl config set-cluster default, then kubectl config set-credentials admin",
+                "kubeadm kubeconfig user --client-name admin, then save the output to ~/.kube/config"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "kubeadm init outputs commands to create the .kube directory, copy the admin.conf kubeconfig to the user's home, and set ownership. This gives the user cluster access without sharing the admin.conf file.",
+              "optionReasons": [
+                "Wrong: Exporting KUBECONFIG works for root but is not the recommended regular-user setup that kubeadm outputs.",
+                "Correct: kubeadm outputs mkdir, cp of admin.conf to ~/.kube/config, and chown to configure kubectl for a regular user.",
+                "Wrong: kubectl config set-cluster and set-credentials are manual steps, not the kubeadm output for regular user setup.",
+                "Wrong: kubeadm kubeconfig user generates a kubeconfig for additional users, not the initial regular-user setup after init."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to join a worker node to a kubeadm cluster. Which command and arguments does kubeadm init output for joining worker nodes, and what does the token in it represent?",
+              "options": [
+                "kubeadm join <host>:<port> --certificate-key <key>; the key decrypts control-plane certificates",
+                "kubeadm join <host>:<port> --token <token> --discovery-token-ca-cert-hash sha256:<hash>; the token authenticates the joining node",
+                "kubeadm init phase join --token <token>; the token authorizes the node to run control-plane components",
+                "kubeadm add node <host>:<port> --token <token>; the token grants the node cluster-admin access"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The kubeadm join command for worker nodes includes the control-plane address, a bootstrap token for mutual authentication, and the CA cert hash for discovery. The token is a secret used to authenticate joining nodes.",
+              "optionReasons": [
+                "Wrong: --certificate-key is used when joining additional control-plane nodes, not worker nodes.",
+                "Correct: The join command uses a token for mutual authentication and a CA cert hash for discovery; the token authenticates the joining node.",
+                "Wrong: kubeadm init phase join is not the command for joining worker nodes; kubeadm join is used.",
+                "Wrong: kubeadm add node is not a valid command, and the token does not grant cluster-admin access."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are deploying a CNI-based Pod network add-on after kubeadm init. Why must you deploy the CNI before joining worker nodes and before CoreDNS can start?",
+              "options": [
+                "CoreDNS will not start until a Pod network is installed, and Pods need the CNI to communicate",
+                "The CNI plugin is required for kubeadm join to authenticate worker nodes",
+                "The CNI plugin provides the etcd data directory needed by the control plane",
+                "The CNI plugin configures the kube-proxy rules needed for Service IP allocation"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Cluster DNS (CoreDNS) will not start up before a network is installed. The CNI plugin must be deployed so Pods can communicate, and only then will CoreDNS run and worker nodes be able to join successfully.",
+              "optionReasons": [
+                "Correct: CoreDNS will not start until a Pod network is installed, so the CNI must be deployed before joining nodes.",
+                "Wrong: kubeadm join uses bootstrap tokens and CA cert hashes for authentication, not the CNI plugin.",
+                "Wrong: The CNI plugin does not provide the etcd data directory; etcd runs as a static Pod on the control-plane node.",
+                "Wrong: kube-proxy handles Service IP allocation independently of the CNI plugin; the CNI provides Pod networking."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to use a custom container runtime endpoint with kubeadm init because the node has multiple runtimes installed. Which flag should you pass to kubeadm init to specify the container runtime socket?",
+              "options": [
+                "--container-runtime",
+                "--cri-socket",
+                "--runtime-endpoint",
+                "--cri-endpoint"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The --cri-socket flag tells kubeadm which container runtime endpoint to use when multiple runtimes are installed or a non-default runtime is needed. kubeadm auto-detects from a list of well-known endpoints if not specified.",
+              "optionReasons": [
+                "Wrong: --container-runtime is not a valid kubeadm init flag; the correct flag is --cri-socket.",
+                "Correct: --cri-socket specifies the container runtime endpoint when multiple runtimes are installed or a non-default one is needed.",
+                "Wrong: --runtime-endpoint is not a valid kubeadm init flag; the correct flag is --cri-socket.",
+                "Wrong: --cri-endpoint is not a valid kubeadm init flag; the correct flag is --cri-socket."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are setting up a kubeadm cluster and want to pass a configuration file to kubeadm init instead of individual flags. Which API version and kind does the kubeadm ClusterConfiguration use in recent Kubernetes versions?",
+              "options": [
+                "kubeadm.k8s.io/v1alpha3 with kind ClusterConfiguration",
+                "kubelet.config.k8s.io/v1beta4 with kind ClusterConfiguration",
+                "v1 with kind KubeadmConfig",
+                "kubeadm.k8s.io/v1beta4 with kind ClusterConfiguration"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The kubeadm ClusterConfiguration API in recent Kubernetes versions uses apiVersion kubeadm.k8s.io/v1beta4 with kind ClusterConfiguration. This is the current stable API version for kubeadm configuration files.",
+              "optionReasons": [
+                "Wrong: v1alpha3 is an older, deprecated API version; the current version is v1beta4.",
+                "Wrong: kubelet.config.k8s.io is the kubelet configuration API group, not the kubeadm configuration API group.",
+                "Wrong: There is no v1 KubeadmConfig kind; the kubeadm configuration uses kubeadm.k8s.io/v1beta4 ClusterConfiguration.",
+                "Correct: The kubeadm ClusterConfiguration uses apiVersion kubeadm.k8s.io/v1beta4 with kind ClusterConfiguration."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to remove a node from a kubeadm cluster cleanly. Which sequence of commands should you run to drain the node, reset the kubeadm state, and delete the node object?",
+              "options": [
+                "kubeadm reset, then kubectl drain, then kubectl delete node",
+                "kubectl delete node, then kubeadm reset, then kubectl drain",
+                "kubectl drain, then kubeadm reset, then kubectl delete node",
+                "kubectl cordon, then kubeadm reset, then kubectl delete node"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "To remove a node cleanly, first drain it to evict workloads, then run kubeadm reset to clean up the kubeadm-installed state, and finally delete the node object with kubectl delete node.",
+              "optionReasons": [
+                "Wrong: Running kubeadm reset before draining would skip the graceful eviction of workloads.",
+                "Wrong: Deleting the node object first would cause the node to be removed without draining its workloads.",
+                "Correct: Drain the node to evict pods, run kubeadm reset to clean up state, then delete the node object.",
+                "Wrong: Cordon only marks the node unschedulable but does not evict existing pods; drain is needed for clean removal."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are troubleshooting a kubeadm cluster and need to verify the version skew between kubeadm and the kubelet. According to the version skew policy, if kubeadm is at version 1.37, which kubelet versions are supported?",
+              "options": [
+                "1.37, 1.36, 1.35, or 1.34",
+                "Only 1.37 exactly",
+                "1.37, 1.36, or 1.35",
+                "Any version from 1.30 to 1.37"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "kubeadm can be used with a kubelet that is the same version as kubeadm or up to three versions older. With kubeadm at 1.37, the kubelet can be at 1.37, 1.36, 1.35, or 1.34.",
+              "optionReasons": [
+                "Correct: kubeadm supports a kubelet that is the same version or up to three minor versions older, so 1.37, 1.36, 1.35, or 1.34.",
+                "Wrong: The kubelet can be up to three versions older than kubeadm, not just the exact same version.",
+                "Wrong: The kubelet can be up to three versions older, not two; 1.34 is also supported.",
+                "Wrong: The skew policy allows three versions older, not a seven-version range."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to pre-pull the required container images on all nodes before running kubeadm init in an air-gapped environment with no internet connectivity. Which kubeadm capability supports this?",
+              "options": [
+                "kubeadm init automatically falls back to a local image cache when offline",
+                "You must manually load images with ctr or crictl before running kubeadm init",
+                "kubeadm init downloads images from a built-in mirror when offline",
+                "kubeadm can pre-pull required images and use a custom image repository for offline installs"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "kubeadm provides commands to pre-pull required images and supports custom image repositories, enabling cluster creation without internet connectivity on the nodes.",
+              "optionReasons": [
+                "Wrong: kubeadm does not automatically fall back to a local cache; you must pre-pull images explicitly.",
+                "Wrong: While you can manually load images, kubeadm provides built-in support for pre-pulling and custom repositories.",
+                "Wrong: keadm does not have a built-in offline mirror; you must pre-pull or use a custom repository.",
+                "Correct: kubeadm supports pre-pulling images and custom image repositories for offline cluster creation."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are running kubeadm init and it fails during the prechecks. Which of the following is a common prerequisite that kubeadm prechecks validate before proceeding with initialization?",
+              "options": [
+                "That the CNI plugin is already installed and configured",
+                "That swap is disabled and the required ports are available on the host",
+                "That all worker nodes have already joined the cluster",
+                "That the etcd cluster is already running and healthy"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "kubeadm init runs prechecks that validate the machine is ready, including that swap is disabled and required ports are available. The CNI, worker nodes, and etcd are set up after prechecks pass.",
+              "optionReasons": [
+                "Wrong: The CNI plugin is installed after kubeadm init, not before; it is not part of the prechecks.",
+                "Correct: kubeadm prechecks validate prerequisites like disabled swap and available ports before initializing.",
+                "Wrong: Worker nodes join after kubeadm init completes; they are not required during prechecks.",
+                "Wrong: etcd is started by kubeadm init itself; a running etcd is not a precheck requirement for a basic cluster."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to confirm that a Pod network add-on is working correctly after deploying it with kubectl apply. Which check does the kubeadm documentation recommend to verify the network is functioning?",
+              "options": [
+                "Check that the CoreDNS Pod is Running in kubectl get pods --all-namespaces output",
+                "Verify that all worker nodes show a Ready status in kubectl get nodes",
+                "Confirm that the kube-proxy DaemonSet has the desired number of ready pods",
+                "Run kubectl get services to confirm the kubernetes Service has a ClusterIP"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Once a Pod network is installed, you can confirm it is working by checking that the CoreDNS Pod is Running. CoreDNS will not start until a network is installed, so its Running state confirms the network is functional.",
+              "optionReasons": [
+                "Correct: CoreDNS will not start until a network is installed, so a Running CoreDNS Pod confirms the Pod network is working.",
+                "Wrong: Worker nodes can be Ready before the CNI is installed; node readiness does not confirm Pod networking.",
+                "Wrong: kube-proxy being ready does not confirm the CNI is working; kube-proxy handles Service traffic, not Pod networking.",
+                "Wrong: The kubernetes Service gets a ClusterIP from the API server regardless of whether the CNI is installed."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are configuring kubeadm to use a custom image repository for the control plane images because your nodes cannot reach registry.k8s.io. Which kubeadm feature allows you to specify a custom image repository?",
+              "options": [
+                "kubeadm automatically detects a local registry mirror on the network",
+                "You must manually tag and load all images before running kubeadm init",
+                "kubeadm supports a custom image repository via the imageRepository field in the ClusterConfiguration",
+                "kubeadm uses the --image-repository flag only during kubeadm upgrade"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "kubeadm allows you to specify a custom image repository using the imageRepository field in the ClusterConfiguration, so nodes can pull control plane images from an internal registry instead of registry.k8s.io.",
+              "optionReasons": [
+                "Wrong: kubeadm does not auto-detect a local registry mirror; you must configure the imageRepository field.",
+                "Wrong: While you can manually load images, kubeadm provides the imageRepository field for custom registries.",
+                "Correct: The imageRepository field in ClusterConfiguration lets you specify a custom registry for control plane images.",
+                "Wrong: The imageRepository field is used during kubeadm init, not only during upgrade."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You want to run kubeadm init again on a control-plane node that was previously initialized. What must you do before you can re-run kubeadm init on that node?",
+              "options": [
+                "Delete the /etc/kubernetes/manifests directory manually",
+                "Stop the kubelet service and remove the node from the cluster",
+                "Tear down the cluster first by running kubeadm reset on the node",
+                "Run kubeadm upgrade node to prepare the node for re-initialization"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "To run kubeadm init again on a node, you must first tear down the cluster by running kubeadm reset. This cleans up the state installed by kubeadm so the node can be re-initialized.",
+              "optionReasons": [
+                "Wrong: Deleting the manifests directory alone does not clean up all kubeadm state; kubeadm reset is required.",
+                "Wrong: Stopping the kubelet and removing the node does not clean up the kubeadm-installed state needed for re-init.",
+                "Correct: You must tear down the cluster with kubeadm reset before running kubeadm init again on the same node.",
+                "Wrong: kubeadm upgrade node upgrades an existing node; it does not prepare a node for re-initialization."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are joining a new control-plane node to an existing kubeadm HA cluster. Which additional flags does the kubeadm join command require compared to joining a worker node?",
+              "options": [
+                "--apiserver-advertise-address and --pod-network-cidr to configure the new control-plane node",
+                "--upload-certs and --discovery-token-ca-cert-hash to upload certificates for future nodes",
+                "--cri-socket and --node-ip to configure the container runtime and node IP",
+                "--control-plane and --certificate-key to join as a control-plane node and download certificates"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Joining a control-plane node requires --control-plane to create a new control plane and --certificate-key to download the cluster certificates from the kubeadm-certs Secret. Worker nodes do not need these flags.",
+              "optionReasons": [
+                "Wrong: --apiserver-advertise-address and --pod-network-cidr are init-time flags, not join flags for control-plane nodes.",
+                "Wrong: --upload-certs is used during kubeadm init on the first control-plane node, not when joining additional ones.",
+                "Wrong: --cri-socket and --node-ip configure the container runtime and node IP but are not specific to control-plane joins.",
+                "Correct: --control-plane tells kubeadm join to create a new control plane, and --certificate-key downloads the shared certificates."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are setting up a kubeadm cluster with an external etcd topology instead of the default stacked etcd. What is the key difference in the kubeadm configuration for external etcd?",
+              "options": [
+                "The configuration file must specify etcd endpoints under the etcd.external object",
+                "The configuration file must set clusterConfiguration.etcd.local to true",
+                "kubeadm automatically detects external etcd and configures it",
+                "The --external-etcd flag must be passed to kubeadm init"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "For external etcd, the kubeadm configuration file must specify the etcd endpoints, CA file, cert file, and key file under the etcd.external object. With stacked etcd, this is managed automatically by kubeadm.",
+              "optionReasons": [
+                "Correct: External etcd requires specifying endpoints and certificate files under the etcd.external object in the configuration.",
+                "Wrong: etcd.local is for the stacked etcd topology; external etcd uses etcd.external.",
+                "Wrong: kubeadm does not auto-detect external etcd; you must configure it explicitly in the configuration file.",
+                "Wrong: There is no --external-etcd flag; external etcd is configured via the configuration file."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            },
+            {
+              "prompt": "You are deploying a kubeadm cluster and want to ensure the control-plane node is not used for scheduling workload Pods. By default, what does kubeadm do to prevent Pods from being scheduled on control-plane nodes?",
+              "options": [
+                "It adds a node.kubernetes.io/unschedulable taint to the control-plane node",
+                "It sets the node's unschedulable field to true during initialization",
+                "It deploys a NetworkPolicy that blocks Pod scheduling on control-plane nodes",
+                "It applies a node-role.kubernetes.io/control-plane:NoSchedule taint to the control-plane node"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "By default, kubeadm applies a node-role.kubernetes.io/control-plane:NoSchedule taint to control-plane nodes, preventing the scheduler from placing Pods there. You can remove this taint with kubectl taint if needed.",
+              "optionReasons": [
+                "Wrong: The unschedulable taint is added when a node is cordoned, not by kubeadm during initialization.",
+                "Wrong: kubeadm does not set the unschedulable field; it uses a taint to prevent scheduling on control-plane nodes.",
+                "Wrong: NetworkPolicies control traffic, not Pod scheduling; kubeadm uses a taint for control-plane isolation.",
+                "Correct: kubeadm applies a node-role.kubernetes.io/control-plane:NoSchedule taint to control-plane nodes by default."
+              ],
+              "source": "Kubernetes Docs: Creating a cluster with kubeadm"
+            }
+          ]
+        },
+        {
+          "title": "1.3 High-Availability Control Plane, Lifecycle, and Cluster Extensions",
+          "overview": "HA topology, kubeadm upgrades, etcd backup, CRDs, operators, CNI, and extension interfaces.",
+          "content": "## In one line\nHigh-availability control planes, cluster lifecycle management, and Kubernetes extension interfaces including CRDs, operators, and CNI plugins.\n\n## Everything you need to know, in order\n1. kubeadm supports two HA topologies: stacked etcd (co-located) and external etcd (separate machines).\n2. Both HA topologies require a TCP load balancer for the kube-apiserver on port 6443.\n3. With --upload-certs, control-plane certificates are encrypted and stored in the kubeadm-certs Secret; the key expires after two hours.\n4. Join additional control-plane nodes with --control-plane and --certificate-key flags.\n5. Upgrade order: primary control-plane node, then additional control-plane nodes, then worker nodes.\n6. kubeadm upgrade apply is used on the first control-plane node; kubeadm upgrade node on additional ones.\n7. kubeadm upgrade is idempotent; re-run it to recover from a failed upgrade.\n8. etcd backup: etcdctl snapshot save creates a snapshot; etcdutl snapshot status verifies it.\n9. CRDs extend the API with custom resources; the scope field determines namespaced vs cluster-scoped.\n10. A structural OpenAPI v3 schema (schema.openAPIV3Schema) is required for v1 CRDs.\n11. An operator is a CRD plus a controller that watches and reconciles the custom resource.\n12. CNI plugins implement the Kubernetes network model; v1.0.0 of the CNI spec is recommended.\n13. The portmap CNI plugin with portMappings capability enables hostPort support.\n14. Deleting a CRD deletes all custom objects stored in it.",
+          "doc_url": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/",
+          "doc_label": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm",
+          "est_minutes": 15,
+          "tasks": [
+            "Set up an HA kubeadm cluster with stacked etcd and a load balancer.",
+            "Upgrade a kubeadm cluster from 1.36 to 1.37 following the documented order.",
+            "Create a CRD and a custom object, then build a simple operator controller."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between stacked and external etcd topologies?",
+              "a": "Stacked etcd co-locates etcd members with control-plane nodes on the same machines, requiring less infrastructure. External etcd runs etcd on separate dedicated machines."
+            },
+            {
+              "q": "Why is kubeadm upgrade idempotent?",
+              "a": "kubeadm upgrade is idempotent because re-running it will eventually reconcile the actual state with the desired state, making it safe to retry after a failure without manual intervention."
+            },
+            {
+              "q": "What are the two components of an operator?",
+              "a": "An operator consists of a CustomResourceDefinition that defines the new API and a controller that watches the custom resources and reconciles the actual state with the desired state."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "HA cluster topology",
+              "whatToShow": "A diagram of stacked etcd with a load balancer fronting multiple control-plane nodes.",
+              "source": "https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/high-availability/"
+            },
+            {
+              "caption": "kubeadm upgrade workflow",
+              "whatToShow": "The upgrade sequence: primary control-plane, additional control-plane, then worker nodes.",
+              "source": "https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "You are setting up a highly available Kubernetes cluster with kubeadm using the stacked etcd topology. What is the key characteristic of the stacked etcd approach compared to external etcd?",
+              "options": [
+                "The etcd cluster runs on separate dedicated machines from the control plane",
+                "The etcd members and control plane nodes are co-located on the same machines",
+                "The stacked approach requires fewer machines than a single control-plane cluster",
+                "The stacked approach does not require a load balancer for the API server"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "In the stacked etcd topology, etcd members and control plane nodes are co-located on the same machines, requiring less infrastructure. The external etcd topology separates them onto different machines.",
+              "optionReasons": [
+                "Wrong: External etcd runs etcd on separate machines; stacked etcd co-locates them with control-plane nodes.",
+                "Correct: In stacked etcd, etcd members and control plane nodes are co-located on the same machines, requiring less infrastructure.",
+                "Wrong: Stacked etcd requires at least three machines for HA, which is more than a single control-plane cluster.",
+                "Wrong: Both stacked and external etcd topologies require a load balancer for the API server in an HA setup."
+              ],
+              "source": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm"
+            },
+            {
+              "prompt": "You are building an HA kubeadm cluster and need to create a load balancer for the kube-apiserver. What type of health check does the load balancer need to perform for the API server?",
+              "options": [
+                "A TCP check on the port the kube-apiserver listens on, which defaults to 6443",
+                "An HTTP GET request to the /healthz endpoint on port 6443",
+                "A TCP check on the etcd client port 2379",
+                "An ICMP ping to each control-plane node's IP address"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The load balancer health check for the kube-apiserver is a TCP check on the port the API server listens on, which defaults to 6443. This confirms the API server is accepting connections before routing traffic to it.",
+              "optionReasons": [
+                "Correct: The load balancer health check is a TCP check on the API server port, which defaults to 6443.",
+                "Wrong: The health check is a TCP check, not an HTTP request; the API server may not respond to HTTP before it is fully up.",
+                "Wrong: The etcd port 2379 is for etcd traffic, not the API server; the load balancer fronts the API server.",
+                "Wrong: An ICMP ping only confirms network reachability, not that the API server is accepting connections on its port."
+              ],
+              "source": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm"
+            },
+            {
+              "prompt": "You are initializing the first control-plane node of an HA kubeadm cluster with --upload-certs. What happens to the control-plane certificates, and what is the security implication?",
+              "options": [
+                "The certificates are copied to a shared NFS volume accessible to all control-plane nodes",
+                "The certificates are stored in a ConfigMap in the kube-system namespace with no expiration",
+                "The certificates are encrypted and uploaded to the kubeadm-certs Secret, and the decryption key expires after two hours",
+                "The certificates are embedded in the kubeconfig file of the joining nodes automatically"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "With --upload-certs, the control-plane certificates are encrypted and uploaded to the kubeadm-certs Secret. The decryption key expires after two hours, so you must join additional control-plane nodes within that window or re-upload.",
+              "optionReasons": [
+                "Wrong: Certificates are not stored on NFS; they are uploaded to the kubeadm-certs Secret in the cluster.",
+                "Wrong: Certificates are stored in a Secret, not a ConfigMap, and the decryption key does expire after two hours.",
+                "Correct: Certificates are encrypted and stored in the kubeadm-certs Secret, and the decryption key expires after two hours.",
+                "Wrong: Certificates are not embedded in kubeconfig files; they are downloaded from the kubeadm-certs Secret during join."
+              ],
+              "source": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm"
+            },
+            {
+              "prompt": "You are joining additional control-plane nodes to an HA kubeadm cluster. The documentation recommends joining them one at a time. What is the reason for this recommendation?",
+              "options": [
+                "To prevent the load balancer from distributing traffic to nodes that are not yet ready",
+                "To ensure the cluster remains stable and to avoid certificate key expiration issues during the join process",
+                "To allow each node to be fully initialized and verified before the next one joins",
+                "To avoid overwhelming the etcd cluster with simultaneous member additions"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Joining control-plane nodes one at a time ensures each is fully initialized before the next joins, maintaining cluster stability. It also avoids the risk of the certificate decryption key expiring before all nodes have joined.",
+              "optionReasons": [
+                "Wrong: The load balancer health checks handle traffic distribution; sequential joining is not primarily about the load balancer.",
+                "Correct: Joining one at a time ensures stability and avoids certificate key expiration during the join process.",
+                "Wrong: While verification is good practice, the primary reason is stability and certificate key expiration.",
+                "Wrong: etcd can handle multiple member additions; the recommendation is about overall cluster stability."
+              ],
+              "source": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm"
+            },
+            {
+              "prompt": "After joining additional control-plane nodes to your HA kubeadm cluster, you notice all CoreDNS Pods are running on the first control-plane node. What does the documentation recommend to improve CoreDNS availability?",
+              "options": [
+                "Manually delete the CoreDNS Pods so they are rescheduled across all control-plane nodes",
+                "Scale the CoreDNS Deployment to match the number of control-plane nodes",
+                "Rebalance the CoreDNS Pods with kubectl -n kube-system rollout restart deployment coredns",
+                "Add node anti-affinity rules to the CoreDNS Deployment to spread Pods across nodes"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Because nodes are usually initialized sequentially, CoreDNS Pods tend to all run on the first control-plane node. The documentation recommends rebalancing them with kubectl rollout restart deployment coredns after at least one new node has joined.",
+              "optionReasons": [
+                "Wrong: Manually deleting Pods is not the recommended approach; kubectl rollout restart is the documented method.",
+                "Wrong: Scaling alone does not guarantee Pods spread across nodes; the rollout restart is the recommended rebalancing method.",
+                "Correct: Rebalancing CoreDNS with kubectl rollout restart deployment coredns distributes the Pods across control-plane nodes.",
+                "Wrong: Adding anti-affinity is a custom change; the documentation recommends the simpler rollout restart approach."
+              ],
+              "source": "Kubernetes Docs: Creating Highly Available Clusters with kubeadm"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster from version 1.36 to 1.37. What is the correct order of operations for upgrading the control plane and worker nodes?",
+              "options": [
+                "Upgrade the primary control-plane node, then additional control-plane nodes, then worker nodes",
+                "Upgrade all worker nodes first, then the control-plane nodes",
+                "Upgrade all control-plane nodes simultaneously, then worker nodes",
+                "Upgrade the primary control-plane node and all worker nodes in parallel"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The upgrade workflow is: upgrade the primary control-plane node first, then additional control-plane nodes one at a time, then worker nodes. This order maintains cluster availability throughout the upgrade.",
+              "optionReasons": [
+                "Correct: Upgrade the primary control-plane node, then additional control-plane nodes, then worker nodes, one at a time.",
+                "Wrong: Worker nodes should be upgraded after the control plane, not before, to maintain version compatibility.",
+                "Wrong: Control-plane nodes must be upgraded one at a time, not simultaneously, to maintain quorum.",
+                "Wrong: Worker nodes should not be upgraded in parallel with the control plane; the control plane must be upgraded first."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "During a kubeadm cluster upgrade, you are upgrading the first control-plane node. Which command do you use to apply the upgrade after installing the new kubeadm version?",
+              "options": [
+                "kubeadm upgrade node",
+                "kubeadm upgrade apply v1.37.x",
+                "kubeadm init phase upgrade",
+                "kubeadm upgrade plan"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "On the first control-plane node, you use kubeadm upgrade apply to perform the upgrade. On additional control-plane nodes, you use kubeadm upgrade node instead. kubeadm upgrade plan only shows the plan without applying it.",
+              "optionReasons": [
+                "Wrong: kubeadm upgrade node is used on additional control-plane nodes, not the first one.",
+                "Correct: kubeadm upgrade apply is used on the first control-plane node to perform the upgrade.",
+                "Wrong: kubeadm init phase upgrade is not a valid command; the upgrade is performed with kubeadm upgrade apply.",
+                "Wrong: kubeadm upgrade plan only displays the upgrade plan; it does not apply the upgrade."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and need to drain a control-plane node before upgrading its kubelet. Which kubectl command and flags should you use to safely drain the node while ignoring DaemonSet pods?",
+              "options": [
+                "kubectl drain <node> --force --delete-emptydir-data",
+                "kubectl cordon <node> --ignore-daemonsets",
+                "kubectl drain <node> --ignore-daemonsets",
+                "kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --force"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "kubectl drain with --ignore-daemonsets safely evicts pods from a node while skipping DaemonSet pods, which are node-local services. The --force and --delete-emptydir-data flags handle edge cases but --ignore-daemonsets is the key flag for DaemonSets.",
+              "optionReasons": [
+                "Wrong: --force and --delete-emptydir-data handle edge cases but do not skip DaemonSet pods; --ignore-daemonsets is needed.",
+                "Wrong: kubectl cordon only marks the node unschedulable; it does not evict existing pods.",
+                "Correct: kubectl drain with --ignore-daemonsets evicts workload pods while skipping DaemonSet pods during the upgrade.",
+                "Wrong: While this command works, the minimal correct answer is --ignore-daemonsets; the other flags are optional for edge cases."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and want to verify the upgrade plan before applying it. Which command shows the versions you can upgrade to and the component config version states?",
+              "options": [
+                "kubeadm upgrade apply --dry-run",
+                "kubeadm config view",
+                "kubeadm upgrade plan",
+                "kubeadm version"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "kubeadm upgrade plan checks that the cluster can be upgraded and fetches the versions available. It also shows a table with the component config version states, helping you plan the upgrade before applying it.",
+              "optionReasons": [
+                "Wrong: kubeadm upgrade apply does not have a --dry-run flag; kubeadm upgrade plan is the command for previewing.",
+                "Wrong: kubeadm config view shows the cluster configuration, not the upgrade plan or available versions.",
+                "Correct: kubeadm upgrade plan checks upgradeability and shows available versions and component config states.",
+                "Wrong: kubeadm version shows the kubeadm binary version, not the upgrade plan for the cluster."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and the upgrade fails. The documentation states that kubeadm upgrade is idempotent. What does this mean for recovery?",
+              "options": [
+                "You can run kubeadm upgrade again and it will eventually make the actual state match the desired state",
+                "The upgrade automatically rolls back to the previous version on failure",
+                "You must restore from an etcd backup before retrying the upgrade",
+                "You must run kubeadm reset and reinitialize the cluster to recover"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "kubeadm upgrade is idempotent, meaning you can run it again after a failure and it will eventually make the actual state match the desired state. You can also use kubeadm upgrade apply --force without changing the version to recover.",
+              "optionReasons": [
+                "Correct: kubeadm upgrade is idempotent, so re-running it will eventually reconcile the actual state with the desired state.",
+                "Wrong: kubeadm upgrade does not automatically roll back on failure; you re-run the command to recover.",
+                "Wrong: An etcd backup is not required to retry a failed upgrade; the idempotent command handles recovery.",
+                "Wrong: kubeadm reset and reinitialization are not needed; the idempotent upgrade command recovers from failure."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and want to back up etcd before starting. Which etcdctl command creates a snapshot of the etcd keyspace for backup purposes?",
+              "options": [
+                "etcdctl backup create snapshot.db",
+                "etcdctl snapshot restore snapshot.db",
+                "etcdctl save snapshot.db",
+                "etcdctl snapshot save snapshot.db"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The etcdctl snapshot save command creates a snapshot of the etcd keyspace from a live member. This snapshot contains all Kubernetes state and is the recommended way to back up etcd before an upgrade.",
+              "optionReasons": [
+                "Wrong: etcdctl backup create is not a valid command; the correct command is etcdctl snapshot save.",
+                "Wrong: etcdctl snapshot restore restores from a snapshot, which is the opposite of creating a backup.",
+                "Wrong: etcdctl save is not a valid command; the correct command is etcdctl snapshot save.",
+                "Correct: etcdctl snapshot save creates a snapshot of the etcd keyspace for backup."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and need to upgrade the kubelet on a worker node. After installing the new kubelet package, which commands should you run to restart the kubelet and verify it is running?",
+              "options": [
+                "systemctl restart kubelet, then kubectl get nodes",
+                "kubeadm upgrade node, then systemctl restart kubelet",
+                "kubectl drain, then systemctl restart kubelet",
+                "systemctl daemon-reload, then systemctl restart kubelet, then systemctl status kubelet"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "After upgrading the kubelet package, you run systemctl daemon-reload to reload the service configuration, then systemctl restart kubelet to apply the new version. You can verify with systemctl status kubelet or journalctl.",
+              "optionReasons": [
+                "Wrong: While kubectl get nodes shows the result, the required steps are daemon-reload and restart of the kubelet service.",
+                "Wrong: kubeadm upgrade node is for control-plane nodes and kubelet configuration, not for restarting the kubelet after a package upgrade.",
+                "Wrong: kubectl drain is done before the upgrade, not as part of restarting the kubelet after the package install.",
+                "Correct: systemctl daemon-reload followed by systemctl restart kubelet applies the new kubelet version."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and want to skip the automatic renewal of certificates that kubeadm manages during the upgrade. Which flag opts out of certificate renewal?",
+              "options": [
+                "--skip-cert-renewal",
+                "--no-cert-renew",
+                "--renew-certs=false",
+                "--certificate-renewal=false"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "kubeadm upgrade automatically renews the certificates it manages on the node. You can opt out with the --certificate-renewal=false flag if you manage certificates externally or want to control renewal timing.",
+              "optionReasons": [
+                "Wrong: --skip-cert-renewal is not a valid kubeadm upgrade flag; the correct flag is --certificate-renewal=false.",
+                "Wrong: --no-cert-renew is not a valid kubeadm upgrade flag; the correct flag is --certificate-renewal=false.",
+                "Wrong: --renew-certs=false is not a valid kubeadm upgrade flag; the correct flag is --certificate-renewal=false.",
+                "Correct: --certificate-renewal=false opts out of the automatic certificate renewal during kubeadm upgrade."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and want to verify that all nodes are available and running the new version after the upgrade. Which command confirms this?",
+              "options": [
+                "kubectl cluster-info and verify the control plane endpoint responds",
+                "kubectl get pods --all-namespaces and confirm all Pods are Running",
+                "kubectl get nodes and check the STATUS column shows Ready and the VERSION column shows the new version",
+                "kubeadm upgrade plan and verify no pending upgrades are listed"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "After upgrading all nodes, kubectl get nodes shows the STATUS column (should be Ready for all nodes) and the VERSION column (should show the updated version). This confirms the cluster is fully upgraded and healthy.",
+              "optionReasons": [
+                "Wrong: kubectl cluster-info shows control-plane endpoint information, not the version status of all nodes.",
+                "Wrong: kubectl get pods shows Pod status but not the node version; nodes are the right resource to check.",
+                "Correct: kubectl get nodes shows Ready status and the updated version number for all nodes after the upgrade.",
+                "Wrong: kubeadm upgrade plan shows the plan before upgrading, not the verification after upgrading."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and the upgrade includes an etcd upgrade. The documentation mentions that in-flight requests stall while the new etcd static Pod restarts. What is the recommended workaround?",
+              "options": [
+                "Drain all control-plane nodes before starting the etcd upgrade",
+                "Actively stop the kube-apiserver process a few seconds before starting kubeadm upgrade apply",
+                "Scale the etcd cluster to zero before upgrading to avoid downtime",
+                "Set the etcd liveness probe to ignore failures during the upgrade"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "To minimize etcd downtime during an upgrade, you can gracefully stop the kube-apiserver with killall -s SIGTERM kube-apiserver, wait for in-flight requests to complete, then run kubeadm upgrade. This reduces the impact of the etcd restart.",
+              "optionReasons": [
+                "Wrong: Draining control-plane nodes does not prevent the etcd restart stall; the workaround is stopping the API server.",
+                "Correct: Gracefully stopping the kube-apiserver before the upgrade lets in-flight requests complete before etcd restarts.",
+                "Wrong: Scaling etcd to zero would cause data loss and is not a valid upgrade strategy.",
+                "Wrong: Ignoring etcd liveness probe failures does not address the in-flight request stall during the restart."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are upgrading a kubeadm cluster and want to verify the etcd snapshot you created before the upgrade. Which etcdutl command checks the snapshot status?",
+              "options": [
+                "etcdctl snapshot verify snapshot.db",
+                "etcdutl snapshot restore snapshot.db",
+                "etcdutl snapshot status snapshot.db",
+                "etcdctl snapshot status snapshot.db"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The etcdutl snapshot status command verifies an etcd snapshot and shows its hash, revision, total keys, and total size. etcdctl snapshot status is deprecated; etcdutl is the recommended tool for snapshot verification.",
+              "optionReasons": [
+                "Wrong: etcdctl snapshot verify is not a valid command; etcdutl snapshot status is the correct tool.",
+                "Wrong: etcdutl snapshot restore restores from a snapshot, which is not verification.",
+                "Correct: etcdutl snapshot status verifies the snapshot and shows its metadata; etcdctl snapshot status is deprecated.",
+                "Wrong: etcdctl snapshot status is deprecated; etcdutl is the recommended tool for snapshot verification."
+              ],
+              "source": "Kubernetes Docs: Upgrading kubeadm clusters"
+            },
+            {
+              "prompt": "You are extending Kubernetes with a CustomResourceDefinition. Which field in the CRD spec determines whether the custom resource is namespaced or cluster-scoped?",
+              "options": [
+                "scope",
+                "namespaced",
+                "scopeType",
+                "resourceScope"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The scope field in a CustomResourceDefinition spec determines whether the custom resource is Namespaced or Cluster scoped. This is a required field and cannot be changed after creation.",
+              "optionReasons": [
+                "Correct: The scope field determines whether the custom resource is Namespaced or Cluster scoped.",
+                "Wrong: namespaced is not a valid field; the correct field is scope with values Namespaced or Cluster.",
+                "Wrong: scopeType is not a valid field; the correct field is scope.",
+                "Wrong: resourceScope is not a valid field; the correct field is scope."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are creating a CustomResourceDefinition and want to define the validation schema for the custom resource. Which field and schema type does Kubernetes require for structural validation?",
+              "options": [
+                "spec.validation with a JSON Schema draft-07 definition",
+                "spec.schema with a Swagger 2.0 definition",
+                "spec.openAPIV3Schema with a structural JSON Schema",
+                "schema.openAPIV3Schema with a structural OpenAPI v3 validation schema"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A CRD uses schema.openAPIV3Schema to define a structural OpenAPI v3 validation schema. This schema is mandatory for apiextensions.k8s.io/v1 CRDs and is validated during creation and updates of custom objects.",
+              "optionReasons": [
+                "Wrong: spec.validation is not the correct field; the schema is defined under schema.openAPIV3Schema.",
+                "Wrong: spec.schema is not the correct field, and Swagger 2.0 is not used; OpenAPI v3 is the standard.",
+                "Wrong: The schema is OpenAPI v3, not JSON Schema; the field is schema.openAPIV3Schema.",
+                "Correct: schema.openAPIV3Schema defines a structural OpenAPI v3 validation schema, which is required for v1 CRDs."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are building an operator to manage a custom resource. Which two components does the operator pattern typically consist of, according to the Kubernetes documentation?",
+              "options": [
+                "A CustomResourceDefinition and a controller that watches and reconciles the custom resource",
+                "A MutatingAdmissionPolicy and a ValidatingAdmissionPolicy for the custom resource",
+                "A Helm chart and a Kustomize overlay for deploying the operator",
+                "A Deployment and a Service that expose the operator API"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The operator pattern consists of a CustomResourceDefinition that defines the new API and a controller that watches the custom resources and reconciles the actual state with the desired state.",
+              "optionReasons": [
+                "Correct: An operator is a CRD plus a controller that watches and reconciles the custom resource.",
+                "Wrong: Admission policies validate or mutate requests; they are not the core components of an operator.",
+                "Wrong: Helm and Kustomize are deployment tools, not the components of the operator pattern itself.",
+                "Wrong: A Deployment and Service may run the operator but are not the defining components of the pattern."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are working with a CNI plugin for cluster networking. Which CNI specification version does the Kubernetes project recommend for compatibility?",
+              "options": [
+                "A plugin compatible with the v0.3.1 CNI specification",
+                "A plugin compatible with the v0.4.0 CNI specification only",
+                "A plugin compatible with any CNI specification version",
+                "A plugin compatible with the v1.0.0 CNI specification"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The Kubernetes project recommends using a CNI plugin compatible with the v1.0.0 CNI specification. Plugins can be compatible with multiple spec versions, and v0.4.0 or later is the minimum requirement.",
+              "optionReasons": [
+                "Wrong: v0.3.1 is too old; the minimum supported version is v0.4.0, and v1.0.0 is recommended.",
+                "Wrong: v0.4.0 is the minimum, but v1.0.0 is the recommended version.",
+                "Wrong: Not any version is supported; the plugin must be compatible with v0.4.0 or later, with v1.0.0 recommended.",
+                "Correct: The Kubernetes project recommends a CNI plugin compatible with the v1.0.0 specification."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are configuring a CNI plugin and want to enable hostPort support for your Pods. Which additional CNI plugin and capability must you configure in the CNI configuration file?",
+              "options": [
+                "The bandwidth plugin with the bandwidth capability set to true",
+                "The portmap plugin with the portMappings capability set to true",
+                "The loopback plugin with the loopback capability set to true",
+                "The portmap plugin with the hostPort capability set to true"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "To enable hostPort support, you must add the portmap plugin to the CNI configuration and set the portMappings capability to true. The bandwidth plugin is for traffic shaping, and the loopback plugin provides the loopback interface.",
+              "optionReasons": [
+                "Wrong: The bandwidth plugin is for traffic shaping, not hostPort support.",
+                "Correct: The portmap plugin with portMappings capability enables hostPort support in the CNI configuration.",
+                "Wrong: The loopback plugin provides the loopback interface, not hostPort support.",
+                "Wrong: The capability name is portMappings, not hostPort; the portmap plugin with portMappings enables hostPort."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are deleting a CustomResourceDefinition that has custom objects stored in the cluster. What happens to the custom objects when you delete the CRD?",
+              "options": [
+                "The custom objects are orphaned and remain in etcd but become inaccessible",
+                "The server uninstalls the RESTful API endpoint and deletes all custom objects stored in it",
+                "The custom objects are migrated to a default CRD automatically",
+                "The deletion is blocked until all custom objects are manually deleted first"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Deleting a CustomResourceDefinition uninstalls the RESTful API endpoint and deletes all custom objects stored in it. If you recreate the same CRD later, it starts out empty.",
+              "optionReasons": [
+                "Wrong: Custom objects are not orphaned; they are deleted along with the CRD.",
+                "Correct: Deleting a CRD removes the API endpoint and deletes all custom objects stored in it.",
+                "Wrong: There is no automatic migration to a default CRD; the objects are deleted.",
+                "Wrong: Kubernetes does not block CRD deletion; the custom objects are deleted with the CRD."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            },
+            {
+              "prompt": "You are creating a CustomResourceDefinition and want to serve multiple versions of the custom resource. Which fields in the CRD spec control whether a version is served and which version is used for storage?",
+              "options": [
+                "served and storage flags on each version entry",
+                "enabled and primary flags on each version entry",
+                "active and stored flags on each version entry",
+                "published and persisted flags on each version entry"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Each version in a CRD has a served flag (whether the version is served via the API) and a storage flag (whether it is the version used for persistence). Exactly one version must be marked as the storage version.",
+              "optionReasons": [
+                "Correct: The served flag controls API availability and the storage flag marks the persistence version for each CRD version.",
+                "Wrong: enabled and primary are not valid field names; the correct fields are served and storage.",
+                "Wrong: active and stored are not valid field names; the correct fields are served and storage.",
+                "Wrong: published and persisted are not valid field names; the correct fields are served and storage."
+              ],
+              "source": "Kubernetes Docs: Extending Kubernetes"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@
 // registry now carries the vendor, so the pages group by a fact.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const GROUPS_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed', 'raw', 'VENDOR_GROUPS.json');
 
