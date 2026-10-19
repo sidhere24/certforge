@@ -91,9 +91,9 @@
               "prompt": "A team's CodeBuild project compiles a Java service that needs a specific JDK version, a Maven cache location and a post-build Sonar analysis, all different from the CodeBuild defaults. Where should these settings live so every build inherits them?",
               "options": [
                 "In the CodeBuild project's environment section",
-                "In a JSON file named project.json in the repo",
-                "In the buildspec file named buildspec.yaml",
-                "In a CodePipeline source action definition"
+                "In a JSON file named project.json",
+                "In the buildspec file called buildspec.yaml",
+                "In a CodePipeline source action configuration"
               ],
               "correct": 2,
               "difficulty": 3,
@@ -405,7 +405,7 @@
               "optionReasons": [
                 "Wrong: The artifacts block publishes build output for a later deploy stage, not test and coverage reports for trend.",
                 "Correct: The reports block with report format and location declares the JUnit and JaCoCo outputs and their S3.",
-                "Wrong: The cache block reuses dependency directories between builds and stores no reports.",
+                "Wrong: The cache block reuses dependency directories between builds to save time and stores no test reports at all.",
                 "Wrong: The phases block sequences build commands and can invoke a coverage tool, but it does not declare report."
               ],
               "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
@@ -1327,6 +1327,873 @@
                 "Wrong: Deploying charts first decouples the release and allows the image to resolve to a different build than the."
               ],
               "source": "AWS DOP-C02 Exam Guide: Content Domain 1 - SDLC Automation"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Domain 2: Configuration Management and IaC (17%)",
+      "summary": "Task statements 2.1-2.3: defining reusable infrastructure components, automating account onboarding and multi-account governance, and building automated solutions for inventory, patching and configuration drift.",
+      "lessons": [
+        {
+          "title": "2.1 Define cloud infrastructure and reusable components",
+          "overview": "Infrastructure as code with CloudFormation, AWS CDK and SAM, distributing templates across accounts with StackSets, packaging approved components with Service Catalog, and choosing between OpsWorks, Systems Manager, Config and AppConfig for configuration management.",
+          "content": "## In one line\nInfrastructure as code turns a manually built environment into versioned, reviewable templates that can be composed, parameterised and distributed, while configuration management services such as AWS Systems Manager, AWS Config and AWS AppConfig handle the state of what is already running.\n\n## Everything you need to know, in order\n1. **Why IaC.** A template is the source of truth for a stack, so the environment is reproducible, changes are reviewable in a pull request, and drift can be detected and corrected. Manual console work cannot be diffed or rolled back reliably.\n2. **CloudFormation basics.** A template is YAML or JSON with a Resources section and optional Parameters, Mappings, Conditions, Outputs, Metadata and Transform sections. A stack is a provisioned set of resources. Nested stacks compose reusable templates; cross-stack exports and imports share values between stacks without a hard coupling.\n3. **Change sets.** A change set shows what a template change would do before it is executed, which is the safe way to review updates. Stack drift detection compares the actual resources with the template and reports unmanaged or changed resources.\n4. **Deletion and protection.** A DeletionPolicy of Retain keeps a resource when its stack is deleted. Termination protection blocks stack deletion entirely. Stack policies protect resource types during a stack update.\n5. **StackSets.** A stack set lets one template be deployed to many accounts and Regions. An instance is the deployment to a specific set of target accounts. Stack sets support automatic deployments, self-managed permissions, and operation preferences with failure tolerance so one account failing does not abort the whole operation.\n6. **CloudFormation Registry and modules.** The CloudFormation Registry holds resource types and private module versions. Registry-based modules let a central team publish a hardened component that other teams consume as a single resource, which is how you standardise a pattern without copying templates around.\n7. **AWS CDK.** The CDK is an open source, Python and TypeScript framework that models infrastructure as code with constructs. L2 constructs provide sensible defaults with escape hatches, L3 constructs compose patterns, and `cdk synth` renders CloudFormation. `cdk bootstrap` prepares an environment with the roles the CLI needs.\n8. **AWS SAM.** The Serverless Application Model is a CloudFormation extension for serverless. `sam build` packages, `sam local` runs locally, `sam sync` deploys to a staging environment, and `sam package` uploads artifacts. Policy templates supply the IAM policies a serverless function needs.\n9. **Guard and policy as code.** CloudFormation Guard validates templates against custom rules, so a template that breaks a security standard is rejected before it is applied rather than detected afterwards.\n10. **Service Catalog.** A portfolio groups products, a product describes a versioned capability, and a provisioned product is a launch an end user makes within the constraints the administrator set. Launch constraints restrict what a product may be launched with, which is how a central team offers a hardened pattern without exposing raw templates.\n11. **Configuration management services.** AWS OpsWorks manages Chef-based infrastructure and is now aimed at existing workloads rather than new ones. AWS Systems Manager is the general purpose choice: State Manager applies configuration to a defined set of managed nodes as a desired state, and documents run commands, Automation runbooks and Patch Manager patches. AWS Config records and evaluates configuration against rules. AWS AppConfig manages application configuration with validation, gradual rollouts and rollback.\n12. **AppConfig rollouts.** A deployment strategy controls how a new configuration version is promoted, with AllAtOnce, Linear10PercentEvery30Seconds, Linear50PercentEvery30Seconds and Linear100PercentEvery30Seconds available, and a rollback to the previous version if an alarm fires.\n13. **Choosing correctly.** Use CloudFormation or CDK for creating infrastructure, Service Catalog for publishing approved patterns to other teams, Systems Manager for the ongoing state of running instances, AppConfig for application configuration, and Config for compliance evaluation and drift.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain2.html",
+          "doc_label": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC",
+          "est_minutes": 45,
+          "tasks": [
+            "Author a CloudFormation template for a three-tier network and deploy it through a StackSet to two Regions, using a change set to review the update first.",
+            "Publish an approved network component in the CloudFormation Registry and consume it as a registry-based module from a consuming stack.",
+            "Configure an AppConfig application with a hosted configuration in Parameter Store and a Linear50PercentEvery30Seconds deployment strategy with a rollback alarm."
+          ],
+          "interview": [
+            {
+              "q": "When is a StackSet better than deploying the same template account by account?",
+              "a": "A StackSet keeps a single template and a single set of parameters as the source of truth and applies it to every target account and Region, so a change is reviewed once and rolled out consistently. Deploying per account multiplies maintenance, invites drift between environments, and makes it hard to prove that every account matches the intended standard."
+            },
+            {
+              "q": "How do CloudFormation, Systems Manager, AppConfig and AWS Config divide the work?",
+              "a": "CloudFormation and CDK create infrastructure from a template, so they own the declared state of a stack. Systems Manager keeps running instances in a desired state and executes patches and runbooks. AppConfig delivers application configuration with staged rollout and rollback. AWS Config observes the actual configuration and evaluates it against rules for compliance and drift."
+            },
+            {
+              "q": "Why publish a component through Service Catalog rather than sharing a template directly?",
+              "a": "Service Catalog gives the administrator control over what a consumer can launch and with which parameters, and it records who launched what and when. Sharing a raw template gives the consumer the full template including every capability, which defeats the point of providing a hardened, limited pattern."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "StackSet instances across accounts and Regions",
+              "whatToShow": "The StackSets console listing stack instances grouped by account and Region with their per-Region status.",
+              "source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/what-is-cfnstacksets.html"
+            },
+            {
+              "caption": "Service Catalog portfolio and launch constraints",
+              "whatToShow": "The Service Catalog portfolio page showing products and the constraint set attached to one product.",
+              "source": "https://docs.aws.amazon.com/servicecatalog/latest/adminguide/what_is_service_catalog.html"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A platform team deploys identical VPCs, subnets and IAM roles into 40 accounts by hand, and errors are common. The team wants to define the pattern once and roll it out consistently. Which approach addresses this requirement most directly?",
+              "options": [
+                "Write a Bash script that calls the AWS CLI for each account",
+                "Author a CloudFormation template and apply it with StackSets",
+                "Create a launch template and reference it from every account in the pipeline",
+                "Use IAM Access Analyzer to report unused permissions"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "CloudFormation captures the infrastructure pattern as versioned code, and StackSets extends a single template across many accounts and Regions with a consistent, auditable rollout. A CLI script repeats manual steps and drifts, a launch template only covers.",
+              "optionReasons": [
+                "Wrong: A CLI script repeats the same manual steps and drifts as the estate grows, and it versions nothing.",
+                "Correct: A CloudFormation template with StackSets defines the pattern once and deploys it to many accounts and Regions.",
+                "Wrong: A launch template only covers EC2 instances and cannot express a full network and IAM pattern.",
+                "Wrong: Access Analyzer reports unused permissions and does not create or roll out infrastructure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must apply a change to a production stack of 200 resources, and the change manager wants to see exactly what will be modified or replaced before anything happens. Which CloudFormation feature provides that preview?",
+              "options": [
+                "Enable stack drift detection on the stack",
+                "Set a DeletionPolicy of Retain on each resource",
+                "Create a change set from the updated template",
+                "Add a termination protection setting to the stack"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "A change set captures the proposed changes to a stack as a reviewable object that can be reviewed, approved and then executed, so no change is applied blindly. Drift detection answers whether the live resources still match the template, and the other two.",
+              "optionReasons": [
+                "Wrong: Drift detection compares deployed resources with the template and reports differences, which is a different.",
+                "Wrong: A DeletionPolicy of Retain keeps resources when a stack is deleted and says nothing about reviewing an update.",
+                "Correct: A change set from the updated template lists the proposed changes so the change manager can review them before.",
+                "Wrong: Termination protection blocks stack deletion and provides no preview of the changes an update would make."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team finds that resources in a CloudFormation stack have been modified outside the template, and they want CloudFormation to report the difference on a schedule. Which feature provides this capability?",
+              "options": [
+                "A conformance pack evaluated by AWS Config",
+                "A StackSet operation with a failure tolerance",
+                "An AppConfig deployment strategy with a rollback alarm",
+                "Stack drift detection on the stack in the pipeline"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "CloudFormation stack drift detection compares the actual state of the stack's resources with the template definition and reports differences such as modified properties or removed resources. Conformance packs, StackSet operations and AppConfig rollout.",
+              "optionReasons": [
+                "Wrong: A conformance pack evaluates account configuration against AWS Config rules rather than comparing a stack to its.",
+                "Wrong: A StackSet operation failure tolerance controls how an operation behaves when one target account fails.",
+                "Wrong: An AppConfig deployment strategy governs how configuration versions are promoted, not stack drift detection.",
+                "Correct: Stack drift detection compares the actual resources in the stack against the template and reports unmanaged or."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must ensure that deleting a CloudFormation stack does not destroy a production database, and the same stack is also being updated frequently. Which two settings together deliver that behaviour?",
+              "options": [
+                "A change set and a stack policy on the stack in the pipeline",
+                "A DeletionPolicy of Retain and termination protection",
+                "A conformance pack and an AWS Config rule",
+                "An AppConfig alarm and a rollback strategy"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A DeletionPolicy of Retain on the database means deleting the stack leaves the resource in place, and stack termination protection refuses the deletion outright. Change sets and stack policies govern updates, while conformance packs and AppConfig strategies.",
+              "optionReasons": [
+                "Wrong: A change set previews an update and a stack policy protects resource types during an update, neither of which.",
+                "Correct: A DeletionPolicy of Retain on the database keeps it when the stack is deleted, and termination protection.",
+                "Wrong: A conformance pack and an AWS Config rule evaluate compliance and can report, but they do not change deletion.",
+                "Wrong: An AppConfig alarm and a rollback strategy govern application configuration rollout rather than resource."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A StackSet operation spans 60 accounts, and three accounts fail the update because of a malformed parameter. The team wants the operation to continue for the remaining accounts and report the failures. Which StackSet capability provides this behaviour?",
+              "options": [
+                "Operation preferences with a failure tolerance count",
+                "A stack policy that blocks the failed resource types in the pipeline",
+                "A Drift detection setting on the stack instances",
+                "A termination protection setting on each account"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "StackSet operation preferences let an administrator set a failure tolerance count, so a handful of failed account operations do not abort the whole rollout, and the failures are reported afterwards. Stack policies, drift detection and termination protection.",
+              "optionReasons": [
+                "Correct: Operation preferences with a failure tolerance count let the operation continue past a set number of failed.",
+                "Wrong: A stack policy controls which resource types an update may modify and does not govern how a StackSet operation.",
+                "Wrong: Drift detection reports differences between a template and its deployed resources and has no role in operation.",
+                "Wrong: Termination protection prevents a stack from being deleted and does not affect how a multi-account operation."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A central platform team must give 200 application teams a hardened network component that they can consume without copying and editing the template, and the teams must not be able to change its internals. Which mechanism delivers that pattern?",
+              "options": [
+                "A nested stack included by every consuming template in the pipeline",
+                "An AWS Systems Manager State Manager association",
+                "A CloudFormation Registry module published to a shared catalogue",
+                "A Service Catalog product with a launch constraint"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Registry-based modules let a central team publish a hardened component once and have consumers reference it as a single resource, which keeps the internals out of consumers' hands and makes updates centrally controlled.",
+              "optionReasons": [
+                "Wrong: A nested stack means every consuming team still holds a copy of the template and can edit the nested content.",
+                "Wrong: A State Manager association applies configuration to managed nodes and is not a mechanism for distributing.",
+                "Correct: A CloudFormation Registry module is published centrally and consumed as a single resource, so teams cannot.",
+                "Wrong: A Service Catalog product with a launch constraint also works here, but the question specifies infrastructure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team uses the AWS CDK to build infrastructure in TypeScript and wants to model a pattern that composes several resources with a specific default behaviour. Which construct type should it use for that pattern?",
+              "options": [
+                "An L1 construct that maps one to one to a resource",
+                "A CloudFormation stack policy that blocks updates",
+                "An AppConfig hosted configuration version",
+                "An L3 construct that composes other constructs"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "CDK L1 constructs map one to one onto CloudFormation resource types, L2 constructs add sensible defaults with escape hatches, and L3 constructs compose patterns that bring several resources together with consistent behaviour.",
+              "optionReasons": [
+                "Wrong: An L1 construct maps directly to a single CloudFormation resource and offers no composition of its own.",
+                "Wrong: A stack policy restricts which resource types an update may touch and is unrelated to CDK constructs.",
+                "Wrong: A hosted configuration version holds application configuration data rather than infrastructure definitions.",
+                "Correct: An L3 construct composes lower level constructs into a reusable pattern with its own defaults and behaviour."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team runs cdk deploy from a workstation and it fails because the target account has no deployment roles in place. Which CDK command prepares the target environment with the roles the CLI needs?",
+              "options": [
+                "cdk bootstrap",
+                "cdk synth",
+                "cdk diff",
+                "cdk context --clear"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The CDK bootstrap command prepares an environment by creating the deployment roles, file publishing roles and other supporting resources that the CLI requires. The synth, diff and context commands render, compare and reset local state respectively, and none.",
+              "optionReasons": [
+                "Correct: cdk bootstrap provisions the environment with the roles and permissions the CLI needs to deploy there.",
+                "Wrong: cdk synth renders the CloudFormation template and performs no account preparation at all.",
+                "Wrong: cdk diff compares the deployed stack with the rendered template and does not create any roles.",
+                "Wrong: cdk context --clear resets cached context values and creates no infrastructure in the target account."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team builds a serverless application and wants to package the function, run it locally for testing, and deploy it to a staging account with a single command. Which AWS SAM workflow covers that sequence?",
+              "options": [
+                "sam init, sam validate and sam delete in sequence",
+                "cdk synth, cdk diff and cdk deploy in sequence",
+                "sam build, sam local and sam sync in sequence",
+                "aws cloudformation package and aws cloudformation deploy"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The SAM workflow covers the full serverless loop: `sam build` packages the code and dependencies, `sam local` runs the function against local or containerised dependencies, and `sam sync` deploys to a staging environment.",
+              "optionReasons": [
+                "Wrong: sam init creates a project and sam validate checks it, but neither packages nor deploys the application.",
+                "Wrong: Those commands belong to the AWS CDK and model infrastructure rather than a serverless application workflow.",
+                "Correct: sam build packages the function, sam local runs it for testing, and sam sync deploys it to the staging.",
+                "Wrong: Those are raw CloudFormation commands that handle neither local testing nor serverless packaging of a function."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A security team wants to reject any CloudFormation template that creates an unencrypted EBS volume or a public S3 bucket, and the rejection must happen before the stack is applied. Which service provides that check?",
+              "options": [
+                "CloudFormation Guard with a set of validation rules",
+                "AWS Config with a conformance pack attached",
+                "Amazon Inspector with an assessment template",
+                "AWS Security Hub with a CIS benchmark enabled in the pipeline"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "CloudFormation Guard is a policy-as-code tool that validates templates against custom rules, so an unencrypted volume or a public bucket is rejected at submission time rather than discovered after deployment.",
+              "optionReasons": [
+                "Correct: CloudFormation Guard evaluates a template against custom rules and blocks the operation before the stack is.",
+                "Wrong: AWS Config evaluates the configuration of deployed resources after the fact, so it detects the problem rather.",
+                "Wrong: Inspector scans running workloads for vulnerabilities and has no role in validating a template before deployment.",
+                "Wrong: Security Hub aggregates findings from other services and does not act as a pre-deployment gate on templates."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A business unit must be able to launch a pre-approved server configuration from a catalogue, but only with the instance size and Region that the central platform team permits. Which Service Catalog concept enforces that restriction?",
+              "options": [
+                "A provisioning artifact attached to the portfolio",
+                "A launch constraint set on the product",
+                "A service principal created in the account",
+                "An AWS Config rule for the launched resource"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A launch constraint set is how a Service Catalog administrator limits the parameters, Region and other settings a consumer may choose when launching a product, which is exactly the restriction described.",
+              "optionReasons": [
+                "Wrong: A provisioning artifact stores the product version and its configuration template, not the allowed launch values.",
+                "Correct: A launch constraint set on the product defines the parameters and Region a consumer may choose when launching.",
+                "Wrong: A service principal is an IAM identity that lets a service call AWS on your behalf and enforces no catalogue.",
+                "Wrong: A Config rule evaluates the resulting resource for compliance and does not constrain what a consumer can launch."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must ensure that a fleet of 500 EC2 instances continuously has the NTP and file-sharing configuration applied, and the team wants the desired state declared once and enforced automatically. Which service and feature apply it?",
+              "options": [
+                "AWS OpsWorks Chef cookbooks and layers",
+                "AWS Config conformance packs and rules",
+                "AWS Systems Manager State Manager associations",
+                "CloudFormation stack instances in a StackSet in the pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Systems Manager State Manager is built for exactly this: an association declares the desired configuration for a set of managed nodes, and a compliant state is enforced continuously, with drift corrected.",
+              "optionReasons": [
+                "Wrong: OpsWorks manages Chef-based configuration and is aimed at existing workloads rather than this use case.",
+                "Wrong: Config evaluates the account against rules and reports on it, but it does not push configuration out to.",
+                "Correct: State Manager associations apply a declared desired state to managed nodes and correct anything that drifts.",
+                "Wrong: A StackSet instance creates resources in accounts and does not enforce configuration on running instances."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team wants to change a feature flag for a running service gradually, and to roll back to the previous value automatically if an error rate alarm fires. Which service is designed for this?",
+              "options": [
+                "AWS Config with a remediation configuration in the pipeline",
+                "AWS Systems Manager Patch Manager baselines",
+                "AWS OpsWorks with a custom Chef recipe",
+                "AWS AppConfig with a staged deployment strategy"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "AWS AppConfig is built for application configuration: a hosted configuration version is promoted through a deployment strategy such as a linear percentage rollout, and an alarm can trigger an automatic rollback to the previous version.",
+              "optionReasons": [
+                "Wrong: A Config remediation configuration corrects a non-compliant resource and does not stage configuration changes.",
+                "Wrong: Patch Manager applies operating system and application patches to managed nodes and has no notion of feature.",
+                "Wrong: A Chef recipe configures the fleet through OpsWorks and cannot perform a staged rollout with alarm-based.",
+                "Correct: AppConfig promotes a configuration version through a deployment strategy and rolls back when an attached alarm."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team needs to expose a configuration value to a running Lambda function without redeploying the function, and the value must be encrypted and versioned. Which hosted configuration source in AppConfig fits?",
+              "options": [
+                "An Amazon S3 bucket with a lifecycle policy",
+                "A CloudFormation stack export of the value",
+                "A secure string parameter in Systems Manager Parameter Store",
+                "An Amazon ECR image tag that is read at runtime in the pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "AppConfig supports hosted configuration sourced from Parameter Store, S3, Secrets Manager, CodePipeline, Systems Manager documents and Automation documents, and a Parameter Store secure string is encrypted and versioned.",
+              "optionReasons": [
+                "Wrong: An S3 bucket supplies configuration but it is not encrypted by default and does not give versioned parameter.",
+                "Wrong: A stack export is resolved at deployment time and requires a stack update, which is the opposite of a runtime.",
+                "Correct: A secure string parameter in Parameter Store is encrypted, versioned and can be referenced as a hosted.",
+                "Wrong: An ECR image tag identifies a container image and carries no configuration value for a function to read."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team wants to know which resources exist in its accounts and whether they comply with a security standard, and it must be able to report on every account from one central view. Which combination delivers that?",
+              "options": [
+                "CloudFormation with a StackSet and nested stacks in the pipeline",
+                "AWS Config with a multi-account aggregator and rules",
+                "Systems Manager with a Patch Manager baseline",
+                "Service Catalog with a portfolio and product"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "AWS Config records configuration state and evaluates it against rules, and a multi-account aggregator lets a central account see the configuration and compliance posture of every member account. StackSets, Patch Manager and Service Catalog address.",
+              "optionReasons": [
+                "Wrong: A StackSet deploys templates to many accounts and does not collect or evaluate their configuration state.",
+                "Correct: A Config aggregator collects configuration data from member accounts so one view shows the estate and its.",
+                "Wrong: Patch Manager baselines drive patching of managed nodes and provide no central compliance view across accounts.",
+                "Wrong: A Service Catalog portfolio publishes approved products and holds no inventory of deployed resources."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company standard requires every new account to be created with a fixed set of guardrails, guardrails, baseline resources and a shared log archive before any workload runs. Which service automates that account factory?",
+              "options": [
+                "AWS Control Tower with a landing zone organization",
+                "AWS Organizations with an attached service control policy",
+                "AWS Systems Manager with a State Manager association",
+                "AWS IAM Identity Center with a permission set"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "AWS Control Tower provides the landing zone: it lays out organizational units, applies preventive and detective guardrails, provisions baseline resources into shared accounts and automates the account factory.",
+              "optionReasons": [
+                "Correct: Control Tower builds a landing zone with organizational units, baselines and guardrails and automates the.",
+                "Wrong: An attached service control policy restricts what an account may do but creates no baseline resources or log.",
+                "Wrong: A State Manager association configures managed nodes and cannot create accounts or set up organizational units.",
+                "Wrong: A permission set in IAM Identity Center assigns access to accounts and does not provision accounts or guardrails."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company wants to prevent developers in a production organizational unit from disabling CloudTrail logging or creating a Region outside the approved list. Which control applies that restriction?",
+              "options": [
+                "An AWS Config rule with automatic remediation",
+                "A service control policy attached to the organizational unit",
+                "An IAM permissions boundary on the developer roles",
+                "A Control Tower preventive guardrail on the guardrail set in the pipeline"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "A service control policy attached to an organizational unit or account defines the maximum permissions available to principals in that container, so logging cannot be disabled and disallowed Regions are blocked for everyone inside it.",
+              "optionReasons": [
+                "Wrong: A Config rule evaluates configuration after the fact and can remediate it, but it does not set the permission.",
+                "Correct: A service control policy attached to the unit sets the maximum permissions available to every account in that.",
+                "Wrong: A permissions boundary caps what a role can do but the accounts in the unit would still allow the actions for.",
+                "Wrong: A preventive guardrail can enforce a comparable restriction, but the account-wide ceiling is the service control."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must grant a role in one member account permission to read a security group defined in a shared network account, and it must apply to many member accounts. Which service grants that cross-account access to a shared resource?",
+              "options": [
+                "AWS Organizations with a service control policy",
+                "AWS IAM Identity Center with an account assignment",
+                "AWS Control Tower with a delegated administrator",
+                "AWS Resource Access Manager with a resource share"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "AWS Resource Access Manager lets the owner of a resource share it with other accounts or with the whole organization, and the consumer account must also attach the matching resource policy, which is the standard pattern for sharing a security group or.",
+              "optionReasons": [
+                "Wrong: A service control policy restricts permissions within the organization and does not grant access to a shared.",
+                "Wrong: An account assignment grants access to a managed permission set for users, not to a shared network resource.",
+                "Wrong: A delegated administrator lets another account administer a service, which is not the same as sharing a resource.",
+                "Correct: Resource Access Manager shares a resource such as a security group with the accounts and Organizations in a."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team needs to run a nightly patching window across 300 instances that will stop if a patch fails on a small number of them, and it must patch across several operating systems. Which service and feature combination is intended for this?",
+              "options": [
+                "State Manager with a command document association in the pipeline",
+                "Config with a conformance pack and remediation",
+                "Patch Manager with a patch baseline and patch group",
+                "AppConfig with a hosted configuration version"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Patch Manager applies patches using a patch baseline that defines which updates are approved for an operating system, and a patch group selects the managed nodes to target, with results reported as compliance status.",
+              "optionReasons": [
+                "Wrong: A command document runs a command on managed nodes and has no built-in patch set or patch failure handling.",
+                "Wrong: A conformance pack evaluates configuration compliance and cannot install patches on the instances themselves.",
+                "Correct: A patch baseline defines the patch set for an operating system and a patch group targets the instances, with.",
+                "Wrong: A hosted configuration version holds application configuration data and installs no operating system patches."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team needs to inventory software and its versions across a fleet of instances, and to search that inventory to find instances running a package with a known weakness. Which feature provides the inventory?",
+              "options": [
+                "AWS Systems Manager inventory with an AWS Organizations view",
+                "Amazon Inspector with an assessment template in the build stage",
+                "AWS Config with a resource recording rule",
+                "Amazon GuardDuty with a finding type filter"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "AWS Systems Manager inventory gathers software, file and hardware metadata from managed instances and can be viewed across an organization, which is what allows an administrator to search for a vulnerable package.",
+              "optionReasons": [
+                "Correct: Systems Manager inventory collects software, file and hardware metadata from managed nodes and can be.",
+                "Wrong: Inspector scans for known vulnerabilities and produces findings, but the inventory of installed software is a.",
+                "Wrong: A Config rule evaluates resource configuration against a standard and does not build a software inventory of.",
+                "Wrong: GuardDuty detects malicious activity and its findings are not a searchable inventory of installed packages."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "An organisation has 300 accounts and wants a single organization-wide audit trail of all API activity that is delivered to a central log archive account. Which configuration delivers that requirement?",
+              "options": [
+                "A CloudTrail trail created in each member account",
+                "A CloudWatch log group in the security account",
+                "A Config aggregator with an S3 bucket attached",
+                "An organization trail in the log archive account"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "An organization trail in a dedicated log archive account receives management events for the whole organization automatically, and a CloudTrail Lake or Athena query can then analyse it centrally. Per-account trails need manual management, a log group is a.",
+              "optionReasons": [
+                "Wrong: A separate trail in each member account must be managed individually and does not give one central copy of the.",
+                "Wrong: A CloudWatch log group holds log data but does not capture organization-wide API activity on its own.",
+                "Wrong: A Config aggregator collects configuration data, not a stream of API activity events.  Not applicable.",
+                "Correct: An organization trail created in the log archive account collects events from every account in the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            }
+          ]
+        },
+        {
+          "title": "2.2 Automate account onboarding and multi-account governance",
+          "overview": "Account factory automation with AWS Organizations and Control Tower, organizational structure, service control policies and permission boundaries, centralised identity with IAM Identity Center, delegated administration, and applying governance controls across accounts and Regions.",
+          "content": "## In one line\nA multi-account environment is governed from the top: AWS Organizations provides the structure and the service control policies that set the permission ceiling, AWS Control Tower supplies the landing zone and the account factory, and AWS Identity Center provides one place to assign human access, with delegated administration and Config and Security Hub sharing findings back centrally.\n\n## Everything you need to know, in order\n1. **Account structure.** A business unit such as production, staging and sandbox should be an organizational unit rather than a set of unrelated accounts. Guardrails, SCPs and shared resources attach to the unit, and accounts inside it inherit that posture without each team having to configure it.\n2. **Service control policy evaluation.** A principal's effective permissions are the intersection of what SCPs, resource policies, session policies and identity policies allow. An explicit deny in any applicable policy wins, and SCPs set a ceiling that an account's own policies can never exceed.\n3. **Policy types in an organization.** Service control policies restrict what principals in the organization can do. Resource control policies restrict what AWS services can do with resources in the organization. Declarative policies define permissions centrally without attaching a policy to every identity.\n4. **Control Tower.** Control Tower creates the landing zone with shared accounts for logging, security and audit, applies preventive and detective guardrails, and automates account creation. Delegated administrators let a specialised account administer a service across the organization for example GuardDuty, Security Hub, IAM Identity Center or Config.\n5. **Identity Center.** AWS IAM Identity Center provides one sign-in and one set of permission sets. Groups map to organizational units or attributes, permission sets define what access is granted, and account assignments bind a permission set to an account for a principal or group.\n6. **Permission boundaries versus SCPs.** A permissions boundary caps the maximum permissions an individual identity can have and is attached to a user or role. An SCP caps the maximum permissions of every principal in an account or unit and is managed centrally. Both are ceilings; the identity policy grants within the ceiling.\n7. **Centralised logging and analysis.** An organization CloudTrail trail in the log archive account plus a CloudTrail Lake or Athena query surface gives the security team API activity across the estate. A Config aggregator, a GuardDuty delegated administrator and a Security Hub administrator each aggregate their own findings centrally.\n8. **Guardrails and drift.** Control Tower performs continuous control evaluation and can detect drift in the landing zone, for example a guardrail that has been changed, and remediate it back to the intended state.\n9. **Guardrail types.** Preventive guardrails block an action before it happens, for example denying resource creation in a particular Region. Detective guardrails detect a configuration or activity pattern, for example an unattached EBS volume, and raise a finding.\n10. **Resource sharing across accounts.** AWS Resource Access Manager shares resources such as subnets, transit gateway attachments, VPCs and security groups with other accounts or with the organization, and the consuming account attaches the corresponding resource policy.\n11. **Identity store and provisioning.** IAM Identity Center can use a custom identity store or the built-in directory, and the Identity Store API and SCIM provisioning bring in or sync identities from an external source such as Microsoft Entra ID or Okta.\n12. **Regional and account scope.** Governance must be applied in every Region a workload can reach, which is why SCPs, trails and guardrails are deliberately Region-scoped rather than assuming a single Region.",
+          "doc_url": "https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02-domain2.html",
+          "doc_label": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC",
+          "est_minutes": 40,
+          "tasks": [
+            "Create an organizational unit for a business unit, attach a service control policy denying a disallowed Region, and verify the restriction applies to a member account.",
+            "Enable Control Tower in a new organization, create an account through the account factory, and confirm the baseline resources and guardrails are applied.",
+            "Configure a delegated administrator for GuardDuty and Security Hub, then confirm findings are visible from the central account."
+          ],
+          "interview": [
+            {
+              "q": "How do service control policies and permissions boundaries differ in scope and ownership?",
+              "a": "A service control policy is managed centrally in AWS Organizations and caps what every principal in an account or organizational unit may do, so it cannot be overridden by the account. A permissions boundary is attached to an individual user or role and caps that identity, and it is owned by whoever administers the identity rather than the organization."
+            },
+            {
+              "q": "Why does a multi-account design need a central log archive account rather than per-account trails?",
+              "a": "A central organization trail collects the API activity of every account into one copy that the security team can query once with CloudTrail Lake or Athena, and a compromised account cannot delete evidence that lives elsewhere. Per-account trails are individually managed, can be disabled by the account under investigation, and give no cross-account view."
+            },
+            {
+              "q": "What does a delegated administrator actually change in a multi-account setup?",
+              "a": "It designates a member account to administer a service for the whole organization, for example GuardDuty, Security Hub, IAM Identity Center, Config or Amazon Inspector, so findings, members and settings are managed from one place rather than in every account. It does not grant that account access to the other accounts' workloads."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Organization structure with organizational units and accounts",
+              "whatToShow": "The AWS Organizations console showing the root with business unit organizational units and their member accounts.",
+              "source": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_ous.html"
+            },
+            {
+              "caption": "Service control policy attached to an organizational unit",
+              "whatToShow": "The Organizations policy page showing the SCP and the organizational unit it is attached to.",
+              "source": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A company wants developers in the production organizational unit to be unable to disable CloudTrail logging or launch a Region the company has not approved. Which control sets that ceiling for every principal in the unit?",
+              "options": [
+                "An IAM permissions boundary on each developer role in the pipeline",
+                "A service control policy attached to that organizational unit",
+                "An AWS Config rule with automatic remediation",
+                "A Control Tower detective guardrail on the account"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "A service control policy attached to an organizational unit defines the maximum permissions available to every principal in that unit, so an explicit deny for CloudTrail changes or for launching unapproved Regions applies to everyone inside it.",
+              "optionReasons": [
+                "Wrong: A permissions boundary caps an individual identity, but it must be applied to each role separately and is not.",
+                "Correct: A service control policy attached to the unit sets the maximum permissions for every principal inside it, and.",
+                "Wrong: A Config rule evaluates configuration after the fact and can remediate it, but it does not stop the action in.",
+                "Wrong: A detective guardrail raises a finding after something has happened rather than preventing the action from being."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must confirm exactly which combination of policies determines the effective permissions of a request made by a principal in an organizational unit. Which statement about that evaluation is correct?",
+              "options": [
+                "The identity policy alone decides the outcome of every request",
+                "The most permissive policy across the account determines the outcome",
+                "All applicable permissions must allow the request, and an explicit deny wins",
+                "Resource policies override an explicit deny set by a service control policy in the pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "IAM evaluates the applicable SCPs, resource policies, session policies and identity policies, and a request proceeds only if every applicable policy allows it, with an explicit deny taking precedence.",
+              "optionReasons": [
+                "Wrong: The identity policy is one input among several and cannot by itself grant an action an SCP forbids.",
+                "Wrong: Permissions are not unioned across policies, so a permissive policy in one place does not override a restrictive.",
+                "Correct: A request is allowed only if every applicable policy allows it, and an explicit deny in any policy denies the.",
+                "Wrong: An explicit deny in a service control policy cannot be overridden by any other policy, including a resource."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A regulated company must ensure that AWS services cannot make changes to resources in its organization on behalf of any account that has not been approved. Which organization policy type addresses this requirement?",
+              "options": [
+                "A resource control policy attached to the organization",
+                "A service control policy attached to each account",
+                "A permissions boundary on the shared administrator role",
+                "An AWS Config rule that tags unauthorized changes for review"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Resource control policies constrain what AWS services may do with resources in the organization, which is a different axis from service control policies, which constrain the human and machine principals inside accounts.",
+              "optionReasons": [
+                "Correct: A resource control policy limits what AWS services themselves can do with resources in the organization, which.",
+                "Wrong: A service control policy restricts the principals inside an account and does not constrain the AWS service.",
+                "Wrong: A permissions boundary caps one role and has no effect on how AWS services behave across the organization.",
+                "Wrong: A Config rule evaluates configuration after the fact and cannot stop a service from acting on a resource."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A new business unit needs its own account baseline, guardrails and an automated account creation flow, and it must sit inside the existing organization. Which service is the correct foundation for that requirement?",
+              "options": [
+                "AWS Organizations with a resource control policy",
+                "AWS Control Tower with an organizational unit in the landing zone",
+                "AWS IAM Identity Center with a new permission set",
+                "AWS Systems Manager with a State Manager association in the pipeline"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "AWS Control Tower is the service that provides a landing zone: organizational units, shared accounts, guardrails, baseline resources and an account factory that automates onboarding with the correct controls already in place.",
+              "optionReasons": [
+                "Wrong: A resource control policy constrains what AWS services may do and builds no account baseline or creation.",
+                "Correct: Control Tower builds the landing zone, creates the organizational unit and automates account creation with the.",
+                "Wrong: A permission set grants access to an existing account and does not provision accounts, guardrails or baseline.",
+                "Wrong: A State Manager association configures managed instances and cannot create organizational units or accounts."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A guardrail must stop a team from creating a publicly accessible snapshot in a production account, and it must stop the API call itself rather than report it afterwards. Which guardrail type is required?",
+              "options": [
+                "A detective guardrail, because it raises a finding",
+                "A drift detection rule, because it compares state",
+                "A preventive guardrail, because it blocks the action",
+                "A service control policy, because it caps permissions"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Control Tower guardrails come in preventive and detective forms. A preventive guardrail blocks the disallowed request at the API boundary, which is what stopping a public snapshot requires. A detective guardrail evaluates activity and reports it, and drift.",
+              "optionReasons": [
+                "Wrong: A detective guardrail evaluates activity and reports a finding after the fact rather than preventing the call.",
+                "Wrong: Drift detection compares deployed resources with their intended configuration and is not a control on API calls.",
+                "Correct: A preventive guardrail intercepts the request and blocks the action before the resource is created.",
+                "Wrong: A service control policy can deny an action, but guardrails in Control Tower are classified as preventive or."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A platform team wants application teams to reach a shared transit gateway attachment and a shared security group defined in the network account, without duplicating those resources. Which service is designed to share them?",
+              "options": [
+                "AWS Control Tower with a delegated administrator in the pipeline",
+                "AWS Organizations with a declarative policy",
+                "AWS Config with a multi-account aggregator",
+                "AWS Resource Access Manager with a resource share"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "AWS Resource Access Manager shares specific resources, such as a transit gateway attachment, a VPC, a subnet or a security group, with other accounts or with the organization, and the consumer attaches the matching resource policy.",
+              "optionReasons": [
+                "Wrong: A delegated administrator lets a member account administer a service such as GuardDuty for the organization.",
+                "Wrong: A declarative policy defines permissions centrally but does not share a network resource between accounts.",
+                "Wrong: A Config aggregator collects configuration data from member accounts and shares no resource.",
+                "Correct: Resource Access Manager shares a transit gateway attachment or a security group with the accounts in the."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company wants engineers to sign in once and get access appropriate to their team, and access must be granted to every account they join. Which combination of IAM Identity Center objects delivers that?",
+              "options": [
+                "Users, access keys and IAM roles in each account",
+                "Groups, permission sets and account assignments together",
+                "Service control policies and resource control policies",
+                "An organizational unit and a delegated administrator role"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "IAM Identity Center separates who someone is from what they may do and where. Groups define membership, permission sets define the permissions and the session, and account assignments connect a permission set to a specific account.",
+              "optionReasons": [
+                "Wrong: Users with long-lived access keys in every account is the pattern IAM Identity Center exists to replace.",
+                "Correct: Groups map principals, permission sets define the access and account assignments bind that access to each.",
+                "Wrong: Organization policies constrain what principals may do across accounts and do not grant a person access to them.",
+                "Wrong: An organizational unit groups accounts and a delegated administrator administers a service, neither of which."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company already stores its corporate identities in Microsoft Entra ID and wants staff to reach AWS accounts without maintaining a second set of AWS credentials. Which approach meets that requirement?",
+              "options": [
+                "Federate the external identity provider with IAM Identity Center",
+                "Create IAM users in each account and copy the user directory",
+                "Store the corporate password in Secrets Manager for each account in the pipeline",
+                "Use a service control policy to permit the corporate directory"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "IAM Identity Center supports an external identity provider such as Microsoft Entra ID, Okta or OneLogin, with SCIM provisioning keeping group membership in sync. Staff then get temporary AWS credentials through the provider they already use, and no AWS user.",
+              "optionReasons": [
+                "Correct: Federating an external identity provider with IAM Identity Center lets staff authenticate with corporate.",
+                "Wrong: Creating IAM users per account duplicates credentials and is precisely what federation and Identity Center avoid.",
+                "Wrong: Secrets Manager holds secrets for applications and does not authenticate human identities to AWS accounts.",
+                "Wrong: A service control policy restricts permissions and grants no federated authentication path to the directory."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A security team must be able to see GuardDuty findings from every account in the organization in one place, and it must not visit each account to collect them. Which configuration centralises the findings?",
+              "options": [
+                "Enable a CloudTrail trail in each member account",
+                "Attach a service control policy to the root organization",
+                "Designate a delegated administrator for GuardDuty",
+                "Create a StackSet in the security account"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "GuardDuty supports a delegated administrator, which becomes the security account that manages member accounts, sees their findings centrally and configures the detector. Trails, service control policies and StackSets address logging, permission ceilings and.",
+              "optionReasons": [
+                "Wrong: A trail in each account records API activity and still requires visiting every account to read the logs.",
+                "Wrong: A service control policy constrains permissions and carries no finding aggregation behaviour.",
+                "Correct: A delegated administrator for GuardDuty collects findings from the organization and its accounts in a single.",
+                "Wrong: A StackSet deploys templates and does not consolidate GuardDuty findings into one place."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IoC"
+            },
+            {
+              "prompt": "A developer must have a role that can create and delete an S3 bucket, but must never be able to delete a production database even if a policy in their account appears to allow it. Which mechanism enforces that ceiling?",
+              "options": [
+                "An identity-based policy that grants only bucket actions",
+                "A resource policy on the database that denies the developer",
+                "A service control policy attached to the sandbox account",
+                "An IAM permissions boundary on the developer role"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A permissions boundary sets the maximum permissions a user or role can have, and any identity or session policy that grants more is ineffective beyond the boundary. A resource policy can deny access to one resource, and an SCP is an account-wide ceiling, so.",
+              "optionReasons": [
+                "Wrong: An identity policy granting only bucket actions is weaker because a later policy change could widen what the.",
+                "Wrong: A resource policy on the database can deny the principal, but a boundary is the general ceiling mechanism for.",
+                "Wrong: An SCP on the sandbox account constrains every principal there and is far broader than the role-level.",
+                "Correct: A permissions boundary caps the role's effective permissions, so even a permissive identity policy cannot."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company must guarantee that a workload can only run in two approved Regions even though developers create their own accounts, and the control must apply to every account without manual work. Which control is appropriate?",
+              "options": [
+                "A service control policy denying the unapproved Regions at the root",
+                "A permissions boundary on each developer role in each account in the pipeline",
+                "A Config rule that flags resources created in other Regions",
+                "An AWS Organizations OU that groups the approved Regions"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A service control policy attached at the organization root applies to every account and can use a condition on the requested Region, so unapproved Regions are denied centrally and without per-account work.",
+              "optionReasons": [
+                "Correct: A service control policy attached at the organization root denies unapproved Regions for every principal in.",
+                "Wrong: A permissions boundary would need to be applied to every role in every account and would be bypassed by other.",
+                "Wrong: A Config rule detects the resource after it has been created and cannot prevent the API call that creates it.",
+                "Wrong: An organizational unit groups accounts and has no effect on which Regions a principal may use."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "An organisation wants to define permissions centrally and have them apply to many identities without attaching a policy to each one. Which organization feature provides that model?",
+              "options": [
+                "A resource control policy attached to the root",
+                "A permissions boundary applied to each role",
+                "A declarative policy that defines permissions centrally",
+                "A Control Tower preventive guardrail on a policy set in the pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Declarative policies define permissions in one place within AWS Organizations and attach to entities such as organizational units, so identities inherit the access without an administrator editing every role.",
+              "optionReasons": [
+                "Wrong: A resource control policy constrains what AWS services may do with resources and does not grant identities.",
+                "Wrong: A permissions boundary must still be attached to each role individually, so it does not remove the per-identity.",
+                "Correct: A declarative policy expresses permissions centrally and they are applied to the attached identities without.",
+                "Wrong: A preventive guardrail blocks an action rather than granting permissions to identities.  Not applicable."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A platform team has 300 accounts and needs to know which of them have guardrails and baselines that differ from the intended landing zone state, and wants them corrected. Which Control Tower capability applies?",
+              "options": [
+                "Drift detection with remediation of the landing zone",
+                "A StackSet with a failure tolerance count",
+                "A service control policy with an explicit deny in the pipeline",
+                "An IAM Access Analyzer unused access analysis"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Control Tower continuously evaluates the landing zone and detects drift, for example a guardrail that has been changed or a baseline that has been removed, and it can reconcile the account back to the intended state.",
+              "optionReasons": [
+                "Correct: Control Tower detects drift in the landing zone and can remediate it so the guardrails and baselines match the.",
+                "Wrong: A StackSet failure tolerance continues a deployment past failed accounts and does not assess landing zone drift.",
+                "Wrong: A service control policy is a preventive control and is not used to detect and correct configuration drift.",
+                "Wrong: Access Analyzer finds unused or externally accessible permissions and has no view of landing zone configuration."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "An auditor needs to query API activity across the entire organization in SQL without exporting log files from each account. Which capability is built for that?",
+              "options": [
+                "Amazon Athena querying CloudWatch Logs Insights tables",
+                "CloudTrail Lake with an organization trail feeding it",
+                "An AWS Config aggregator with a conformance pack",
+                "A CloudWatch dashboard with a log widget"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "CloudTrail Lake stores event data in a columnar format and supports SQL querying, and when it is fed by an organization trail it covers the whole organization. Athena is a good alternative once events are in S3, but that requires a separate export path, and.",
+              "optionReasons": [
+                "Wrong: Athena queries files in Amazon S3 and would need the events exported there first to answer the question.",
+                "Correct: CloudTrail Lake ingests organization trail events and lets the auditor run SQL queries across the whole.",
+                "Wrong: A Config aggregator evaluates configuration compliance and does not index API activity for SQL querying.",
+                "Wrong: A dashboard renders metrics and logs visually and provides no SQL access to the activity data."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must give a legacy application a database credential that rotates automatically every seven days without the application being redeployed. Which AWS service is designed for that rotation?",
+              "options": [
+                "AWS Systems Manager Parameter Store with a secure string",
+                "AWS KMS with an annual key rotation setting",
+                "AWS Secrets Manager with a rotation Lambda function",
+                "AWS Key Management Service with a custom key store"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "AWS Secrets Manager supports scheduled rotation for supported database engines, driven by a rotation Lambda that creates a new secret version, and applications that read the secret ARN pick it up without a redeployment.",
+              "optionReasons": [
+                "Wrong: Parameter Store secure strings can be encrypted but have no built-in scheduled rotation of the underlying.",
+                "Wrong: A KMS key rotation rotates the key material for encryption, not the database password stored inside a secret.",
+                "Correct: Secrets Manager schedules a rotation Lambda that creates a new secret version on the configured schedule for.",
+                "Wrong: A custom key store changes where key material is held and provides no credential rotation lifecycle."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "An onboarding script must create an account, attach it to the correct organizational unit, and apply the standard baseline resources, and it must be repeatable for every new team. Which pattern achieves this reliably?",
+              "options": [
+                "Use an IAM Access Analyzer policy to validate the request",
+                "Use a Config rule to trigger the account creation automatically",
+                "Use a Systems Manager Automation runbook to call IAM Identity Center",
+                "Use the Control Tower account factory through the Control Tower API"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "The Control Tower account factory automates account creation, applying the standard baseline resources and placing the account in the requested organizational unit, which is the repeatable onboarding path.",
+              "optionReasons": [
+                "Wrong: Access Analyzer validates policies and reports access issues; it does not create accounts or attach them to.",
+                "Wrong: A Config rule evaluates existing configuration and cannot trigger the creation of a new organization account.",
+                "Wrong: A Systems Manager Automation runbook orchestrates tasks on managed nodes and is not the account provisioning.",
+                "Correct: The Control Tower account factory is the supported path for creating an account with the correct unit."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must prove that no account in the organization can publicly expose a storage bucket, and the check must cover every account and Region continuously. Which service is purpose-built to find that exposure?",
+              "options": [
+                "AWS CloudTrail with a data event trail",
+                "Amazon Inspector with an EC2 assessment template in the pipeline",
+                "Amazon Macie with a sensitive data discovery job",
+                "Amazon GuardDuty with an S3 protection plan"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Amazon Macie is built for discovering sensitive data and misconfigured access in Amazon S3, and a sensitive data discovery job scans buckets across the account and reports public exposure. CloudTrail, Inspector and GuardDuty each cover a different problem.",
+              "optionReasons": [
+                "Wrong: A CloudTrail data event trail records object-level API activity but does not inspect bucket configuration for.",
+                "Wrong: An Inspector EC2 assessment template finds vulnerabilities on instances and says nothing about S3 bucket.",
+                "Correct: Macie inspects Amazon S3 buckets for sensitive data and misconfigured public access and reports the exposure.",
+                "Wrong: GuardDuty S3 protection detects malicious access to S3 and is not a configuration check for public bucket."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company runs workloads in several Regions and must apply the same compliance rules and produce one consolidated report, without each account configuring its own evaluation. Which configuration supports that?",
+              "options": [
+                "A separate Config rule written for each Region and account",
+                "An AWS Config aggregator with conformance packs in member accounts",
+                "A service control policy attached to each organizational unit in the pipeline",
+                "A CloudTrail organization trail with a query filter"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "An AWS Config aggregator in a central account subscribes to member accounts and consolidates their configuration data, conformance pack results and resource inventories, so compliance is assessed once and reported centrally.",
+              "optionReasons": [
+                "Wrong: Writing a rule per Region and account is exactly the duplication the aggregator is meant to remove.",
+                "Correct: A Config aggregator collects configuration and conformance results from member accounts into one central view.",
+                "Wrong: A service control policy constrains permissions and does not evaluate configuration against a compliance.",
+                "Wrong: A CloudTrail trail records API activity for analysis and does not evaluate resources against compliance rules."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A company wants to restrict every member account to a specific set of approved services while still letting each account choose its own resources. Which policy type is the intended control?",
+              "options": [
+                "A service control policy denying unapproved service actions",
+                "A permissions boundary attached to every role in the account",
+                "An IAM policy granting access to the approved services",
+                "A Control Tower preventive guardrail on a custom policy"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A service control policy defines the maximum service actions available to principals in the accounts it covers, which is the right control for restricting service usage organization-wide. Permissions boundaries are per identity, identity policies grant.",
+              "optionReasons": [
+                "Correct: A service control policy caps the service actions available to principals across the accounts, so unapproved.",
+                "Wrong: A permissions boundary limits individual roles and would still leave the account able to use the service through.",
+                "Wrong: An identity policy grants access and cannot be relied on to restrict it, since it can be edited in the account.",
+                "Wrong: A preventive guardrail can block an action too, but the account-wide ceiling across many accounts is the service."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
+            },
+            {
+              "prompt": "A team must ensure that an account which is created outside the Control Tower account factory is detected and either enrolled or removed. Which Control Tower feature supports that?",
+              "options": [
+                "A declarative policy in AWS Organizations",
+                "Drift detection with remediation of the landing zone",
+                "A permissions boundary on the administrator role in the pipeline",
+                "An Amazon Inspector assessment template"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Control Tower's drift detection compares the actual organization state with the intended landing zone, catching unmanaged or unenrolled accounts and other deviations, and it can remediate them. Declarative policies, permissions boundaries and Inspector.",
+              "optionReasons": [
+                "Wrong: A declarative policy defines permissions centrally and has no view of whether an account is enrolled in the.",
+                "Correct: Control Tower detects drift in the landing zone, including accounts that are not enrolled, and can reconcile.",
+                "Wrong: A permissions boundary caps a role and does not detect unexpected accounts in the organization.",
+                "Wrong: An Inspector template scans instances for vulnerabilities and has no visibility of organizational structure."
+              ],
+              "source": "AWS DOP-C02 Exam Guide: Content Domain 2 - Configuration Management and IaC"
             }
           ]
         }
