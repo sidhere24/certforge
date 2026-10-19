@@ -49,6 +49,41 @@ question:{ prompt, options[4], correct, difficulty, explanation, optionReasons[4
 6. **No duplicate prompts** within the file or against other built exams in
    `seed/courses/` (the validator checks across files).
 
+## Gold standard — BUILD TO THIS, DO NOT WRITE FLAT RECALL ITEMS
+
+`seed/courses/az-104.json` is the reference bank, not just the schema template.
+A build that clears the validator but reads like a flashcard set will be sent
+back for a full rewrite, so build it right the first time.
+
+| Measure | Required |
+|---|---|
+| **Prompt length** | **200–280 characters** for every question, minimum 180c. A 60-character "What is X?" item is a FAILURE. |
+| **Scenario grounding** | **40%+ of items** must read like a real exam vignette: a role ("you are the platform engineer"), a situation, a constraint, a decision to make. The other items still need full sentences and specific context. |
+| **`explanation`** | **200–260 characters.** Say *why* the answer is right and why the leading distractor fails. Never restate the option. |
+| **`optionReasons`** | **95–120 characters each**, one per option, aligned, with `Correct:` / `Wrong:` prefixes. |
+| **Correct-vs-distractor length ratio** | 0.95–1.15 across the file. The correct option must not stand out by being longer *or* shorter. |
+| **Factual density** | Name the actual product, command, setting or limit. Generic filler is a FAILURE. |
+| **Vendor accuracy** | Facts verified against the vendor's current documentation, not memory. Where our seed catalog is stale, the vendor's live exam guide wins. |
+
+Example of the required prompt shape (role, situation, constraint, decision):
+
+> A retail company runs 40 microservices on GKE across two regions and must
+> cut its monthly egress bill by roughly a third without changing application
+> code. The platform team can change networking and deployment configuration
+> but not the services themselves. Which change has the greatest effect on
+> egress cost?
+
+A bad prompt for the same content: "What is the most cost-effective way to
+reduce egress costs in GKE?"
+
+**Before you report, measure your own file** and fix it if it falls short:
+
+```
+node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('seed/courses/<file>.json','utf8'));const qs=[];for(const m of j.modules)for(const l of m.lessons)for(const q of l.questions)qs.push(q);let p=0,e=0,r=0,c=0,d=0;for(const q of qs){p+=q.prompt.length;if(q.explanation)e+=q.explanation.length;r+=(q.optionReasons||[]).reduce((a,x)=>a+String(x).length,0)/4;const ol=q.options.map(o=>o.length);c+=ol[q.correct];d+=ol.reduce((a,b)=>a+b,0)-ol[q.correct];}console.log('prompt avg',Math.round(p/qs.length),'explanation avg',Math.round(e/qs.length),'reason avg',Math.round(r/qs.length),'ratio',((c/qs.length)/(d/(3*qs.length))).toFixed(2));"
+```
+
+Targets: prompt avg 200–280, explanation avg 200–260, reason avg 95–120, ratio 0.95–1.15.
+
 ## Verify before you finish
 
 ```
@@ -58,6 +93,11 @@ node tools/validate-content.mjs --strict seed/courses/<file>.json
 
 You are done only when it prints `Result: OK (0 errors, ...)`. If it reports
 blocking failures, fix the questions and run it again.
+
+Then check the gold-standard measures with the one-liner in the gold-standard
+section above and report them with your result. A file that passes the validator
+but misses the gold measures is **not finished** - it goes back for a full
+rewrite, and a rewrite costs more than writing it right the first time.
 
 ## Hard constraints
 
@@ -73,4 +113,5 @@ exam: <CODE>
 file: seed/courses/<file>.json
 questions: <n>
 validator: Result: OK ... (or the blocking reason if you could not finish)
+gold: prompt avg <n>c | explanation avg <n>c | reason avg <n>c | ratio <n>
 ```
