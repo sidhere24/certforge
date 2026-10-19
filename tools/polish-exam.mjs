@@ -255,6 +255,27 @@ outer: for (const mod of def.modules || []) {
       }
       const problems = validate(chunk, rewritten);
       if (problems.length) {
+        // The most common rejection is the model nudging the correct index.
+        // That is exactly what the check is for, but a second, smaller attempt
+        // often gets it right - so try once more before giving up.
+        const indexMoved = problems.some((p) => p.includes('correct index changed'));
+        if (indexMoved) {
+          try {
+            const again = await callModelWithRetry(chunk.slice(0, 3), examLabel, lesson.title);
+            const problems2 = validate(chunk.slice(0, 3), again);
+            if (!problems2.length) {
+              rebuilt.push(...again);
+              const rest = chunk.slice(3);
+              if (rest.length) {
+                const tail = await callModelWithRetry(rest, examLabel, lesson.title);
+                const p3 = validate(rest, tail);
+                if (p3.length) { failed += 1; lessonOk = false; break; }
+                rebuilt.push(...tail);
+              }
+              continue;
+            }
+          } catch { /* fall through to the rejection below */ }
+        }
         failed += 1;
         console.log(`  - ${mod.title} > ${lesson.title}: chunk kept as-is (${problems.length} issue(s): ${problems.slice(0, 2).join('; ')})`);
         lessonOk = false;
