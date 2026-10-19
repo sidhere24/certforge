@@ -148,6 +148,10 @@ function questionIssues(original, q, i) {
 
 // Already at the target? Then leave it alone, so a second run only picks up
 // the questions that still need work.
+// A question only counts as finished when it also reads like an exam item:
+// a role, a situation, a constraint - not a bare recall question.
+const SCENARIO_MARKER = /\b(you|your|company|organization|team|tenant|customer|department|administrator|engineer|analyst|consultant|architect|manager|developer|student|client|auditor|reviewer|manager|operator|owner)\b/i;
+
 function alreadyGood(q) {
   if (!q || typeof q.prompt !== 'string') return false;
   if (q.prompt.length < 180) return false;
@@ -155,6 +159,7 @@ function alreadyGood(q) {
   const rs = q.optionReasons || [];
   if (rs.length !== 4) return false;
   if (rs.some((r) => String(r).length < 90)) return false;
+  if (!SCENARIO_MARKER.test(String(q.prompt || ''))) return false;
   return true;
 }
 
