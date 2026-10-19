@@ -54,14 +54,22 @@ function loadTerms() {
 function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 // Is this term explained in this text, or only used?
+//
+// The writers define a term in several shapes, and all of them count:
+//   - **Term** - what it is
+//   - **Term** (expansion) - what it is
+//   - **Term**: what it is
+//   - **Term** is what it is
+//   - Term - what it is
+//   - Term is what it is
+//   - Term (expansion) - what it is
 export function isDefined(text, term) {
   const t = escapeRe(term);
   const patterns = [
-    new RegExp(`\\*\\*${t}[^*]{0,60}\\*\\*\\s*[-–—:]`, 'i'),      // **Term** - definition
-    new RegExp(`\\b${t}\\b\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`, 'i'),
-    new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*[-–—:]\\s+\\S`, 'i'), // definition list
-    new RegExp(`\\b${t}\\b\\s*\\(([^)]{2,60})\\)`, 'i'),            // Term (expansion)
-    new RegExp(`\\b${t}\\b\\s*[-–—:]\\s+\\S`, 'i'),
+    new RegExp(`\\*\\*${t}[^*]{0,70}\\*\\*\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]`, 'i'),
+    new RegExp(`\\b${t}\\b\\s*(\\([^)]{0,70}\\))?\\s+(is|are|refers to|means|stands for|describes|denotes)\\b`, 'i'),
+    new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
+    new RegExp(`\\b${t}\\b\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
   ];
   return patterns.some((p) => p.test(text));
 }
