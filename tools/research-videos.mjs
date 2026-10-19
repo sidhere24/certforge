@@ -51,16 +51,38 @@ const TRUSTED = [
 ];
 const SPAM = /shorts?\b|\b(1 minute|60 second|funny|meme|prank|clickbait)\b/i;
 
+// Words that carry no topic of their own. A video about "Entra ID" is not a
+// video about "Set up AI solutions in Foundry", even when both are made by
+// Microsoft - so the matching below is done on what is left after these are
+// taken out.
+const GENERIC = new Set([
+  'implement', 'implementing', 'manage', 'managing', 'use', 'using', 'create',
+  'creating', 'configure', 'configuring', 'design', 'designing', 'plan',
+  'planning', 'build', 'building', 'identify', 'identifying', 'apply',
+  'applying', 'work', 'works', 'working', 'solution', 'solutions', 'system',
+  'systems', 'service', 'services', 'and', 'the', 'for', 'with', 'across',
+  'by', 'using', 'into', 'from', 'that', 'this', 'your', 'our', 'what', 'how',
+  'when', 'why', 'overview', 'introduction', 'intro', 'basics', 'fundamental',
+  'fundamentals', 'concepts', 'concept', 'types', 'common', 'key', 'best',
+  'practices', 'practice', 'approach', 'techniques', 'tools', 'types',
+]);
+
 function cleanTitle(t) {
   return String(t)
     .replace(/^\s*\d+(\.\d+)*\s*/, '')          // "1.2 " numbering
-    .replace(/^implement and (manage|use|create|configure)\s+/i, '')
-    .replace(/^manage\s+/i, '')
-    .replace(/^configure\s+/i, '')
-    .replace(/^design\s+/i, '')
-    .replace(/^plan\s+/i, '')
+    .replace(/^(implement|manage|configure|design|plan|use|create|build|apply|identify|support)\s+(and\s+)?/i, '')
+    .replace(/^and\s+/i, '')                    // a title that starts mid-sentence
+    .replace(/^(implement|manage|configure|design|plan|use|create|build|apply|identify|support)\s+/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// The words a video has to talk about to count as being about this lesson.
+function distinctive(topic) {
+  return cleanTitle(topic).toLowerCase()
+    .replace(/[^a-z0-9\s+#.-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 3 && !GENERIC.has(w));
 }
 
 function search(query) {
@@ -139,35 +161,58 @@ console.log(`unique topics to research: ${groups.size}`);
 const list = [...groups.values()].slice(0, LIMIT || undefined);
 let done = 0;
 for (const g of list) {
-  const cacheKey = g.topic.toLowerCase();
-  let candidates = searchCache[cacheKey];
-  if (!candidates) {
-    const query = `${g.topic} ${VENDOR_HINT[g.vendor] || ''} tutorial`.replace(/\s+/g, ' ').trim();
-    try {
-      candidates = search(query);
-    } catch (e) {
-      console.log(`  search failed for "${g.topic}": ${String(e.message).slice(0, 60)}`);
-      continue;
-    }
-    searchCache[cacheKey] = candidates;
-    fs.writeFileSync(cacheFile, JSON.stringify(searchCache, null, 1));
-  }
-  const tokens = g.topic.toLowerCase().split(/\s+/).filter((w) => w.length > 3);
-  const ranked = candidates.map((c) => ({ c, s: score(c, tokens) })).sort((a, b) => b.s - a.s);
+  // Two searches: the first with the vendor context (best results for a
+  // vendor topic), the second without it if nothing matched. The second
+  // query is also what rescues a lesson whose title has no vendor word in it.
+  const queries = [
+    `${g.topic} ${VENDOR_HINT[g.vendor] || ''} tutorial`.replace(/\s+/g, ' ').trim(),
+    `${g.topic} explained`.replace(/\s+/g, ' ').trim(),
+  ];
+  const tokens = distinctive(g.topic);
   let best = null;
-  for (const { c } of ranked.slice(0, 3)) {
-    if (!c.id || c.id.length !== 11) continue;
-    const v = await verify(c.id);
-    if (!v) continue;
-    best = {
-      id: c.id,
-      title: v.title || c.title,
-      channel: v.author || c.channel,
-      duration: c.duration,
-      url: `https://www.youtube.com/watch?v=${c.id}`,
-    };
-    break;
+
+  for (const q of queries) {
+    const cacheKey = q.toLowerCase();
+    let candidates = searchCache[cacheKey];
+    if (!candidates) {
+      try {
+        candidates = search(q);
+      } catch (e) {
+        console.log(`  search failed for "${g.topic}": ${String(e.message).slice(0, 60)}`);
+        candidates = [];
+      }
+      if (candidates.length) {
+        searchCache[cacheKey] = candidates;
+        fs.writeFileSync(cacheFile, JSON.stringify(searchCache, null, 1));
+      }
+    }
+    const ranked = (candidates || []).map((c) => ({ c, s: score(c, tokens) })).sort((a, b) => b.s - a.s);
+
+    // A video is only accepted if it actually talks about the topic. A trusted
+    // channel and a good length are not enough - an Entra ID tutorial is not an
+    // answer for a lesson on Foundry agents, and a wrong video teaches the
+    // learner the wrong thing.
+    for (const { c } of ranked.slice(0, 6)) {
+      if (!c.id || c.id.length !== 11) continue;
+      if (c.duration && (c.duration < 60 || c.duration > 3600)) continue;  // a short, a stream or a series
+      const title = c.title.toLowerCase();
+      const hits = tokens.filter((t) => title.includes(t));
+      if (!hits.length) continue;                   // not about this topic
+      const v = await verify(c.id);
+      if (!v) continue;
+      best = {
+        id: c.id,
+        title: v.title || c.title,
+        channel: v.author || c.channel,
+        duration: c.duration,
+        url: `https://www.youtube.com/watch?v=${c.id}`,
+        matches: hits.length,
+      };
+      break;
+    }
+    if (best) break;
   }
+
   if (best) {
     for (const l of g.lessons) {
       const key = `${l.exam}::${l.lesson}`;
@@ -175,7 +220,11 @@ for (const g of list) {
     }
     console.log(`  "${g.topic}" -> ${best.id} ${best.title.slice(0, 50)} (${best.channel}, ${best.duration}s) [${g.lessons.length} lesson(s)]`);
   } else {
-    console.log(`  "${g.topic}" -> no usable video`);
+    for (const l of g.lessons) {
+      const key = `${l.exam}::${l.lesson}`;
+      cache.videos[key] = { none: true, topic: g.topic, vendor: l.vendor, file: l.file };
+    }
+    console.log(`  "${g.topic}" -> no video on this topic (left empty on purpose)`);
   }
   done += 1;
   if (done % 10 === 0) {

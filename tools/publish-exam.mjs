@@ -50,6 +50,7 @@ function arg(name) {
 
 const REPLACE = process.argv.includes('--replace');
 const SYNC = process.argv.includes('--sync');
+const REBUILD = process.argv.includes('--rebuild');
 const ALL = process.argv.includes('--all');
 const RETIRE = process.argv.includes('--retire-doubled');
 const FILE = arg('file');
@@ -125,6 +126,13 @@ function publishFile(file, { replace = false, sync = false } = {}) {
 
   const examId = ensureExam(def.exam);
   if (!examId) console.log(`  ! ${slug}: exam code "${def.exam}" is not in the catalog - course would be orphaned`);
+
+  if (REBUILD) {
+    const res = tx(() => rebuildCourse(def, slug));
+    if (res.created) console.log(`  + created ${slug}: ${res.after} question(s) published`);
+    else console.log(`  ~ rebuilt ${slug}: ${res.after} question(s) live | ${res.prunedLessons} legacy lesson(s) and ${res.prunedModules} module(s) removed`);
+    return { slug, rebuilt: true, onDisk, after: res.after };
+  }
 
   const course = get('SELECT id, slug FROM courses WHERE slug = ?', slug);
   if (!course) {
@@ -242,6 +250,179 @@ function syncCourse(def, slug) {
     }
   }
   return { touched, kept };
+}
+
+// ---------------------------------------------------------------------------
+// rebuild: make the live course match the course file exactly
+//
+// WHY THIS MODE EXISTS
+//   --sync updates the questions of lessons that already match by title and
+//   leaves everything else alone. That was deliberate: it keeps a learner's
+//   history. But it also left the OLD lessons in place when a rebuilt bank
+//   was published over a legacy course, so the SC-300 page served 33 lessons
+//   - 16 new ones and 17 thin legacy ones about the same topics. A learner
+//   landing on the legacy one saw three sentences and no definitions.
+//
+//   --rebuild makes the live course exactly what the file says: it creates
+//   what is missing, updates what changed, and REMOVES the lessons and
+//   modules the file no longer has. Learner progress on a lesson that
+//   survives is kept, because the lesson keeps its id.
+//
+//   Usage: node tools/publish-exam.mjs --file=seed/courses/sc-300.json --rebuild
+// ---------------------------------------------------------------------------
+function deleteLesson(lessonId) {
+  const qIds = all('SELECT id FROM questions WHERE lesson_id = ?', lessonId).map((r) => r.id);
+  if (qIds.length) {
+    const ph = qIds.map(() => '?').join(',');
+    for (const sql of [
+      `DELETE FROM question_seen WHERE question_id IN (${ph})`,
+      `DELETE FROM question_flags WHERE question_id IN (${ph})`,
+      `DELETE FROM case_studies WHERE question_id IN (${ph})`,
+    ]) { try { run(sql, ...qIds); } catch { /* table may not exist */ } }
+  }
+  for (const sql of [
+    'DELETE FROM lesson_tasks WHERE lesson_id = ?',
+    'DELETE FROM lesson_labs WHERE lesson_id = ?',
+    'DELETE FROM questions WHERE lesson_id = ?',
+    'DELETE FROM lesson_progress WHERE lesson_id = ?',
+    'DELETE FROM quiz_attempts WHERE lesson_id = ?',
+    'DELETE FROM practice_attempts WHERE lesson_id = ?',
+    'DELETE FROM question_flags WHERE lesson_id = ?',
+  ]) { try { run(sql, lessonId); } catch { /* table may not exist */ } }
+  run('DELETE FROM lessons WHERE id = ?', lessonId);
+}
+
+function deleteModule(moduleId) {
+  for (const l of all('SELECT id FROM lessons WHERE module_id = ?', moduleId)) deleteLesson(l.id);
+  run('DELETE FROM modules WHERE id = ?', moduleId);
+}
+
+function writeQuestions(lessonId, questions) {
+  const existing = all('SELECT id, position FROM questions WHERE lesson_id = ? ORDER BY position', lessonId);
+  const list = questions || [];
+  // When the count is the same the questions are updated in place, so the ids
+  // stay and a learner's "seen" history survives a reworded bank.
+  if (existing.length === list.length && list.length > 0) {
+    for (const q of list) {
+      const row = existing.find((r) => r.position === list.indexOf(q) + 1) || existing[list.indexOf(q)];
+      const prompt = q.prompt ?? q.q;
+      const options = Array.isArray(q.options) ? q.options : [];
+      const correct = Number.isInteger(q.correct) ? q.correct : Number(q.correct_index);
+      if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
+        throw new Error(`out-of-range answer index in "${String(prompt).slice(0, 60)}"`);
+      }
+      run(
+        `UPDATE questions SET prompt = ?, options = ?, correct_index = ?, difficulty = ?, explanation = ?, option_reasons = ?, source = ? WHERE id = ?`,
+        prompt, JSON.stringify(options), correct,
+        Number.isInteger(q.difficulty) && q.difficulty >= 1 && q.difficulty <= 5 ? q.difficulty : 3,
+        q.explanation || '',
+        Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
+          ? JSON.stringify(q.optionReasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()))
+          : '[]',
+        'authored', row.id,
+      );
+    }
+    return list.length;
+  }
+  run('DELETE FROM questions WHERE lesson_id = ?', lessonId);
+  let pos = 0;
+  for (const q of list) {
+    const prompt = q.prompt ?? q.q;
+    const options = Array.isArray(q.options) ? q.options : [];
+    const correct = Number.isInteger(q.correct) ? q.correct : Number(q.correct_index);
+    if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
+      throw new Error(`out-of-range answer index in "${String(prompt).slice(0, 60)}"`);
+    }
+    pos += 1;
+    run(
+      `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      lessonId, pos, prompt, JSON.stringify(options), correct,
+      Number.isInteger(q.difficulty) && q.difficulty >= 1 && q.difficulty <= 5 ? q.difficulty : 3,
+      q.explanation || '',
+      Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
+        ? JSON.stringify(q.optionReasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()))
+        : '[]',
+      'authored',
+    );
+  }
+  return list.length;
+}
+
+function rebuildCourse(def, slug) {
+  const existing = get('SELECT id, position FROM courses WHERE slug = ?', slug);
+  if (!existing) {
+    const position = get('SELECT COALESCE(MAX(position), 0) AS p FROM courses').p + 1;
+    let res = null;
+    tx(() => { res = importCourseDef({ ...def, slug }, position, resolveExamCode, def.source || 'authored'); });
+    return { created: true, after: questionsInCourse(res.cid) };
+  }
+  const cid = existing.id;
+  const fileModules = def.modules || [];
+  const dbModules = all('SELECT id, title, position FROM modules WHERE course_id = ? ORDER BY position', cid);
+
+  let prunedLessons = 0;
+  let prunedModules = 0;
+  const fileModuleTitles = new Set(fileModules.map((m) => m.title));
+  for (const dm of dbModules) {
+    if (!fileModuleTitles.has(dm.title)) { deleteModule(dm.id); prunedModules += 1; }
+  }
+
+  let mi = 0;
+  for (const mod of fileModules) {
+    mi += 1;
+    let dm = dbModules.find((m) => m.title === mod.title);
+    if (!dm) {
+      const info = run('INSERT INTO modules(course_id, position, title, summary) VALUES(?, ?, ?, ?)', cid, mi, mod.title, mod.summary || '');
+      dm = { id: Number(info.lastInsertRowid), title: mod.title };
+    } else {
+      run('UPDATE modules SET position = ?, summary = ? WHERE id = ?', mi, mod.summary || '', dm.id);
+    }
+    const dbLessons = all('SELECT id, title, position FROM lessons WHERE module_id = ? ORDER BY position', dm.id);
+    const fileTitles = new Set((mod.lessons || []).map((l) => l.title));
+    for (const dl of dbLessons) {
+      if (!fileTitles.has(dl.title)) { deleteLesson(dl.id); prunedLessons += 1; }
+    }
+    let li = 0;
+    for (const lesson of mod.lessons || []) {
+      li += 1;
+      const dl = dbLessons.find((l) => l.title === lesson.title);
+      let lessonId = dl ? dl.id : null;
+      const videoUrl = lesson.video_url || (lesson.video && lesson.video.url) || null;
+      if (dl) {
+        run(
+          `UPDATE lessons SET position = ?, overview = ?, content = ?, video_url = COALESCE(?, video_url), doc_url = ?, doc_label = ?, est_minutes = ?, interview = ?, source_key = ? WHERE id = ?`,
+          li, lesson.overview || '', lesson.content || '', videoUrl,
+          lesson.doc_url || null, lesson.doc_label || null, lesson.est_minutes ?? null,
+          JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
+          lesson.source_key || null, lessonId,
+        );
+      } else {
+        const info = run(
+          `INSERT INTO lessons(module_id, source_key, position, title, overview, content, video_url, doc_url, doc_label, est_minutes, interview)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          dm.id, lesson.source_key || null, li, lesson.title, lesson.overview || '',
+          lesson.content || '', videoUrl, lesson.doc_url || null, lesson.doc_label || null,
+          lesson.est_minutes ?? null, JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
+        );
+        lessonId = Number(info.lastInsertRowid);
+      }
+      run('DELETE FROM lesson_tasks WHERE lesson_id = ?', lessonId);
+      for (const [ti, text] of (lesson.tasks || []).entries()) {
+        run('INSERT INTO lesson_tasks(lesson_id, position, text) VALUES(?, ?, ?)', lessonId, ti + 1, text);
+      }
+      run('DELETE FROM lesson_labs WHERE lesson_id = ?', lessonId);
+      if (lesson.lab) {
+        run(
+          'INSERT INTO lesson_labs(lesson_id, title, shell_type, arch_flow, code, output) VALUES(?, ?, ?, ?, ?, ?)',
+          lessonId, lesson.lab.title || '', lesson.lab.shell_type || null,
+          JSON.stringify(lesson.lab.arch_flow || []), lesson.lab.code || null, lesson.lab.output || null,
+        );
+      }
+      writeQuestions(lessonId, lesson.questions);
+    }
+  }
+  return { rebuilt: true, after: questionsInCourse(cid), prunedLessons, prunedModules };
 }
 
 // ---------------------------------------------------------------------------
