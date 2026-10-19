@@ -323,3 +323,14 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - AZ-104-vs-agent quality comparison: agents are recall-dense (58-88c prompts vs 222), thin explanations except ccst-net/pcne; option-length tilts 0.67-1.45 on some — polish pass created (docs/CONTENT_POLISH_SPEC.md, assigned to space-bunny-free) with queue: gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent, gcp-pde, gcp-pcmle.
 - REGISTERED 17 NEW EXAMS (queue 53 -> 70): AZ-204, AZ-500, DP-203, AI-102, PL-300, MS-203 (MS top-ups); OR-SQL-071, OR-OCAA-1072, OR-OCAAP-1067 (Oracle); ITIL4-FDN (PeopleCert); SAP-ACT, SAP-ABAP, SAP-FIN (SAP); SF-ADM, SF-APPB, SF-PDI (Salesforce); SN-CSA (ServiceNow). Catalog entries added to seed/raw/MICROSOFT_EXAM_CATALOG.json (all-vendor registry).
 - In flight: gcp-cdl (beam), cpnp-cyb (longcat), gcp-pcs polish (space-bunny), ccnp-dc (mimo, near done), ccie-ent (nemotron, 179 Q done, awaiting report).
+
+
+- USER RULE (standing): space-bunny-free is reserved for the POLISH line only — never assign it builds while a polish backlog exists. All builds go to beam / longcat / mimo / nemotron / deepseek. After the backlog drains (gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent, gcp-pde, gcp-pcmle), every new non-gold build is auto-queued for space-bunny polish.
+
+## 2026-10-19 ~12:40 UTC — UNATTENDED WINDOW (user away ~3h; continue autonomously, no questions)
+- mimo verified on CCNP-DC (159 Q, strict clean, ratio 1.10). mimo now of proven builders.
+- Dispatch: mimo -> AZ-204 (MS top-up wave start). CONVEYOR DISPATCH ORDER for each free agent (pre-authorized): AZ-500, DP-203, AI-102, PL-300, MS-203, OR-SQL-071, OR-OCAA-1072, OR-OCAAP-1067, ITIL4-FDN, SAP-ACT, SAP-ABAP, SAP-FIN, SF-ADM, SF-APPB, SF-PDI, SN-CSA; then remaining Cisco tail (PCNA?? -> CCNA, GCP-PCDE, GCP-PCDEV, CCST-CYB, CCNP-AUTO/COL/SP, CCDE, CCIE-AUTO/COL/DC/SEC/SP).
+- nemotron ccie-ent file 179 Q, territory NOT yet validated; when its report lands: validate first then assign next per the order above.
+- Polish line (space-bunny): gcp-pcs -> gcp-pdo -> gcp-ace -> ccnp-ent -> gcp-pde -> gcp-pcmle.
+- Rule: verify every build independently (strict + probes) before considering it built; set replace=false before dispatch; never edit queue-state (runner owns it).
+- USER RULE (standing): space-bunny-free is reserved for the POLISH line only — never assign it builds while a polish backlog exists. All builds go to beam / longcat / mimo / nemotron / deepseek. After the backlog drains (gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent, gcp-pde, gcp-pcmle), every new non-gold build (beam/longcat/mimo/deepseek/nemotron output) is auto-queued for space-bunny polish instead of freeing it for building.
