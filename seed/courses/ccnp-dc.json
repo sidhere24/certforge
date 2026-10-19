@@ -1492,6 +1492,702 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Domain 3: Storage Network",
+      "summary": "",
+      "lessons": [
+        {
+          "title": "3.1 Fibre Channel implementation",
+          "overview": "Implement Fibre Channel: switch fabric initialization, port channels, FCID, CFS, zoning, FCNS, device aliases, NPV/NPIV and VSANs.",
+          "content": "## In one line\nThis objective group is the FC fabric itself: how a host logs in and gets an address, how the fabric is partitioned into VSANs and zones, and how switches distribute that configuration.\n\n## Everything you need to know, in order\n1. A host HBA performs a fabric login (FLOGI) and receives an FCID written as domain, area and port, plus membership of a VSAN.\n2. Port types: N port (host), F port (fabric port toward a host), E port (inter-switch link), TE port (trunking E port carrying several VSANs), NL/FL ports for loop devices.\n3. Zoning: WWN-based (soft) zoning is enforced through the name server, port-based (hard) zoning is enforced in switching hardware; the recommendation is one initiator and one target per zone.\n4. A zone set only filters traffic once it is made active; enhanced zoning lets any switch in the fabric update a consistent zone database.\n5. Cisco Fabric Services (CFS) is the distribution protocol that keeps zoning and related configuration consistent across switches.\n6. The Fibre Channel Name Server (FCNS) holds registrations of logged-in nodes (WWPN, attributes), and device aliases map friendly names to WWPNs.\n7. NPV switches proxy host logins to a core switch instead of running full fabric services, and NPIV allows multiple N_Port IDs on one physical port.\n8. The principal switch is elected (priority, then WWN) and assigns domain IDs; VSAN 1 is the default and VSAN 4095 is the isolated VSAN for unconfigured ports.\n9. E-port port channels bundle inter-switch links for more bandwidth.\n\n## Exam focus\nEvery port type, every ID range and every enforcement point is a candidate for a two-answer question. Know which component enforces what: hardware, name server or CFS.",
+          "doc_url": "https://learningnetwork.cisco.com/s/dccor-exam-topics",
+          "doc_label": "Cisco Learning Network: 350-601 DCCOR exam topics",
+          "est_minutes": 25,
+          "tasks": [
+            "Create a VSAN, configure zoning with one initiator-target zone and activate the zone set.",
+            "Verify FLOGI and name server entries with show flogi database and show fcns database.",
+            "Bundle two E ports into a port channel and confirm both switches see it as one link."
+          ],
+          "interview": [
+            {
+              "q": "Why is one initiator and one target per zone the recommended zoning pattern?",
+              "a": "It limits blast radius: a misbehaving host can only reach the single target port in its zone, zoning changes affect a single pair, and troubleshooting stays simple when every zone maps to one host-target relationship."
+            },
+            {
+              "q": "What is the practical difference between NPV and NPIV?",
+              "a": "NPIV lets a switch fabric offer multiple N_Port IDs on one physical port to the core. NPV is the mode an edge switch runs so it has no domain ID and no zoning database at all; it proxies FLOGI and name server traffic to the core switch."
+            },
+            {
+              "q": "When does CFS matter during a zoning change?",
+              "a": "CFS distributes the zone database so every switch in the fabric converges on the same configuration. Without that distribution the active zone set could differ between switches and traffic would be filtered inconsistently."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Active zone set and zone members",
+              "whatToShow": "A zone database listing zones with initiator and target WWPNs and the active zone set.",
+              "source": "https://learningnetwork.cisco.com/s/dccor-exam-topics"
+            },
+            {
+              "caption": "FLOGI and name server output",
+              "whatToShow": "show flogi database output with FCID, WWPN and port, alongside the FCNS registration.",
+              "source": "https://learningnetwork.cisco.com/s/dccor-exam-topics"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which process assigns an FCID to a host adapter when it joins a Fibre Channel fabric?",
+              "options": [
+                "Fabric login (FLOGI)",
+                "Zoning activation",
+                "Port channel setup",
+                "Name server query"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "FLOGI is the login exchange that gives the N_Port an FCID and places it in a VSAN before any name server registration happens.",
+              "optionReasons": [
+                "Correct: FLOGI is the fabric login that assigns the FCID to the port.",
+                "Wrong: zoning is configured in advance and does not hand out addresses.",
+                "Wrong: port channels bundle links after both switches are already in the fabric.",
+                "Wrong: a name server query happens after the login completes."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "How is a Fibre Channel ID structured?",
+              "options": [
+                "WWPN prefix and VSAN",
+                "Domain, area and port",
+                "VLAN and MAC suffix",
+                "Initiator and target ID"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The FCID is a three-part address of domain, area and port that identifies the switch, area and the physical port a device is attached to.",
+              "optionReasons": [
+                "Wrong: a WWPN is the device's world wide name, not the FCID format.",
+                "Correct: an FCID is composed of domain, area and port fields.",
+                "Wrong: VLAN and MAC belong to Ethernet networks.",
+                "Wrong: initiator and target describe roles, not the addressing scheme."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which Fibre Channel port type does the fabric present toward a host adapter?",
+              "options": [
+                "E port",
+                "TE port",
+                "F port",
+                "NL port"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The fabric-side port that a host N_Port logs into is an F port; E and TE ports connect switches, and NL ports belong to loop devices.",
+              "optionReasons": [
+                "Wrong: an E port connects two switches over an inter-switch link.",
+                "Wrong: a TE port is a trunking E port carrying multiple VSANs.",
+                "Correct: the F port is the fabric port a host logs into.",
+                "Wrong: an NL port is the node-side loop port of a device."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What does a trunking E port (TE port) add to an inter-switch link?",
+              "options": [
+                "Extends one ISL between sites",
+                "Proxies host logins to the core switch",
+                "Splits a single VSAN into zones",
+                "Carries multiple VSANs over one ISL"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A TE port tags frames so one physical inter-switch link can carry traffic for several VSANs instead of needing a link per VSAN.",
+              "optionReasons": [
+                "Wrong: extending a link between sites is a distance or FCIP concern, not TE behavior.",
+                "Wrong: proxying host logins is the job of an NPV switch.",
+                "Wrong: splitting a VSAN into zones is what zoning does, not a port type.",
+                "Correct: a TE port tags traffic so several VSANs share one inter-switch link."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "How is WWN-based (soft) zoning enforced?",
+              "options": [
+                "By switching hardware on the port",
+                "By the fabric name server",
+                "By the host adapter driver",
+                "By the principal switch election"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Soft zoning relies on the name server, which simply does not return WWPNs outside the zone to a requesting initiator.",
+              "optionReasons": [
+                "Wrong: hardware enforcement on the port is how hard (port-based) zoning works.",
+                "Correct: the name server filters registrations so soft zoning is enforced.",
+                "Wrong: the host driver has no knowledge of fabric zone policy.",
+                "Wrong: the principal switch assigns domain IDs, it does not filter WWNs."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Where is port-based (hard) zoning enforced?",
+              "options": [
+                "In the fabric name server",
+                "In the host adapter driver",
+                "In switching hardware (ASIC)",
+                "In the principal switch database"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Hard zoning binds a physical port and is applied by the switching ASIC, so frames cannot leave a port outside the zone even if the name server were bypassed.",
+              "optionReasons": [
+                "Wrong: the name server is the enforcement point for soft zoning.",
+                "Wrong: host drivers do not participate in fabric zoning.",
+                "Correct: hard zoning is enforced in the switching hardware.",
+                "Wrong: the principal switch manages domain IDs, not port zoning."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which zoning design is recommended for predictable access control?",
+              "options": [
+                "Every host and target in a single zone",
+                "One initiator and one target per zone",
+                "One zone spanning all switches",
+                "Zones defined by operating system"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Pairing one initiator port with one target port keeps changes, troubleshooting and blast radius limited to a single relationship.",
+              "optionReasons": [
+                "Wrong: a single giant zone removes isolation and makes any change risky.",
+                "Correct: one initiator with one target is the recommended pattern.",
+                "Wrong: a fabric-wide zone does not limit access to anything.",
+                "Wrong: zones are defined by ports or WWNs, not by operating system."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "When does a zone configuration start filtering traffic?",
+              "options": [
+                "When a zone is created",
+                "When the switch reloads",
+                "When the zone set is activated",
+                "When a host completes FLOGI"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Zones are just building blocks; traffic is filtered only after a zone set containing them becomes the active zone set.",
+              "optionReasons": [
+                "Wrong: creating a zone only defines membership, it changes no forwarding.",
+                "Wrong: a reload does not activate zoning configuration by itself.",
+                "Correct: filtering begins when the zone set is made active.",
+                "Wrong: FLOGI lets a device in; zone policy already applies afterward."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What does enhanced zoning improve over classic zoning?",
+              "options": [
+                "It enforces zones in the ASIC only",
+                "Updates can be made from any switch",
+                "It removes the need for a zone set",
+                "It merges every switch into one VSAN"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Enhanced zoning keeps a consistent, distributed zone database so any switch in the fabric can perform zoning changes instead of only a master switch.",
+              "optionReasons": [
+                "Wrong: ASIC enforcement describes hard zoning, not enhanced zoning.",
+                "Correct: enhanced zoning distributes the database and accepts updates from any switch.",
+                "Wrong: a zone set is still required to activate configuration.",
+                "Wrong: VSANs remain separate logical fabrics regardless of zoning mode."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which protocol distributes zoning changes consistently across Cisco switches?",
+              "options": [
+                "Simple Name Server",
+                "Cisco Fabric Services",
+                "Fabric Login Service",
+                "Device Alias Service"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cisco Fabric Services is the Cisco-proprietary distribution mechanism that replicates zoning and related configuration databases across the fabric.",
+              "optionReasons": [
+                "Wrong: the name server answers WWPN lookups, it does not replicate configuration.",
+                "Correct: Cisco Fabric Services distributes zoning configuration across switches.",
+                "Wrong: the fabric login service only handles device logins.",
+                "Wrong: device aliases map friendly names to WWPNs."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which information does the Fibre Channel Name Server hold?",
+              "options": [
+                "Zone set versions and zones",
+                "ISL speed and delay budgets",
+                "Firmware levels of each switch",
+                "Registered node names and attributes"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The FCNS stores registrations from logged-in nodes, including their WWPNs and supported services, which initiators query to find targets.",
+              "optionReasons": [
+                "Wrong: zone configuration lives in the zone database, not the name server.",
+                "Wrong: link speed and delay are fabric metrics, not name server content.",
+                "Wrong: firmware levels are tracked by management tools.",
+                "Correct: the name server holds registrations and attributes of logged-in nodes."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What do device aliases map?",
+              "options": [
+                "IP addresses to MAC addresses",
+                "VSANs to VLANs",
+                "Friendly names to WWPNs",
+                "Boot targets to LUN IDs"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A device alias is a readable name bound to a WWPN, distributed with CFS so zone definitions stay human-readable across switches.",
+              "optionReasons": [
+                "Wrong: IP to MAC mapping is an ARP-style function.",
+                "Wrong: VSAN to VLAN translation is not what device aliases do.",
+                "Correct: device aliases bind friendly names to worldwide port names.",
+                "Wrong: boot target and LUN selection belong to the host's boot configuration."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "How does an NPV switch handle a host fabric login?",
+              "options": [
+                "It assigns a domain ID per host",
+                "It filters logins through zoning",
+                "It tunnels every login over FCIP",
+                "It proxies logins to the core switch"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "In NPV mode the edge switch runs no fabric services: it forwards FLOGI and name server traffic to the core switch, which performs the actual login for the host.",
+              "optionReasons": [
+                "Wrong: an NPV switch holds no domain ID of its own.",
+                "Wrong: zoning runs on the core switch, not on the NPV edge.",
+                "Wrong: FCIP is a distance technology, not a login transport for NPV.",
+                "Correct: NPV proxies host logins to the core switch."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What does NPIV allow on a single physical Fibre Channel port?",
+              "options": [
+                "Inter-VSAN routing",
+                "Port channel load sharing across ISLs",
+                "Multiple N_Port IDs per physical port",
+                "Multiple fabrics per switch"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "N Port ID Virtualization lets one physical port register several WWPNs, which is what virtual machines and host bus adapters with multiple logins need.",
+              "optionReasons": [
+                "Wrong: routing between VSANs is handled by IVR, not NPIV.",
+                "Wrong: load sharing across links is a port channel function.",
+                "Correct: NPIV assigns multiple N_Port IDs to one physical port.",
+                "Wrong: separate fabrics are separated by VSANs, not by NPIV."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Who assigns the domain ID in a Fibre Channel fabric?",
+              "options": [
+                "DHCP from the storage array",
+                "The active zone set",
+                "The first host to log in",
+                "Principal switch election"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Switches elect a principal switch based on priority and world wide name, and that switch assigns domain IDs to every switch in the fabric.",
+              "optionReasons": [
+                "Wrong: Fibre Channel addressing does not use DHCP.",
+                "Wrong: the active zone set filters traffic but assigns no IDs.",
+                "Wrong: hosts receive FCIDs, they do not assign switch domain IDs.",
+                "Correct: the elected principal switch allocates domain IDs."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What is the purpose of a VSAN in a storage fabric?",
+              "options": [
+                "Isolated logical fabrics",
+                "IP subnet assignment",
+                "Frame encryption",
+                "ISL link bundling"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A VSAN partitions a single physical fabric into separate logical fabrics so devices, zoning and traffic are isolated from each other.",
+              "optionReasons": [
+                "Correct: VSANs create isolated logical fabrics on shared hardware.",
+                "Wrong: IP subnet assignment is a routing concern.",
+                "Wrong: encryption is handled by features such as MACsec or FC-SP.",
+                "Wrong: link bundling is done with port channels."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What is a Fibre Channel port channel used for?",
+              "options": [
+                "Grouping host ports into a zone",
+                "Merging two VSANs",
+                "Proxying FLOGI requests",
+                "Bundling ISL links for more bandwidth"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "An E-port port channel bundles several inter-switch links into one logical link, adding bandwidth and resiliency between switches.",
+              "optionReasons": [
+                "Wrong: zoning groups ports by policy, not by bundling them.",
+                "Wrong: VSANs stay separate; merging them is not a port channel function.",
+                "Wrong: FLOGI proxying is what NPV does.",
+                "Correct: Fibre Channel port channels bundle inter-switch links for bandwidth."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which VSAN ID is reserved for isolated ports that have no configured VSAN?",
+              "options": [
+                "VSAN 1",
+                "VSAN 128",
+                "VSAN 1024",
+                "VSAN 4095"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "VSAN 1 is the default VSAN while 4095 is the isolated VSAN where ports land until a VSAN is configured for them.",
+              "optionReasons": [
+                "Wrong: VSAN 1 is the default VSAN in use by default.",
+                "Wrong: VSAN 128 is an ordinary configurable VSAN ID.",
+                "Wrong: VSAN 1024 is a normal user VSAN ID.",
+                "Correct: VSAN 4095 is reserved for isolated ports."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            }
+          ]
+        },
+        {
+          "title": "3.2-3.4 Network storage systems, updates and monitoring",
+          "overview": "Describe network storage systems and concepts such as NFS and iSCSI, describe disruptive and non-disruptive software updates including EPLD, and implement storage infrastructure monitoring with SPAN and Cisco Nexus Dashboard.",
+          "content": "## In one line\nThis group moves from fabric mechanics to the protocols servers actually use to reach storage, plus how storage switches are updated and watched.\n\n## Everything you need to know, in order\n1. Block versus file: iSCSI presents block LUNs over TCP 3260 with CHAP authentication and SendTargets discovery; NFS exports file systems, primarily on port 2049, with root squashing controlling superuser access.\n2. iSCSI sessions may use multiple TCP connections, and hosts use multipath I/O to reach a target over more than one path; jumbo frames (MTU 9000) are common for performance.\n3. FCIP tunnels Fibre Channel frames over IP for distant sites.\n4. Updates are disruptive when a reload is required and non-disruptive when forwarding continues; EPLD images program programmable logic and need a reload to take effect.\n5. Monitoring uses SPAN to mirror ports and Cisco Nexus Dashboard applications such as Insights for health and analytics.\n\n## Exam focus\nProtocol facts are the easiest marks on this exam: port numbers, authentication, discovery and multipath terms. Keep block vs file and NAS vs SAN straight.",
+          "doc_url": "https://www.cisco.com/c/dam/en_us/training-events/le31/le46/cln/marketing/exam-topics/350-601-DCCOR.pdf",
+          "doc_label": "Cisco: 350-601 DCCOR exam topics PDF",
+          "est_minutes": 20,
+          "tasks": [
+            "Present an NFS export and mount it from a Linux host, verifying root squashing behavior.",
+            "Run iSCSI discovery with SendTargets, connect a session and list the discovered targets.",
+            "Compare show logging output before and after an EPLD update to see the reload requirement."
+          ],
+          "interview": [
+            {
+              "q": "Block or file: which does a hypervisor prefer for a datastore and why?",
+              "a": "Block storage such as iSCSI or FC is preferred for datastores because the guest controls the file system, multipathing happens below the OS, and latency per I/O is lower than round-tripping file operations through a NAS protocol."
+            },
+            {
+              "q": "What problem does multipath I/O solve that link aggregation does not?",
+              "a": "MPIO manages multiple independent paths from an initiator to a target, including failover and load balancing per I/O. Link aggregation balances flows between two Ethernet devices and does not provide host-to-storage path redundancy or SCSI-level failover."
+            },
+            {
+              "q": "Why might an EPLD update be scheduled separately from an NX-OS upgrade?",
+              "a": "EPLD images program field devices on line cards and fabric modules and take effect only after a reload, so they extend the maintenance window beyond the software image load and are staged deliberately."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "iSCSI session and connection details",
+              "whatToShow": "An iSCSI session view showing initiator, target, connections and LUNs.",
+              "source": "https://www.cisco.com/c/dam/en_us/training-events/le31/le46/cln/marketing/exam-topics/350-601-DCCOR.pdf"
+            },
+            {
+              "caption": "SPAN session on a storage switch",
+              "whatToShow": "A SPAN session configuration with source interfaces and a monitoring destination.",
+              "source": "https://www.cisco.com/c/dam/en_us/training-events/le31/le46/cln/marketing/exam-topics/350-601-DCCOR.pdf"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which TCP port does iSCSI use for its data and control traffic?",
+              "options": [
+                "3260",
+                "2049",
+                "445",
+                "111"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "iSCSI carries SCSI commands over TCP port 3260, which is also the port used for SendTargets discovery.",
+              "optionReasons": [
+                "Correct: iSCSI listens on TCP port 3260.",
+                "Wrong: 2049 is the NFS port.",
+                "Wrong: 445 is used by SMB file sharing.",
+                "Wrong: 111 is the portmapper port."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which port does NFS primarily use for file access?",
+              "options": [
+                "111",
+                "2049",
+                "3260",
+                "892"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "NFS version 4 uses the single well-known port 2049 for its file access traffic.",
+              "optionReasons": [
+                "Wrong: 111 is the RPC portmapper used by older NFS setups.",
+                "Correct: NFS primarily uses port 2049.",
+                "Wrong: 3260 is the iSCSI port.",
+                "Wrong: 892 is the RPC mount daemon port."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which protocol presents block storage to servers?",
+              "options": [
+                "NFS over IP",
+                "SMB over IP",
+                "iSCSI over IP",
+                "FTP over IP"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "iSCSI encapsulates SCSI block commands over IP, so the server sees a disk device rather than a file share.",
+              "optionReasons": [
+                "Wrong: NFS is a file access protocol.",
+                "Wrong: SMB is a file sharing protocol.",
+                "Correct: iSCSI carries block-level SCSI commands over IP.",
+                "Wrong: FTP is a file transfer protocol, not a storage protocol."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which mechanism authenticates an iSCSI initiator to a target?",
+              "options": [
+                "Fibre Channel zoning",
+                "MACsec link encryption",
+                "DHCP snooping",
+                "CHAP authentication"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "iSCSI uses CHAP with a shared secret to prove the identity of an initiator before targets expose their LUNs.",
+              "optionReasons": [
+                "Wrong: zoning applies to Fibre Channel fabrics.",
+                "Wrong: MACsec encrypts Ethernet links, it does not authenticate iSCSI sessions.",
+                "Wrong: DHCP snooping guards address assignment, not storage access.",
+                "Correct: CHAP is the authentication method used by iSCSI."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "How does a host achieve path redundancy to a storage array over iSCSI?",
+              "options": [
+                "Link aggregation on the NIC",
+                "Multipath I/O with multiple paths",
+                "Port security on the switch",
+                "Zoning per path"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Multipath I/O stacks several independent sessions or paths so one path can fail without losing access to the LUN.",
+              "optionReasons": [
+                "Wrong: aggregating NIC links does not give host-to-target path failover.",
+                "Correct: multipath I/O uses redundant paths with failover and load balancing.",
+                "Wrong: port security restricts MAC addresses, it adds no path redundancy.",
+                "Wrong: zoning is a Fibre Channel access control concept."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What does root squashing do in an NFS export?",
+              "options": [
+                "It compresses exports for backup",
+                "It allows full root access",
+                "It maps root requests to a nobody user",
+                "It encrypts NFS traffic"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Root squashing maps requests from the client's UID 0 to an anonymous user so a client administrator cannot overwrite server files as root.",
+              "optionReasons": [
+                "Wrong: export compression is not what root squashing means.",
+                "Wrong: allowing full root access is the no_root_squash option, the opposite behavior.",
+                "Correct: root squashing demotes root requests to an unprivileged user.",
+                "Wrong: NFS encryption is handled by Kerberos or transport security."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What does the iSCSI SendTargets command discover?",
+              "options": [
+                "Initiator IQNs",
+                "MAC address bindings",
+                "VSAN memberships",
+                "Target IQNs and portals"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "SendTargets queries a discovery server and returns the IQNs of available targets together with the portal addresses used to reach them.",
+              "optionReasons": [
+                "Wrong: the initiator already owns its own IQN.",
+                "Wrong: MAC bindings are an Ethernet concept.",
+                "Wrong: VSAN membership belongs to Fibre Channel fabrics.",
+                "Correct: SendTargets returns target IQNs and the portals that serve them."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which change is disruptive on a storage switch?",
+              "options": [
+                "A configuration checkpoint",
+                "Loading a new system image",
+                "Adding a zone member",
+                "Enabling a SPAN session"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Loading a new system image requires the switch to reload to run it, while checkpoints, zoning edits and SPAN configuration take effect without interrupting forwarding.",
+              "optionReasons": [
+                "Wrong: a checkpoint only saves a restore point.",
+                "Correct: a new system image needs a reload, which makes the change disruptive.",
+                "Wrong: adding a zone member applies to the running configuration.",
+                "Wrong: enabling SPAN does not interrupt traffic."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "What must happen for an EPLD update to take effect?",
+              "options": [
+                "Reconfiguration of the fabric zoning",
+                "Deletion of saved checkpoints",
+                "A reload of the switch or module",
+                "A new license file"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "EPLD images are written to field-programmable devices and are loaded when the hardware resets, so the switch or module must be reloaded.",
+              "optionReasons": [
+                "Wrong: zoning configuration is unrelated to programmable logic images.",
+                "Wrong: checkpoints are configuration restore points.",
+                "Correct: the updated EPLD images load during a reload.",
+                "Wrong: licenses do not activate EPLD images."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which feature mirrors Fibre Channel traffic for analysis without installing a tap?",
+              "options": [
+                "FCIP tunneling",
+                "NPV proxying",
+                "Zone set activation",
+                "SPAN session"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "SPAN copies traffic from selected source ports to a monitor port where an analyzer or capture tool can read it.",
+              "optionReasons": [
+                "Wrong: FCIP carries traffic between sites, it does not mirror it.",
+                "Wrong: NPV proxies logins rather than copying traffic.",
+                "Wrong: zone activation filters traffic, it does not duplicate it.",
+                "Correct: a SPAN session duplicates port traffic for analysis."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which Cisco Nexus Dashboard application provides fabric health analytics and recommended actions?",
+              "options": [
+                "Nexus Dashboard Insights",
+                "Nexus Dashboard Orchestrator",
+                "Nexus Dashboard Fabric Controller",
+                "Nexus Dashboard Data Broker"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Nexus Dashboard Insights collects telemetry and presents health, anomalies and recommended remediation for the fabric.",
+              "optionReasons": [
+                "Correct: Insights is the analytics and health application on Nexus Dashboard.",
+                "Wrong: Orchestrator coordinates policies across multiple sites or fabrics.",
+                "Wrong: Fabric Controller manages configuration of standalone NX-OS fabrics.",
+                "Wrong: Data Broker brokers traffic to external monitoring tools."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "An iSCSI host opens several TCP connections to one target. How are they grouped?",
+              "options": [
+                "Each connection becomes its own session",
+                "Each connection starts a session per LUN",
+                "One session with multiple connections",
+                "They must be split across separate hosts"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "An iSCSI session connects one initiator port to one target port, and that session may run over multiple TCP connections to add throughput or resiliency.",
+              "optionReasons": [
+                "Wrong: connections belong to a session rather than replacing it.",
+                "Wrong: sessions are not created per LUN; several LUNs share a session.",
+                "Correct: one iSCSI session can carry multiple TCP connections.",
+                "Wrong: multiple connections to one target stay with a single host."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which setting is commonly required for good iSCSI throughput?",
+              "options": [
+                "MACsec on every link",
+                "Spanning tree root guard",
+                "Jumbo frames with MTU 9000",
+                "VSAN trunking"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Jumbo frames reduce per-packet overhead for storage traffic, and the MTU must match end to end or the path will fragment or drop traffic.",
+              "optionReasons": [
+                "Wrong: MACsec adds encryption overhead rather than throughput.",
+                "Wrong: root guard protects topology, not storage performance.",
+                "Correct: jumbo frames with an MTU of 9000 are standard for iSCSI performance.",
+                "Wrong: VSAN trunking is a Fibre Channel feature."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            },
+            {
+              "prompt": "Which protocol tunnels Fibre Channel frames across an IP network?",
+              "options": [
+                "iSCSI",
+                "NVMe over TCP",
+                "NFS",
+                "FCIP"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "FCIP (Fibre Channel over IP) encapsulates FC frames inside IP so two fabrics can be joined across a WAN.",
+              "optionReasons": [
+                "Wrong: iSCSI carries SCSI blocks over IP but is not a tunnel between fabrics.",
+                "Wrong: NVMe over TCP transports NVMe commands, not FC frames.",
+                "Wrong: NFS is a file access protocol.",
+                "Correct: FCIP encapsulates Fibre Channel frames over IP."
+              ],
+              "source": "Cisco 350-601 DCCOR v1.2 exam topics"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
