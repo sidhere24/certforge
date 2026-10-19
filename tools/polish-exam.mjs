@@ -25,7 +25,9 @@ function arg(name, fallback) {
 }
 
 const FILE = arg('file', null);
-const MODEL = arg('model', 'deepseek/deepseek-v4.1-flash-1017');
+// The harness writes model ids as "openrouter/<id>"; OpenRouter itself wants
+// the bare id, so strip the prefix before calling the API directly.
+const MODEL = String(arg('model', 'deepseek/deepseek-v4.1-flash-1017')).replace(/^openrouter\//, '');
 const DRY = process.argv.includes('--dry-run');
 
 const BANDS = {
@@ -85,11 +87,11 @@ function validate(original, rewritten) {
   return problems;
 }
 
-async function callModel(lesson, examLabel) {
+async function callModel(chunk, examLabel, lessonTitle) {
   const payload = {
     exam: examLabel,
-    lesson: lesson.title,
-    questions: (lesson.questions || []).map((q) => ({
+    lesson: lessonTitle,
+    questions: chunk.map((q) => ({
       prompt: q.prompt, options: q.options, correct: q.correct, difficulty: q.difficulty,
       explanation: q.explanation, optionReasons: q.optionReasons,
     })),
@@ -101,9 +103,9 @@ async function callModel(lesson, examLabel) {
       model: MODEL,
       messages: [
         { role: 'system', content: 'You are an exam author. You follow the output contract exactly.' },
-        { role: 'user', content: `${CONTRACT}\n\nEXAM: ${examLabel}\nLESSON: ${lesson.title}\n\nQUESTIONS TO REWRITE:\n${JSON.stringify(payload.questions, null, 1)}` },
+        { role: 'user', content: `${CONTRACT}\n\nEXAM: ${examLabel}\nLESSON: ${lessonTitle}\n\nQUESTIONS TO REWRITE (${chunk.length}):\n${JSON.stringify(payload.questions, null, 1)}` },
       ],
-      max_tokens: 16000,
+      max_tokens: 8000,
       temperature: 0.5,
       response_format: { type: 'json_object' },
     }),
@@ -113,7 +115,7 @@ async function callModel(lesson, examLabel) {
   const raw = json.choices?.[0]?.message?.content || '';
   const start = raw.indexOf('{');
   const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('no JSON object in the reply');
+  if (start < 0 || end <= start) throw new Error('no JSON object in the reply: ' + raw.slice(0, 100).replace(/\n/g, ' '));
   const obj = JSON.parse(raw.slice(start, end + 1));
   return Array.isArray(obj) ? obj : obj.questions;
 }
@@ -135,30 +137,43 @@ if (!FILE) { console.error('usage: node tools/polish-exam.mjs --file=seed/course
 
 const def = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const examLabel = def.title || def.exam || path.basename(FILE, '.json');
+const CHUNK = Number(arg('chunk', 8));
 let accepted = 0, kept = 0, failed = 0;
 
 for (const mod of def.modules || []) {
   for (const lesson of mod.lessons || []) {
     if (!lesson.questions || !lesson.questions.length) continue;
     const before = metrics(lesson.questions);
-    let rewritten = null;
-    try {
-      rewritten = await callModel(lesson, examLabel);
-    } catch (e) {
-      failed += 1;
-      console.log(`  ! ${mod.title} > ${lesson.title}: ${e.message.slice(0, 90)}`);
-      continue;
+    // A lesson can hold 20-30 questions, which is more than one reply can
+    // carry, so it is polished in chunks. A chunk that fails any check leaves
+    // its own questions exactly as they were.
+    const chunks = [];
+    for (let i = 0; i < lesson.questions.length; i += CHUNK) chunks.push(lesson.questions.slice(i, i + CHUNK));
+    const rebuilt = [];
+    let lessonOk = true;
+    for (const chunk of chunks) {
+      let rewritten = null;
+      try {
+        rewritten = await callModel(chunk, examLabel, lesson.title);
+      } catch (e) {
+        failed += 1;
+        console.log(`  ! ${mod.title} > ${lesson.title}: ${e.message.slice(0, 110)}`);
+        lessonOk = false;
+        break;
+      }
+      const problems = validate(chunk, rewritten);
+      if (problems.length) {
+        failed += 1;
+        console.log(`  - ${mod.title} > ${lesson.title}: chunk kept as-is (${problems.length} issue(s): ${problems.slice(0, 2).join('; ')})`);
+        lessonOk = false;
+        break;
+      }
+      rebuilt.push(...rewritten);
     }
-    const problems = validate(lesson.questions, rewritten);
-    if (problems.length) {
-      failed += 1;
-      console.log(`  - ${mod.title} > ${lesson.title}: kept the original (${problems.length} issue(s): ${problems.slice(0, 2).join('; ')})`);
-      continue;
-    }
-    // Accept: keep the original correct text when the model only reworded it.
-    lesson.questions = rewritten;
+    if (!lessonOk || rebuilt.length !== lesson.questions.length) { kept += 1; continue; }
+    lesson.questions = rebuilt;
     accepted += 1;
-    const after = metrics(rewritten);
+    const after = metrics(rebuilt);
     console.log(`  + ${mod.title} > ${lesson.title}: prompt ${before.promptAvg}->${after.promptAvg}c, expl ${before.explAvg}->${after.explAvg}c, reason ${before.reasonAvg}->${after.reasonAvg}c, ratio ${before.ratio}->${after.ratio}`);
     if (!DRY) fs.writeFileSync(FILE, `${JSON.stringify(def, null, 2)}\n`, 'utf8');
   }
