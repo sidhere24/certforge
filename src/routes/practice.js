@@ -14,8 +14,8 @@ import {
   startPracticeSession,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
-import { singleQuizForm } from '../components.js';
+import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion } from '../views.js';
+import { singleQuizForm, quizStickyHeader } from '../components.js';
 
 const SIZES = [10, 20, 40];
 const DEFAULT_SIZE = 20;
@@ -125,19 +125,34 @@ export function registerPracticeRoutes(router) {
     const record = practiceRecord(user.id, exam.id);
     const recent = recentPracticeAttempts(user.id, exam.id, 3);
 
+    // A mock exam: the same draw, but on the clock. The vendors allow about
+    // 1.2 to 1.5 minutes per question; 1.5 is the honest number to practise
+    // against, because it leaves the learner no time to rush and then learn
+    // that rushing is what cost them the mark.
+    const isMock = url.searchParams.get('mock') === '1';
+    const timedMinutes = isMock ? Math.max(10, Math.min(180, Math.round(questions.length * 1.5))) : 0;
+
     const sizeLinks = SIZES.filter((s) => s <= exam.pool).map((s) => (
       s === questions.length
         ? `<span class="chip is-active">${s}</span>`
-        : `<a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${s}&new=1">${s}</a>`
+        : `<a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${s}&new=1${isMock ? '&mock=1' : ''}">${s}</a>`
     )).join(' ');
 
     const content = `
       <div class="breadcrumb"><a href="/practice">← Practice</a></div>
-      ${pageHeader(`${escapeHtml(exam.short_code || exam.id)} practice`, `${questions.length} questions drawn from ${exam.pool} · balanced easy / medium / hard · questions already seen are held back.`)}
+      ${pageHeader(
+        isMock ? `${escapeHtml(exam.short_code || exam.id)} mock exam` : `${escapeHtml(exam.short_code || exam.id)} practice`,
+        isMock
+          ? `${questions.length} questions · ${timedMinutes} minutes on the clock · one question at a time · the time is up means the time is up.`
+          : `${questions.length} questions drawn from ${exam.pool} · balanced easy / medium / hard and weighted to the exam's own domains · questions already seen are held back.`,
+      )}
+      ${isMock ? quizStickyHeader(questions.length, timedMinutes) : ''}
       <div class="panel-row" style="margin-bottom:1rem">
         <div class="chip-row">
           <span class="muted small">Questions:</span> ${sizeLinks}
-          <a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1">Draw a different set</a>
+          <a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1${isMock ? '&mock=1' : ''}">Draw a different set</a>
+          <a class="chip${isMock ? '' : ' is-active'}" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1">Untimed</a>
+          <a class="chip${isMock ? ' is-active' : ''}" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1&mock=1">Timed mock exam</a>
         </div>
         <div class="muted small">
           ${record.attempts ? `${record.attempts} run${record.attempts === 1 ? '' : 's'}${record.bestPct == null ? '' : ` · best ${record.bestPct}%`}` : 'first run'}
@@ -151,7 +166,8 @@ export function registerPracticeRoutes(router) {
         hidden: `<input type="hidden" name="session" value="${session.id}">`,
         submitLabel: 'Submit answers',
       })}
-      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>`;
+      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: `Practice: ${exam.id}`, user, active: 'examsim', content }));
   });

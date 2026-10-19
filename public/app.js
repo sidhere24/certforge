@@ -285,10 +285,12 @@ function setupSettingsPreview() {
 // ---- FIX 1: Quiz palette ----
 function setupQuizPalette() {
   const palette = document.querySelector('.quiz-palette');
-  if (!palette) return;
-  const cells = palette.querySelectorAll('.palette-cell');
   const form = document.getElementById('quizForm');
   if (!form) return;
+  // The palette is optional: the one-question-at-a-time mode has to work on
+  // a page that has no palette (the practice drill), not only where one is
+  // drawn.
+  const cells = palette ? palette.querySelectorAll('.palette-cell') : [];
 
   // One question at a time. The fieldsets are all in the form (so the answer
   // keys post exactly as before), but only the current one is shown: a
