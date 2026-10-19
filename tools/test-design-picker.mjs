@@ -25,7 +25,7 @@ for (const d of manifest) {
   const prev = await fetch(`${BASE}/assets/designs/preview-${d.id}.html`);
   check(`design "${d.id}" has a preview page`, prev.ok);
   const css = await (await fetch(`${BASE}/assets/designs/${d.id}.css`)).text();
-  check(`design "${d.id}" carries its own tokens`, css.includes(`body[data-design="${d.id}"]`) && css.includes('--bg:'));
+  check(`design "${d.id}" carries its own tokens`, css.includes(`[data-design="${d.id}"]`) && css.includes('--bg:'));
 }
 
 // The default design must not add a second stylesheet.

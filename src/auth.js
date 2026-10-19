@@ -105,6 +105,7 @@ export function currentUser(req) {
   return (req._user = {
     id: row.id, email: row.email, name: row.name, role: row.role, status: row.status,
     avatar_url: row.avatar_url, theme: row.theme, accent: row.accent, avatar_id: row.avatar_id,
+    design: row.design,
     email_verified_at: row.email_verified_at, locked_until: row.locked_until,
   });
 }
