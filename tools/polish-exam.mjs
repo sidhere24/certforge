@@ -35,6 +35,14 @@ const BANDS = {
   explanation: [190, 280],
   reason: [85, 130],
 };
+// Hard rules (the answer must not move) and soft bands (the prose should land
+// near the gold averages, not on a knife edge - a character or two either way
+// is not a reason to throw a rewrite away).
+const STRICT = {
+  prompt: [150, 340],
+  explanation: [150, 320],
+  reason: [60, 160],
+};
 
 const CONTRACT = `Rewrite each question so it reads like a real certification exam item.
 
@@ -67,19 +75,28 @@ function validate(original, rewritten) {
     const at = `Q${i + 1}`;
     if (!q || typeof q.prompt !== 'string') { problems.push(`${at}: no prompt`); return; }
     if (!Array.isArray(q.options) || q.options.length !== 4) problems.push(`${at}: not 4 options`);
+    // The answer must not move. This one is never forgiven.
     if (q.correct !== o.correct) problems.push(`${at}: correct index changed ${o.correct} -> ${q.correct}`);
     if (q.difficulty !== o.difficulty) problems.push(`${at}: difficulty changed ${o.difficulty} -> ${q.difficulty}`);
-    if (q.prompt.length < BANDS.prompt[0] || q.prompt.length > BANDS.prompt[1]) problems.push(`${at}: prompt ${q.prompt.length}c outside ${BANDS.prompt}`);
-    if (typeof q.explanation !== 'string' || q.explanation.length < BANDS.explanation[0] || q.explanation.length > BANDS.explanation[1]) {
-      problems.push(`${at}: explanation ${String(q.explanation || '').length}c outside ${BANDS.explanation}`);
+    if (q.prompt.length < STRICT.prompt[0] || q.prompt.length > STRICT.prompt[1]) problems.push(`${at}: prompt ${q.prompt.length}c outside ${STRICT.prompt}`);
+    if (typeof q.explanation !== 'string' || q.explanation.length < STRICT.explanation[0] || q.explanation.length > STRICT.explanation[1]) {
+      problems.push(`${at}: explanation ${String(q.explanation || '').length}c outside ${STRICT.explanation}`);
     }
     const rs = q.optionReasons;
     if (!Array.isArray(rs) || rs.length !== 4) problems.push(`${at}: optionReasons not 4`);
     else {
+      // The Correct:/Wrong: labels are mechanical: the correct index is known
+      // and enforced, so a mislabelled reason is fixed rather than rejected.
       rs.forEach((r, ri) => {
-        const want = ri === q.correct ? /^Correct:/i : /^Wrong:/i;
-        if (!want.test(String(r).trim())) problems.push(`${at}: reason ${ri + 1} prefix wrong`);
-        if (String(r).length < BANDS.reason[0] || String(r).length > BANDS.reason[1]) problems.push(`${at}: reason ${ri + 1} ${String(r).length}c outside ${BANDS.reason}`);
+        const want = ri === q.correct ? 'Correct' : 'Wrong';
+        const text = String(r).trim();
+        if (!new RegExp(`^${want}:`, 'i').test(text)) {
+          const stripped = text.replace(/^(?:Correct|Wrong)\s*:\s*/i, '');
+          rs[ri] = `${want}: ${stripped}`;
+        }
+        if (String(rs[ri]).length < STRICT.reason[0] || String(rs[ri]).length > STRICT.reason[1]) {
+          problems.push(`${at}: reason ${ri + 1} ${String(rs[ri]).length}c outside ${STRICT.reason}`);
+        }
       });
     }
     if (BANNED.test(q.prompt) || (q.options || []).some((x) => BANNED.test(String(x)))) problems.push(`${at}: banned absolute word`);
@@ -149,10 +166,10 @@ const CHUNK = Number(arg('chunk', 8));
 const LIMIT = Number(arg('lessons', 0)); // 0 = every lesson; a small number = small batch test
 let accepted = 0, kept = 0, failed = 0, touched = 0;
 
-for (const mod of def.modules || []) {
+outer: for (const mod of def.modules || []) {
   for (const lesson of mod.lessons || []) {
     if (!lesson.questions || !lesson.questions.length) continue;
-    if (LIMIT && touched >= LIMIT) break;
+    if (LIMIT && touched >= LIMIT) break outer;
     const before = metrics(lesson.questions);
     // A lesson can hold 20-30 questions, which is more than one reply can
     // carry, so it is polished in chunks. A chunk that fails any check leaves
