@@ -469,15 +469,36 @@ function setupCatalog() {
   let vendor = 'all';
   let query = '';
 
+  // A learner types "SC - 300", "sc 300", "sc300" or "SAA C03" and expects the
+  // same course to come back. So the search text is reduced to letters and
+  // digits on both sides before comparing: "SC-300" and "SC - 300" become the
+  // same string, and a query matches a course whose code, title or topic
+  // contains it. The server also puts a normalised copy on every row
+  // (data-search) so the work is done once, not on every keystroke.
+  const normalise = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const rowSearch = (row) => row.dataset.search || normalise(row.textContent);
+
   // Filtering is a pure function of (query, vendor), so the two controls can never
   // fight each other — the old code let a search result and a chip result disagree.
   const apply = () => {
-    const q = query.trim().toLowerCase();
+    const q = normalise(query);
+    let shown = 0;
     for (const row of rows) {
       const matchesVendor = vendor === 'all' || row.dataset.vendor === vendor;
-      const matchesQuery = !q || row.textContent.toLowerCase().includes(q);
+      const matchesQuery = !q || rowSearch(row).includes(q);
       row.hidden = !(matchesVendor && matchesQuery);
+      if (!row.hidden) shown += 1;
     }
+    // Never leave the learner staring at an empty list with no explanation.
+    const empty = document.getElementById('catalogEmpty');
+    if (empty) {
+      empty.hidden = shown !== 0;
+      if (shown === 0) {
+        const what = vendor === 'all' ? '' : ' in this vendor';
+        empty.textContent = 'No course matches that search' + what + '. Try the exam code without spaces, e.g. SC-300.';
+      }
+    }
+    return shown;
   };
 
   let debounceTimer;
@@ -488,9 +509,12 @@ function setupCatalog() {
 
   for (const chip of chips) {
     chip.addEventListener('click', () => {
-      vendor = chip.dataset.vendor || 'all';
+      const wanted = chip.dataset.vendor || 'all';
+      // A chip that no row belongs to must not wipe the list. Fall back to
+      // showing everything rather than an empty page with no reason.
+      vendor = (wanted === 'all' || rows.some((r) => r.dataset.vendor === wanted)) ? wanted : 'all';
       for (const c of chips) {
-        const on = c === chip;
+        const on = c === chip && vendor === wanted;
         c.classList.toggle('is-active', on);
         c.setAttribute('aria-pressed', on ? 'true' : 'false');
       }

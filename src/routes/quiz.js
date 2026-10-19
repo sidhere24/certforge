@@ -7,7 +7,7 @@ import {
   lessonTasks, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { badge, emptyState, layout, progressBar, reviewOptions } from '../views.js';
+import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion } from '../views.js';
 import { flagButton, quizPalette, quizStickyHeader } from '../components.js';
 
 export function registerQuizRoutes(router) {
@@ -53,7 +53,7 @@ export function registerQuizRoutes(router) {
           <button class="btn btn-primary" type="submit">Submit answers</button>
         </div>
       </form>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: `Quiz: ${lesson.title}`, user, active: 'library', content: form }));
   });

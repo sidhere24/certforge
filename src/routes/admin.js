@@ -6,7 +6,7 @@ import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, sendHtml, slugify } from '../util.js';
-import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge } from '../views.js';
+import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion } from '../views.js';
 
 function adminShell(res, req, user, title, content, active = 'admin') {
   sendHtml(res, layout({ title, user, active, content }));
@@ -127,7 +127,7 @@ export function registerAdminRoutes(router) {
         <table class="table compact"><thead><tr><th>User</th><th>Role / status</th><th>Last seen</th><th></th></tr></thead><tbody>${userRows}</tbody></table>
       </section>
       ${auditPanel}
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     adminShell(res, req, user, 'Admin', content);
   });
 
@@ -260,7 +260,7 @@ export function registerAdminRoutes(router) {
           <button class="btn btn-primary btn-sm" type="submit">Add module</button>
         </form>
       </section>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     adminShell(res, req, user, 'Edit course', content);
   });
 
@@ -390,7 +390,7 @@ export function registerAdminRoutes(router) {
           </form>
         </details>
       </section>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     adminShell(res, req, user, 'Edit lesson', content);
   });
 

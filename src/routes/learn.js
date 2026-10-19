@@ -7,7 +7,7 @@ import {
   lessonTasks, relatedQuestions, siblingLessons, taskProgressMap,
 } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
-import { badge, emptyState, flashBlock, layout, progressBar } from '../views.js';
+import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 
 export function registerLearnRoutes(router) {
@@ -170,7 +170,7 @@ export function registerLearnRoutes(router) {
           </div>
         </aside>
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: lesson.title, user, active: 'library', content }));
   });

@@ -1,6 +1,8 @@
 // Server-rendered HTML. One layout + small building blocks, no template engine.
 
 import { escapeHtml } from './util.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { avatarHtml, normalizeAccent, normalizeTheme, themeColor } from './appearance.js';
 
 // --- icons ------------------------------------------------------------------
@@ -18,6 +20,24 @@ const ICON = {
   security: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>',
 };
+
+
+// The version stamp for static assets. It changes whenever the file changes, so
+// a browser that cached the old app.js is forced to fetch the new one instead
+// of running yesterday's code against today's page.
+let assetVersionCache = null;
+export function assetVersion() {
+  if (assetVersionCache) return assetVersionCache;
+  const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+  const stamp = (name) => {
+    try {
+      const st = fs.statSync(path.join(publicDir, name));
+      return (st.size.toString(36) + st.mtimeMs.toString(36)).slice(-10);
+    } catch { return '0'; }
+  };
+  assetVersionCache = stamp('app.js') + stamp('styles.css');
+  return assetVersionCache;
+}
 
 export function icon(name, size = 18) {
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] || ''}</svg>`;
@@ -160,7 +180,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{csrf}}">
 ${seoHead(title, meta)}
-<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/styles.css?v=${assetVersion()}">
 <link rel="manifest" href="/assets/manifest.json">
 <meta name="theme-color" content="${escapeHtml(themeColor(theme))}">
 <link rel="icon" href="/assets/icon-192.png" type="image/png">

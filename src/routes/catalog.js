@@ -7,9 +7,18 @@ import {
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { VENDOR_GROUPS, vendorCounts, vendorFamily } from '../vendor.js';
-import { emptyState, flashBlock, layout, pageHeader, progressBar } from '../views.js';
+import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { publicAccessNote, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
+
+// The text a search has to be able to hit: the exam code, the course title and
+// the vendor, reduced to letters and digits. "SC - 300", "sc 300" and "sc300"
+// all reduce to "sc300", so the browser can compare them without guessing how
+// the learner typed it.
+function searchKey(c) {
+  const parts = [c.exam_code, c.exam_name, c.title, c.exam_id, c.slug];
+  return parts.filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
 
 // A retired or soon-to-retire exam is still worth showing - people on legacy
 // systems still sit it, and the page keeps its search value - but the learner
@@ -59,7 +68,7 @@ function courseRow(c, prog) {
   const statusMark = examStatusMark(c);
   
   const p = progressState(c, prog);
-  return `<a class="crow" data-vendor="${fam.group}" href="/courses/${encodeURIComponent(c.slug)}">
+  return `<a class="crow" data-vendor="${fam.group}" data-search="${escapeHtml(searchKey(c))}" href="/courses/${encodeURIComponent(c.slug)}">
         <span class="ccode">${escapeHtml(c.exam_code || 'Track')}${statusMark}</span>
         <span class="ctext">
           <span class="ctitle">${escapeHtml(c.title)}</span>
@@ -147,8 +156,9 @@ export function registerCatalogRoutes(router) {
         <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Progress</span></div>
         <div class="catalog-list" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
       </div>
+      <p class="muted small" id="catalogEmpty" hidden></p>
       <p class="muted small" style="margin-top:1rem">Starter templates for exams without a written question bank are listed too, but they are kept out of search results until their questions are real.</p>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({
       title: 'Catalog', user, active: 'library', content,
@@ -261,7 +271,7 @@ export function registerCatalogRoutes(router) {
         ${renderGroup('Cisco', groups.cisco)}
         ${renderGroup('Google Cloud', groups.gcp)}
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({
       title: 'Cloud vendors', user, active: 'vendors', content,
       meta: pageMeta(req, {

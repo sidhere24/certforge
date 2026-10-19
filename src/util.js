@@ -310,10 +310,15 @@ export function serveStatic(publicDir, urlPath) {
   }
   if (!stat.isFile()) return null;
   const ext = path.extname(full).toLowerCase();
+  // An ETag from the file's size and modification time. The browser can then
+  // revalidate cheaply and get the CURRENT bundle - a stale app.js is what
+  // makes a freshly rendered page behave like an old one.
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   return {
     body: fs.readFileSync(full),
     type: MIME[ext] || 'application/octet-stream',
     mtime: stat.mtime,
+    etag,
   };
 }
 

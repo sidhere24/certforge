@@ -21,7 +21,7 @@ import { getRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { onboardingProgress, onboardingSteps } from '../components.js';
 import * as queries from '../queries.js';
-import { flashBlock, layout, pageHeader } from '../views.js';
+import { flashBlock, layout, pageHeader, assetVersion } from '../views.js';
 
 const MAX_NAME = 120;
 
@@ -507,7 +507,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({ title: 'Onboarding', user, active: 'settings', content }));
   });
 
@@ -546,7 +546,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({ title: 'Onboarding — Diagnostic', user, active: 'settings', content }));
   });
 
@@ -586,7 +586,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({ title: 'Onboarding — Schedule', user, active: 'settings', content }));
   });
 
@@ -628,7 +628,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     sendHtml(res, layout({ title: 'Onboarding — Plan', user, active: 'settings', content }));
   });
 

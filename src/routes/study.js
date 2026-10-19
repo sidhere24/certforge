@@ -9,7 +9,7 @@ import {
 } from '../queries.js';
 import { accents, avatars, avatarHtml, themes, DEFAULT_THEME } from '../appearance.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { badge, flashBlock, layout, pageHeader } from '../views.js';
+import { badge, flashBlock, layout, pageHeader, assetVersion } from '../views.js';
 
 function safeSettingsNext(next) {
   return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/settings';
@@ -159,7 +159,7 @@ export function registerStudyRoutes(router) {
         results and review history — as a single JSON file. Passwords and session keys are never included.</p>
         <a class="btn btn-ghost" href="/account/export" download="certforge-export.json">Download my data</a>
       </section>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: 'Settings', user, active: 'settings', content }));
   });

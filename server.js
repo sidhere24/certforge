@@ -68,10 +68,19 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/assets/')) {
       const file = serveStatic(PUBLIC_DIR, url.pathname.slice('/assets'.length));
       if (!file) return notFound(req, res);
+      // Revalidate on every use: the page is rendered fresh by the server, and a
+      // browser holding an old app.js would otherwise show old behaviour (a
+      // search that only matches exact codes, a filter that empties the list).
+      const etag = file.etag;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { etag, 'cache-control': 'public, max-age=0, must-revalidate' });
+        return res.end();
+      }
       res.writeHead(200, {
         'content-type': file.type,
         'content-length': file.body.length,
-        'cache-control': 'public, max-age=60',
+        'cache-control': 'public, max-age=0, must-revalidate',
+        etag,
         'x-content-type-options': 'nosniff',
       });
       return res.end(file.body);

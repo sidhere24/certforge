@@ -3,7 +3,7 @@
 import { currentUser } from '../auth.js';
 import { flashcardDueCount, flashcardReviewDetails, listExams, listFlashcards, reviewFlashcard } from '../queries.js';
 import { escapeHtml, formatDate, sendHtml } from '../util.js';
-import { emptyState, layout, pageHeader, progressBar } from '../views.js';
+import { emptyState, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 
 function dueLabel(review, now) {
   if (!review) return { text: 'New', due: true };
@@ -66,7 +66,7 @@ export function registerFlashcardRoutes(router) {
       ${summary}
       <div class="chip-row">${examChips}</div>
       <div class="flashcard-grid">${cardsHtml || emptyState('No flashcards', 'Nothing here yet.')}</div>
-      <script src="/assets/app.js" defer></script>`;
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: 'Recall', user, active: 'recall', content }));
   });

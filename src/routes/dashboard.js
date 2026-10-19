@@ -13,7 +13,7 @@ import {
   activityHeatmap, badgeGrid, continueCard, domainBars, habitMatrixHtml, jumpRow, passingComparison,
   readinessRing, scoreSparkline, sessionCountdown, streakChart,
 } from '../components.js';
-import { badge, emptyState, layout, pageHeader, progressBar, statCard } from '../views.js';
+import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion } from '../views.js';
 import { pageMeta, siteJsonLd } from './seo.js';
 
 const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
@@ -220,7 +220,7 @@ function renderToday(req, res, user) {
       ${resultsHtml}
     </div>
     ${sessionCountdown(continueLesson)}
-    <script src="/assets/app.js" defer></script>`;
+    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
   sendHtml(res, layout({ title: 'Today', user, active: 'today', content }));
 }
@@ -312,7 +312,7 @@ function renderInsights(req, res, user) {
       <h2>Recent quiz attempts</h2>
       ${attempts ? `<table class="table compact"><thead><tr><th>Lesson</th><th>Score</th><th>Result</th><th>When</th></tr></thead><tbody>${attempts}</tbody></table>` : '<p class="muted">No attempts yet.</p>'}
     </section>
-    <script src="/assets/app.js" defer></script>`;
+    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
   sendHtml(res, layout({ title: 'Insights', user, active: 'insights', content }));
 }
