@@ -971,8 +971,13 @@ async function main() {
     log('  set GEMINI_API_KEY=your-key-here');
     process.exit(2);
   }
-  if (provider !== 'gemini' && !process.env.OPENAI_API_KEY && !dryRun) {
+  if (provider === 'openai' && !process.env.OPENAI_API_KEY && !dryRun) {
     log('OPENAI_API_KEY is not set. Set it and run again.');
+    process.exit(2);
+  }
+  if (provider === 'openrouter' && !process.env.OPENROUTER_API_KEY
+    && !fs.existsSync(path.join(os.homedir(), '.certforge', 'openrouter.key')) && !dryRun) {
+    log('OPENROUTER_API_KEY is not set (and there is no key file at ~/.certforge/openrouter.key). Set it and run again.');
     process.exit(2);
   }
 
