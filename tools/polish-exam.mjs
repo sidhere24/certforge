@@ -111,13 +111,14 @@ function questionIssues(original, q, i) {
   if ((q.options || []).some((x) => BANNED.test(String(x)))) issues.push('banned absolute word in an option');
   // The correct option has to keep the substance of the original answer. If the
   // rewrite dropped the key term (it expanded "Jitter" into a definition that
-  // never says "jitter"), the original text is restored.
+  // never says "jitter"), the original text is restored. The question itself
+  // is still fine afterwards, so this is a repair, not a rejection.
   if (Array.isArray(q.options) && Array.isArray(o.options)) {
     const before = o.options[o.correct];
     const after = q.options[q.correct];
     if (typeof before === 'string' && typeof after === 'string' && overlap(before, after) < 0.5) {
       q.options[q.correct] = before;
-      issues.push('correct option restored (it had lost the key term)');
+      restored += 1;
     }
   }
   return issues;
@@ -245,16 +246,20 @@ outer: for (const mod of def.modules || []) {
     const rebuilt = [];
     let lessonOk = true;
     for (const chunk of chunks) {
+      // Questions already at the target are left alone, so a second run only
+      // works on what is still missing.
+      const todo = chunk.filter((q) => !alreadyGood(q));
+      if (!todo.length) { rebuilt.push(...chunk); continue; }
       let rewritten = null;
       try {
-        rewritten = await callModelWithRetry(chunk, examLabel, lesson.title);
+        rewritten = await callModelWithRetry(todo, examLabel, lesson.title);
       } catch (e) {
         failed += 1;
         console.log(`  ! ${mod.title} > ${lesson.title}: ${e.message.slice(0, 110)}`);
         lessonOk = false;
         break;
       }
-      if (!Array.isArray(rewritten) || rewritten.length !== chunk.length) {
+      if (!Array.isArray(rewritten) || rewritten.length !== todo.length) {
         failed += 1;
         console.log(`  - ${mod.title} > ${lesson.title}: chunk kept as-is (wrong number of questions)`);
         lessonOk = false;
@@ -263,16 +268,19 @@ outer: for (const mod of def.modules || []) {
       // Per question: keep the rewrite where it passes every check, keep the
       // original where it does not. One near-miss question never costs a whole
       // chunk - it just costs that one question.
-      chunk.forEach((originalQ, i) => {
-        const candidate = rewritten[i];
-        const issues = questionIssues(chunk, candidate, i);
+      let t = 0;
+      chunk.forEach((originalQ) => {
+        if (alreadyGood(originalQ)) { rebuilt.push(originalQ); return; }
+        const candidate = rewritten[t];
+        t += 1;
+        const issues = questionIssues(todo, candidate, t - 1);
         if (!issues.length) {
           rebuilt.push(candidate);
           polishedQuestion += 1;
         } else {
           rebuilt.push(originalQ);
           keptQuestion += 1;
-          console.log(`      · ${mod.title} > ${lesson.title} Q${i + 1}: kept the original (${issues.slice(0, 2).join('; ')})`);
+          console.log(`      kept the original: ${issues.slice(0, 2).join('; ')}`);
         }
       });
     }
