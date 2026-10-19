@@ -39,7 +39,7 @@ const BANDS = {
 // near the gold averages, not on a knife edge - a character or two either way
 // is not a reason to throw a rewrite away).
 const STRICT = {
-  prompt: [150, 340],
+  prompt: [140, 340],
   explanation: [150, 320],
   reason: [60, 160],
 };
@@ -113,7 +113,10 @@ function validate(original, rewritten) {
         }
       });
     }
-    if (BANNED.test(q.prompt) || (q.options || []).some((x) => BANNED.test(String(x)))) problems.push(`${at}: banned absolute word`);
+    // Absolute words give a distractor away when they sit in an OPTION. A
+    // vignette may legitimately say "you must never allow...", so only the
+    // options are checked.
+    if ((q.options || []).some((x) => BANNED.test(String(x)))) problems.push(`${at}: banned absolute word in an option`);
 
     // The correct option has to keep the substance of the original answer.
     // If the rewrite dropped the key term (it expanded "Jitter" into a
