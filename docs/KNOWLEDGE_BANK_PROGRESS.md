@@ -307,3 +307,11 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - Difficulty reflects the **reasoning** required, not the word count.
 - Every question has an `explanation` and a position-aligned `optionReasons[4]`.
 - Content and answers traced to a specific Microsoft Learn page (`doc_url`).
+
+
+## 2026-10-19 ~10:20 UTC — free-model conveyor phase (OpenCode models)
+- Verified + banked: ccnp-ent (beam-free, 215 Q), gcp-ace (beam-free, 156 Q), ccst-net (space-bunny-free, 172 Q). All --strict 0/0, 0 in-file + 0 cross-file dup prompts vs all 53 files.
+- Fixed registry bug: 27 queue entries had doubled slugs (ccnp-ent-ccnp-ent style); canonicalized slugs and moved all doubled placeholder files to singular names. Runner paths now correct for the whole queue.
+- Built total: 19 exams (>=150 Q), 5,529 questions.
+- In flight: GCP-PCA (beam-free), GCP-PCNE (space-bunny-free), CCNP-SEC (longcat), CCNP-DC (mimo), CCIE-ENT (nemotron), CCNA (laguna agent — ccna.json untouched after hours, suspected dead; reassign at next checkpoint).
+- Conveyor rule: on each agent completion -> independent verification -> repair -> dispatch next queued exam to that agent, no user confirmation. Specials kept aside: sc-900 (48 Q real) + aws-security-specialty (120 Q real) for later top-up; seeds catalogs may be stale -> agents told to check vendor official domains.
