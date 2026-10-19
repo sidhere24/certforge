@@ -315,3 +315,11 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - Built total: 19 exams (>=150 Q), 5,529 questions.
 - In flight: GCP-PCA (beam-free), GCP-PCNE (space-bunny-free), CCNP-SEC (longcat), CCNP-DC (mimo), CCIE-ENT (nemotron), CCNA (laguna agent — ccna.json untouched after hours, suspected dead; reassign at next checkpoint).
 - Conveyor rule: on each agent completion -> independent verification -> repair -> dispatch next queued exam to that agent, no user confirmation. Specials kept aside: sc-900 (48 Q real) + aws-security-specialty (120 Q real) for later top-up; seeds catalogs may be stale -> agents told to check vendor official domains.
+
+
+## 2026-10-19 ~12:15 UTC — vendor expansion wave
+- Verified + banked: ccnp-sec (longcat, 168 Q — longcat is now proven 1/1), gcp-pcs (beam, 224 Q), gcp-pde (beam, 228 Q), gcp-pdo (beam 165 Q), gcp-wsa (beam 152 Q), gcp-pcmle (beam, 182 Q), gcp-pcne (space-bunny, 451 Q — largest clean build; explanation avg 229c beats az-104 gold).
+- Probe result: mimo (ccnp-dc) ALIVE at 130 Q and writing; nemotron (ccie-ent) ALIVE at 179 Q. laguna ccna agent confirmed dead (placeholder untouched) — CCNA to be reassigned next free agent.
+- AZ-104-vs-agent quality comparison: agents are recall-dense (58-88c prompts vs 222), thin explanations except ccst-net/pcne; option-length tilts 0.67-1.45 on some — polish pass created (docs/CONTENT_POLISH_SPEC.md, assigned to space-bunny-free) with queue: gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent, gcp-pde, gcp-pcmle.
+- REGISTERED 17 NEW EXAMS (queue 53 -> 70): AZ-204, AZ-500, DP-203, AI-102, PL-300, MS-203 (MS top-ups); OR-SQL-071, OR-OCAA-1072, OR-OCAAP-1067 (Oracle); ITIL4-FDN (PeopleCert); SAP-ACT, SAP-ABAP, SAP-FIN (SAP); SF-ADM, SF-APPB, SF-PDI (Salesforce); SN-CSA (ServiceNow). Catalog entries added to seed/raw/MICROSOFT_EXAM_CATALOG.json (all-vendor registry).
+- In flight: gcp-cdl (beam), cpnp-cyb (longcat), gcp-pcs polish (space-bunny), ccnp-dc (mimo, near done), ccie-ent (nemotron, 179 Q done, awaiting report).
