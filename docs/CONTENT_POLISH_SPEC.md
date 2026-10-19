@@ -6,16 +6,21 @@ and texture of the gold standard (`seed/courses/az-104.json`).
 
 ## Gold-standard targets (measured on az-104.json)
 
-| Metric | Target |
+| Metric | Target (do not undershoot) |
 |---|---|
-| Prompt length (avg / share ≥180c) | 180–260c / most items |
-| Scenario-grounding ("you need…", "your company…", situational) | 35–50% of items |
-| `explanation` (avg length) | 180–250c — WHY the answer is right, plus why the top distractors fail |
-| `optionReasons` per option | 90–115c, still 1-per-option, aligned, unique; keep `Correct:`/`Wrong:` prefixes |
+| Prompt length (avg) | **200–280c** — most items ≥180c; short one-liners are a FAILURE |
+| Scenario-grounding ("you need…", "your company…", situational) | **40%+ of items** — each item should read like a real exam vignette |
+| `explanation` (avg length) | **200–260c** — WHY the answer is right, plus why the top distractors fail |
+| `optionReasons` per option | **95–120c**, still 1-per-option, aligned, unique; keep `Correct:`/`Wrong:` prefixes |
 | Correct-vs-distractor length ratio | 0.95–1.15 average — never a give-away in either direction |
 | Answer position spread | leave as-is (must stay ~25% per slot) |
 | `difficulty` labels | leave as-is |
 | Options per question, `correct` index | leave as-is — never change which option is correct |
+
+**Do not stop at a partial polish.** If you are running low on context, polish as many
+lessons as you can and leave the file valid JSON — but a file whose average prompt is
+still under 120c is NOT polished and will be sent back. Verify your own averages
+before reporting.
 
 ## Method
 

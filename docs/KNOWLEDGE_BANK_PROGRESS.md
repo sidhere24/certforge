@@ -337,3 +337,11 @@ skew) and 3 (absurd distractors) are unchanged. `node tools/smoke.mjs` = 105 pas
 - ccie-ent (nemotron) banked: 179 Q, verified, difficulty re-spread 35/53/12/0 -> 30/38/22/10 (lenRatio 1.43 -> polish backlog). nemotron proven 1/1, slow-but-real.
 - space-bunny polish SWARM active (4 concurrent: gcp-pcs, gcp-pdo, gcp-ace, ccnp-ent); remaining backlog: gcp-pde, gcp-pcmle, ccie-ent. Ground truth: gcp-cdl-gcp-cdl.json does NOT exist (stale full-run artifact from a pre-cleanup snapshot); no doubled files anywhere.
 - Dispatched: nemotron -> AZ-500. Mimo on AZ-204, beam on gcp-cdl, longcat on ccnp-cyb, deepseek on gcp-adp.
+
+
+## 2026-10-19 20:10 IST — RESTART AFTER SERVER RESTART
+- Server restart killed: the OpenRouter runner (cancelled) and the whole polish swarm (4x rate-limit errors). gcp-pcs polish HAD landed before the crash (prompt 58c->143c, expl 67->162c, scen 8%->20%, ratio 0.67->0.88) - that one counts as done.
+- CATALOG CHANGED: space-bunny-free was REMOVED from the provider catalog. Probed all candidates: nemotron/beam/mimo/longcat/deepseek/glm/minimax/big-pickle all OK. Polish line reassigned to nemotron + minimax + big-pickle; build line to beam/mimo/longcat/deepseek/glm.
+- Polish spec tightened (targets raised: prompt 200-280c, expl 200-260c, reason 95-120c, scen 40%+, explicit no-partial-pass rule).
+- BANK: 30 built exams, 7,917 questions. 23 placeholders left (15 real stubs + 3 small-real + new-vendor wave not started).
+- Dispatched: polish gcp-pdo (nemotron), gcp-ace (minimax), ccnp-ent (big-pickle); build AZ-204 (beam), AZ-500 (mimo), gcp-cdl (longcat), gcp-adp (deepseek), gcp-pcde (glm). OpenRouter runner relaunched (rounds=1).
