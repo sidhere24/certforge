@@ -455,10 +455,14 @@ export function domainReadiness(userId, courseId) {
 
   const quizByLesson = new Map();
   if (userId) {
+    // The best ATTEMPT, not the best score and the biggest total taken from
+    // two different attempts: a learner who improved was shown a mastery
+    // lower than the one they had already earned.
     for (const r of all(
-      `SELECT lesson_id, MAX(score) AS best, MAX(total) AS total FROM quiz_attempts
-        WHERE user_id = ? GROUP BY lesson_id`, userId)) {
-      quizByLesson.set(r.lesson_id, r);
+      `SELECT lesson_id, score, total FROM quiz_attempts
+        WHERE user_id = ? AND total > 0
+        ORDER BY (score * 1.0 / total) DESC`, userId)) {
+      if (!quizByLesson.has(r.lesson_id)) quizByLesson.set(r.lesson_id, r);
     }
   }
 

@@ -42,7 +42,7 @@ export function registerFlashcardRoutes(router) {
     const vendorExams = vendor
       ? new Set(listExams().filter((e) => e.vendor === vendor).map((e) => e.id))
       : null;
-    const cards = vendorExams
+    const viewCards = vendorExams
       ? allCards.filter((c) => vendorExams.has(c.exam_id))
       : allCards;
     const reviews = user ? flashcardReviewDetails(user.id) : new Map();
@@ -54,7 +54,7 @@ export function registerFlashcardRoutes(router) {
     // schedule says to see now - and the session is bounded, because a page
     // with 900 cards on it is a page nobody starts.
     const SESSION = 20;
-    const withStatus = allCards.map((c) => {
+    const withStatus = viewCards.map((c) => {
       const review = reviews.get(c.id);
       const status = dueLabel(review, now);
       return { card: c, review, status, isMastered: (review?.level ?? -1) >= 2 };

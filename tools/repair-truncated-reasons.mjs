@@ -124,6 +124,9 @@ for (const f of files) {
       // compared as strings too - a number-to-string mismatch made every
       // repair silently miss.
       const byId = new Map(out.map((x) => [String(x.id), x.reasons]));
+      if (process.env.DEBUG_REPAIR && !byId.size) {
+        console.log('  DEBUG: no ids in the reply:', JSON.stringify(out).slice(0, 200));
+      }
       let changed = false;
       for (const item of chunk) {
         const reasons = byId.get(item.id);
