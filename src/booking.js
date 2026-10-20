@@ -292,6 +292,7 @@ export function bookExamPanel(exam, extra = {}) {
           Book with ${escapeHtml(links.booking)} <span aria-hidden="true">→</span>
         </a>
         ${links.voucherUrl ? `<a class="btn btn-ghost" href="/go/${examId}/voucher" rel="noopener" target="_blank">Buy a voucher</a>` : ''}
+        <a class="btn btn-ghost" href="/mock/${examId}">Take a timed mock first</a>
         ${links.examPage ? `<a class="btn btn-ghost" href="${escapeHtml(links.examPage)}" rel="noopener" target="_blank">What the exam covers</a>` : ''}
       </div>
       <p class="book-disclosure">${escapeHtml(DISCLOSURE)}</p>

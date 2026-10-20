@@ -452,6 +452,10 @@ function migrate(database) {
   // Whether a graded run was an untimed practice set or a timed mock. Only a
   // mock carries a readiness verdict.
   addColumnIfMissing(database, 'practice_attempts', 'kind', "kind TEXT NOT NULL DEFAULT 'practice'");
+  // The index is created here rather than in the schema: on an existing
+  // database the column is added by the line above, and an index that names
+  // it cannot be created before the column exists.
+  database.exec('CREATE INDEX IF NOT EXISTS idx_practice_attempts_mock ON practice_attempts(user_id, kind, exam_id);');
   addColumnIfMissing(database, 'flashcard_reviews', 'due_at', 'due_at TEXT');
   database.exec('CREATE INDEX IF NOT EXISTS idx_fc_reviews_due ON flashcard_reviews(user_id, due_at);');
 

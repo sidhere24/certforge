@@ -793,13 +793,17 @@ export function examBlueprint(examId) {
 }
 
 export function examPool(examId) {
+  // Only published courses. An unpublished course is a template, and its
+  // questions are clones of another exam's - drawing them here would let a
+  // learner practise on content that is not the exam they are preparing for,
+  // and it is how one answer ended up counting for seven exams.
   return all(
     `SELECT q.id, q.difficulty
        FROM questions q
        JOIN lessons l ON l.id = q.lesson_id
        JOIN modules m ON m.id = l.module_id
        JOIN courses c ON c.id = m.course_id
-      WHERE c.exam_id = ?`,
+      WHERE c.exam_id = ? AND c.published = 1`,
     examId,
   );
 }
@@ -901,7 +905,7 @@ export function drawPracticeQuestions(userId, examId, total) {
          JOIN lessons l ON l.id = q.lesson_id
          JOIN modules m ON m.id = l.module_id
          JOIN courses c ON c.id = m.course_id
-        WHERE c.exam_id = ?`,
+        WHERE c.exam_id = ? AND c.published = 1`,
       examId,
     );
     const byKey = new Map();

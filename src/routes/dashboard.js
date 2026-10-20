@@ -312,7 +312,7 @@ function renderToday(req, res, user) {
     ${jump}
     <div class="bento">
       <section class="panel span-3">
-        <h2>Readiness</h2>
+        <h2>Study progress</h2>
         ${readinessRing(overall, [
           { label: 'Lessons done', value: `${s.done}/${s.total}` },
           { label: 'Quiz accuracy', value: avgAccuracy == null ? '—' : `${avgAccuracy}%` },
@@ -320,6 +320,10 @@ function renderToday(req, res, user) {
         ])}
         ${avgAccuracy != null ? passingComparison(avgAccuracy, course?.passing_score || 70) : ''}
         ${weak.filter((d) => d.errorRate != null).length ? `<p class="muted small" style="margin-top:.6rem">Weakest: ${weak.filter((d) => d.errorRate != null).map((d) => `${escapeHtml(d.label)} (${d.errorRate}% wrong)`).join(' · ')}</p>` : ''}
+        ${course?.exam_id ? `<div class="quiz-actions" style="margin-top:.8rem">
+          <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(course.exam_id)}">Take a timed mock</a>
+          <a class="btn btn-ghost btn-sm" href="/readiness">All exams</a>
+        </div>` : ''}
       </section>
 
       <section class="panel span-3">

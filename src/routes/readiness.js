@@ -18,7 +18,7 @@
 //   GET  /certificate/:id   the readiness certificate (printable)
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logActivity } from '../db.js';
+import { get, logActivity, all } from '../db.js';
 import {
   completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
@@ -274,9 +274,23 @@ export function registerReadinessRoutes(router) {
       const best = bestMockFor(user.id, exam.id, pool);
       rows.push({ exam, pool, mark, best });
     }
-    rows.sort((a, b) => (b.best?.pct || -1) - (a.best?.pct || -1));
+    // The exams this learner is actually working on come first: the ones they
+    // have enrolled in, then the ones they have already mocked. The rest are
+    // behind a disclosure, because a list of eighty cards is not a page.
+    const enrolled = new Set(enrolledExamIds(user.id));
+    rows.sort((a, b) => {
+      const ea = enrolled.has(a.exam.id) ? 1 : 0;
+      const eb = enrolled.has(b.exam.id) ? 1 : 0;
+      if (ea !== eb) return eb - ea;
+      const ma = a.best ? 1 : 0;
+      const mb = b.best ? 1 : 0;
+      if (ma !== mb) return mb - ma;
+      return (b.best?.pct || -1) - (a.best?.pct || -1);
+    });
+    const mine = rows.filter((r) => enrolled.has(r.exam.id) || r.best);
+    const rest = rows.filter((r) => !mine.includes(r));
 
-    const cards = rows.map(({ exam, pool, mark, best }) => {
+    const card = ({ exam, pool, mark, best }) => {
       const verdict = best ? readinessVerdict({ pct: best.pct, passPct: mark.pct, domains: best.domains }) : null;
       const level = verdict ? verdict.level : 'none';
       return `<div class="course-card readiness-card is-${level}">
@@ -292,11 +306,16 @@ export function registerReadinessRoutes(router) {
           ${best && verdict && certificateEligible(verdict) ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
         </div>
       </div>`;
-    }).join('\n');
+    };
 
     const content = `
       ${pageHeader('Readiness', 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down so the next hour of study is spent in the right place.')}
-      ${rows.length ? `<div class="grid-cards">${cards}</div>` : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}`;
+      ${mine.length ? `<h2 class="section-h">Your exams</h2><div class="grid-cards">${mine.map(card).join('\n')}</div>` : ''}
+      ${rest.length ? `<details class="vendor-group panel">
+        <summary class="vendor-group-head"><span class="vendor-title">Every other exam</span><span class="muted small">${rest.length} exam${rest.length === 1 ? '' : 's'}</span></summary>
+        <div class="grid-cards">${rest.map(card).join('\n')}</div>
+      </details>` : ''}
+      ${rows.length ? '' : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}`;
 
     sendHtml(res, layout({ title: 'Readiness', user, active: 'examsim', content }));
   });
@@ -364,4 +383,15 @@ function bestMockFor(userId, examId, pool) {
   const topics = questionTopics(answers.map((a) => a.questionId));
   const domains = domainBreakdown({ examId, answers, topics });
   return { attempt: row, answers, domains, pct: row.total ? (row.score / row.total) * 100 : 0 };
+}
+
+// The exams this learner has enrolled in - the ones they are actually working
+// towards.
+function enrolledExamIds(userId) {
+  return all(
+    `SELECT DISTINCT c.exam_id AS id FROM enrollments e
+       JOIN courses c ON c.id = e.course_id
+      WHERE e.user_id = ? AND c.exam_id IS NOT NULL AND c.published = 1`,
+    userId,
+  ).map((r) => r.id);
 }
