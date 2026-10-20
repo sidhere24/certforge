@@ -26,6 +26,9 @@ for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json'))) {
 
 const missing = [];
 for (const e of list) {
+  // An entry marked sharedWith is covered by another course, and a retired
+  // exam is never built.
+  if (e.sharedWith || e.retired) continue;
   const slug = e.slug || e.courseSlug;
   const code = String(e.code || e.exam || e.id || '').toUpperCase();
   const bySlug = files.get(slug);
