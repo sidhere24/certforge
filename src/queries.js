@@ -41,7 +41,8 @@ export function listCourses({ publishedOnly = true } = {}) {
 export function getCourseBySlug(slug) {
   return get(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score, e.description AS exam_description,
-            e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor
+            e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
+            e.vendor AS exam_vendor
        FROM courses c LEFT JOIN exams e ON e.id = c.exam_id WHERE c.slug = ?`,
     slug,
   );
@@ -49,6 +50,18 @@ export function getCourseBySlug(slug) {
 
 export function getCourse(id) {
   return get('SELECT * FROM courses WHERE id = ?', id);
+}
+
+// The course that prepares for one exam. Used to link a retired exam to its
+// replacement in one click.
+export function getCourseByExamId(examId) {
+  if (!examId) return null;
+  return get(
+    `SELECT c.id, c.slug, c.title, c.published, e.short_code AS exam_code, e.name AS exam_name
+       FROM courses c LEFT JOIN exams e ON e.id = c.exam_id
+      WHERE c.exam_id = ? ORDER BY c.published DESC, c.id LIMIT 1`,
+    examId,
+  );
 }
 
 export function courseTree(courseId, userId) {

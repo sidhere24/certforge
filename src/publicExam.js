@@ -151,6 +151,31 @@ export function publicAccessNote() {
 
 // --- Assembly ---------------------------------------------------------------
 
+// The last step of the journey: where the learner books the real exam.
+// It carries the disclosure, so it is a page fact and not a footnote.
+//
+// A retired exam gets no panel at all. It cannot be booked, and a button that
+// sent a learner to a registration page for a certification that no longer
+// exists would be a lie told with a link.
+export function publicBookingSection(course, spread) {
+  if (!course || course.exam_status === 'retired') return '';
+  const panel = bookExamPanel({
+    exam_id: course.exam_id,
+    exam_code: course.exam_code,
+    exam_vendor: course.exam_vendor,
+  }, {
+    passMark: course.passing_score ? `${course.passing_score}` : null,
+    questions: spread ? spread.n : null,
+  });
+  if (!panel) return '';
+  if (course.exam_status !== 'scheduled') return panel;
+  const when = course.exam_retires_on ? ` on ${course.exam_retires_on}` : ' soon';
+  return `<div class="exam-notice is-scheduled" role="note">
+      <strong>This exam retires${escapeHtml(when)}</strong> and cannot be taken after that date.
+      If you plan to sit it, book your session before the last day.
+    </div>${panel}`;
+}
+
 // The sections that sit between the course description and the curriculum.
 // `indexable` gates the sample questions; `signedIn` suppresses them for a learner
 // who is already inside the app and can reach the real quiz from any lesson.
@@ -159,15 +184,5 @@ export function publicExamSections({ course, tree, domains, samples, spread, ind
     keyFacts(course, spread, tree),
     skillsMeasured(domains),
     indexable && !signedIn ? sampleQuestionBlock(course, samples, notesComplete) : '',
-    // The last step of the journey: where the learner books the real exam.
-    // It carries the disclosure, so it is a page fact and not a footnote.
-    bookExamPanel({
-      exam_id: course.exam_id,
-      exam_code: course.exam_code,
-      exam_vendor: course.exam_vendor,
-    }, {
-      passMark: course.passing_score ? `${course.passing_score}` : null,
-      questions: spread.n,
-    }),
   ].filter(Boolean).join('\n');
 }

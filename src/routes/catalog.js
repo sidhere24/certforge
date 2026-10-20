@@ -3,12 +3,12 @@
 import { countUsers, currentUser } from '../auth.js';
 import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll,
-  examDomains, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
+  examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
 import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
-import { publicAccessNote, publicExamSections } from '../publicExam.js';
+import { publicAccessNote, publicBookingSection, publicExamSections } from '../publicExam.js';
 import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
 // The text a search has to be able to hit: the exam code, the course title and
@@ -37,13 +37,19 @@ export function examStatusMark(c) {
 }
 
 // The banner on a course page whose exam is retired or has a retirement date.
-export function examStatusNotice(c) {
+// The replacement is linked, not just named: a learner who landed here on a
+// retired exam needs the next course in one click, not a code to look up.
+export function examStatusNotice(c, successorCourse = null) {
   if (!c || !c.exam_status || c.exam_status === 'current') return '';
   if (c.exam_status === 'retired') {
-    const when = c.exam_retires_on ? ` on ${c.exam_retires_on}` : '';
-    const next = c.exam_successor ? ` The current replacement is <strong>${escapeHtml(c.exam_successor)}</strong>.` : '';
+    const when = c.exam_retires_on ? ` on ${escapeHtml(c.exam_retires_on)}` : '';
+    const next = c.exam_successor
+      ? (successorCourse
+        ? ` The current replacement is <strong><a href="/courses/${encodeURIComponent(successorCourse.slug)}">${escapeHtml(c.exam_successor)}</a></strong>.`
+        : ` The current replacement is <strong>${escapeHtml(c.exam_successor)}</strong>.`)
+      : '';
     return `<div class="exam-notice is-retired" role="note">
-      <strong>This certification was retired${escapeHtml(when)}</strong> and can no longer be taken.
+      <strong>This certification was retired${when}</strong> and can no longer be taken.
       The material below is kept for learners on legacy systems and for reference.${next}
     </div>`;
   }
@@ -226,14 +232,20 @@ export function registerCatalogRoutes(router) {
         : `<form method="post" action="/courses/${course.id}/enroll"><input type="hidden" name="next" value="/courses/${encodeURIComponent(course.slug)}"><button class="btn btn-primary" type="submit">Enroll</button></form>`;
 
     const url = new URL(req.url, 'http://localhost');
+    // The retired exam's replacement, as a course the learner can click
+    // straight into.
+    const successorCourse = course.exam_successor
+      ? getCourseByExamId(course.exam_successor)
+      : null;
     const content = `
       ${pageHeader(course.title, course.summary, action)}
-      ${examStatusNotice(course)}
+      ${examStatusNotice(course, successorCourse)}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
       ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete })}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
+      ${publicBookingSection(course, spread)}
       ${publicAccessNote()}`;
 
     // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.

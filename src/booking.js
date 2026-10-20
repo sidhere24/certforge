@@ -138,27 +138,32 @@ const VENDORS = {
 
 // The vendor's own page for one exam, where the vendor has one. Used for the
 // facts on the panel and as a second way into the same exam.
+// Keyed by the exam's own id, not by the code the learner reads.
 const EXAM_PAGES = {
-  // AWS publishes one page per certification now.
-  'CLF-C02': 'https://aws.amazon.com/certification/certified-cloud-practitioner/',
-  'AIF-C01': 'https://aws.amazon.com/certification/certified-ai-practitioner/',
-  'SAA-C03': 'https://aws.amazon.com/certification/certified-solutions-architect-associate/',
+  // AWS publishes one page per certification.
+  'AWS-CCP': 'https://aws.amazon.com/certification/certified-cloud-practitioner/',
+  'AWS-AIF': 'https://aws.amazon.com/certification/certified-ai-practitioner/',
+  'AWS-SAA': 'https://aws.amazon.com/certification/certified-solutions-architect-associate/',
   'AWS-SAP3': 'https://aws.amazon.com/certification/certified-solutions-architect-professional/',
-  'MLA-C01': 'https://aws.amazon.com/certification/certified-machine-learning-engineer-associate/',
-  'DEA-C01': 'https://aws.amazon.com/certification/certified-data-engineer-associate/',
-  'SOA-C03': 'https://aws.amazon.com/certification/certified-cloudops-engineer-associate/',
+  'AWS-MLA': 'https://aws.amazon.com/certification/certified-machine-learning-engineer-associate/',
+  'AWS-DEA': 'https://aws.amazon.com/certification/certified-data-engineer-associate/',
+  'AWS-SOA': 'https://aws.amazon.com/certification/certified-cloudops-engineer-associate/',
   'AWS-DVA3': 'https://aws.amazon.com/certification/certified-developer-associate/',
-  'DVA-C02': 'https://aws.amazon.com/certification/certified-developer-associate/',
-  'DOP-C02': 'https://aws.amazon.com/certification/certified-devops-engineer-professional/',
-  'SCS-C02': 'https://aws.amazon.com/certification/certified-security-specialty/',
-  'ANS-C01': 'https://aws.amazon.com/certification/certified-advanced-networking-specialty/',
+  'AWS-DVA': 'https://aws.amazon.com/certification/certified-developer-associate/',
+  'AWS-DOP': 'https://aws.amazon.com/certification/certified-devops-engineer-professional/',
+  'AWS-SCS': 'https://aws.amazon.com/certification/certified-security-specialty/',
+  'AWS-ANS': 'https://aws.amazon.com/certification/certified-advanced-networking-specialty/',
 };
+
+// An exam that is not one exam. The multi-track suite is a bundle of three
+// Microsoft certifications, and there is nothing to book for it.
+const NOT_BOOKABLE = new Set(['ALL']);
 
 // The per-exam facts that were checked against the vendor's own page. A fact
 // that is not here is not shown: the panel prints what is known and says
 // nothing it has not verified.
 export const EXAM_FACTS = {
-  'AIF-C01': { duration: '90 minutes', price: 'US$100', format: '65 questions, 50 scored' },
+  'AWS-AIF': { duration: '90 minutes', price: 'US$100', format: '65 questions, 50 scored' },
   'AZ-104': { duration: '100 minutes', price: 'Varies by country', format: 'Multiple choice, 40-50 questions' },
 };
 
@@ -215,9 +220,11 @@ export function examLinkRow(examId) {
 // The links for one exam: the vendor's own booking page, the voucher page, and
 // the affiliate link when there is one.
 export function bookingLinks(exam) {
+  const examId = String(exam?.exam_id || '').trim();
+  if (!examId || NOT_BOOKABLE.has(examId)) return null;
   const vendor = vendorOf(exam);
   const v = vendor ? VENDORS[vendor] : null;
-  const row = examLinkRow(exam.exam_id);
+  const row = examLinkRow(examId);
   const code = String(exam.exam_id || exam.exam_code || '').trim();
   const bookUrl = (row && row.book_url)
     || (v && typeof v.book === 'function' ? v.book(code) : (v ? v.book : null));
@@ -228,7 +235,7 @@ export function bookingLinks(exam) {
     code: String(exam.exam_code || code).trim(),
     bookUrl,
     voucherUrl: (row && row.voucher_url) || (v ? v.vouchers : null),
-    examPage: EXAM_PAGES[code] || null,
+    examPage: EXAM_PAGES[examId] || null,
     booking: (v ? v.booking : 'the exam provider'),
     price: (row && row.price_usd ? `US$${row.price_usd}` : (v ? v.price : null)),
     affiliateUrl,

@@ -28,6 +28,7 @@ import { registerPracticeRoutes } from './src/routes/practice.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
 import { registerStudyRoutes } from './src/routes/study.js';
 import { registerSeoRoutes } from './src/routes/seo.js';
+import { registerBookingRoutes } from './src/routes/links.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -51,6 +52,7 @@ registerExamRoutes(router);
 registerPracticeRoutes(router);
 registerAdminRoutes(router);
 registerStudyRoutes(router);
+registerBookingRoutes(router);
 
 getDb();
 if (!isSeeded()) {
