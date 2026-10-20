@@ -33,12 +33,14 @@ export const BANDS = {
   A: {
     id: 'A',
     label: 'Rest of the world',
+    pays: 'pays',
     currency: 'USD',
     symbol: '$',
   },
   B: {
     id: 'B',
     label: 'India',
+    pays: 'pays',
     currency: 'INR',
     symbol: '₹',
   },
@@ -47,6 +49,7 @@ export const BANDS = {
     label: 'Lower-income countries',
     currency: 'INR',
     symbol: '₹',
+    pays: 'pay',
   },
 };
 
@@ -144,8 +147,11 @@ export function formatPrice(plan, band) {
   const minor = priceFor(plan, band);
   if (minor == null) return '';
   const b = BANDS[band] || BANDS.A;
-  const major = minor / (b.currency === 'USD' ? 100 : 100);
-  const shown = Number.isInteger(major) ? major : major.toFixed(2);
+  const major = minor / 100;
+  // Rupees are written with a thousands separator; dollars are not.
+  const shown = b.currency === 'INR'
+    ? major.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+    : (Number.isInteger(major) ? String(major) : major.toFixed(2));
   return `${b.symbol}${shown}`;
 }
 

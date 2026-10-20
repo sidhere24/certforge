@@ -150,7 +150,7 @@ export function registerPricingRoutes(router) {
           <span class="muted">Prices for</span>
           <div class="chip-row">${bandLinks}</div>
         </div>
-        <p class="muted small">The band is the currency, not a conversion. ${escapeHtml(BANDS[band].label)} pays in ${escapeHtml(BANDS[band].currency)}.</p>
+        <p class="muted small">The band is the currency, not a conversion. ${escapeHtml(BANDS[band].label)} ${escapeHtml(BANDS[band].pays || "pay")} in ${escapeHtml(BANDS[band].currency)}.</p>
       </div>
       <div class="grid-cards price-grid">
         ${planCard('sprint', band, `${examId ? `&exam=${encodeURIComponent(examId)}` : ''}${refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : ''}`)}
