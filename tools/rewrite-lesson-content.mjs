@@ -105,12 +105,12 @@ Output: ONE JSON object, nothing else:
 {"lessons":[{"id":"<the id you were given>","content":"<the Key terms section, markdown, ready to paste>"}]}
 
 RULES
-- The section starts with the heading "## Key terms" and then one line per term:
-  - **Term** - what it is, in one sentence, and what it is for, or how it differs from the thing next to it.
-- Define EXACTLY the terms you were asked for, and no others. Every term you are asked about must be defined on its own line.
-- Expand an acronym in the term itself when it helps: "**SAML (Security Assertion Markup Language)** - ...".
+- The section starts with the heading "## Key terms".
+- You get a NUMBERED list of terms. You must define EVERY one of them, one line each, in the SAME order, numbered the same way. Do not skip a term. Do not substitute a term you think is more interesting. Do not add terms that were not asked for.
+- Each line is: "1. **Term** - what it is, in one sentence, and what it is for or how it differs from the thing next to it."
+- Expand an acronym inside the term when it helps: "**RTO (Recovery Time Objective)** - ...".
 - Use the vendor's own wording where there is one.
-- 1 to 3 sentences per term. No filler. Total 200 to 1,500 characters.
+- 1 to 2 sentences per term. No filler. Total 200 to 1,800 characters.
 - Do not write anything else - no introduction, no summary, no closing line.`;
 
 const TASKS_CONTRACT = `You write the checklist of a lesson for a certification study site. The learner works alone, often without access to the product.
@@ -406,7 +406,8 @@ for (const file of files) {
     if ((PASS === 'terms' || PASS === 'all') && undefinedNow.length) {
       budget -= 1;
       calls += 1;
-      const user = `${TERMS_CONTRACT}\n\nEXAM: ${exam}\nLESSON: ${lesson.title}\nLESSON ID: ${id}\n\nDefine exactly these terms: ${undefinedNow.join(', ')}`;
+      const numbered = undefinedNow.map((t, i) => `${i + 1}. ${t}`).join('\n');
+      const user = `${TERMS_CONTRACT}\n\nEXAM: ${exam}\nLESSON: ${lesson.title}\nLESSON ID: ${id}\n\nThe terms to define, in this order:\n${numbered}`;
       try {
         const out = await callWithRetry('You are a technical teacher writing for complete beginners. You follow the output contract exactly.', user);
         const entry = (Array.isArray(out) ? out[0] : out);
