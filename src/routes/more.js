@@ -58,7 +58,14 @@ export function registerMoreRoutes(router) {
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    const html = layout({ title: 'Everything', user, active: '', content });
+    const html = layout({
+      title: 'Everything', user, active: '', content,
+      meta: pageMeta(req, {
+        path: '/more',
+        robots: 'noindex,follow',
+        description: 'Every part of CertForge in one list: the library, the readiness mocks, the Recall deck, the exam simulator, insights and settings.',
+      }),
+    });
     res.end(html);
   });
 }

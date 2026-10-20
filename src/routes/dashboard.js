@@ -514,5 +514,12 @@ function renderInsights(req, res, user) {
     </section>
     <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-  sendHtml(res, layout({ title: 'Insights', user, active: 'insights', content }));
+  sendHtml(res, layout({
+    title: 'Insights', user, active: 'insights', content,
+    meta: pageMeta(req, {
+      path: '/progress',
+      robots: 'noindex,follow',
+      description: 'Your study core: the domains you are weakest in, your mastery matrix, your score trend, your streak and your daily habits.',
+    }),
+  }));
 }
