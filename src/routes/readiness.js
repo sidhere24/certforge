@@ -103,7 +103,10 @@ export function registerReadinessRoutes(router) {
       session = null;
     }
     if (!session) {
-      const size = Math.min(MOCK_SIZE, pool);
+      // The size of the mock is the size of the real exam, when the vendor
+      // publishes it. A mock of 40 questions for an exam of 65 is not a
+      // rehearsal of that exam.
+      const size = Math.min(exam.item_count || MOCK_SIZE, pool);
       const draw = drawPracticeQuestions(user.id, exam.id, size);
       if (!draw.ids.length) {
         return sendHtml(res, layout({ title: exam.id, user, active: 'examsim', content: emptyState('Nothing to draw', 'This exam pool is empty.') }), 404);
@@ -119,9 +122,12 @@ export function registerReadinessRoutes(router) {
       return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
     }
 
-    const minutes = Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
-    const mark = passMark(exam);
-    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+    // The clock is the exam's own time limit when the vendor publishes one;
+    // otherwise the honest 1.5 minutes a question.
+    const minutes = exam.duration_minutes
+      ? Math.max(10, Math.min(180, exam.duration_minutes))
+      : Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
+    const mark = passMark(exam);    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
     const used = mocksInWindow(user.id, exam.id);
     // The free tier: one mock per exam per month. The learner who has used
     // it gets the paywall, not a dead button.
@@ -154,6 +160,7 @@ export function registerReadinessRoutes(router) {
         <strong>How this mock works.</strong> The questions are drawn in the shape of the real exam, you get ${MINUTES_PER_QUESTION} minutes a question, and the clock does not stop for a break.
         The score is measured against ${mark.published ? "the vendor's own pass mark" : 'the reference pass mark'}${mark.published ? '' : ' (this vendor does not publish one)'}.
         ${escapeHtml(mark.note)}
+        ${exam.item_count ? `<br>The real exam has ${exam.item_count} items in ${exam.duration_minutes} minutes; this mock is the same shape.` : ''}
       </div>
       ${singleQuizForm({
         action: `/mock/${encodeURIComponent(exam.id)}`,

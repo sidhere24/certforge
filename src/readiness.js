@@ -41,6 +41,19 @@ const REFERENCE_PASS = 70;
 export function passMark(exam) {
   const vendor = String(exam?.vendor || '').trim();
   const raw = Number(exam?.passing_score);
+  const scale = Number(exam?.passing_scale);
+
+  // The exam's own recorded scale wins: it came from the vendor's published
+  // number, and it settles the cases where a vendor's rule of thumb (a
+  // scaled score out of 1000, or a percentage) is not the same thing.
+  if (Number.isFinite(scale) && scale > 0 && Number.isFinite(raw)) {
+    return {
+      pct: Math.round((raw / scale) * 1000) / 10,
+      published: true,
+      note: `The vendor scores the exam out of ${scale} and the pass mark is ${raw}.`,
+      source: raw,
+    };
+  }
   if (!Number.isFinite(raw) || raw <= 0) {
     return { pct: REFERENCE_PASS, published: false, note: 'This exam does not publish a pass mark, so the verdict uses the 70% mark most certification exams are set against.', source: null };
   }
