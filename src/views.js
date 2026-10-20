@@ -234,8 +234,8 @@ ${designSheet(design)}
 ${content}
     </main>
     <footer class="site-footer" role="contentinfo">
-      <span>CertForge LMS — self-hosted, SQLite-backed.</span>
-      <span>Content seeded from the original Microsoft certification sprint plan.</span>
+      <span>CertForge — exam prep built on the vendors' own published blueprints.</span>
+      <span>Self-hosted, SQLite-backed. The study material stays free.</span>
     </footer>
   </div>
 </div>

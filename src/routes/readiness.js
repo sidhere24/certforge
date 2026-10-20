@@ -481,16 +481,48 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
   router.get('/readiness', (req, res) => {
     const user = currentUser(req);
     if (!user) {
+      // The page a visitor lands on when they search "am I ready for the
+      // AZ-104" has to say what the verdict is, because "sign in to take one"
+      // is not an answer to a question anybody asked. The price is the one
+      // price this visitor would pay, and the free tier is stated plainly.
+      const price = formatPrice('sprint', bandForRequest(req).band);
+      const exams = listExams().filter((e) => e.status !== 'retired' && examPool(e.id).length);
+      const examples = exams.slice(0, 6).map((e) => {
+        const mark = passMark(e);
+        return `<li><a href="/courses/${encodeURIComponent(courseFor(e.id)?.slug || '')}">${escapeHtml(e.short_code || e.id)}</a> - ${escapeHtml(e.name || '')}, ${examPool(e.id).length} questions, ${e.item_count ? `in ${e.item_count} items and ${e.duration_minutes} minutes` : 'on the clock'}, pass mark ${mark.pct}%${mark.published ? '' : ' (a reference mark - this vendor does not publish one)'}</li>`;
+      }).join('\n');
       return sendHtml(res, layout({
         title: 'Readiness', user: null, active: 'examsim',
         content: `<section class="hero">
           <h1>Readiness</h1>
-          <p class="lead">A timed mock in the shape of the real exam, scored against the vendor's own pass mark. Sign in to take one.</p>
+          <p class="lead">A timed mock in the shape of the real exam, scored against the vendor's own pass mark, with every domain broken down so the next hour of study is spent in the right place.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/login?next=%2Freadiness">Sign in</a>
-            <a class="btn btn-ghost" href="/register">Create account</a>
+            <a class="btn btn-primary" href="/register">Create a free account</a>
+            <a class="btn btn-ghost" href="/login?next=%2Freadiness">Sign in</a>
           </div>
+        </section>
+        <section class="panel">
+          <h2>What the verdict tells you</h2>
+          <ul class="verdict-actions">
+            <li>Your score on the real exam's own domains, with the vendor's published weights - not an even spread.</li>
+            <li>The gap to the pass mark, domain by domain: which one is short, and by how much.</li>
+            <li>A plain verdict - ready, close, or not yet - and the work that closes the gap.</li>
+            <li>Your exam date, so "you are 12 points short" becomes a plan for the days you have left.</li>
+          </ul>
+          <p class="muted small">One free mock per exam each month. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam and the printable readiness certificate. The lessons, the whole question bank and the practice draws stay free.</p>
+        </section>
+        <section class="panel">
+          <h2>The exams we can mock</h2>
+          <ul class="plain-list">
+            ${examples}
+          </ul>
+          <p class="muted small">${exams.length} exams in all - <a href="/catalog">the full list</a>.</p>
         </section>`,
+        meta: pageMeta(req, {
+          path: '/readiness',
+          robots: 'index,follow',
+          description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down. One free mock per exam each month.',
+        }),
       }));
     }
 
