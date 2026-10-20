@@ -1140,3 +1140,22 @@ the same exam. They are not - one is about databases, the other about
 pipelines - and the two banks here share no prompts. The contract was wrong
 and has been corrected. It is a reminder that a fact has to be checked against
 the vendor before it goes in front of a learner.
+
+## The pricing page shows one price
+
+A row of prices - $29, 499 rupees, 399 rupees - is not a price. It is a
+question the visitor has to answer before they can read the page, and the
+answer is almost always the same one, so the page was asking everyone to do
+arithmetic they did not come for.
+
+The band is now worked out automatically: the country header the edge sends,
+or the choice the visitor made last time, or the default. The page shows that
+one price, in that one currency, and says which currency it is in. The other
+bands sit behind a small "Wrong region?" link for the case where the
+automatic answer is wrong, and a choice made there is remembered - the
+visitor's own choice wins over the country header, because the visitor knows
+where they are.
+
+The order charges the band the page resolved, and the structured data on the
+page carries the same price, so what a search result shows is what someone
+pays.
