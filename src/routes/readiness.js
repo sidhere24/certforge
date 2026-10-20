@@ -205,6 +205,14 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
   const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
   if (pct < mark.pct) return redirect(res, '/readiness');
 
+  // The certificate is the paid part of the Sprint Pack. The button on the
+  // verdict is hidden for a learner who does not hold it, but a hidden
+  // button is not a gate - so the gate is here as well, and it sends the
+  // learner to the price in their own currency.
+  if (!hasEntitlement(user.id, 'exam', exam.id) && !hasEntitlement(user.id, 'all', exam.id)) {
+    return redirect(res, `/pricing?plan=sprint&exam=${encodeURIComponent(exam.id)}`);
+  }
+
   const displayName = String(body.name || user.name || user.email || '').trim().slice(0, 60);
   const cert = createCertificate({
     userId: user.id,
@@ -579,7 +587,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         title: 'The certificate is part of the Sprint Pack', user, active: 'examsim',
         content: `<section class="panel">
           <h2>The readiness certificate is part of the Sprint Pack</h2>
-          <p class="muted">You reached the ${mark.pct}% pass mark on a timed mock, so the verdict stands and it is free. The printable certificate - the score, every domain, and the date - is what the $29 Sprint Pack buys, together with unlimited mocks on this exam.</p>
+          <p class="muted">You reached the ${mark.pct}% pass mark on a timed mock, so the verdict stands and it is free. The printable certificate - the score, every domain, and the date - is what the ${escapeHtml(formatPrice('sprint', bandForRequest(req).band))} Sprint Pack buys, together with unlimited mocks on this exam.</p>
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
             <a class="btn btn-ghost" href="/mock/review/${attempt.id}">Back to the verdict</a>
