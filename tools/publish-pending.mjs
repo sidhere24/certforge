@@ -122,7 +122,18 @@ for (const p of pending) {
 }
 if (DRY) { console.log('\n(dry run - nothing was published)'); process.exit(0); }
 
-const files = pending.map((p) => path.join('seed', 'courses', p.name));
+// Nothing goes live that has not passed the validator. A bank with a
+// corrupt answer set is worse than a bank that is a day late.
+const files = [];
+for (const p of pending) {
+  const full = path.join(ROOT, 'seed', 'courses', p.name);
+  const v = spawnSync(process.execPath, ['tools/validate-content.mjs', full, '--strict'], { cwd: ROOT, encoding: 'utf8' });
+  if (/Result: OK/.test(v.stdout || '')) { files.push(path.join('seed', 'courses', p.name)); continue; }
+  console.log(`  ! ${p.name} does not pass the validator - not published:`);
+  for (const line of (v.stdout || '').split('\n').filter((l) => l.includes('[FAIL]'))) console.log(`      ${line.trim()}`);
+}
+if (!files.length) { console.log('  nothing passed the validator, so nothing was published'); process.exit(0); }
+
 const res = spawnSync(process.execPath, ['tools/publish-many.mjs', ...files], { cwd: ROOT, encoding: 'utf8', timeout: 3600000 });
 const out = `${res.stdout || ''}${res.stderr || ''}`;
 for (const line of out.split('\n')) {
