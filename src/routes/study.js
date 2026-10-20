@@ -260,6 +260,10 @@ export function registerStudyRoutes(router) {
     const accentIds = new Set(accents().map((a) => a.id));
     const avatarIds = new Set(avatars().map((a) => a.id));
     const designIds = new Set(designs().map((d) => d.id));
+    // The saved preferences, so the handler can tell what changed. This was
+    // missing, and every save threw "prefs is not defined" - which is why
+    // choosing a theme appeared to do nothing.
+    const prefs = getPrefs(user.id);
 
     let target = Math.round(Number(body.target_days) || 7);
     target = Math.max(1, Math.min(120, target));

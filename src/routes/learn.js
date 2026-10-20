@@ -11,6 +11,20 @@ import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseKeyTerms } from '../terms.js';
 
+// Give every heading in the rendered lesson an id, and collect them so the
+// page can show where the reader is.
+function withAnchors(html) {
+  const items = [];
+  let n = 0;
+  const out = String(html).replace(/<h([23])>([\s\S]*?)<\/h\1>/gi, (m, level, inner) => {
+    n += 1;
+    const id = `sec-${n}`;
+    const text = String(inner).replace(/<[^>]+>/g, '').trim();
+    items.push({ id, level: Number(level), text });
+    return `<h${level} id="${id}">${inner}</h${level}>`;
+  });
+  return { html: out, items };
+}
 // The contract is a summary of the checklist, so it is cut to its first
 // clause. The full instruction stays in the checklist further down.
 function shortenTask(text) {
@@ -89,7 +103,8 @@ export function registerLearnRoutes(router) {
     // before they commit to the reading - and the player only loads when
     // they ask for it, so the page stays quick.
     const video = lesson.video_url ? `
-      <section class="panel video-card" id="walkthrough">
+      <div class="video-slot" id="videoSlot">
+      <section class="panel video-card" id="videoCard">
         <h2>Walkthrough</h2>
         <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
              data-embed="${escapeHtml(embed || '')}"
@@ -104,7 +119,8 @@ export function registerLearnRoutes(router) {
           ${lesson.video_duration ? `<span class="muted small"> &middot; ${Math.round(lesson.video_duration / 60)} min</span>` : ''}
         </p>
         <p class="muted small">The text below is the reference; the video is the same material shown. <a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></p>
-      </section>` : '';
+      </section>
+      </div>` : '';
 
     // "Try it first": the two key terms a learner is most likely to meet cold.
     // Answering before reading is what makes the reading stick, and the
@@ -222,6 +238,17 @@ export function registerLearnRoutes(router) {
     // FIX 7: Next lesson preview
     const nextPreview = nav.next ? nextLessonCard({ ...nav.next, module_title: lesson.module_title }) : '';
 
+    // The lesson's own outline, in the sidebar, with the section the reader
+    // is in highlighted. A learner who is two thirds of the way down a long
+    // lesson should be able to see that at a glance, and jump.
+    const rendered = lesson.content ? withAnchors(renderText(lesson.content)) : { html: '', items: [] };
+    const outline = rendered.items.length ? `
+      <div class="panel lesson-outline">
+        <h2>In this lesson</h2>
+        <ol class="outline-list">
+          ${rendered.items.map((i) => `<li class="outline-item level-${i.level}"><a href="#${i.id}" data-outline="${i.id}">${escapeHtml(i.text)}</a></li>`).join('\n')}
+        </ol>
+      </div>` : '';
     // The study notes: the exam-facing facts, in one place, for revision.
     const notesPanel = lesson.notes && String(lesson.notes).trim() ? `
       <section class="panel study-notes">
@@ -247,7 +274,7 @@ export function registerLearnRoutes(router) {
           ${contract}
           ${warmup}
           ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
-          ${lesson.content ? `<section class="prose" id="content">${renderText(lesson.content)}</section>` : ''}
+          ${lesson.content ? `<section class="prose" id="content">${rendered.html}</section>` : ''}
           ${quizPanel}
           ${taskList}
           ${notesPanel}
@@ -263,6 +290,8 @@ export function registerLearnRoutes(router) {
           ${nextPreview}
         </article>
         <aside class="lesson-side">
+          <div class="video-dock" id="videoDock"></div>
+          ${outline}
           <div class="panel">
             <h2>Focus block</h2>
             ${focusTimer(activitySeries(user.id, 1)[0]?.minutes || 0)}

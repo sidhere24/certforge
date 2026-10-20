@@ -57,6 +57,9 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFlashcards();
   setupTasks();
   setupWatchSlider();
+  setupVideoCard();
+  setupVideoDock();
+  setupLessonOutline();
   setupHabits();
   setupFocusTimer();
   setupSettingsPreview();
@@ -173,6 +176,86 @@ function setupVideoCard() {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); }
     });
   }
+}
+
+// ---- the walkthrough follows the reader, and the outline follows too ----
+//
+// The video is the lesson's media. While the learner reads, it moves into the
+// sidebar and stays there, so the walkthrough is never scrolled away from;
+// scrolling back up puts it back where it started.
+//
+// The outline in the sidebar shows which section the reader is in, because
+// "where am I" should never be a guess.
+function setupVideoDock() {
+  const slot = document.getElementById('videoSlot');
+  const dock = document.getElementById('videoDock');
+  const card = document.getElementById('videoCard');
+  if (!slot || !dock || !card) return;
+
+  let docked = false;
+  let lastY = window.scrollY;
+  let queued = false;
+
+  const tick = () => {
+    const y = window.scrollY;
+    const goingDown = y > lastY + 6;
+    const goingUp = y < lastY - 6;
+    lastY = y;
+    const slotTop = slot.getBoundingClientRect().top;
+    if (!docked && goingDown && slotTop < 72) {
+      const h = card.getBoundingClientRect().height;
+      slot.style.minHeight = `${h}px`;
+      slot.classList.add('is-docked');
+      dock.appendChild(card);
+      docked = true;
+    } else if (docked && goingUp && slotTop > window.innerHeight * 0.45) {
+      slot.appendChild(card);
+      slot.style.minHeight = '';
+      slot.classList.remove('is-docked');
+      docked = false;
+    }
+  };
+
+  window.addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; tick(); });
+  }, { passive: true });
+}
+
+// Which section is the reader in?
+function setupLessonOutline() {
+  const links = [...document.querySelectorAll('[data-outline]')];
+  if (!links.length) return;
+  const sections = links
+    .map((a) => document.getElementById(a.dataset.outline))
+    .filter(Boolean);
+  if (!sections.length) return;
+
+  let current = null;
+  const update = () => {
+    const mark = window.scrollY + Math.round(window.innerHeight * 0.25);
+    let active = sections[0];
+    for (const s of sections) {
+      if (s.getBoundingClientRect().top + window.scrollY <= mark) active = s;
+    }
+    if (active === current) return;
+    current = active;
+    for (const a of links) {
+      const on = a.dataset.outline === active.id;
+      a.classList.toggle('is-current', on);
+      if (on) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    }
+  };
+
+  let queued = false;
+  window.addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; update(); });
+  }, { passive: true });
+  update();
 }
 
 function setupWatchSlider() {
