@@ -245,7 +245,7 @@ export function registerCatalogRoutes(router) {
       ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
       ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete })}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
-      ${publicBookingSection(course, spread)}
+      ${publicBookingSection(course, spread, !!user, user?.id)}
       ${publicAccessNote()}`;
 
     // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.

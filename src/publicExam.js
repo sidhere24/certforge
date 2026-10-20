@@ -20,6 +20,8 @@
 import { escapeHtml } from './util.js';
 import { reviewOptions } from './views.js';
 import { bookExamPanel } from './booking.js';
+import { passMark } from './readiness.js';
+import { get } from './db.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
 const DIFFICULTY_LABELS = {
@@ -157,7 +159,7 @@ export function publicAccessNote() {
 // A retired exam gets no panel at all. It cannot be booked, and a button that
 // sent a learner to a registration page for a certification that no longer
 // exists would be a lie told with a link.
-export function publicBookingSection(course, spread) {
+export function publicBookingSection(course, spread, signedIn = false, userId = null) {
   if (!course || course.exam_status === 'retired') return '';
   const panel = bookExamPanel({
     exam_id: course.exam_id,
@@ -168,12 +170,34 @@ export function publicBookingSection(course, spread) {
     questions: spread ? spread.n : null,
   });
   if (!panel) return '';
-  if (course.exam_status !== 'scheduled') return panel;
+
+  // The learner's own verdict for this exam, if they have sat a mock. The
+  // booking button and the verdict belong on the same page: one says "you are
+  // ready", the other says "here is where to book it".
+  let verdictLine = '';
+  if (signedIn && userId && course.exam_id) {
+    const best = get(
+      `SELECT id, score, total FROM practice_attempts
+        WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
+        ORDER BY (CAST(score AS REAL) / NULLIF(total, 0)) DESC, id DESC LIMIT 1`,
+      userId, course.exam_id,
+    );
+    if (best && best.total) {
+      const pct = Math.round((best.score / best.total) * 100);
+      const mark = passMark({ vendor: course.exam_vendor, passing_score: course.passing_score });
+      verdictLine = `<p class="muted small">Your last mock: <strong>${pct}%</strong> against the ${mark.pct}% mark.
+        <a href="/mock/review/${best.id}">See the verdict</a></p>`;
+    }
+  }
+
+  const withVerdict = panel.replace('</section>', `${verdictLine}</section>`);
+
+  if (course.exam_status !== 'scheduled') return withVerdict;
   const when = course.exam_retires_on ? ` on ${course.exam_retires_on}` : ' soon';
   return `<div class="exam-notice is-scheduled" role="note">
       <strong>This exam retires${escapeHtml(when)}</strong> and cannot be taken after that date.
       If you plan to sit it, book your session before the last day.
-    </div>${panel}`;
+    </div>${withVerdict}`;
 }
 
 // The sections that sit between the course description and the curriculum.
