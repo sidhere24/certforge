@@ -20,10 +20,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { all, get, run } from '../src/db.js';
-import { bookingLinks } from '../src/booking.js';
+import { bookingLinks, vendorBookingDefaults } from '../src/booking.js';
 
 const REPORT = process.argv.includes('--report');
 const AFFILIATE_FILE = path.join(process.cwd(), 'seed', 'raw', 'EXAM_AFFILIATES.json');
+
+// The vendor defaults we used to hand out that have since moved or died.
+//
+// Each one was checked against the live vendor site: a 404 or a redirect that
+// lands nowhere. A booking link that does not work is a sale that does not
+// happen and a promise we do not keep, so the rows that still hold one of
+// these get the current URL instead.
+const RETIRED_DEFAULT_URLS = new Set([
+  'https://www.cisco.com/c/en/us/training-events/certifications.html',
+  'https://www.comptia.org/certifications',
+  'https://www.comptia.org/certifications/testing',
+  'https://www.servicenow.com/services/certification',
+  'https://www.servicenow.com/services/certification.html',
+]);
 
 function readAffiliates() {
   try {
@@ -77,24 +91,38 @@ for (const exam of exams) {
 
   // Only the parts this tool owns are refreshed. The affiliate arrangement is
   // the operator's, and their edits win.
+  //
+  // The vendor's own current pages come from the vendor table, not from
+  // bookingLinks() - that one prefers the stored row, so it would always
+  // agree with itself and never notice that a vendor has moved its page.
+  const defaults = vendorBookingDefaults(exam.vendor, exam.short_code);
   const changed = [];
   if (existing.vendor !== exam.vendor) changed.push('vendor');
   if (!existing.book_url && links?.bookUrl) changed.push('book_url');
   if (!existing.voucher_url && links?.voucherUrl) changed.push('voucher_url');
+  // A vendor's own page moves. When the row still holds one of the defaults
+  // we used to hand out, it is replaced with the current one - because a
+  // dead booking link is a lost sale and a bad look. A URL somebody chose
+  // themselves is never touched.
+  if (defaults?.bookUrl && RETIRED_DEFAULT_URLS.has(existing.book_url) && existing.book_url !== defaults.bookUrl) changed.push('book_url');
+  if (defaults?.voucherUrl && RETIRED_DEFAULT_URLS.has(existing.voucher_url) && existing.voucher_url !== defaults.voucherUrl) changed.push('voucher_url');
   if (wanted && wanted.affiliate_url && existing.affiliate_url !== wanted.affiliate_url) changed.push('affiliate_url');
   if (wanted && wanted.network && existing.network !== wanted.network) changed.push('network');
   if (wanted && wanted.affiliate_id && existing.affiliate_id !== wanted.affiliate_id) changed.push('affiliate_id');
   if (wanted && wanted.note && existing.note !== wanted.note) changed.push('note');
   if (!changed.length) { skipped.push(exam.short_code); continue; }
 
+  const bookUrl = changed.includes('book_url') ? defaults.bookUrl : existing.book_url;
+  const voucherUrl = changed.includes('voucher_url') ? defaults.voucherUrl : existing.voucher_url;
+
   run(
-    `UPDATE exam_links SET vendor = ?, book_url = COALESCE(book_url, ?), voucher_url = COALESCE(voucher_url, ?),
+    `UPDATE exam_links SET vendor = ?, book_url = ?, voucher_url = ?,
        affiliate_url = COALESCE(?, affiliate_url), network = COALESCE(?, network),
        affiliate_id = COALESCE(?, affiliate_id), note = COALESCE(?, note), updated_at = datetime('now')
      WHERE exam_id = ?`,
     exam.vendor,
-    links?.bookUrl || null,
-    links?.voucherUrl || null,
+    bookUrl,
+    voucherUrl,
     wanted?.affiliate_url || null,
     wanted?.network || null,
     wanted?.affiliate_id || null,

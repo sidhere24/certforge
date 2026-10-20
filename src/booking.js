@@ -57,15 +57,20 @@ const VENDORS = {
     booking: 'a testing centre or online proctor',
   },
   Cisco: {
-    home: 'https://www.cisco.com/c/en/us/training-events/certifications.html',
-    book: () => 'https://www.pearsonvue.com/',
-    vouchers: 'https://www.cisco.com/c/en/us/training-events/certifications.html',
+    // Cisco's own certifications page moved, and the old URL is a 404. The
+    // Certification Tracker is where Cisco registrations actually happen,
+    // and it is the same CertMetrics portal AWS uses.
+    home: 'https://www.cisco.com/site/us/en/learn/training-certifications/certifications/index.html',
+    book: () => 'https://cp.certmetrics.com/cisco/en/schedule/schedule-exam',
+    vouchers: 'https://cp.certmetrics.com/cisco/en/schedule/schedule-exam',
     booking: 'Pearson VUE',
   },
   CompTIA: {
-    home: 'https://www.comptia.org/certifications',
-    book: () => 'https://www.comptia.org/certifications',
-    vouchers: 'https://www.comptia.org/certifications/testing',
+    home: 'https://www.comptia.org/en-us/certifications/',
+    book: () => 'https://www.comptia.org/en-us/certifications/',
+    // CompTIA's store lives under the certifications menu now; the old
+    // "/certifications/testing" page is a 404.
+    vouchers: 'https://www.comptia.org/en-us/certifications/',
     booking: 'a testing centre',
   },
   'Google Cloud': {
@@ -93,10 +98,12 @@ const VENDORS = {
     booking: 'a testing centre',
   },
   ServiceNow: {
-    home: 'https://www.servicenow.com/services/certification',
-    book: () => 'https://www.servicenow.com/services/certification',
-    vouchers: 'https://www.servicenow.com/services/certification',
-    booking: 'Pearson VUE',
+    // The marketing page under /services/certification is a 404 now. The
+    // certification programme itself moved to Now Learning.
+    home: 'https://learning.servicenow.com/lxp/en/pages/now-learning-get-certified',
+    book: () => 'https://learning.servicenow.com/lxp/en/pages/now-learning-get-certified',
+    vouchers: 'https://learning.servicenow.com/lxp/en/pages/now-learning-get-certified',
+    booking: 'Kryterion test centres',
   },
   Snowflake: {
     home: 'https://learn.snowflake.com/en/certifications/',
@@ -205,6 +212,18 @@ function vendorOf(exam) {
 export function vendorHome(vendor) {
   const v = VENDORS[String(vendor || '').trim()];
   return v ? v.home : null;
+}
+
+// The vendor's own booking and voucher pages, ignoring anything stored for
+// this exam. The stored row wins when there is one, so this is what the
+// tool that seeds the rows compares against - the question it answers is
+// "is the stored URL still the one the vendor publishes?".
+export function vendorBookingDefaults(vendor, code) {
+  const v = VENDORS[String(vendor || '').trim()];
+  if (!v) return null;
+  const bookUrl = typeof v.book === 'function' ? v.book(String(code || '').trim()) : (v.book || null);
+  if (!bookUrl) return null;
+  return { bookUrl, voucherUrl: v.vouchers || null };
 }
 
 // Can this exam be booked? A retired exam cannot, and neither can the
