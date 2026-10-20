@@ -70,20 +70,35 @@ export function registerStudyRoutes(router) {
     };
     const designCards = designs().map(renderDesignCard).join('\n');
 
-    const renderThemeCard = (t) => {
-      const swatches = (t.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
-      return `<div class="skin-option${prefs.theme === t.id ? ' is-selected' : ''}">
-        <label><input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}> ${escapeHtml(t.name)}</label>
-        <div class="skin-badge">${escapeHtml(t.badge || '')}</div>
-        <div class="swatches">${swatches}</div>
-      </div>`;
-    };
+    // The colour themes. The first five theme ids are the SAME as the design
+    // ids, so they are not repeated here: a learner who sees "Campus" twice,
+    // in two sections that do different things, cannot tell which one to
+    // press. The design picker owns those looks; the theme picker owns the
+    // colour-only variants.
+    const DESIGN_THEME = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' };
+    const designIds = new Set(designs().map((d) => d.id));
     const allThemes = themes();
-    const primaryThemeCount = 6;
-    const themeCards = allThemes.slice(0, primaryThemeCount).map(renderThemeCard).join('\n');
-    // Older colour-only themes stay reachable, but collapsed, so a theme saved
-    // before the six directions existed is never hidden or silently dropped.
-    const legacyThemeCards = allThemes.slice(primaryThemeCount).map(renderThemeCard).join('\n');
+    const colourThemes = allThemes.filter((t) => !designIds.has(t.id));
+
+    const renderThemeCard = (t) => {
+      const s = t.swatches || [];
+      const shot = { bg: s[0] || '#f8f7f4', surface: s[1] || '#fff', line: s[2] || '#e5e2da', ink: s[3] || '#1b1d1a', accent: s[4] || '#4338ca' };
+      const swatches = s.map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
+      return `<label class="skin-option theme-option${prefs.theme === t.id ? ' is-selected' : ''}">
+        <input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}>
+        <span class="theme-shot" aria-hidden="true"
+              style="--shot-bg:${escapeHtml(shot.bg)};--shot-surface:${escapeHtml(shot.surface)};--shot-line:${escapeHtml(shot.line)};--shot-ink:${escapeHtml(shot.ink)};--shot-accent:${escapeHtml(shot.accent)}">
+          <span class="shot-bar"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+          <span class="shot-body">
+            <span class="shot-side"><span class="shot-line w80"></span><span class="shot-line w60"></span></span>
+            <span class="shot-main"><span class="shot-title"></span><span class="shot-line w90"></span><span class="shot-btn"></span></span>
+          </span>
+        </span>
+        <span class="skin-name">${escapeHtml(t.name)}</span>
+        <span class="swatches">${swatches}</span>
+      </label>`;
+    };
+    const themeCards = colourThemes.map(renderThemeCard).join('\n');
 
     const accentCards = accents().map((a) => {
       const color = String(a.color || '').startsWith('var(') ? 'var(--accent)' : a.color;
@@ -108,7 +123,7 @@ export function registerStudyRoutes(router) {
     const content = `
       ${pageHeader('Settings', 'Make the workspace yours and set your study target.')}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
-      <form method="post" action="/settings" class="stack">
+      <form method="post" action="/settings" class="stack" id="settingsForm">
         <section class="panel">
           <h2>Profile</h2>
           <div class="row">
@@ -125,16 +140,16 @@ export function registerStudyRoutes(router) {
 
         <section class="panel">
           <h2>Design</h2>
-          <p class="muted small">Six directions, each drawn as a complete design - not a colour swap. Pick one; it is saved to your account and applied on every device.</p>
+          <p class="muted small">Six directions, each drawn as a complete design - the shape, the spacing and the type. Pick one; it is saved to your account and applied on every device.</p>
           <div class="design-grid">${designCards}</div>
         </section>
 
         <section class="panel">
-          <h2>Theme</h2>
-          <p class="muted small">The colour theme inside your design. Studio is the default; the rest are colour variants of it.</p>
-          <div class="skin-grid">${themeCards}</div>
-          ${legacyThemeCards ? `<details class="more-themes"><summary>More colour themes</summary><div class="skin-grid">${legacyThemeCards}</div></details>` : ''}
-          <h2 style="margin-top:1rem">Accent</h2>
+          <h2>Colour theme</h2>
+          <p class="muted small">The palette. It works with any design above - a dark theme with a light design, or the other way round.</p>
+          <div class="theme-grid">${themeCards}</div>
+          <h2 style="margin-top:1.2rem">Accent</h2>
+          <p class="muted small">The highlight colour: buttons, links, the active state.</p>
           <div class="skin-grid">${accentCards}</div>
         </section>
 
@@ -153,6 +168,18 @@ export function registerStudyRoutes(router) {
 
         <div class="page-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
       </form>
+
+      <!-- The save bar. The changes are applied to the page as soon as they
+           are made, so the learner can see them; this bar is where they keep
+           them. It appears the moment something changes, and it is always
+           within reach. -->
+      <div class="settings-save-bar" id="settingsSaveBar">
+        <span class="muted small">Your changes are applied on this page. Save them to keep them on every device.</span>
+        <div class="settings-save-actions">
+          <button class="btn btn-ghost" type="button" data-settings-discard>Discard</button>
+          <button class="btn btn-primary" type="button" data-settings-save>Save changes</button>
+        </div>
+      </div>
 
       <section class="panel">
         <div class="panel-row">
@@ -277,12 +304,22 @@ export function registerStudyRoutes(router) {
     const designChanged = chosenDesign && chosenDesign.id !== prefs.design;
     const accentId = accentIds.has(body.accent) ? body.accent : 'default';
     const designAccent = designChanged && chosenDesign.accent ? chosenDesign.accent : null;
+    const designId = designIds.has(body.design) ? body.design : DEFAULT_DESIGN;
+
+    // The design decides the shape, the theme decides the palette. When a
+    // learner picks a design, the palette that goes with it comes with it -
+    // otherwise "Arcade" would keep the light Studio palette and the picker
+    // would look broken. A theme picked on its own is kept as it is.
+    const themeForDesign = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' };
+    const themeId = designChanged && themeForDesign[designId]
+      ? themeForDesign[designId]
+      : (themeIds.has(body.theme) ? body.theme : DEFAULT_THEME);
 
     savePrefs(user.id, {
-      theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
+      theme: themeId,
       accent: designAccent && accentIds.has(designAccent) ? designAccent : accentId,
       avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
-      design: designIds.has(body.design) ? body.design : DEFAULT_DESIGN,
+      design: designId,
       target_days: target,
       exam_date: examDate,
       auto_complete: body.auto_complete ? 1 : 0,

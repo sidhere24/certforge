@@ -361,24 +361,84 @@ function setupFocusTimer() {
 function setupSettingsPreview() {
   const themeInputs = document.querySelectorAll('input[name="theme"]');
   const accentInputs = document.querySelectorAll('input[name="accent"]');
-  if (!themeInputs.length && !accentInputs.length) return;
+  const designInputs = document.querySelectorAll('input[name="design"]');
+  const avatarInputs = document.querySelectorAll('input[name="avatar_id"]');
+  if (!themeInputs.length && !accentInputs.length && !designInputs.length) return;
 
   const select = (input) => {
-    const group = input.closest('.skin-grid');
-    if (group) for (const opt of group.querySelectorAll('.skin-option')) opt.classList.remove('is-selected');
-    input.closest('.skin-option')?.classList.add('is-selected');
+    const group = input.closest('.skin-grid, .design-grid, .theme-grid');
+    if (group) for (const opt of group.querySelectorAll('.skin-option, .design-card')) opt.classList.remove('is-selected');
+    input.closest('.skin-option, .design-card')?.classList.add('is-selected');
+  };
+
+  // The design is a whole stylesheet, so the live preview loads it the same
+  // way the server will - the learner sees exactly what they are about to
+  // save, not an approximation of it.
+  const applyDesign = (id) => {
+    document.documentElement.dataset.design = id;
+    let link = document.getElementById('liveDesignSheet');
+    if (id === 'studio') { if (link) link.remove(); return; }
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'liveDesignSheet';
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    link.href = `/assets/designs/${encodeURIComponent(id)}.css`;
+  };
+
+  const markChanged = () => {
+    const bar = document.getElementById('settingsSaveBar');
+    if (bar) {
+      bar.classList.add('is-visible');
+      document.body.classList.add('has-save-bar');
+    }
   };
 
   for (const input of themeInputs) {
     input.addEventListener('change', () => {
       document.documentElement.dataset.theme = input.value;
       select(input);
+      markChanged();
     });
   }
   for (const input of accentInputs) {
     input.addEventListener('change', () => {
       document.documentElement.dataset.accent = input.value;
       select(input);
+      markChanged();
+    });
+  }
+  for (const input of designInputs) {
+    input.addEventListener('change', () => {
+      applyDesign(input.value);
+      select(input);
+      // A design carries its own palette, so the preview follows it.
+      const theme = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' }[input.value];
+      if (theme) {
+        document.documentElement.dataset.theme = theme;
+        const t = document.querySelector(`input[name="theme"][value="${theme}"]`);
+        if (t) select(t);
+      }
+      markChanged();
+    });
+  }
+  for (const input of avatarInputs) {
+    input.addEventListener('change', () => { select(input); markChanged(); });
+  }
+
+  // The save bar: the old button sat at the bottom of a long page, so the
+  // learner had to scroll past everything to keep a change they could see
+  // already applied.
+  const bar = document.getElementById('settingsSaveBar');
+  if (bar) {
+    bar.querySelector('[data-settings-discard]')?.addEventListener('click', () => {
+      // Put the page back to what is saved, then leave.
+      window.location.reload();
+    });
+    bar.querySelector('[data-settings-save]')?.addEventListener('click', () => {
+      const form = document.getElementById('settingsForm');
+      if (form) form.submit();
     });
   }
 }
