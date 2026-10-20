@@ -34,9 +34,20 @@ const log = (...a) => console.log(`[${new Date().toISOString()}]`, ...a);
 
 function questionCount(slug) {
   const f = path.join(COURSES, `${slug}.json`);
-  if (!fs.existsSync(f)) return 0;
+  // A bank may be filed under another name and hold the right slug inside -
+  // the AWS successor exams do. So the slug inside the file counts too.
+  const alt = fs.existsSync(f) ? null : fs.readdirSync(COURSES)
+    .filter((x) => x.endsWith('.json'))
+    .find((x) => {
+      try {
+        const j = JSON.parse(fs.readFileSync(path.join(COURSES, x), 'utf8'));
+        return j.slug === slug;
+      } catch { return false; }
+    });
+  const file = alt ? path.join(COURSES, alt) : f;
+  if (!fs.existsSync(file)) return 0;
   try {
-    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     let n = 0;
     for (const m of j.modules || []) for (const l of m.lessons || []) n += (l.questions || []).length;
     return n;
