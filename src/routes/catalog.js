@@ -190,6 +190,12 @@ export function registerCatalogRoutes(router) {
     // when every question in the bank really carries per-option notes.
     const notesComplete = indexable && !user ? courseOptionNoteCoverage(course.id).complete : false;
 
+    // "You are here": the first lesson of the course that is not finished.
+    // It is marked in the list and it is where the Continue button goes, so
+    // the learner never has to hunt for where they stopped.
+    const flatLessons = tree.flatMap((m) => (m.lessons || []).map((l) => ({ ...l, module: m })));
+    const currentLesson = enrolled ? flatLessons.find((l) => !l.completed) : null;
+
     const modulesHtml = tree.map((m) => `
       <section class="module">
         <header class="module-head">
@@ -201,9 +207,10 @@ export function registerCatalogRoutes(router) {
         </header>
         <ol class="lesson-list">
           ${m.lessons.map((l) => `
-            <li class="lesson-row${l.completed ? ' is-done' : ''}">
+            <li class="lesson-row${l.completed ? ' is-done' : ''}${currentLesson && l.id === currentLesson.id ? ' is-current' : ''}">
               <span class="lesson-check">${l.completed ? '✓' : '○'}</span>
               <a class="lesson-link" href="${enrolled ? `/lessons/${l.id}` : `/courses/${encodeURIComponent(course.slug)}`}">${escapeHtml(l.title)}</a>
+              ${currentLesson && l.id === currentLesson.id ? '<span class="lesson-here">you are here</span>' : ''}
               <span class="muted small">${l.est_minutes ? l.est_minutes + ' min' : ''}</span>
             </li>`).join('\n')}
         </ol>
@@ -212,7 +219,9 @@ export function registerCatalogRoutes(router) {
     const action = !user
       ? `<a class="btn btn-primary" href="/login?next=${encodeURIComponent('/courses/' + course.slug)}">Sign in to enroll</a>`
       : enrolled
-        ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#curriculum">Continue</a>`
+        ? currentLesson
+          ? `<a class="btn btn-primary" href="/lessons/${currentLesson.id}">Continue: ${escapeHtml(currentLesson.title)}</a>`
+          : `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#curriculum">Review the course</a>`
         : `<form method="post" action="/courses/${course.id}/enroll"><input type="hidden" name="next" value="/courses/${encodeURIComponent(course.slug)}"><button class="btn btn-primary" type="submit">Enroll</button></form>`;
 
     const url = new URL(req.url, 'http://localhost');

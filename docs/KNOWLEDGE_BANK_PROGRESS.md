@@ -571,3 +571,41 @@ THE STATE
 - 65 published courses, 15,623 questions, 1,056 lessons, 3,490 flashcards,
   727 lessons with a walkthrough video, 328 exam domains of which 246 carry
   the vendor's own weight, 92 exams all with their vendor.
+
+## The navigation round (four more things the reader asked for)
+
+1. "The video is moving to the left, but the continuity in the playback is
+   missing." The walkthrough used to be MOVED in the document when it docked,
+   which re-created the iframe and restarted the video. It is now pinned with
+   CSS instead - the same element, the same player, so the playback continues
+   and keeps its position. The sidebar's own panels move down to make room.
+2. "The course title highlighting is not happening; we do not need to brand
+   twice in a single page." The CertForge brand was in the top bar AND in
+   the sidebar. The top bar's brand is now hidden whenever the sidebar is
+   there (the signed-out landing page keeps it, because it has no sidebar).
+   The outline in the lesson sidebar marks the section being read.
+3. "Let the main menu collapse into icons and expand when the cursor moves
+   into the area." On a lesson the sidebar folds to a 74px icon rail and
+   opens on hover, over the content, without moving the page.
+4. "Let the course modules and the subtopics come as menus, for the easier
+   navigation and jump between topics." The lesson sidebar now carries a
+   Course contents panel: every module of the course, every lesson under it,
+   with the lesson being read marked. One click jumps to any topic.
+
+## Where the learner left off
+
+The course page now says where they are: the first lesson that is not
+finished is marked "you are here", and the Continue button goes straight to
+it ("Continue: 1.2 Create, configure, and manage Microsoft Entra identities")
+instead of to the top of the course.
+
+THE STATE AFTER EVERYTHING
+- The teaching gate: 927 lessons checked, 0 failures among the published
+  courses. The 16 that fail are in three banks the build agents are still
+  writing, and they are cleaned before they are published.
+- The strict validator: clean apart from the bank that is being written right
+  now.
+- 65 published courses, 15,623 questions, 727 lessons with a walkthrough
+  video, 3,490 Recall cards, 246 exam domains with the vendor's weight.
+- The shutdown watcher is armed and reports 63 of 93 exams built, so it will
+  not power the machine off while there is work left.
