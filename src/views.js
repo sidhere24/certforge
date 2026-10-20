@@ -1,6 +1,7 @@
 // Server-rendered HTML. One layout + small building blocks, no template engine.
 
 import { escapeHtml } from './util.js';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,13 +33,26 @@ export function designSheet(id) {
 
 // The version stamp for static assets. It changes whenever the file changes, so
 let assetVersionCache = null;
+// The version stamp on /assets/app.js and /assets/styles.css.
+//
+// The stylesheet and the script are served with a one-year immutable cache,
+// which is only safe if the version in the URL changes whenever the file
+// does. The old stamp was the file's size and modification time in base 36,
+// truncated to ten characters - and base 36 of a millisecond timestamp only
+// changes at the last digit every 48ms, at the third-from-last digit every
+// hour, and at the fourth every day. Two edits an hour apart could therefore
+// produce the same version, and the browser would keep serving the old
+// stylesheet for a year.
+//
+// It is a hash of the file's contents now, so a byte that changes changes the
+// version, and a version that does not change means the file did not change.
 export function assetVersion() {
   if (assetVersionCache) return assetVersionCache;
   const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
   const stamp = (name) => {
     try {
-      const st = fs.statSync(path.join(publicDir, name));
-      return (st.size.toString(36) + st.mtimeMs.toString(36)).slice(-10);
+      const buf = fs.readFileSync(path.join(publicDir, name));
+      return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
     } catch { return '0'; }
   };
   assetVersionCache = stamp('app.js') + stamp('styles.css');
