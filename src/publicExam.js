@@ -58,7 +58,15 @@ function keyFacts(course, spread, tree) {
   const range = difficultyRange(spread.minDifficulty, spread.maxDifficulty);
   if (range) rows.push(factRow('Question difficulty', range));
   if (course.workload_hours) rows.push(factRow('Vendor study estimate', `${course.workload_hours} hours`));
-  if (course.passing_score) rows.push(factRow('Passing score', String(course.passing_score)));
+  if (course.passing_score) {
+    rows.push(factRow('Passing score', String(course.passing_score)));
+  } else {
+    // Some vendors publish no pass mark at all - Cisco says outright that
+    // passing scores are set by statistical analysis and are not published.
+    // The page has to say so rather than quietly leave the row out.
+    const mark = passMark({ vendor: course.exam_vendor, passing_score: null });
+    if (!mark.published) rows.push(factRow('Passing score', 'Not published by the vendor'));
+  }
 
   if (!rows.length) return '';
 
