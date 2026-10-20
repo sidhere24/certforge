@@ -1596,8 +1596,8 @@ export function getReferralInfo(userId) {
 // 10% on the first purchase, 5% after that.
 export function referralPercent(userId, examId) {
   const prior = get(
-    'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ? AND exam_id != ?',
-    userId, examId || '',
+    'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ?',
+    userId,
   );
   const isFirstPurchase = !prior || prior.n === 0;
   return { percent: isFirstPurchase ? FIRST_PURCHASE_PCT : REPEAT_PURCHASE_PCT, isFirstPurchase };
@@ -1624,8 +1624,8 @@ export function applyDiscount(userId, examId, band = 'A') {
   if (baseMinor == null) throw new Error(`Unknown price band: ${band}`);
 
   const prior = get(
-    'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ? AND exam_id != ?',
-    userId, examId,
+    'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ?',
+    userId,
   );
   const isFirstPurchase = !prior || prior.n === 0;
   const percent = isFirstPurchase ? FIRST_PURCHASE_PCT : REPEAT_PURCHASE_PCT;
