@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupVideoCard();
   setupVideoDock();
   setupLessonOutline();
+  setupVendorIndex();
   setupHabits();
   setupFocusTimer();
   setupSettingsPreview();
