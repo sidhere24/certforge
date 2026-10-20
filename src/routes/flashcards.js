@@ -34,7 +34,17 @@ export function registerFlashcardRoutes(router) {
     const user = currentUser(req);
     const url = new URL(req.url, 'http://localhost');
     const examId = url.searchParams.get('exam') || null;
+    const vendor = url.searchParams.get('vendor') || null;
+    // The vendor filter has to reach the query. It did not: asking for AWS
+    // gave back a deck of Microsoft cards, because only the exam filter was
+    // passed down.
     const allCards = listFlashcards(examId);
+    const vendorExams = vendor
+      ? new Set(listExams().filter((e) => e.vendor === vendor).map((e) => e.id))
+      : null;
+    const cards = vendorExams
+      ? allCards.filter((c) => vendorExams.has(c.exam_id))
+      : allCards;
     const reviews = user ? flashcardReviewDetails(user.id) : new Map();
     const now = Date.now();
     const mastered = allCards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;
@@ -115,10 +125,12 @@ export function registerFlashcardRoutes(router) {
         </div>
       </div>`).join('\n');
 
-    const summary = user && allCards.length ? `
+    // The counts are about what is on screen, so they follow the filter.
+    const masteredInView = cards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;
+    const summary = user && cards.length ? `
       <div class="panel">
-        <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${mastered}/${allCards.length}</span></div>
-        ${progressBar(allCards.length ? (mastered / allCards.length) * 100 : 0)}
+        <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${masteredInView}/${cards.length}</span></div>
+        ${progressBar(cards.length ? (masteredInView / cards.length) * 100 : 0)}
         <p class="muted small" style="margin-top:.5rem">${dueCount} card${dueCount === 1 ? '' : 's'} due across all exams. Grade each card and it returns when you are about to forget it.</p>
         <p class="muted small">This session shows ${cards.length} of ${allCards.length} card${allCards.length === 1 ? '' : 's'} - the ones that are due first. Come back tomorrow for the rest.</p>
       </div>` : '';

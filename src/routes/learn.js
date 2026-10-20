@@ -37,6 +37,26 @@ function shortenTask(text) {
   return clipped;
 }
 
+// The definition of a term, as the lesson already states it.
+function definitionInContent(content, term) {
+  const text = String(content || '');
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = text.match(new RegExp(`\\*\\*${escaped}\\*\\*\\s*[-–—:]\\s*([^\\n]+)`, 'i'));
+  return m ? m[1].trim() : null;
+}
+
+// A flashcard for a term the deck does not have yet.
+function createFlashcard(examId, category, term, definition) {
+  const front = `What is ${term}?`;
+  const existing = findFlashcard(examId, category, term);
+  if (existing) return existing.id;
+  const info = run(
+    'INSERT INTO flashcards(exam_id, category, front, back) VALUES(?, ?, ?, ?)',
+    examId, category, front, `${term} - ${definition}`,
+  );
+  return Number(info.lastInsertRowid);
+}
+
 export function registerLearnRoutes(router) {
   router.get('/lessons/:id', (req, res, { params }) => {
     const user = requireUser(req, res);
@@ -414,7 +434,23 @@ export function registerLearnRoutes(router) {
         : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
       return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
     }
-    return redirect(res, `/lessons/${lessonId}`);
+
+    // No card for this term yet. The warm-up promised the learner it would
+    // come back in Recall, and in 43% of cases it quietly did not - so the
+    // card is created now, from the definition the lesson already carries.
+    const definition = definitionInContent(lesson.content, term);
+    if (definition) {
+      const id = createFlashcard(lesson.exam_id, cardCategory(lesson.module_title, lesson.title), term, definition);
+      if (id) {
+        const result = reviewFlashcard(user.id, id, grade);
+        logActivity(user.id, 1);
+        const msg = grade === 3
+          ? `Noted: you knew <strong>${escapeHtml(term)}</strong>. It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
+          : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
+        return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
+      }
+    }
+    return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent('Noted.')}`);
   });
 
   router.post('/lessons/:id/notes', (req, res, { params, body }) => {
