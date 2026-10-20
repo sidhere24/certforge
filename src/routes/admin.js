@@ -2,6 +2,7 @@
 
 import { approveUser, requireAdmin, setUserStatus } from '../auth.js';
 import { all, get, logAudit, recentAudit, run } from '../db.js';
+import { grantEntitlement, PLANS, setOrderStatus } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
@@ -552,6 +553,67 @@ export function registerAdminRoutes(router) {
     }
     setUserStatus(target.id, status);
     redirect(res, `/admin?ok=${encodeURIComponent(`${target.email} is now ${status}.`)}`);
+  });
+
+  // ---- orders ---------------------------------------------------------------
+  // The orders a learner has placed, and the button that turns one into an
+  // entitlement. No payment provider is connected, so this is the checkout:
+  // the learner asks, the order waits, and an administrator confirms it. When
+  // a provider is configured, its webhook calls the same grant.
+  router.get('/admin/orders', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const orders = all(`SELECT o.*, u.email AS user_email, u.name AS user_name
+                          FROM orders o JOIN users u ON u.id = o.user_id
+                         ORDER BY o.status = 'paid' DESC, o.id DESC LIMIT 100`);
+    const rows = orders.map((o) => {
+      const symbol = o.currency === 'INR' ? '₹' : '$';
+      const amount = (o.amount_minor / 100).toFixed(2);
+      return `<tr>
+        <td class="small">${escapeHtml(String(o.created_at).slice(0, 16))}</td>
+        <td class="small">${escapeHtml(o.user_email)}</td>
+        <td class="small">${escapeHtml(PLANS[o.plan]?.name || o.plan)}${o.exam_id ? ` <span class="muted small">${escapeHtml(o.exam_id)}</span>` : ''}</td>
+        <td class="mono">${symbol}${amount} <span class="muted small">${escapeHtml(o.band)}</span></td>
+        <td class="small">${escapeHtml(o.status)}</td>
+        <td>${o.status === 'pending' ? `<form method="post" action="/admin/orders/${o.id}/grant" class="inline">
+            <button class="btn btn-primary btn-sm" type="submit">Grant</button>
+          </form>` : ''}</td>
+      </tr>`;
+    }).join('\n');
+
+    const content = `
+      <div class="breadcrumb"><a href="/admin">← Admin</a></div>
+      ${pageHeader('Orders', 'What learners have asked for, and what has been granted.')}
+      ${orders.length ? `<section class="panel"><table class="table compact">
+        <thead><tr><th>When</th><th>Learner</th><th>Plan</th><th>Price</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></section>`
+    : '<div class="empty"><h3>No orders</h3><p class="muted">Nobody has ordered anything yet.</p></div>'}`;
+    adminShell(res, req, user, 'Orders', content);
+  });
+
+  router.post('/admin/orders/:id/grant', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const order = get('SELECT * FROM orders WHERE id = ?', Number(params.id));
+    if (!order) return redirect(res, '/admin/orders');
+    setOrderStatus(order.id, 'paid', order.external_id);
+    grantEntitlement({
+      userId: order.user_id,
+      orderId: order.id,
+      scope: order.plan === 'all' ? 'all' : 'exam',
+      examId: order.plan === 'all' ? null : order.exam_id,
+      source: 'manual',
+      externalId: `order:${order.id}`,
+      days: order.plan === 'all' ? 365 : null,
+    });
+    logAudit({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: 'admin.order_granted',
+      target: `order:${order.id}`,
+      meta: { userId: order.user_id, plan: order.plan, examId: order.exam_id },
+    });
+    redirect(res, `/admin/orders?ok=${encodeURIComponent('Order granted.')}`);
   });
 
   // ---- settings --------------------------------------------------------------

@@ -178,12 +178,12 @@ export function setOrderStatus(id, status, externalId = null) {
 
 // ---- entitlements ----------------------------------------------------------
 
-export function grantEntitlement({ userId, scope, examId = null, source = 'manual', externalId = null, days = 365 }) {
+export function grantEntitlement({ userId, scope, examId = null, orderId = null, source = 'manual', externalId = null, days = 365 }) {
   const ends = days ? new Date(Date.now() + days * 86400000).toISOString().slice(0, 19).replace('T', ' ') : null;
   const info = run(
-    `INSERT INTO entitlements(user_id, scope, exam_id, source, external_id, starts_at, ends_at, created_at)
-     VALUES(?, ?, ?, ?, ?, datetime('now'), ?, datetime('now'))`,
-    userId, scope, examId, source, externalId, ends,
+    `INSERT INTO entitlements(user_id, order_id, scope, exam_id, source, external_id, starts_at, ends_at, created_at)
+     VALUES(?, ?, ?, ?, ?, ?, datetime('now'), ?, datetime('now'))`,
+    userId, orderId, scope, examId, source, externalId, ends,
   );
   return Number(info.lastInsertRowid);
 }

@@ -10,7 +10,7 @@
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit } from '../db.js';import {
-  BANDS, PLANS, bandForRequest, createOrder, formatPrice, hasEntitlement, listOrders, priceFor,
+  BANDS, PLANS, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements, listOrders, priceFor,
 } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
@@ -160,6 +160,7 @@ export function registerPricingRoutes(router) {
     if (!user) return;
     const url = new URL(req.url, 'http://localhost');
     const orders = listOrders(user.id);
+    const entitlements = listEntitlements(user.id);
     const placed = url.searchParams.get('placed');
 
     const rows = orders.map((o) => {
@@ -184,6 +185,16 @@ export function registerPricingRoutes(router) {
         <thead><tr><th>When</th><th>Plan</th><th>Price</th><th>Status</th></tr></thead>
         <tbody>${rows}</tbody></table></section>`
     : `<div class="empty"><h3>No orders yet</h3><p class="muted">Everything on the site is free until you order a Sprint Pack.</p><a class="btn btn-primary" href="/pricing">See the plans</a></div>`}
+      ${entitlements.length ? `<section class="panel">
+        <h2>What is unlocked</h2>
+        <ul class="price-includes">
+          ${entitlements.map((e) => `<li>${e.scope === 'exam'
+    ? `The timed mock, the verdict and the readiness certificate for <strong>${escapeHtml(e.exam_id || '')}</strong>`
+    : e.scope === 'all'
+      ? 'Every exam, for a year'
+      : 'A self-hosted licence'}${e.ends_at ? ` <span class="muted small">until ${escapeHtml(String(e.ends_at).slice(0, 10))}</span>` : ''}</li>`).join('\n          ')}
+        </ul>
+      </section>` : ''}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Take a free mock</a></p>`;
 
     sendHtml(res, layout({ title: 'Your orders', user, active: 'pricing', content }));

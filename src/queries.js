@@ -1467,11 +1467,15 @@ export function examDomains(examId) {
 // was first quoted at instead of drifting down on every call.
 //
 // Band list prices, in the smallest currency unit — US cents for Band A, paise
-// for Bands B and C, because the band is what decides the currency. Band C is a
-// starting point only: the Band C engine in docs/HOSTING_AND_PAYMENTS.md lowers
-// it further (to ₹350–410), and the checkout floor rule still applies, so a
-// referral must never take a sale below that floor.
-export const BAND_PRICES_MINOR = Object.freeze({ A: 900, B: 50000, C: 50000 });
+// for Bands B and C, because the band is what decides the currency. The
+// prices live in src/pricing.js, which is also where the plan list and the
+// band table are, so there is one place that says what things cost.
+//
+// Band C is a starting point only: the Band C engine in
+// docs/HOSTING_AND_PAYMENTS.md lowers it further (to 350-410 rupees), and
+// the checkout floor rule still applies, so a referral must never take a sale
+// below that floor.
+export const BAND_PRICES_MINOR = Object.freeze({ A: 2900, B: 49900, C: 39900 });
 const FIRST_PURCHASE_PCT = 10;
 const REPEAT_PURCHASE_PCT = 5;
 

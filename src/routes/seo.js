@@ -145,7 +145,7 @@ const AI_CRAWLERS = [
 const PRIVATE_PATHS = [
   '/admin', '/account/', '/settings', '/onboarding', '/logout',
   '/progress', '/flashcards', '/lessons/', '/practice/', '/exam', '/quiz/',
-  '/tasks/', '/activity',
+  '/tasks/', '/activity', '/readiness', '/mock/', '/certificate/', '/pricing/orders',
   '/login', '/register', '/pending', '/forgot-password', '/reset-password', '/verify',
 ];
 
@@ -176,7 +176,10 @@ function xmlEscape(value) {
 }
 
 function sitemapXml(base) {
-  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`];
+  // The pricing page is indexable: it is the page a search for "certification
+  // exam prep price" has to land on. The readiness and practice pages are not
+  // - they are behind a sign-in.
+  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`, `${base}/pricing`];
 
   // Only pages we actually allow to be indexed. Listing a `noindex` URL in the
   // sitemap is a contradiction, and Search Console reports it as an error.

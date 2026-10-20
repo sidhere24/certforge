@@ -56,6 +56,7 @@ registerAdminRoutes(router);
 registerStudyRoutes(router);
 registerBookingRoutes(router);
 registerReadinessRoutes(router);
+registerPricingRoutes(router);
 
 getDb();
 if (!isSeeded()) {
