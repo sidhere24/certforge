@@ -978,3 +978,44 @@ What it found, and what was wrong:
   They now say what they are and ask not to be indexed.
 - The bottom nav's "More" is the one link a crawler could not read, which
   cost the pricing page a point of SEO. It is "More pages" now.
+
+## The two Cisco gaps, and the catalogue corrections
+
+Three Cisco exams had no bank of their own: CCNP Automation, CCNP
+Collaboration and CCNP Service Provider. All three are now built and
+published (200+ questions each, at the gold standard, every question
+carrying the Cisco page it came from).
+
+- **CCNP Collaboration** - 6 modules, 20 lessons, 230 questions, built on
+  the CLCOR v2.0 blueprint (Cisco moved 350-801 to v2.0 on 3 February 2026,
+  with a 50/50 cloud and on-premises split).
+- **CCNP Service Provider** - 5 modules, 20 lessons, 235 questions, built on
+  the 350-501 v1.1 blueprint.
+- **CCNP Automation** - in progress.
+
+The CCIE written exams are the same paper as their CCNP track with a lab on
+top, so the CCIE Collaboration and CCIE Service Provider pages now carry a
+notice that says exactly that and links to the CCNP preparation, instead of
+twelve cloned questions that were nobody's preparation for anything.
+
+**The domain weights were wrong in a way nobody would have noticed.** The
+"Skills measured" panel pairs a domain with the share of the exam it carries,
+and a learner plans their revision around it. Three things were broken:
+
+1. The catalogue carried a flat 20% for every domain of five CompTIA exams -
+   a placeholder, not a weight. Security+ now carries CompTIA's real
+   12/22/18/28/20, and the other four carry no number at all rather than a
+   made-up one.
+2. The catalogue had no domains for AI-103 and AI-200, so two of the
+   library's biggest Microsoft exams showed their domains with no weights.
+   Both are now taken from the vendor's live study guide (AI-103 as of
+   16 April 2026, AI-200 as of 7 October 2026).
+3. Two tools fought over the same column: the catalogue wrote the weights by
+   position, and the module titles wrote them by parsing the title. The title
+   is the newer fact - it was written from the vendor's live exam guide when
+   the bank was built - so the title now wins, and the catalogue follows it
+   (`tools/sync-catalog-weights.mjs`).
+
+335 of the library's 418 domains now carry a weight. The 83 that do not are
+the ones where no vendor publishes one, and they show a name with no number,
+which is the honest answer.
