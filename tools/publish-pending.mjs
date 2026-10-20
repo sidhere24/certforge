@@ -99,7 +99,12 @@ for (const name of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json'))) {
   if (!questions.length) continue;
   const multi = questions.filter((q) => Array.isArray(q.correctIndices) && q.correctIndices.length > 1).length;
   const row = live.get(def.slug);
-  if (!row) { console.log(`  ${name}: ${def.exam || def.slug} is not live yet`); continue; }
+  if (!row) {
+    // A brand new exam: there is no live course yet, and this is its first
+    // publish.
+    pending.push({ name, slug: def.slug, exam: def.exam, onDisk: questions.length, live: 0, multiOnDisk: multi, multiLive: 0 });
+    continue;
+  }
   const sameSize = Number(row.n) === questions.length && Number(row.multi) === multi;
   const sameDomains = sameShape(shapeOf(def), liveDomains.get(def.slug));
   const sameContent = fingerprint(questions.map((q) => q.prompt)) === fingerprint(livePrints.get(def.slug) || []);
