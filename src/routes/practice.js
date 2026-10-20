@@ -215,7 +215,7 @@ export function registerPracticeRoutes(router) {
 
     // Mark them seen (this is what makes the next draw different), store the run,
     // and close the session so the next visit draws a fresh set.
-    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: a.chosen === a.correct })));
+    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
     const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers);
     completePracticeSession(session.id);
     logActivity(user.id, Math.max(3, Math.round(questions.length * 0.6)));
@@ -241,7 +241,7 @@ export function registerPracticeRoutes(router) {
     const missedTopics = [];
     const seenTopic = new Set();
     for (const a of answers) {
-      if (a.chosen === a.correct) continue;
+      if (isAnswerRight(a, a.chosen)) continue;
       const t = topics.get(a.questionId);
       if (!t) continue;
       const key = `${t.lessonId}|${t.topic}`;
@@ -273,7 +273,7 @@ export function registerPracticeRoutes(router) {
       </div>
       <ol class="review-list">
         ${answers.map((a, i) => {
-          const ok = a.chosen === a.correct;
+          const ok = isAnswerRight(a, a.chosen);
           const t = topics.get(a.questionId);
           return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
             <div class="review-head">

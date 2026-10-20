@@ -64,18 +64,24 @@ export function registerQuizRoutes(router) {
       <form method="post" action="/lessons/${lesson.id}/quiz" class="quiz-form" id="quizForm" data-mode="${singleMode ? 'single' : 'all'}">
         <input type="hidden" name="qids" value="${quizQuestions.map((q) => q.id).join(',')}">
         <div class="quiz-stage" id="qStage">
-        ${quizQuestions.map((q, i) => `
-          <fieldset class="question" data-question="${q.id}" data-question-index="${i}" id="q${i}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${flagButton(q.id, flagged.has(q.id))}</legend>
+        ${quizQuestions.map((q, i) => {
+          // A "select TWO" item: checkboxes, and the learner has to pick every
+          // one of the right options. The real exams have them.
+          const right = correctOptions(q);
+          const multi = right.length > 1;
+          return `
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}">
+            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, flagged.has(q.id))}</legend>
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="radio" name="q${q.id}" value="${oi}" required aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <input type="${multi ? 'checkbox' : 'radio'}" name="q${q.id}${multi ? '[]' : ''}" value="${oi}" ${multi ? '' : 'required'} aria-label="Option ${String.fromCharCode(65 + oi)}">
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}
             </div>
-          </fieldset>`).join('\n')}
+          </fieldset>`;
+        }).join('\n')}
         </div>
         ${singleMode ? `
         <div class="quiz-nav-row">
@@ -187,7 +193,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
         return t && sections.includes(t.lessonKey);
       });
       if (!domainAnswers.length) return '';
-      const correct = domainAnswers.filter((a) => a.chosen === a.correct).length;
+      const correct = domainAnswers.filter((a) => isAnswerRight(a, a.chosen)).length;
       const pctVal = Math.round((correct / domainAnswers.length) * 100);
       return `<div class="domain-bar">
         <div class="domain-bar-top">
@@ -206,7 +212,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
   const missedTopics = [];
   const seenTopic = new Set();
   for (const a of answers) {
-    if (a.chosen === a.correct) continue;
+    if (isAnswerRight(a, a.chosen)) continue;
     const t = topics.get(a.questionId);
     if (!t) continue;
     const key = `${t.lessonId}|${t.topic}`;
@@ -255,7 +261,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
     ${domainBreakdown}
     <ol class="review-list">
       ${ordered.map(({ a, i }) => {
-        const ok = a.chosen === a.correct;
+        const ok = isAnswerRight(a, a.chosen);
         const t = topics.get(a.questionId);
         return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
           <div class="review-head">

@@ -204,7 +204,7 @@ export function registerReadinessRoutes(router) {
     });
 
     const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
-    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: a.chosen === a.correct })));
+    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
     const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
     completePracticeSession(session.id);
     logActivity(user.id, Math.max(5, Math.round(questions.length * MINUTES_PER_QUESTION)));
@@ -308,7 +308,7 @@ export function registerReadinessRoutes(router) {
         <p class="muted small">The answers, and why each option is what it is. Read the ones you got wrong.</p>
         <ol class="review-list">
           ${answers.map((a, i) => {
-    const ok = a.chosen === a.correct;
+    const ok = isAnswerRight(a, a.chosen);
     const t = topics.get(a.questionId);
     return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
               <div class="review-head">

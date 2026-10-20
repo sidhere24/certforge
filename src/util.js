@@ -205,7 +205,11 @@ export function parseBody(req, limitBytes = 1_000_000) {
       for (const [k, v] of params.entries()) {
         if (k.endsWith('[]')) {
           const key = k.slice(0, -2);
-          (obj[key] ||= []).push(v);
+          // A body that carries both "q123" and "q123[]" must not be able to
+          // crash the request: the array form wins, and the scalar is
+          // replaced rather than pushed onto.
+          if (!Array.isArray(obj[key])) obj[key] = [];
+          obj[key].push(v);
         } else {
           obj[k] = v;
         }
