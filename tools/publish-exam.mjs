@@ -511,6 +511,16 @@ function rebuildCourse(def, slug) {
   const fileModules = def.modules || [];
   const dbModules = all('SELECT id, title, position FROM modules WHERE course_id = ? ORDER BY position', cid);
 
+  // The course's own name, summary and description come from the file. A
+  // rebuild is how a bank moves to a different exam or a renamed
+  // certification, and the name the learner sees has to move with it.
+  if (def.title || def.summary || def.description) {
+    run(
+      'UPDATE courses SET title = COALESCE(NULLIF(?, \'\'), title), summary = COALESCE(NULLIF(?, \'\'), summary), description = COALESCE(NULLIF(?, \'\'), description) WHERE id = ?',
+      def.title || '', def.summary || '', def.description || '', cid,
+    );
+  }
+
   let prunedLessons = 0;
   let prunedModules = 0;
   const fileModuleTitles = new Set(fileModules.map((m) => m.title));
