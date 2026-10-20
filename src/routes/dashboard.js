@@ -216,7 +216,9 @@ function renderToday(req, res, user) {
     const target = domains.find((d) => d.readiness < 75 && d.done < d.lessons);
     if (target) {
       const left = target.lessons - target.done;
-      milestone = `${left} lesson${left !== 1 ? 's' : ''} until ${escapeHtml(target.label)} mastery`;
+      // The label is escaped once, by the template below. Escaping it here as
+    // well meant "&" arrived on the page as "&amp;amp;".
+    milestone = `${left} lesson${left !== 1 ? 's' : ''} until ${target.label} mastery`;
     }
   }
   const microbreak = today >= 20 ? `

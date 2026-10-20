@@ -683,7 +683,7 @@
               "prompt": "A bucket holds nightly exports that are read once and then never again, but the finance rule says they must be kept for seven years in the cheapest class that still allows retrieval. Which lifecycle action expresses that rule?",
               "options": [
                 "The Delete action, which removes the object as soon as the age condition in the rule is satisfied",
-                "The AbortIncompleteMultipartUpload action, which clears out parts of an upload that was never finished",
+                "The AbortIncompleteMultipartUpload action, which clears out the parts of an upload that was left incomplete",
                 "The SetStorageClass action with a custom time condition, which freezes the object's age for the rule to read",
                 "The SetStorageClass action, which switches the object to a colder storage class once the rule conditions are met"
               ],
@@ -835,7 +835,7 @@
               "prompt": "An audit finds that a service account for a nightly job holds the Editor role on the project, which is far more than the job needs. Which change best applies the principle of least privilege?",
               "options": [
                 "Keep Editor on the service account but add a condition that blocks calls made outside the job's scheduled window",
-                "Move the service account into a different project so that the audit cannot compare it with the original role",
+                "Move the service account into a different project so that the audit stops comparing it with the original role",
                 "Create a second service account with Editor and move the schedule onto it so the old one appears unused",
                 "Replace Editor with a predefined or custom role that grants only the storage and compute permissions the job uses"
               ],
@@ -1278,7 +1278,7 @@
                 "A signed URL for that object, handed to the partner each night and set to expire once the night is over",
                 "A service account key file that the partner stores and uses to read the bucket with full object access",
                 "A bucket-level IAM binding that grants the partner's own Google account the objectViewer role",
-                "A second service account that the partner impersonates with a shared key file that never expires"
+                "A second service account that the partner impersonates using a shared key file that outlives the contract"
               ],
               "correct": 0,
               "difficulty": 3,
@@ -1533,7 +1533,7 @@
               "prompt": "A developer works in Cloud Shell every day and needs the source files they create to still be there tomorrow morning. Which statement about the Cloud Shell home directory and the machine itself is correct?",
               "options": [
                 "The home directory is wiped whenever the session ends, so every change has to be committed to a repository",
-                "The home directory persists and the machine also has no weekly quota and no limit on session length",
+                "The home directory persists and the machine also carries no weekly quota and no session time limit",
                 "The home directory is persistent between sessions, though the machine itself has a weekly quota and a session time limit",
                 "The home directory is backed up to Cloud Storage nightly and is restored when a new machine is created"
               ],
@@ -1785,7 +1785,7 @@
               "options": [
                 "Add an inline availableSecrets field with a Cloud KMS key so the value is encrypted inside the file",
                 "Add an availableSecrets field that points at a Secret Manager secret and exposes the value to the step",
-                "Pass the password as a build argument so the value never appears in the step's environment variables",
+                "Pass the password as a build argument so the value is absent from the step environment variables",
                 "Store the password in a substitution such as $DATABASE_PASSWORD so the build resolves it at run time"
               ],
               "correct": 1,
@@ -2127,7 +2127,7 @@
               "source": "Google Cloud: Building and testing applications (Cloud Build test results)"
             },
             {
-              "prompt": "A team wants its integration tests to run against a local Firestore rather than a real project so that the pipeline creates no billable resources. How should the build be arranged?",
+              "prompt": "A team wants its integration tests to run against a local Firestore rather than a real project, so that the pipeline creates no billable resources. How should the build be arranged?",
               "options": [
                 "Start the emulator in one build step, run the suite in a step that waits for it, and stop it afterwards",
                 "Point the test step at a real project with a dedicated test project so that no production data is touched",
@@ -2148,7 +2148,7 @@
             {
               "prompt": "A team wants a smoke test that proves the deployed service actually answers requests, and the deployment happens earlier in the same pipeline. What pattern should the build use so the test runs against what was deployed?",
               "options": [
-                "A test step that runs before the deploy step, so the suite never has to wait for the deployment",
+                "A test step that runs before the deploy step, so the suite does not have to wait for the deployment",
                 "A deploy step that puts the service on Cloud Run, then a test step that runs the suite against the deployed URL",
                 "A single step that deploys the service and then runs the suite inside the same container image",
                 "A manual trigger that lets an engineer run the suite by hand against the deployed service"
@@ -2165,7 +2165,7 @@
               "source": "Google Cloud: Building and testing applications (Cloud Build build, test and deploy)"
             },
             {
-              "prompt": "A developer wants to run the same Cloud Build test definition from a terminal before pushing the change, and then have the pipeline use exactly the same file. What should they do?",
+              "prompt": "A developer wants to run the same Cloud Build test definition from a terminal before pushing the change, and then have the pipeline use exactly that same file. What should they do?",
               "options": [
                 "Run gcloud builds submit with the no-config flag so the local run matches what the pipeline does",
                 "Run gcloud run deploy so the test suite is applied against a deployed copy of the service",
@@ -2337,6 +2337,1084 @@
             }
           ],
           "source_key": "d2s3"
+        }
+      ]
+    },
+    {
+      "title": "Domain 3: Configuring cloud-native applications for deployment (~24%)",
+      "summary": "",
+      "lessons": [
+        {
+          "title": "3.1 Deploying applications to Cloud Run",
+          "overview": "Deploy services and jobs to Cloud Run, wire up event triggers, control ingress and egress, and secure the service with IAM and Secret Manager.",
+          "content": "## In one line\nA Cloud Run deployment is a container image plus a configuration, and everything else in this section is about how you deploy that image, how requests reach it, and how the service identity is allowed to act.\n\n## Everything you need to know, in order\n1. You deploy a service with gcloud run deploy. The source can be a container image with the image flag, or source code with the source flag, in which case Cloud Build builds the image for you first.\n2. A deployed service gets a URL of the form SERVICE-HASH-REGION.a.run.app, and the region you deploy into decides where the service runs and therefore how close the clients are.\n3. The service runs as a service identity, which by default is the Compute Engine default service account. The service-account flag points the revision at a different identity so you can apply least privilege to what the container can reach.\n4. A Cloud Run service requires an invoker permission. Granting the Cloud Run Invoker role to a user, group or service account lets it call the service, and the allow-unauthenticated flag makes the service invokable by allUsers.\n5. Environment variables and secrets are set at deploy time. The set-env-vars flag supplies plain environment variables and the set-secrets flag mounts a value from Secret Manager as an environment variable in the container.\n6. The container contract says the container listens on the port given in the PORT environment variable unless you set the port flag, so the image must read that variable.\n7. The ingress setting controls who can reach the service. The default accepts traffic from everywhere, internal accepts only traffic from inside the VPC network or a load balancer, and internal-and-gce-load-balancing accepts both.\n8. By default a Cloud Run service has no outbound route into a VPC network. A VPC connector or Direct VPC egress gives the revision a path to reach internal and private resources, and the vpc-egress flag chooses between them.\n9. Every configuration change creates a new revision. The revisions of a service are listed with gcloud run revisions list, and a service's current configuration is read with gcloud run services describe.\n10. To publish a revision without sending it any traffic, deploy with the no-traffic flag. The traffic split is then changed with gcloud run services update-traffic, and that is how a release is rolled out or rolled back.\n11. A Cloud Run job is for work that runs to completion rather than work that serves requests. You create it with gcloud run jobs create, deploy a new revision of it with gcloud run jobs deploy, and run it with gcloud run jobs execute.\n12. A job execution has a task count and a parallelism setting, which control how many tasks run at once, and a task timeout that bounds how long a single task may run. A job can also be configured with a maximum number of retries.\n13. Cloud Run functions are the event-driven flavour of Cloud Run. A function is triggered by an event such as a Pub/Sub message, a Cloud Storage object change or a call from Cloud Scheduler, and the function is written against the Cloud Functions event model.\n14. A Pub/Sub push subscription delivers each message to the service URL as an HTTPS request, and the Pub/Sub trigger in Eventarc delivers events to a Cloud Run service using CloudEvents.\n15. A Cloud Scheduler job invokes a target on a schedule, and the target can be a Cloud Run service URL, which is how a nightly batch is triggered without a server of its own.\n16. A Cloud Run service can call another Cloud Run service privately. The caller presents an identity token for the service identity, and the receiving service grants the Cloud Run Invoker role to that identity.\n17. The execution environment setting chooses between the first generation and second generation runtimes, and the second generation runtime is the one that supports CPU boost, parallel requests and the newer instance based execution model.\n18. A startup probe tells Cloud Run when the container has finished starting, so that traffic is not sent to an instance that is still warming up and a slow start is not treated as a failure.\n\n## Exam relevance\nThis lesson covers Section 3.1 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Revision** - An immutable snapshot of a Cloud Run service's image and configuration. Every deploy creates one.\n2. **Service identity** - The IAM identity a revision runs as, which is what determines what the container is allowed to call.\n3. **Invoker** - The permission required to call a Cloud Run service, granted with the Cloud Run Invoker role or by making the service invokable by allUsers.\n4. **Container contract** - The agreement that a container listens on the port named by the PORT environment variable.\n5. **Cloud Run job** - A Cloud Run resource for work that runs to completion, with a task count, a parallelism setting and a task timeout.",
+          "doc_url": "https://cloud.google.com/run/docs",
+          "doc_label": "Cloud Run documentation",
+          "est_minutes": 38,
+          "tasks": [
+            "Deploy a service from source with gcloud run deploy, then deploy a new revision with no traffic and shift traffic to it gradually.",
+            "Grant a colleague the Cloud Run Invoker role and confirm they can call the service, then remove the grant.",
+            "Create a Cloud Run job, execute it with several tasks and a parallelism setting, and read the execution results."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a Cloud Run service and a Cloud Run job?",
+              "a": "A service serves requests and scales with them, while a job is for work that runs to completion and then stops. Jobs have a task count, a parallelism setting, a task timeout and retries, none of which apply to a request-serving service."
+            },
+            {
+              "q": "Why would you deploy with no traffic and then move traffic across?",
+              "a": "It creates the new revision without exposing it, so you can check it, watch the metrics and then shift a percentage of traffic at a time. If something is wrong, the old revision is still serving and nothing has to be rolled back."
+            },
+            {
+              "q": "How do two Cloud Run services call each other securely?",
+              "a": "The caller sends an identity token for its own service identity, and the receiving service grants the Cloud Run Invoker role to that identity. The call then stays on an authenticated path instead of going out to a public address."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Cloud Run service revisions and traffic",
+              "whatToShow": "The Cloud Run service revisions page showing each revision, its traffic percentage and the service configuration.",
+              "source": "https://cloud.google.com/run/docs"
+            },
+            {
+              "caption": "Cloud Run job execution",
+              "whatToShow": "The Cloud Run job execution page showing the task count, the parallelism setting and the per task results.",
+              "source": "https://cloud.google.com/run/docs/create-jobs"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team has a Python repository and wants Cloud Run to build the container and deploy it in a single command from the command line, without maintaining a separate build pipeline of their own. What should they run?",
+              "options": [
+                "gcloud run deploy with the source flag, so Cloud Build builds the image and the service is deployed",
+                "gcloud run deploy with the image flag, pointing at a repository that a separate build already pushed",
+                "gcloud builds submit with the no-config flag, which compiles the image and publishes the service",
+                "gcloud run jobs deploy, which builds the source and runs it as a one off task"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The source flag on gcloud run deploy makes Cloud Build build the container from the source directory and then deploy the service, which is the shortest path from a repository to a running service. The image flag expects an image that already exists.",
+              "optionReasons": [
+                "Correct: The source flag builds the container with Cloud Build and deploys it as a Cloud Run service in one command.",
+                "Wrong: The image flag deploys an image already in Artifact Registry, so a build is still needed first.",
+                "Wrong: gcloud builds submit produces an image but does not publish a Cloud Run service from it.",
+                "Wrong: A job deployment runs work to completion rather than publishing a service that serves requests."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run)"
+            },
+            {
+              "prompt": "A service must call a private Cloud SQL instance and an internal API inside the corporate VPC, and neither of them is reachable from the public internet. What does the service need in order to reach them?",
+              "options": [
+                "A public IP address on the revision, so the container can reach the internal endpoints directly",
+                "A VPC connector or Direct VPC egress, so the revision has a path into the VPC network",
+                "A load balancer in front of the service, which forwards the container's outbound calls for it",
+                "A second service in the same region, which shares the network path with the first one"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "By default a Cloud Run service has no outbound route into a VPC network, so a VPC connector or Direct VPC egress has to be configured and the vpc-egress flag chooses between them. A public IP or a load balancer opens no path into the network.",
+              "optionReasons": [
+                "Wrong: A public IP on the revision does not reach hosts that are only routable inside the corporate network.",
+                "Correct: A VPC connector or Direct VPC egress gives the revision a route into the VPC network and its private resources.",
+                "Wrong: A load balancer distributes inbound traffic to the service and does not carry its outbound calls.",
+                "Wrong: Two services in the same region share no network path that either of them did not already have."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run networking)"
+            },
+            {
+              "prompt": "An engineer wants a partner application to call a Cloud Run service over HTTPS without the partner holding any Google Cloud credential of its own. What should be configured on the service to allow that?",
+              "options": [
+                "Grant the Cloud Run Invoker role to a service account that the partner authenticates as with a key",
+                "Create an Identity-Aware Proxy in front of the service and give the partner an IAP credential",
+                "Make the service invokable by allUsers, which the allow-unauthenticated flag does on deployment",
+                "Bind the Service Account User role on the service identity to the partner's own user account"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The allow-unauthenticated flag on deployment makes a Cloud Run service invokable by allUsers, so anyone with the URL can call it without a credential. If the service must stay private, the alternative is the Cloud Run Invoker role on a specific identity.",
+              "optionReasons": [
+                "Wrong: That arrangement still requires the partner to hold and manage a Google Cloud credential of its own.",
+                "Wrong: Identity-Aware Proxy authenticates users of an internal application and is not how a partner API is published.",
+                "Correct: The allow-unauthenticated flag makes the service invokable by allUsers, so no partner credential is needed.",
+                "Wrong: The Service Account User role lets a principal act as the identity and does not open the service."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run security)"
+            },
+            {
+              "prompt": "A Cloud Run service reads an API token that must not appear in the container image or in the deployment command line that the team pastes into tickets. How should the value reach the container at run time?",
+              "options": [
+                "Set it with the set-env-vars flag, which passes the value as a plain environment variable at deploy time",
+                "Bake it into the image with a build argument, so that the value is part of the image layers",
+                "Write it to a file in the container at start up, by reading it from a Cloud Storage bucket",
+                "Set it with the set-secrets flag, which mounts a Secret Manager secret as an environment variable"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The set-secrets flag mounts a value held in Secret Manager as an environment variable inside the container, so the secret never appears in the image or on the command line. Plain variables, build arguments and a file from a bucket all expose it.",
+              "optionReasons": [
+                "Wrong: A plain environment variable is visible to anyone who can read the service configuration and the deploy history.",
+                "Wrong: A build argument ends up in the image layers and in the build record, so the value is exposed there.",
+                "Wrong: A file read from Cloud Storage at start up leaves the credential readable in a bucket and in the container.",
+                "Correct: The set-secrets flag mounts a Secret Manager secret as an environment variable in the container."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run secrets)"
+            },
+            {
+              "prompt": "A nightly reconciliation takes twenty minutes per run, and the team does not want it to sit behind an HTTP endpoint waiting for a request to arrive. Which Cloud Run resource fits the work?",
+              "options": [
+                "A Cloud Run job, which runs the task to completion and then stops, with its own timeout and retries",
+                "A Cloud Run service with a minimum instance count of one, so a container is always ready to be called",
+                "A Cloud Run function triggered by a Pub/Sub message, which returns as soon as the message is accepted",
+                "A Cloud Run service with a long request timeout, so the reconciliation can be driven by a call"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A Cloud Run job is the resource for work that runs to completion rather than work that serves requests, and it carries a task count, a parallelism setting, a task timeout and a retry policy. A service or a function is the wrong shape for a batch.",
+              "optionReasons": [
+                "Correct: A Cloud Run job runs the reconciliation to completion and then stops, with its own timeout and retry settings.",
+                "Wrong: A minimum instance count keeps a request-serving container warm, which costs money and does not run a batch.",
+                "Wrong: A Pub/Sub triggered function returns once the message is accepted and does not wait for the batch to finish.",
+                "Wrong: A service with a long timeout still serves requests, and a caller has to stay connected for the whole run."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run jobs)"
+            },
+            {
+              "prompt": "A job processes two thousand records and the team wants at most fifty of them handled at a time, with each record given ten minutes before it is failed. Which settings express that?",
+              "options": [
+                "A task count of fifty, a parallelism setting of two thousand, and a task timeout of ten seconds",
+                "A task count of two thousand, a parallelism setting of fifty, and a task timeout of ten minutes",
+                "A task count of two thousand, a parallelism setting of ten, and a task timeout of fifty minutes",
+                "A task count of fifty, a parallelism setting of fifty, and a task timeout of two thousand minutes"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A job execution has a task count that says how many tasks the run contains, a parallelism setting that says how many run at once, and a task timeout that bounds one task. Two thousand tasks at fifty in parallel with a ten minute timeout is the arrangement.",
+              "optionReasons": [
+                "Wrong: The values are transposed: the task count is the number of records and parallelism is the concurrency.",
+                "Correct: The task count, the parallelism setting and the task timeout map onto the three numbers in the requirement.",
+                "Wrong: A parallelism of ten and a fifty minute timeout do not match the fifty at a time and ten minute requirements.",
+                "Wrong: Fifty tasks with a two thousand minute timeout covers only a fraction of the two thousand records."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run jobs)"
+            },
+            {
+              "prompt": "A team needs to publish a new revision of a service, verify it against real traffic for ten percent of users, and only then promote it to everyone else. Which sequence of commands does that?",
+              "options": [
+                "Deploy normally so the new revision takes all traffic, then move ten percent back to the old one",
+                "Delete the service and redeploy it, so that the traffic split starts from a single revision",
+                "Deploy with no-traffic, then set the traffic split so the new revision serves ten percent",
+                "Update the service configuration, which applies the change to every revision at the same time"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Deploying with the no-traffic flag creates the revision without sending it any requests, and the traffic split is then changed with gcloud run services update-traffic. That is how a gradual rollout is run, and the old revision stays available.",
+              "optionReasons": [
+                "Wrong: Deploying normally sends the new code to every user first, which is the opposite of a gradual rollout.",
+                "Wrong: Deleting the service removes the previous revision, so there is nothing left to roll back to.",
+                "Correct: Deploying with no-traffic creates the revision safely, then the traffic split moves the share you want.",
+                "Wrong: Updating the configuration creates a new revision and leaves the traffic split for you to set separately."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run rollouts)"
+            },
+            {
+              "prompt": "A service is invokable by another service in the same project, and the team wants the call to travel on an authenticated path rather than through the public address. What must be arranged?",
+              "options": [
+                "Give the receiving service the allUsers binding so that the call is not rejected as unauthenticated",
+                "Put both services in the same VPC connector so that the call never leaves the private network",
+                "Add the receiving service URL to the calling service's environment variables as a plain string",
+                "Grant the Cloud Run Invoker role on the receiving service to the calling service identity"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The caller sends an identity token for its own service identity, and the receiving service grants the Cloud Run Invoker role to that identity, which makes the call authenticated. A public binding does the opposite of that.",
+              "optionReasons": [
+                "Wrong: An allUsers binding opens the service to anyone rather than authenticating a specific calling service.",
+                "Wrong: Sharing a VPC connector changes the network path and grants no permission to call the service.",
+                "Wrong: Putting the URL in an environment variable tells the caller where to send the request but does not authorise it.",
+                "Correct: Granting the Cloud Run Invoker role to the calling service identity lets it call the service with a token."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run service-to-service)"
+            },
+            {
+              "prompt": "A service is invokable by another service in the same project, and the team wants the call to travel on an authenticated path rather than through the public address. What must be arranged to make that work?",
+              "options": [
+                "gcloud run services describe, which returns the service configuration and the revisions it has",
+                "gcloud run services list, which prints one line per service in the project with its URL",
+                "gcloud run services delete, which removes the service and the revisions it created",
+                "gcloud run jobs list, which lists the job executions that the service has triggered"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "gcloud run services describe returns the full configuration of a named service, including its revisions and their settings, which is what you read to confirm what is deployed. The list command only summarises, and the other commands do something else.",
+              "optionReasons": [
+                "Correct: gcloud run services describe returns the service configuration and the revisions it contains.",
+                "Wrong: gcloud run services list prints a summary line per service and not the configuration of one service.",
+                "Wrong: gcloud run services delete removes the service rather than reporting on its configuration.",
+                "Wrong: gcloud run jobs list reports job executions and says nothing about the configuration of a service."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run management)"
+            },
+            {
+              "prompt": "A container image starts its own HTTP server on a fixed port, and the service returns a connection refused error on every request. What does the container contract require of the image?",
+              "options": [
+                "The container must listen on port 8080 and ignore the PORT variable that the platform supplies",
+                "The container must listen on the port named by the PORT environment variable unless a port is set",
+                "The container must bind to 0.0.0.0 on any port, and the platform discovers the port it chose",
+                "The container must listen on the same port as the load balancer that fronts the service"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The container contract says the container listens on the port given in the PORT environment variable unless the port flag overrides it, so an image that hard codes a different port never receives traffic. Binding to another address breaks it in the same way.",
+              "optionReasons": [
+                "Wrong: Ignoring the PORT variable breaks the contract, and the platform routes the request to the port it supplied.",
+                "Correct: The container contract requires the container to listen on the port named by the PORT environment variable.",
+                "Wrong: The platform does not discover a port the container chose, it uses the one it provides in the contract.",
+                "Wrong: The load balancer's port is not part of the contract between the platform and the container."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run container contract)"
+            },
+            {
+              "prompt": "A service is called only by another service in the same project, and the team wants the service itself to reject any request that arrives from the public internet. What should the ingress setting be?",
+              "options": [
+                "All, which is the default and accepts traffic from any source including the public internet",
+                "Internal-and-gce-load-balancing, which accepts both internal traffic and public load balancer traffic",
+                "Internal, so that only traffic from inside the VPC network or a load balancer is accepted",
+                "External, which accepts public traffic and forwards it into the service over the internal network"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The internal ingress setting accepts only traffic from inside the VPC network or from a load balancer, so a request from the public internet is rejected by the service. The internal-and-gce-load-balancing setting also admits public traffic.",
+              "optionReasons": [
+                "Wrong: The all setting is the default and accepts traffic from any source, including the public internet.",
+                "Wrong: Internal-and-gce-load-balancing also admits public load balancer traffic, which is wider than this requirement.",
+                "Correct: The internal ingress setting accepts only traffic from inside the network or from a load balancer.",
+                "Wrong: There is no external ingress setting, and forwarding public traffic inside is the opposite of the goal."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run ingress)"
+            },
+            {
+              "prompt": "A file arrives in a Cloud Storage bucket and must trigger a small service that processes the new object as soon as it lands in the bucket. Which Cloud Run mechanism is built for handling that event?",
+              "options": [
+                "A Cloud Run job with a schedule of every minute, which polls the bucket for anything new",
+                "A Cloud Run service with an ingress setting of internal, which is called by the bucket over HTTPS",
+                "A Cloud Run service with a startup probe, which checks the bucket once the instance has started",
+                "A Cloud Run function with a Cloud Storage trigger, which fires when the object event occurs"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A Cloud Run function with a Cloud Storage trigger is the event-driven shape that fits a new object, and the trigger fires when the object event occurs. A scheduled job polls on a timer rather than reacting to the event, and ingress settings do not.",
+              "optionReasons": [
+                "Wrong: A scheduled job polls on a timer, so it is not event driven and it misses the event's timing.",
+                "Wrong: An internal ingress setting restricts who may call the service and does not make the bucket call it.",
+                "Wrong: A startup probe tells the platform when the container has finished starting and has no effect on events.",
+                "Correct: A Cloud Run function with a Cloud Storage trigger fires when the new object event happens in the bucket."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run functions)"
+            },
+            {
+              "prompt": "A nightly report must be triggered at two in the morning without keeping a server running, and the report itself is computed by a Cloud Run service. What should be used to trigger it?",
+              "options": [
+                "A Cloud Scheduler job whose target is the Cloud Run service URL, with the service left private",
+                "A Pub/Sub push subscription whose push endpoint is the Cloud Run service URL",
+                "A Cloud Run function triggered by a Cloud Storage event on a bucket written every night",
+                "A Cloud Run job that is deployed on a schedule and holds the reporting logic itself"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Cloud Scheduler invokes a target on a schedule, and the target can be a Cloud Run service URL, which is how a nightly batch is triggered without a server. If the service is left private, the scheduler job needs an identity with the Cloud Run Invoker role.",
+              "optionReasons": [
+                "Correct: A Cloud Scheduler job invokes the Cloud Run service URL on a timetable and the service can stay private.",
+                "Wrong: A push subscription delivers messages as they are published, not on a fixed nightly schedule.",
+                "Wrong: A Cloud Storage trigger reacts to an object change and says nothing about a two in the morning schedule.",
+                "Wrong: A scheduled job runs the job's own logic, so it does not trigger a separate reporting service to do the work."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Scheduler and Cloud Run)"
+            },
+            {
+              "prompt": "A service has to read a configuration value that changes without a redeploy, and the team wants the value to come from Secret Manager rather than the deployment command. How should it be wired?",
+              "options": [
+                "Store the value in an environment variable in the container image so that it is present on every start",
+                "Reference the secret in the deployment so the platform injects it as an environment variable at start up",
+                "Read the value from a Cloud Storage bucket at request time and cache it inside the service",
+                "Grant the service identity the Secret Manager Secret Accessor role and have the code fetch it"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Referencing the secret in the deployment makes the platform inject the current value as an environment variable when the revision starts, so a new value takes effect on the next revision. Fetching the value in code suits a value that must change at run time.",
+              "optionReasons": [
+                "Wrong: A value baked into the image is fixed at build time and changing it means rebuilding and redeploying the image.",
+                "Correct: Referencing the secret at deploy time injects the current value into the container as an environment variable.",
+                "Wrong: Reading from a bucket at request time adds a dependency on a bucket and a cache inside the service.",
+                "Wrong: Fetching in code with the Secret Accessor role is a valid pattern, but it is not the wiring described."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run secrets)"
+            },
+            {
+              "prompt": "A deployment must be reproducible and auditable, so the team wants the exact image that was reviewed to be the image that runs, and not a moving tag. What should they deploy to achieve that?",
+              "options": [
+                "The image by its latest tag, so that a redeploy always picks up the most recent build",
+                "The image by its branch tag, so that the revision label matches the source branch name",
+                "The image by digest, so the deployment is pinned to the exact content that was reviewed",
+                "The image by its build identifier tag, which is regenerated whenever the build runs again"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Deploying the image by digest pins the revision to the exact content that was reviewed, so a later rebuild cannot change what runs. A tag is a moving pointer, and pinning to it means the artefact under test and the artefact in production can drift apart.",
+              "optionReasons": [
+                "Wrong: A latest tag is a moving pointer, so the artefact in production can differ from the one that was reviewed.",
+                "Wrong: A branch tag names a source branch rather than a fixed piece of image content that was reviewed.",
+                "Correct: Deploying by digest pins the revision to the exact image content that was reviewed and tested.",
+                "Wrong: A build identifier tag is regenerated on the next build, so it does not pin the content either."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run deployments)"
+            },
+            {
+              "prompt": "A service takes forty seconds to become ready, and the platform keeps sending requests to it before it can answer them. What does the guide suggest the team should configure for this?",
+              "options": [
+                "A request timeout of forty seconds, so that the platform waits longer for the first response",
+                "A minimum instance count of two, so that a second instance answers while the first one starts",
+                "A concurrency setting of one, so that the instance is not asked to handle more than it can",
+                "A startup probe, so traffic is only sent once the container reports that it has finished starting"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A startup probe tells the platform when the container has finished starting, so that traffic is not sent to an instance that is still warming up and a slow start is not treated as a failure. The other settings change behaviour without signalling readiness.",
+              "optionReasons": [
+                "Wrong: A request timeout bounds how long a request may run and does not stop the platform sending requests early.",
+                "Wrong: A second instance still has to start up, so it does not fix the first request reaching an unready instance.",
+                "Wrong: A concurrency of one limits requests per instance and says nothing about whether the container is ready.",
+                "Correct: A startup probe tells the platform when the container is ready so that traffic is not sent too early."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run health checks)"
+            },
+            {
+              "prompt": "A team is moving a service that needs the second generation runtime features, such as CPU boost and parallel requests per instance. Which deployment setting expresses that choice to the platform?",
+              "options": [
+                "The execution environment setting, which chooses between the first and second generation runtimes",
+                "The ingress setting, which decides whether traffic comes from inside the network or from the internet",
+                "The service identity setting, which decides which IAM identity the revision runs as",
+                "The billing setting, which decides whether the instance is billed while it is idle"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The execution environment setting chooses between the first generation and second generation runtimes, and the second generation runtime supports CPU boost and parallel requests per instance. The other settings govern reachability, identity and billing.",
+              "optionReasons": [
+                "Correct: The execution environment setting selects the first or second generation runtime and its available features.",
+                "Wrong: The ingress setting controls which traffic reaches the service and has no bearing on the runtime generation.",
+                "Wrong: The service identity setting picks the IAM identity the revision runs as and not the runtime version.",
+                "Wrong: The billing setting changes how an idle instance is charged and does not select a runtime generation."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run execution environment)"
+            },
+            {
+              "prompt": "A company runs its own API in front of a Cloud Run service and wants the API to enforce quotas, attach API keys and report on usage. Which Google Cloud product does that job for them?",
+              "options": [
+                "Cloud API Gateway, which validates requests against an OpenAPI definition and issues API keys",
+                "Apigee, which manages the API proxy and applies the rate limiting, key and observability policies",
+                "Cloud Armor, which filters requests at the edge of a global external load balancer",
+                "Identity Platform, which manages end-user sign-in and multi-factor authentication for the service"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The guide names Apigee as the place for application rate limiting, authentication and observability in front of an API, and Apigee manages API proxies with policies such as Quota and Spike Arrest. Cloud API Gateway is the lighter managed option.",
+              "optionReasons": [
+                "Wrong: Cloud API Gateway does validation, quotas and keys too, but it is a lighter product than proxy management.",
+                "Correct: Apigee manages the API proxy and applies the rate limiting, key and observability policies the team needs.",
+                "Wrong: Cloud Armor filters traffic at a load balancer edge and does not issue API keys or report API usage.",
+                "Wrong: Identity Platform handles end-user sign-in and second factors rather than partner API traffic management."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Apigee)"
+            },
+            {
+              "prompt": "A team wants a Pub/Sub subscription to deliver messages straight to a Cloud Run service over HTTPS, and the service must reject any caller that is not the subscription. What should the subscription and the service have?",
+              "options": [
+                "A pull subscription with the service URL as its endpoint, and the Editor role granted to the project",
+                "A push subscription with the service URL as its endpoint, and the allUsers binding on the service",
+                "A push subscription with the service URL as its endpoint, and the Cloud Run Invoker role granted to the subscription identity",
+                "A pull subscription with the service URL as its endpoint, and a secret URL query parameter for authentication"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A push subscription delivers each message to the service URL as an HTTPS request, and the service authorises the caller by granting the Cloud Run Invoker role to the subscription's identity. A pull subscription is polled by the subscriber instead.",
+              "optionReasons": [
+                "Wrong: A pull subscription is read by the subscriber and does not deliver anything to a service URL.",
+                "Wrong: An allUsers binding opens the service to any caller rather than authorising the subscription alone.",
+                "Correct: A push subscription posts to the service URL, and the Invoker role on the subscription identity authorises it.",
+                "Wrong: A shared secret in a query parameter is not an IAM authorisation and it travels in the request path."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run triggers)"
+            },
+            {
+              "prompt": "A team wants to keep a report service private and still have Cloud Scheduler start it at a set time each night without anyone being logged in. What does the scheduler job need in order to do that?",
+              "options": [
+                "A URL that ends in a long random string, so that only the scheduler can guess the service address",
+                "A service account key file stored in the scheduler job configuration, so that it can sign the request",
+                "An allUsers binding on the service, so that the scheduler does not need an identity of its own",
+                "An IAM identity that holds the Cloud Run Invoker role on the service, so the scheduled call is authorised"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A Cloud Scheduler job invokes its target under an identity, and that identity needs the Cloud Run Invoker role on the service so the call is authorised against the private service. An obscure URL, a stored key file and a public binding are all weaker.",
+              "optionReasons": [
+                "Wrong: A long random URL is obscurity rather than authorisation and is not how the service is protected.",
+                "Wrong: Storing a service account key in the scheduler configuration is the long lived credential pattern to avoid.",
+                "Wrong: An allUsers binding makes the service public, which is the opposite of keeping the report service private.",
+                "Correct: The scheduler job's identity needs the Cloud Run Invoker role so the private service accepts the call."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Scheduler and Cloud Run)"
+            },
+            {
+              "prompt": "A developer has a container image in Artifact Registry and wants to deploy it to Cloud Run in a chosen region under a specific identity. Which command expresses all three of those choices?",
+              "options": [
+                "gcloud run deploy with the image, region and service-account flags set to the image, the region and the identity",
+                "gcloud run deploy with the source flag, since the region and the identity are then read from the source",
+                "gcloud run services update, which changes the region and the identity of a service that is already running",
+                "gcloud container images deploy, which pushes the image and then publishes a Cloud Run service for it"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "gcloud run deploy takes the image flag for the container image, the region flag for where the service runs and the service-account flag for the identity the revision runs as. The source flag builds from code, and a service cannot be moved between regions.",
+              "optionReasons": [
+                "Correct: The image, region and service-account flags on gcloud run deploy express the image, location and identity.",
+                "Wrong: The source flag builds from code and does not set the region or the service identity for you.",
+                "Wrong: A service cannot be moved between regions by an update, and the identity is set at deploy time.",
+                "Wrong: There is no gcloud container images deploy command that publishes a Cloud Run service for you."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run deployment commands)"
+            },
+            {
+              "prompt": "A team has built a new version of a service and wants to check the first revision against the second before promoting it, and one revision must receive all the traffic while the other receives none. What does that split require?",
+              "options": [
+                "Two separate Cloud Run services, so that each revision lives in a different service",
+                "The traffic split on the service, which assigns a percentage of requests to each revision",
+                "A tag on the new revision, which is what decides which revision receives the requests",
+                "A minimum instance count on the new revision, which reserves its capacity while it is being checked"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The traffic split on a service assigns a percentage of requests to each of its revisions, and the sum across the revisions is what every request sees. Tags address a revision directly, and instance counts control capacity rather than routing.",
+              "optionReasons": [
+                "Wrong: Two separate services are two different endpoints and are not a way to compare two revisions of one service.",
+                "Correct: The traffic split assigns the share of requests that each revision of the service receives.",
+                "Wrong: A tag addresses a revision for direct invocation and does not decide the share of ordinary traffic.",
+                "Wrong: A minimum instance count reserves capacity for a revision and has no effect on where requests are routed."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run traffic management)"
+            },
+            {
+              "prompt": "A service must write to a Cloud Storage bucket that lives in another project, and the platform team wants the service to hold no permissions of its own beyond that. What should the service identity be given?",
+              "options": [
+                "The Editor role on the destination project, so that the service can create the bucket if it needs to",
+                "The Storage Object Viewer role on the destination project, so that the service can read and write",
+                "A role on the destination bucket that covers object creation, granted to the service identity alone",
+                "No role at all, because a Cloud Run service reaches Cloud Storage through the project it is deployed in"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The service identity is what the platform authorises, so granting it a role on the destination bucket that covers object creation gives it exactly what it needs. A service in one project gains no automatic access to resources in another project.",
+              "optionReasons": [
+                "Wrong: The Editor role on the destination project is far broader than the single write the service needs.",
+                "Wrong: The Viewer role only reads, so it would not let the service write the objects it must create.",
+                "Correct: A narrow role on the destination bucket granted to the service identity applies least privilege.",
+                "Wrong: A service in one project gains no automatic access to resources in another project without an explicit grant."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run service identity)"
+            },
+            {
+              "prompt": "A team wants a Cloud Run job to be triggered by a bucket object change rather than by a schedule, and the job must run once for each event that arrives. What should they use to wire that up?",
+              "options": [
+                "A Cloud Scheduler job with a one minute schedule, polling the bucket for objects to process",
+                "A Pub/Sub push subscription pointing at the job's execute endpoint, with a token in the path",
+                "A Cloud Run function with a Cloud Storage trigger that then calls the job execute endpoint",
+                "An Eventarc trigger with a Cloud Storage source, targeting the Cloud Run job as the destination"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Eventarc routes CloudEvents to a destination, and a Cloud Run job can be that destination, so a bucket change starts one execution of the job. A scheduler polls on a timer, and a push subscription delivers messages rather than storage events.",
+              "optionReasons": [
+                "Wrong: A one minute scheduler polls on a timer, so it neither reacts to the event nor guarantees one run per event.",
+                "Wrong: A push subscription delivers Pub/Sub messages and has no awareness of Cloud Storage object events.",
+                "Wrong: A function that forwards to the job adds an extra hop and a failure point that the Eventarc trigger avoids.",
+                "Correct: An Eventarc trigger with a Cloud Storage source delivers the bucket event to the job as its destination."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Eventarc and Cloud Run jobs)"
+            },
+            {
+              "prompt": "A reviewer asks how the team would confirm that the container in production is the same artefact that passed the security scan. Which feature of a Cloud Run deployment answers that?",
+              "options": [
+                "The image digest recorded on the revision, which identifies the exact container content that is running",
+                "The image tag on the revision, which names the build that produced the container in the registry",
+                "The service creation timestamp, which shows when the revision was first deployed to the project",
+                "The region on the revision, which indicates where the container that was scanned is running"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The digest on a revision identifies the exact container content that is running, so it can be compared with the digest recorded against the scanned image. A tag is a moving pointer, and a timestamp or a region says nothing about the content itself.",
+              "optionReasons": [
+                "Correct: The image digest pins the exact content of the container running in that revision of the service.",
+                "Wrong: An image tag is a name that can be repointed at different content, so it does not prove identity.",
+                "Wrong: The creation timestamp records when the revision was deployed and says nothing about its content.",
+                "Wrong: The region tells you where the revision runs and gives no evidence about which artefact is running."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cloud Run revisions)"
+            },
+            {
+              "prompt": "A team wants a service to expose an API to a partner and to record which partner called which endpoint, and the partner authenticates with a key. What should the team put in front of the service?",
+              "options": [
+                "A Cloud Storage bucket with a bucket lock, which records the request history for later audit",
+                "An Apigee API proxy, which applies the key check, the rate limit and the usage reporting",
+                "A Cloud Scheduler job, which calls each partner endpoint on a timetable to collect the records",
+                "A Cloud Logging bucket that keeps the access logs, which the partner then queries for usage"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Apigee is the API management layer the guide names for rate limiting, authentication and observability, and it records the usage of the API it fronts. The other options are storage, scheduling and log retention, and none authenticates a key.",
+              "optionReasons": [
+                "Wrong: A bucket lock controls how long objects are kept and takes no part in authenticating an API caller.",
+                "Correct: An Apigee API proxy checks the key, applies the rate limit and reports the usage of the API.",
+                "Wrong: Cloud Scheduler calls targets on a schedule and it does not sit on the request path of a partner API.",
+                "Wrong: A log bucket retains access logs after the fact and cannot authenticate the key on an incoming request."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Apigee and API management)"
+            }
+          ],
+          "source_key": "d3s1"
+        },
+        {
+          "title": "3.2 Deploying containers to GKE",
+          "overview": "Create Standard and Autopilot clusters, deploy workloads, implement Kubernetes health checks, and scale with the Horizontal Pod Autoscaler.",
+          "content": "## In one line\nA GKE deployment comes down to four decisions: which cluster mode to use, which health checks the container must pass, how the workload is scaled, and how the pods reach the network.\n\n## Everything you need to know, in order\n1. You create a Standard cluster with gcloud container clusters create, and you choose the location with the region or zone flag, the machine type with the machine-type flag and the node count with the num-nodes flag.\n2. A regional cluster spreads its control plane and its nodes across zones in one region, which is what makes it survive the loss of a single zone. A zonal cluster keeps everything in one zone.\n3. A release channel tells GKE which Kubernetes version to install and how quickly to move it. The Rapid channel gets new versions first, the Regular channel is the balanced default, and the Stable channel moves only on well tested versions.\n4. An Autopilot cluster is created with gcloud container clusters create-auto, and GKE manages the nodes, the upgrades and the autoscaling. The team never creates or sizes a node pool.\n5. In Autopilot you request resources in the Pod specification. Autopilot applies default values to Pods that do not specify requests, and it enforces minimum and maximum requests based on the compute class, modifying the workload configuration when a request falls outside the allowed range.\n6. Autopilot charges for the resources the Pods request rather than for the nodes behind them, and it bills a per-node minimum request for a node whose billable Pods fall below the minimum that applies to a single Pod.\n7. Autopilot allows DaemonSets, and it has its own default and minimum resource request values for DaemonSet containers. Workloads that need a privileged Pod or a host port have to be allow-listed.\n8. After a cluster exists, gcloud container clusters get-credentials writes the cluster's access details into the local kubectl configuration so that kubectl can talk to it.\n9. You deploy a workload by applying its manifest with kubectl apply, and a Deployment gives you a rolling update with a declarative replica count. A StatefulSet gives each Pod a stable identity and its own storage.\n10. Kubernetes health checks come in three kinds. A liveness probe restarts a container that has stopped responding, a readiness probe takes a Pod out of the Service endpoints while it is not ready, and a startup probe holds back the other two until the container has finished starting.\n11. The startup probe is what you use for a slow starting container. While the startup probe has not succeeded, the liveness and readiness probes do not run, so a slow start is not mistaken for a failure.\n12. The Horizontal Pod Autoscaler scales the replica count of a workload from a metrics API. In the autoscaling/v2 form it takes a minimum and a maximum replica count, a target for the chosen metric, and an optional behaviour block.\n13. The behaviour block holds separate scale up and scale down policies. In GKE the scaleDown stabilization window defaults to 300 seconds, which is five minutes of no demand before the replica count is reduced, and that keeps a workload from flapping.\n14. A minimum replica count of zero lets a workload scale all the way down to nothing, so that no Pod is running and no cost is incurred while there is no demand.\n15. The autoscaler can use custom metrics and external metrics as well as the built in CPU and memory metrics. Custom metrics come from metrics the platform exposes through Cloud Monitoring, and external metrics come from a source outside the cluster.\n16. The cluster autoscaler is a separate thing from the Horizontal Pod Autoscaler. The Horizontal Pod Autoscaler changes the replica count of a workload, while the cluster autoscaler adds and removes nodes so that the requested Pods fit.\n17. A GKE cluster can be VPC native, so that Pods get addresses from the VPC network rather than from an overlay range. In that mode, Pods reach the internet through Cloud NAT and reach Google Cloud services through the VPC.\n18. A NetworkPolicy restricts which Pods may talk to each other, and a private cluster keeps the nodes without public addresses, which is a further step in the same direction.\n19. GKE observability collects the platform's own metrics, and a cluster can also write its metrics to Cloud Monitoring and its logs to Cloud Logging, with managed Prometheus and managed OpenTelemetry options for the workload's own telemetry.\n\n## Exam relevance\nThis lesson covers Section 3.2 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Autopilot cluster** - A GKE cluster where Google manages the nodes, the upgrades and the autoscaling, and where the team requests resources per Pod.\n2. **Release channel** - The setting that decides which Kubernetes versions GKE installs and how quickly it moves between them.\n3. **Startup probe** - The health check that holds back the liveness and readiness probes until the container has finished starting.\n4. **Horizontal Pod Autoscaler** - The controller that changes a workload's replica count from a metrics API, with a minimum and a maximum replica count.\n5. **Cluster autoscaler** - The component that adds and removes nodes so the Pods a workload requests can be scheduled.",
+          "doc_url": "https://cloud.google.com/kubernetes-engine/docs",
+          "doc_label": "Google Kubernetes Engine documentation",
+          "est_minutes": 38,
+          "tasks": [
+            "Create a regional Standard cluster with a release channel and get kubectl access to it with gcloud container clusters get-credentials.",
+            "Deploy a sample workload with kubectl apply and add a startup probe so a slow start is not treated as a failure.",
+            "Configure a Horizontal Pod Autoscaler with a minimum of one and a maximum of ten replicas and watch it react to load."
+          ],
+          "interview": [
+            {
+              "q": "When should a team choose Autopilot rather than a Standard cluster?",
+              "a": "Choose Autopilot when the team wants to stop managing node pools, upgrades and node sizing. Stay on Standard when you need node-level control, custom machine types, privileged workloads or a specific node configuration that Autopilot does not allow."
+            },
+            {
+              "q": "What is the difference between a startup probe and a readiness probe?",
+              "a": "A startup probe gates the other two while a slow container is booting, so a long start is not read as a failure. A readiness probe decides whether the Pod should receive traffic right now, and it keeps running for the life of the Pod."
+            },
+            {
+              "q": "What does the cluster autoscaler do that the Horizontal Pod Autoscaler does not?",
+              "a": "The Horizontal Pod Autoscaler changes the replica count of a workload from a metrics API. The cluster autoscaler changes the number of nodes so that the Pods those workloads request can actually be scheduled."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "GKE cluster details",
+              "whatToShow": "The GKE cluster details page showing the cluster mode, the location, the release channel and the node pools.",
+              "source": "https://cloud.google.com/kubernetes-engine/docs"
+            },
+            {
+              "caption": "Horizontal Pod Autoscaler in a manifest",
+              "whatToShow": "A horizontal pod autoscaler manifest with the autoscaling/v2 apiVersion, the minimum and maximum replica counts and the behaviour block.",
+              "source": "https://cloud.google.com/kubernetes-engine/docs/concepts/horizontalpodautoscaler"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team wants its GKE cluster to survive the loss of a single zone without changing anything about how the workloads are described. What should they choose when they create the cluster to get that behaviour?",
+              "options": [
+                "A regional cluster, which spreads the control plane and the nodes across the zones of one region",
+                "A zonal cluster with three nodes, so that the spare nodes cover the loss of the failed zone",
+                "An Autopilot cluster, which places the nodes in several zones automatically for every workload",
+                "A private cluster with a regional network endpoint group in front of the service"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A regional cluster spreads the control plane and the nodes across the zones of one region, so the loss of one zone does not take the cluster down. A zonal cluster keeps everything in a single zone, and Autopilot still runs in the location you chose.",
+              "optionReasons": [
+                "Correct: A regional cluster spreads the control plane and the nodes across the zones of one region for zone resilience.",
+                "Wrong: Three nodes in one zonal cluster are all in the same zone and are all lost together when that zone fails.",
+                "Wrong: Autopilot manages the nodes for you, and it does not change the cluster location you chose.",
+                "Wrong: A private cluster removes the public addresses from the nodes, it does not spread the cluster over zones."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE clusters)"
+            },
+            {
+              "prompt": "A team wants to test a new Kubernetes version in production first, and they need the new features before the cautious teams have upgraded. Which release channel should the cluster use to get them?",
+              "options": [
+                "The Regular channel, which balances new features with a slower and steadier upgrade path",
+                "The Rapid channel, which receives new Kubernetes versions ahead of the other channels",
+                "The Stable channel, which only moves to versions that have been tested for a long time",
+                "The default channel, which follows whichever version the cluster was created with"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A release channel decides which Kubernetes version GKE installs and how quickly it moves. The Rapid channel gets new versions first, the Regular channel is the balanced default, and the Stable channel moves only on well tested versions.",
+              "optionReasons": [
+                "Wrong: The Regular channel is the balanced default, and it moves more slowly than the Rapid channel does.",
+                "Correct: The Rapid channel delivers new Kubernetes versions first, which suits a team that wants early access.",
+                "Wrong: The Stable channel is the most conservative of the three and holds back from new versions.",
+                "Wrong: The channel setting is explicit, and there is no separate default channel that ignores the choice."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE release channels)"
+            },
+            {
+              "prompt": "A team no longer wants to size node pools, patch nodes or plan upgrades, and it is happy to request resources per Pod instead of per machine. Which cluster type fits that operating model for them?",
+              "options": [
+                "A Standard cluster with a node auto provisioning policy, so nodes are added on demand by GKE",
+                "A Standard cluster with a horizontal pod autoscaler, so that the replica count follows the load",
+                "An Autopilot cluster, where GKE manages the nodes, the upgrades and the autoscaling for the team",
+                "A private Standard cluster, where the nodes have no public addresses and GKE still manages them"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "An Autopilot cluster is created with gcloud container clusters create-auto, and GKE manages the nodes, the upgrades and the autoscaling while the team requests resources per Pod. The other options still leave the team owning the node configuration.",
+              "optionReasons": [
+                "Wrong: Node auto provisioning still leaves the team owning the node pool configuration and the machine types.",
+                "Wrong: A horizontal pod autoscaler changes the replica count of a workload and says nothing about who manages the nodes.",
+                "Correct: Autopilot is the cluster mode where GKE manages the nodes and the team requests resources per Pod.",
+                "Wrong: A private Standard cluster hides the node addresses but the team still manages the node pools and upgrades."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE Autopilot)"
+            },
+            {
+              "prompt": "A Pod in an Autopilot cluster asks for fifty megabytes of memory, and the platform applies a default because the request is below the allowed minimum. What does Autopilot do about that request?",
+              "options": [
+                "It rejects the Pod and the workload fails to schedule until the request is corrected by the team",
+                "It places the Pod on a node with a smaller machine type so that the request can be met as written",
+                "It bills the team for the difference and leaves the workload configuration exactly as it was written",
+                "It modifies the workload configuration so the request falls within the allowed range for the compute class"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Autopilot applies default values to Pods that do not specify requests, and it enforces minimum and maximum requests based on the compute class, modifying the configuration when a request falls outside the range.",
+              "optionReasons": [
+                "Wrong: Autopilot adjusts the configuration rather than rejecting a Pod whose request is simply below the minimum.",
+                "Wrong: Autopilot chooses the hardware, so it does not hunt for a node that fits the request as it was written.",
+                "Wrong: Autopilot changes the configuration itself, and the per-node minimum charge is a separate billing rule.",
+                "Correct: Autopilot enforces the minimum and maximum requests for the compute class and adjusts the configuration."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE Autopilot resource requests)"
+            },
+            {
+              "prompt": "A team moves to Autopilot and wants to know what it will be charged for each month, since the cost model differs from a Standard cluster. What does the Autopilot billing model bill for exactly?",
+              "options": [
+                "The resources the Pods request, plus a per-node minimum request for nodes whose Pods fall below it",
+                "The nodes that GKE provisions, charged at the same rate as a Standard cluster node of that type",
+                "The number of Pods scheduled in the cluster, with a fixed rate applied to each running Pod",
+                "The memory and disk of the cluster as a whole, billed on the total capacity reserved for the region"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Autopilot charges for the resources the Pods request rather than for the nodes behind them, and it adds a charge for the per-node minimum request on a node whose billable Pods fall below the minimum for a single Pod.",
+              "optionReasons": [
+                "Correct: Autopilot bills the Pod requests and adds a per-node minimum request charge where it applies.",
+                "Wrong: Node based pricing is the Standard cluster model and it is exactly what Autopilot replaces.",
+                "Wrong: A flat rate per Pod ignores the CPU and memory that the Pod actually asks the cluster to give it.",
+                "Wrong: Autopilot does not bill reserved cluster capacity, it bills the resources the running Pods request."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE Autopilot billing)"
+            },
+            {
+              "prompt": "A container takes ninety seconds to become ready, and the liveness probe is failing during that time, so the platform keeps restarting the Pod over and over. What should the manifest add?",
+              "options": [
+                "A longer failure threshold on the liveness probe, so it tolerates the slow start before it acts",
+                "A startup probe, which holds back the liveness and readiness probes until the container has started",
+                "A readiness probe with a longer period, so that the Pod stays out of the Service endpoints while it starts",
+                "An initial delay on the liveness probe, so that the container is left alone for a fixed period first"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A startup probe gates the other two probes: while the startup probe has not succeeded, the liveness and readiness probes do not run, so a slow start is not read as a failure. Adjusting the liveness probe instead only guesses at how long the start will take.",
+              "optionReasons": [
+                "Wrong: A larger failure threshold on the liveness probe still lets it fire before the container is ready.",
+                "Correct: A startup probe holds back the liveness and readiness probes until the container has finished starting.",
+                "Wrong: A readiness probe controls traffic routing and does not stop the liveness probe from restarting the Pod.",
+                "Wrong: A fixed initial delay assumes a start time in advance and does not adapt when the container is ready."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE health checks)"
+            },
+            {
+              "prompt": "A developer has just created a GKE cluster and the kubectl command cannot reach it with a connection error. Which command gives the local kubectl configuration the details it needs to connect properly?",
+              "options": [
+                "gcloud container clusters describe, which prints the cluster endpoint that can be copied by hand",
+                "gcloud container clusters update, which refreshes the credentials of the cluster's control plane",
+                "gcloud container clusters get-credentials, which writes the cluster access details into the kubectl configuration",
+                "gcloud auth application-default login, which authenticates the developer against the cluster's API"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "gcloud container clusters get-credentials writes the cluster's access details into the local kubectl configuration, which is what allows kubectl to talk to it. The describe command only prints information, and an update does not configure kubectl.",
+              "optionReasons": [
+                "Wrong: The describe command prints the cluster details but it does not configure kubectl to use them.",
+                "Wrong: Updating a cluster changes its configuration and it does not set up local access to the cluster.",
+                "Correct: The get-credentials command writes the cluster access details into the local kubectl configuration.",
+                "Wrong: Signing in with application default credentials does not tell kubectl where the cluster is."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE cluster access)"
+            },
+            {
+              "prompt": "A workload must be scaled between one and ten replicas as the queue depth changes, and the team wants a five minute pause before the replica count is reduced. What should the manifest contain?",
+              "options": [
+                "An autoscaling/v1 Horizontal Pod Autoscaler with the target CPU utilisation and the minimum replicas",
+                "A cluster autoscaler with a minimum node count of one and a maximum node count of ten",
+                "A PodDisruptionBudget with a minimum available count of one and a maximum of ten",
+                "An autoscaling/v2 Horizontal Pod Autoscaler with the minimum and maximum replicas and a scaleDown policy"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The autoscaling/v2 form of the Horizontal Pod Autoscaler takes a minimum and a maximum replica count and an optional behaviour block with separate scale up and scale down policies. In GKE the scaleDown stabilization window defaults to 300 seconds.",
+              "optionReasons": [
+                "Wrong: The autoscaling/v1 form has no behaviour block, so it cannot express the five minute pause before scaling down.",
+                "Wrong: The cluster autoscaler changes the number of nodes rather than the replica count of the workload.",
+                "Wrong: A PodDisruptionBudget controls voluntary disruptions during node maintenance, not the replica count.",
+                "Correct: The autoscaling/v2 form carries the minimum, the maximum and the behaviour block for scale down."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Horizontal Pod Autoscaler)"
+            },
+            {
+              "prompt": "A workload scales to ten replicas during the day and back to none at night, and the team wants no Pod running and no cost at all when the queue is empty. Which setting makes that possible?",
+              "options": [
+                "A minimum replica count of zero on the Horizontal Pod Autoscaler, so the workload can scale to nothing",
+                "A scale down stabilization window of zero, so the replica count falls the moment the metric drops",
+                "A cluster autoscaler with a minimum node count of zero, so that the nodes are removed as well",
+                "A maximum replica count of ten, so that the workload is capped rather than scaled to nothing"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A minimum replica count of zero on the Horizontal Pod Autoscaler lets a workload scale all the way down to nothing, so no Pod is running and no cost is incurred while there is no demand. The other two settings do not scale to zero.",
+              "optionReasons": [
+                "Correct: A minimum replica count of zero lets the workload scale all the way down until no Pod is running.",
+                "Wrong: The stabilization window controls how quickly a scale down happens, it does not set the floor at zero.",
+                "Wrong: The cluster autoscaler keeps a node while it still runs Pods, so it does not remove empty nodes at night.",
+                "Wrong: The maximum replica count is the ceiling on the workload and has no effect on the minimum."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Horizontal Pod Autoscaler)"
+            },
+            {
+              "prompt": "A workload must scale on the depth of a message queue rather than on CPU, and the queue depth is published as a custom metric through Cloud Monitoring. What should the autoscaler be given to use?",
+              "options": [
+                "The built in CPU utilisation metric, because the autoscaler maps queue depth onto CPU usage for you",
+                "A custom metric from Cloud Monitoring, with the target value and the metric identifier in the Horizontal Pod Autoscaler",
+                "An external metric, because anything that comes from outside the Pod is treated as external by definition",
+                "A node label, which the autoscaler reads to decide how many replicas of the workload to run"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The autoscaler can use custom metrics, and custom metrics are the ones the platform exposes through Cloud Monitoring, such as a queue depth published there. External metrics come from outside the cluster, and there is no mapping from a queue depth onto CPU.",
+              "optionReasons": [
+                "Wrong: The autoscaler does not translate a queue depth into CPU utilisation, it only uses the metrics you give it.",
+                "Correct: A custom metric published through Cloud Monitoring can drive the replica count with its own target value.",
+                "Wrong: A metric published through Cloud Monitoring in this project is a custom metric, not an external one.",
+                "Wrong: Node labels influence scheduling and placement rather than the replica count the autoscaler chooses."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Custom and external metrics)"
+            },
+            {
+              "prompt": "Pods are pending because the cluster has no node with room for them, and the workload's own replica count is already correct. Which component has to act for those Pods to be scheduled on the cluster?",
+              "options": [
+                "The Horizontal Pod Autoscaler, which raises the replica count until the Pods have somewhere to run",
+                "The scheduler in the control plane, which creates the missing node and adds it to the node pool",
+                "The cluster autoscaler, which adds a node so that the requested Pods fit onto the cluster",
+                "The node auto repair feature, which replaces a node that has no Pods scheduled onto it"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The cluster autoscaler adds and removes nodes so that the Pods a workload requests can be scheduled, and it is the component that acts when the cluster has no room. The pod autoscaler changes the replica count, which is already correct here.",
+              "optionReasons": [
+                "Wrong: The Horizontal Pod Autoscaler changes the replica count, and here the replica count is already what it should be.",
+                "Wrong: The scheduler places Pods on the nodes that exist and it never creates new nodes for them.",
+                "Correct: The cluster autoscaler adds nodes so the requested Pods fit, which is what unblocks a pending workload.",
+                "Wrong: Node auto repair replaces unhealthy nodes and it does not add capacity for pending Pods."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Cluster autoscaler)"
+            },
+            {
+              "prompt": "A team has moved its cluster to a VPC native configuration and its Pods can no longer reach an internal service that the nodes used to reach. What should the team check first to explain it?",
+              "options": [
+                "Whether the Pods have a public IP address, since a VPC native cluster removes the overlay range",
+                "Whether the node pool has been upgraded to a newer machine type after the networking change",
+                "Whether the cluster release channel still allows the old overlay configuration to be used",
+                "Whether the Pod network is connected to the VPC network, since VPC native Pods use VPC addresses"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "In a VPC native cluster the Pods get their addresses from the VPC network rather than from an overlay range, and they reach the internet through Cloud NAT and Google Cloud services through the VPC. A routing gap explains the symptom.",
+              "optionReasons": [
+                "Wrong: A VPC native cluster gives Pods VPC addresses and it does not solve routing by adding public addresses.",
+                "Wrong: The machine type of the node pool has no bearing on how a Pod reaches an internal service.",
+                "Wrong: The release channel governs Kubernetes versions and it does not restore the previous overlay networking.",
+                "Correct: VPC native Pods use VPC addresses, so the Pod network must be connected to the VPC for routing to work."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE networking)"
+            },
+            {
+              "prompt": "A team must make sure that only the payments namespace may reach the database pods, and the cluster runs the standard networking add-on. What should they write to express that rule to the cluster?",
+              "options": [
+                "A NetworkPolicy in the payments namespace that selects the database pods and allows the allowed sources",
+                "An IAM binding that grants the payments service account the role that reads the database pods",
+                "A firewall rule in the VPC network that drops traffic to the port the database pods listen on",
+                "A PodSecurityPolicy that restricts which images the payments namespace is allowed to run"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A NetworkPolicy restricts which Pods may talk to each other inside the cluster, and a policy that selects the database pods and allows the permitted sources expresses the requirement. IAM governs API calls.",
+              "optionReasons": [
+                "Correct: A NetworkPolicy selecting the database pods and allowing the permitted sources restricts the pod traffic.",
+                "Wrong: IAM grants permission on Google Cloud APIs and has no effect on traffic between Pods in the cluster.",
+                "Wrong: A VPC firewall rule sees addresses and ports, not which namespace in the cluster the traffic came from.",
+                "Wrong: A Pod security policy restricts what a Pod may do, it does not control which Pods may talk to each other."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE NetworkPolicy)"
+            },
+            {
+              "prompt": "A team wants to roll out a new version of a Deployment and to stop and revert it if the error rate climbs. Which workload type gives the team that rolling update behaviour for the replicas?",
+              "options": [
+                "A StatefulSet, which gives each Pod a stable identity and its own persistent volume",
+                "A Deployment, which applies a declarative replica count and performs a rolling update of the Pods",
+                "A DaemonSet, which runs one Pod on every node that matches the node selector",
+                "A Job, which runs a number of Pods to completion and then stops"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Deployment applies a declarative replica count and updates the Pods with a rolling update, which is what allows a version to be rolled out and rolled back. A StatefulSet is for workloads that need stable identities and storage.",
+              "optionReasons": [
+                "Wrong: A StatefulSet provides stable Pod identities and dedicated storage rather than a rolling update of replicas.",
+                "Correct: A Deployment applies a declarative replica count and a rolling update, and it can be rolled back.",
+                "Wrong: A DaemonSet runs exactly one Pod on each matching node and it is not a rolling update mechanism.",
+                "Wrong: A Job runs Pods until the task is finished and then stops, so it is not a long running workload."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE workloads)"
+            },
+            {
+              "prompt": "A workload keeps a database per Pod with a stable identity and a stable network address across rescheduling. Which workload type should the team choose to give it that guarantee at all?",
+              "options": [
+                "A Deployment, whose Pods are interchangeable and are replaced without keeping any identity",
+                "A ReplicaSet, which keeps a fixed number of Pods running for the lifetime of the workload",
+                "A StatefulSet, which gives each Pod a stable hostname and its own persistent volume",
+                "A DaemonSet, which runs a Pod on each node and keeps the volume bound to the node"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A StatefulSet gives each Pod a stable identity and a stable network address and its own persistent volume, which is what a per Pod database needs. A Deployment's Pods are interchangeable, and a DaemonSet binds a Pod to a node rather than to an identity.",
+              "optionReasons": [
+                "Wrong: A Deployment's Pods are interchangeable and carry no identity that a database could be bound to.",
+                "Wrong: A ReplicaSet keeps a number of Pods running but gives them no stable identity or dedicated storage.",
+                "Correct: A StatefulSet gives each Pod a stable hostname and its own persistent volume across rescheduling.",
+                "Wrong: A DaemonSet ties a Pod to a node rather than to a stable identity with its own volume attached."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE StatefulSet)"
+            },
+            {
+              "prompt": "A team needs a DaemonSet that collects logs from every node in the cluster, but the workload will run in an Autopilot cluster. What does the guide say about DaemonSets in that mode?",
+              "options": [
+                "Autopilot does not run DaemonSets and the team has to deploy the agent on the nodes itself",
+                "Autopilot runs DaemonSets but only when the cluster is created with a privileged workload allow list",
+                "Autopilot replaces the DaemonSet with a managed logging agent that the team configures by label",
+                "Autopilot allows DaemonSets and applies its own default and minimum resource requests to their containers"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Autopilot allows DaemonSets, and it has its own default and minimum resource request values for DaemonSet containers. Privileged Pods and host ports are the things that have to be allow-listed, and the agent is not replaced by a managed one.",
+              "optionReasons": [
+                "Wrong: DaemonSets are supported in Autopilot, so the team does not have to deploy the agent to the nodes itself.",
+                "Wrong: The allow list is for privileged workloads and host ports, and not for ordinary DaemonSets.",
+                "Wrong: Autopilot does not substitute a managed logging agent for the DaemonSet the team has written.",
+                "Correct: Autopilot supports DaemonSets and applies its own default and minimum requests to their containers."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE Autopilot)"
+            },
+            {
+              "prompt": "A Pod in a GKE cluster has to call a Google Cloud API, and the security review will not accept a service account key file mounted into the Pod. What should the cluster use instead of a key file?",
+              "options": [
+                "Workload Identity Federation for GKE, so IAM grants each workload its own identity without key files",
+                "A node service account with the Editor role, so every Pod on the node inherits the same broad access",
+                "A metadata server key that the Pod reads at startup and caches in an environment variable",
+                "A Workload Identity key downloaded into a Secret Manager secret and mounted in the Pod"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Workload Identity Federation for GKE is the recommended way for GKE workloads to reach Google Cloud APIs, because IAM grants each workload a fine-grained identity and no key file is needed. A key in a secret is the rejected pattern.",
+              "optionReasons": [
+                "Correct: Workload Identity Federation for GKE grants each workload an IAM identity and removes the key files.",
+                "Wrong: A node service account with the Editor role gives every Pod on the node the same excessive access.",
+                "Wrong: Reading a key from the metadata server and caching it is still a long lived credential inside the Pod.",
+                "Wrong: A key stored in Secret Manager and mounted into the Pod is the key file pattern the review rejected."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (Workload Identity Federation for GKE)"
+            },
+            {
+              "prompt": "A team wants the cluster's own metrics and the workload's custom metrics in the same Cloud Monitoring project, and the workload already emits OpenTelemetry data. What should they use to collect it?",
+              "options": [
+                "A sidecar that writes the metrics into Cloud Storage every minute for later import into monitoring",
+                "The GKE observability agents, with managed OpenTelemetry collecting the workload's own telemetry",
+                "The Cloud Trace agent, which collects metrics and forwards them to the monitoring backend for you",
+                "A Prometheus exporter that the team runs on a node and writes into a Cloud Storage bucket"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "GKE observability collects the platform's own metrics, and a cluster can also write its metrics to Cloud Monitoring and its logs to Cloud Logging, with managed OpenTelemetry available for the workload's telemetry. The other options put data in a bucket.",
+              "optionReasons": [
+                "Wrong: Writing metrics into Cloud Storage and importing them later delays the data and is not the supported path.",
+                "Correct: The GKE observability agents gather platform metrics, and managed OpenTelemetry covers the workload telemetry.",
+                "Wrong: Cloud Trace collects distributed trace spans and it does not forward metrics to the monitoring backend.",
+                "Wrong: A self managed exporter running on a node is the pattern that the managed collectors replace."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE observability)"
+            },
+            {
+              "prompt": "A team must be able to roll a cluster back to the previous Kubernetes version after an upgrade causes a regression, and the upgrade must not wait for the next maintenance window. What should the release channel settings allow?",
+              "options": [
+                "The fastest channel, so that the team always has the newest version and the newest fix available",
+                "A node pool upgrade strategy, since the control plane version follows the node pool version",
+                "A channel that keeps the cluster on a version the team has already validated and can roll back to",
+                "The Stable channel, so that the upgrade only happens on a version that many other clusters also run"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A release channel decides which Kubernetes version GKE installs and how quickly it moves, and pinning a cluster to a channel the team has validated gives it a known state to roll back to. Moving faster raises the risk of a regression.",
+              "optionReasons": [
+                "Wrong: Always taking the newest version raises the risk of a regression and removes the stable point to return to.",
+                "Wrong: The channel governs the cluster version, and the node pool upgrade strategy is a separate setting.",
+                "Correct: A validated channel gives the cluster a known good version to stay on and to roll back to when needed.",
+                "Wrong: The Stable channel reduces churn but it does not give the team the rollback target the question describes."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE release channels)"
+            },
+            {
+              "prompt": "A service in a cluster is scaled from one replica to five by the autoscaler, and the team wants to see the replica count, the CPU used and the Pod restarts in one place. Where should they look?",
+              "options": [
+                "The kubectl describe output for the Deployment, which lists the replica count and the restart history",
+                "The Cloud Build history, which records the container image used for each rollout of the workload",
+                "The Cloud Logging bucket, where the autoscaler's decisions are written as log entries",
+                "The Cloud Monitoring dashboards for the cluster, which show the platform metrics and the workload metrics"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The GKE observability agents collect the platform's own metrics and write them to Cloud Monitoring alongside the workload's metrics, and the cluster dashboards show the replica count and the resource use. The autoscaler's decisions are visible as metrics.",
+              "optionReasons": [
+                "Wrong: The kubectl describe output shows the current state of the workload but it is not a time series of metrics.",
+                "Wrong: The Cloud Build history records image builds and rollouts, not the runtime metrics of a workload.",
+                "Wrong: The autoscaler exposes its decisions as metrics, and the logging bucket holds log entries rather than them.",
+                "Correct: The Cloud Monitoring dashboards for the cluster bring the platform and workload metrics together."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE observability)"
+            },
+            {
+              "prompt": "A cluster is created without any node pool configuration, and the platform has to place a Pod that asks for a large amount of memory on a suitable machine. Which cluster mode handles that placement?",
+              "options": [
+                "Autopilot, which places the workload on hardware that matches the resources the Pod requests",
+                "Standard, where the team has to size the node pool by hand for the workload to be schedulable",
+                "A zonal Standard cluster, which keeps the Pod close to the zone the database runs in",
+                "A private Standard cluster, which isolates the nodes and gives the Pod more memory per node"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Autopilot places workloads on hardware that matches the resources the Pod requests and applies the minimum and maximum requests for the compute class, so the team never sizes a node pool for a large Pod. In a Standard cluster the team has to.",
+              "optionReasons": [
+                "Correct: Autopilot places the workload on hardware that fits the resources the Pod has asked it for.",
+                "Wrong: In a Standard cluster the team owns the node pools and has to size them for the workload to fit.",
+                "Wrong: A zonal cluster is about the location of the cluster, not about the hardware a Pod is placed on.",
+                "Wrong: A private cluster controls the network addresses of the nodes and does not change the memory available."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE Autopilot)"
+            },
+            {
+              "prompt": "A team wants to see the difference between the cluster autoscaler and the horizontal pod autoscaler, and the workload sometimes reports that Pods are pending. Which pair of components is responsible for what?",
+              "options": [
+                "The cluster autoscaler changes the replica count and the horizontal pod autoscaler changes the node count",
+                "The horizontal pod autoscaler changes the replica count and the cluster autoscaler changes the node count",
+                "Both autoscalers change the node count, and the scheduler decides how many Pods to run",
+                "The scheduler changes the node count and the horizontal pod autoscaler changes the replica count"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The Horizontal Pod Autoscaler changes the replica count of a workload from a metrics API, and the cluster autoscaler adds and removes nodes so the requested Pods fit. Pending Pods are the symptom of a right replica count but a node count that is too small.",
+              "optionReasons": [
+                "Wrong: That reverses the two, because the node count is the one that the cluster autoscaler owns.",
+                "Correct: The pod autoscaler scales the workload and the cluster autoscaler scales the capacity behind it.",
+                "Wrong: The scheduler never changes the node count and it does not decide the replica count either.",
+                "Wrong: The scheduler places Pods on the nodes that already exist and it does not resize the cluster."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE autoscaling)"
+            },
+            {
+              "prompt": "A team has a workload that must keep at least four Pods running while nodes are drained for maintenance, and it must not be interrupted by a voluntary disruption. What should they create to express that?",
+              "options": [
+                "A readiness probe with a long period, so that Pods are taken out of the endpoints slowly",
+                "A horizontal pod autoscaler with a minimum replica count of four and a five minute scale down window",
+                "A PodDisruptionBudget with a minimum available count of four for the workload's selector",
+                "A cluster autoscaler with a node pool minimum size of four, so that four nodes are always present"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A PodDisruptionBudget tells the cluster how many of a workload's Pods may be voluntarily disrupted at once, and a minimum available count of four protects the service during node drains. The other settings affect scaling and scheduling.",
+              "optionReasons": [
+                "Wrong: A readiness probe controls traffic routing and it does not stop the cluster evicting a Pod.",
+                "Wrong: The horizontal pod autoscaler reacts to a metric, it does not constrain voluntary evictions.",
+                "Correct: A PodDisruptionBudget with a minimum available count of four keeps the workload up during a node drain.",
+                "Wrong: Keeping four nodes present says nothing about how many Pods may be drained from them at once."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE cluster disruption budget)"
+            },
+            {
+              "prompt": "A developer applies a manifest and the Pods stay in the Pending state with a message that the cluster has no nodes available. What is the team most likely to need to change first in order to fix it?",
+              "options": [
+                "A readiness probe on the workload, so that the Pod is shown as ready before the node is assigned",
+                "A different release channel, so that the cluster picks up a version that schedules Pods differently",
+                "A network policy that allows the scheduler to reach the nodes and report the free capacity",
+                "A larger node pool, or the cluster autoscaler enabled, so that the requested Pods have somewhere to run"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Pods stay Pending with no nodes available when the cluster has no capacity for the resources the workload requests, and the answer is more capacity, from a larger node pool or the cluster autoscaler. Probes, channels and policies do not create capacity.",
+              "optionReasons": [
+                "Wrong: A readiness probe reports on the Pod's own health and it has no effect on the scheduling of a Pod.",
+                "Wrong: The release channel governs the Kubernetes version and it does not change how much capacity exists.",
+                "Wrong: A network policy filters traffic and it does not report or create scheduling capacity for it.",
+                "Correct: More capacity, from a larger node pool or the cluster autoscaler, is what lets the requested Pods be scheduled."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE cluster autoscaler)"
+            },
+            {
+              "prompt": "A team has a workload that needs to reach an internal API in another project over private addressing, and the Pods must not have public IP addresses. Which cluster design fits that requirement?",
+              "options": [
+                "A VPC native cluster with private nodes and private service connectivity to the other project",
+                "A zonal cluster with public nodes and a firewall rule that allows the internal API port",
+                "An Autopilot cluster with a private service access range that the other project shares",
+                "A Standard cluster with a global external load balancer in front of the internal API address"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A VPC native cluster gives the Pods VPC addresses, private nodes keep the node addresses off the internet, and private service connectivity provides the private path to the other project. The other designs expose addresses.",
+              "optionReasons": [
+                "Correct: VPC native addressing, private nodes and private service connectivity together give the Pods a private path.",
+                "Wrong: Public nodes and a firewall rule leave the traffic on a public path and rely on filtering rather than privacy.",
+                "Wrong: Autopilot can run private nodes, but it does not create the private service connectivity to the other project.",
+                "Wrong: A global external load balancer publishes a public entry point and does not serve a private call."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE networking)"
+            },
+            {
+              "prompt": "A team has several GKE clusters in different projects, and a developer wants to know which one a kubectl command will talk to. Which command shows that answer clearly for the developer to check?",
+              "options": [
+                "gcloud container clusters describe, which prints the endpoint of the cluster named in the command",
+                "gcloud container clusters list, which shows the clusters and the contexts in the active configuration",
+                "kubectl config get-contexts, which lists the clusters that have been granted to the developer",
+                "gcloud config list, which shows the project and the zone that every kubectl call will use"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "gcloud container clusters list shows the clusters in the project and the contexts in the active configuration, which is how you confirm which cluster kubectl will reach. The contexts are what kubectl selects on.",
+              "optionReasons": [
+                "Wrong: The describe command prints the details of one named cluster and it does not show the active context.",
+                "Correct: The clusters list command shows the clusters and the contexts that kubectl selects between.",
+                "Wrong: The kubectl contexts are the ones the tool created, and they are not a list of granted clusters.",
+                "Wrong: The gcloud configuration holds the active project and properties, not the kubectl context selection."
+              ],
+              "source": "Google Cloud: Configuring cloud-native applications for deployment (GKE cluster access)"
+            }
+          ],
+          "source_key": "d3s2"
         }
       ]
     }

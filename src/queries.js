@@ -1374,7 +1374,29 @@ export function sampleQuestions(courseId, limit = 6) {
       if (picked.length >= limit) break;
     }
   }
-  return picked;
+
+  // The public sample showed the answer at A on 26 of the 75 exam pages,
+  // because the sample takes the first question of each of the first lessons
+  // and those often happen to have A as the answer. A visitor reads that as a
+  // rigged bank. The options are rotated for the public sample only - the
+  // bank itself is untouched - so the answer lands in a different place on
+  // each one.
+  return picked.map((q, i) => {
+    const options = q.options || [];
+    if (options.length < 2) return q;
+    const correct = Number(q.correct_index);
+    if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) return q;
+    // Move the answer to a different slot on each sample, so the six samples
+    // on a page show the answer in six different places.
+    const target = i % options.length;
+    const shift = (correct - target + options.length) % options.length;
+    const rotated = options.map((_, k) => options[(k + shift) % options.length]);
+    const reasons = q.option_reasons || [];
+    const rotatedReasons = reasons.length === options.length
+      ? options.map((_, k) => reasons[(k + shift) % options.length])
+      : reasons;
+    return { ...q, options: rotated, correct_index: target, option_reasons: rotatedReasons };
+  });
 }
 
 // How many of a course's questions carry a complete set of per-option notes.

@@ -120,7 +120,10 @@ for (const f of files) {
     calls += 1;
     try {
       const out = await callModel(chunk);
-      const byId = new Map(out.map((x) => [x.id, x.reasons]));
+      // The ids come back as strings whatever they were, so the keys are
+      // compared as strings too - a number-to-string mismatch made every
+      // repair silently miss.
+      const byId = new Map(out.map((x) => [String(x.id), x.reasons]));
       let changed = false;
       for (const item of chunk) {
         const reasons = byId.get(item.id);
