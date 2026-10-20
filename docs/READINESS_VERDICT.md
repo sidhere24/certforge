@@ -18,12 +18,16 @@ book would have given them. The verdict is the thing a book cannot do.
 
 A **mock** is:
 
-- 40 questions (or the whole bank if it is smaller), drawn in the shape of the
-  real exam - weighted to the vendor's own domain weights, one question at a
-  time, with the questions already seen held back;
-- 1.5 minutes a question on the clock, which is the honest number: the vendors
-  allow about 1.2 to 1.5 minutes a question, and 1.5 leaves no time to rush
-  and then learn that rushing is what cost the mark;
+- **the exam's own item count and the exam's own clock**, taken from the
+  contract: 65 items in 90 minutes for the Cloud Practitioner, 75 in 180 for
+  the professional exams, 50 in 120 for Google Cloud, 60 in 105 for Salesforce;
+- drawn in the shape of the real exam - weighted to the vendor's own domain
+  weights, one question at a time, with the questions already seen held back;
+- **the item types the exam has**. Every AWS and Google Cloud exam has
+  multiple-response items - "select TWO" - and a mock made only of
+  single-select questions is not a rehearsal of it, so a few multiple-response
+  items are swapped in. They are marked wrong unless the selected set is
+  exactly right, which is the vendors' rule: no partial credit;
 - auto-submitted when the clock reaches zero, so it cannot be paused.
 
 The **verdict** is what comes back:
@@ -36,6 +40,12 @@ The **verdict** is what comes back:
   mock a week, 2 more mocks fit before it."
 - a readiness certificate, but only when the verdict is "ready" and the
   learner holds the Sprint Pack.
+
+**A scaled score is not a percentage.** CompTIA publishes 750 out of 900, and
+a scaled score is not a percentage of the questions: 750/900 reads as 83%,
+while the real bar is nearer 72%. So the vendor's raw score is reported as the
+vendor states it, and the verdict falls back to a 70% reference rather than
+telling a learner they need 83%.
 
 ## The pass mark
 
