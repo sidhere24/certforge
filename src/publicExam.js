@@ -22,6 +22,7 @@ import { reviewOptions } from './views.js';
 import { bookExamPanel } from './booking.js';
 import { passMark } from './readiness.js';
 import { get } from './db.js';
+import { courseSourceCoverage } from './queries.js';
 import { contractFor } from './contracts.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
@@ -117,15 +118,13 @@ function skillsMeasured(domains, contract = null) {
       <h3>Which version of the blueprint this is</h3>
       <ul>${blueprint.map((b) => `<li>${escapeHtml(b)}</li>`).join('\n      ')}</ul>
     </div>` : ''}
-    </ul>
   </section>`;
 }
 
 // --- Sample questions -------------------------------------------------------
 
-function sampleQuestionBlock(course, samples, notesComplete) {
+function sampleQuestionBlock(course, samples, notesComplete, coverage = null) {
   if (!samples.length) return '';
-
   const label = course.exam_code ? `${course.exam_code} practice questions` : 'Practice questions';
 
   // The claim is derived from the data, never hard-coded. `notesComplete` comes from
@@ -134,6 +133,12 @@ function sampleQuestionBlock(course, samples, notesComplete) {
   const claim = notesComplete
     ? `with every option explained. All ${escapeHtml(label)} follow this format.`
     : 'with the answer explained.';
+
+  // Where the questions come from. The provenance is measured, not asserted:
+  // every question in this bank carries the vendor's page it was written from.
+  const provenance = coverage && coverage.complete
+    ? `<p class="muted small">Every one of the ${coverage.total} questions in this bank names the vendor's page it was written from, so you can check any answer against the source.</p>`
+    : '';
 
   const items = samples.map((q, i) => `
     <li class="review-item">
@@ -154,6 +159,7 @@ function sampleQuestionBlock(course, samples, notesComplete) {
   return `<section class="panel" id="sample-questions">
     <h2>Sample questions</h2>
     <p class="muted small">${samples.length} real questions from this course, ${claim}</p>
+    ${provenance}
     <ol class="review-list">
 ${items}
     </ol>
@@ -231,6 +237,8 @@ export function publicExamSections({ course, tree, domains, samples, spread, ind
   return [
     keyFacts(course, spread, tree),
     skillsMeasured(domains, contractFor(course.exam_id)),
-    indexable && !signedIn ? sampleQuestionBlock(course, samples, notesComplete) : '',
+    indexable && !signedIn
+      ? sampleQuestionBlock(course, samples, notesComplete, courseSourceCoverage(course.id))
+      : '',
   ].filter(Boolean).join('\n');
 }
