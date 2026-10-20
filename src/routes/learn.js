@@ -289,7 +289,7 @@ export function registerLearnRoutes(router) {
           ${actionStrip}
           ${nextPreview}
         </article>
-        <aside class="lesson-side">
+        <aside class="lesson-side is-sticky">
           <div class="video-dock" id="videoDock"></div>
           ${outline}
           <div class="panel">

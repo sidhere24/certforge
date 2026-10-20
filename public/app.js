@@ -204,20 +204,18 @@ function setupVideoDock() {
     const slotTop = slot.getBoundingClientRect().top;
     // On a narrow screen the sidebar sits BELOW the lesson, so moving the
     // video into it would take it further out of sight. It only docks when
-    // the sidebar is actually beside the text - which is a question about
-    // where the sidebar STARTS in the page, not where it is right now.
-    const aside = dock.parentElement;
-    const asideDocTop = aside ? aside.getBoundingClientRect().top + window.scrollY : 1e9;
-    const beside = asideDocTop < 300;
+    // the sidebar is actually beside the text - which is the same breakpoint
+    // the stylesheet uses to put it there.
+    const beside = window.matchMedia('(min-width: 900px)').matches;
     document.body.dataset.dockState = docked ? 'docked' : 'in-flow';
-    document.body.dataset.dockAside = Math.round(asideDocTop);
     if (!docked && goingDown && slotTop < 72 && beside) {
       const h = card.getBoundingClientRect().height;
       slot.style.minHeight = `${h}px`;
       slot.classList.add('is-docked');
       dock.appendChild(card);
       docked = true;
-    } else if (docked && goingUp && slotTop > window.innerHeight * 0.45) {
+    } else if (docked && goingUp && slotTop > -24) {
+      // The slot is back in view, so the video goes home.
       slot.appendChild(card);
       slot.style.minHeight = '';
       slot.classList.remove('is-docked');
@@ -225,11 +223,27 @@ function setupVideoDock() {
     }
   };
 
+  // The scroll event is the fast path; the interval is the safety net, so
+  // the video still docks when the page is scrolled by the keyboard, by a
+  // find-in-page jump, or by a container that does not bubble the event.
+  let lastSeen = -1;
+  const watch = () => {
+    if (window.scrollY === lastSeen) return;
+    lastSeen = window.scrollY;
+    tick();
+  };
   window.addEventListener('scroll', () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; tick(); });
+    requestAnimationFrame(() => { queued = false; watch(); });
   }, { passive: true });
+  document.addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; watch(); });
+  }, { passive: true });
+  setInterval(watch, 500);
+  watch();
 }
 
 // Which section is the reader in?
@@ -259,11 +273,23 @@ function setupLessonOutline() {
   };
 
   let queued = false;
+  let lastSeen = -1;
+  const watch = () => {
+    if (window.scrollY === lastSeen) return;
+    lastSeen = window.scrollY;
+    update();
+  };
   window.addEventListener('scroll', () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; update(); });
+    requestAnimationFrame(() => { queued = false; watch(); });
   }, { passive: true });
+  document.addEventListener('scroll', () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; watch(); });
+  }, { passive: true });
+  setInterval(watch, 500);
   update();
 }
 
