@@ -114,6 +114,36 @@ export function registerAdminRoutes(router) {
       `SELECT exam_id, network, affiliate_id FROM exam_links
         WHERE affiliate_url IS NOT NULL ORDER BY exam_id`,
     );
+
+    // The verdict. How many mocks have been taken, and how many of them
+    // reached the vendor's mark - the first number in this product that says
+    // whether the thing being sold works.
+    const mockStats = get(
+      `SELECT COUNT(*) AS mocks,
+              COUNT(DISTINCT user_id) AS learners,
+              SUM(CASE WHEN score * 100.0 / total >= 70 THEN 1 ELSE 0 END) AS above70
+         FROM practice_attempts WHERE kind = 'mock'`,
+    );
+    const orderStats = get(
+      `SELECT COUNT(*) AS orders,
+              COALESCE(SUM(amount_minor), 0) AS total_minor,
+              SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid
+         FROM orders`,
+    );
+    const entitlementStats = get('SELECT COUNT(*) AS n FROM entitlements');
+    const verdictPanel = `
+      <section class="panel">
+        <h2>The verdict and the business</h2>
+        <div class="stat-row">
+          <div class="stat"><div class="stat-value">${mockStats?.mocks || 0}</div><div class="stat-label">Mocks taken</div></div>
+          <div class="stat"><div class="stat-value">${mockStats?.learners || 0}</div><div class="stat-label">Learners</div></div>
+          <div class="stat"><div class="stat-value">${mockStats?.above70 || 0}</div><div class="stat-label">At or above 70%</div></div>
+          <div class="stat"><div class="stat-value">${orderStats?.orders || 0}</div><div class="stat-label">Orders</div></div>
+          <div class="stat"><div class="stat-value">${entitlementStats?.n || 0}</div><div class="stat-label">Entitlements</div></div>
+        </div>
+        <p class="muted small">A mock is a timed, blueprint-weighted set scored against the vendor's own pass mark. "At or above 70%" is a rough count - the real pass mark is per exam.</p>
+      </section>`;
+
     const bookingPanel = `
       <section class="panel">
         <div class="panel-row">
@@ -149,6 +179,7 @@ export function registerAdminRoutes(router) {
         <div class="stat"><div class="stat-value">${counts.users}</div><div class="stat-label">Users</div></div>
       </div>
       ${pendingPanel}
+      ${verdictPanel}
       ${bookingPanel}
       <section class="panel">
         <h2>Registration</h2>

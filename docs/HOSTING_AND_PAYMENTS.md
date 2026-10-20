@@ -107,9 +107,16 @@ if you ever want a real public IP with automatic HTTPS.
 The business model is already decided elsewhere in the project:
 
 - **Preparation is free.** Anyone can study.
-- **One non-invasive ad slot**, on free pages only.
-- **Paid:** a one-time payment per exam, which unlocks **3–5 near-exam-style
-  practice quizzes**. Everything else stays free.
+- **No ad slots.** The CEO audit recommended deleting the ad-slot line, and it
+  is deleted: at this traffic an ad slot earns pennies, and it costs the one
+  thing the product owns - the trust of a learner who is trying to pass a
+  $165 exam. The free pages are the shop window; they are not inventory.
+- **Paid:** the VERDICT - a timed mock in the shape of the real exam, scored
+  against the vendor's own pass mark, with every domain broken down, and a
+  readiness certificate. The earlier plan here was "3-5 near-exam-style
+  practice quizzes", and the audit is right that that is worth close to
+  nothing: a buyer who already has 18,000 free questions with per-option
+  explanations will not pay $29 for five more quizzes.
 - **Three price bands**, so the price is affordable where the learner lives:
 
   | Band | Who pays it | Price |
