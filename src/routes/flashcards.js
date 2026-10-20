@@ -6,6 +6,7 @@ import { flashcardDueCount, flashcardReviewDetails, listExams, listFlashcards, r
 import { escapeHtml, formatDate, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { VENDOR_ORDER } from '../vendor.js';
+import { pageMeta } from './seo.js';
 
 function dueLabel(review, now) {
   if (!review) return { text: 'New', due: true };
@@ -149,7 +150,14 @@ export function registerFlashcardRoutes(router) {
       <div class="flashcard-grid">${cardsHtml || emptyState('No flashcards', 'Nothing here yet.')}</div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-    sendHtml(res, layout({ title: 'Recall', user, active: 'recall', content }));
+    sendHtml(res, layout({
+      title: 'Recall', user, active: 'recall', content,
+      meta: pageMeta(req, {
+        path: '/flashcards',
+        robots: 'noindex,follow',
+        description: 'The Recall deck: spaced-repetition cards built from the key terms of the lessons you are studying.',
+      }),
+    }));
   });
 
   router.post('/flashcards/:id/review', (req, res, { params, body }) => {

@@ -10,6 +10,7 @@ import { get, logActivity } from '../db.js';
 import { listCaseStudies, listExams } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
+import { pageMeta } from './seo.js';
 
 const RAW_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'seed', 'raw');
 
@@ -167,7 +168,14 @@ export function registerExamRoutes(router) {
         </a>
       </div>
       ${groupHtml || emptyState('No case studies', 'Case studies have not been seeded yet.')}`;
-    sendHtml(res, layout({ title: 'Exam simulator', user, active: 'examsim', content }));
+    sendHtml(res, layout({
+      title: 'Exam simulator', user, active: 'examsim', content,
+      meta: pageMeta(req, {
+        path: '/exam',
+        robots: 'noindex,follow',
+        description: 'The exam simulator: timed case studies and a locked-backward drill that will not let you go back over an answer.',
+      }),
+    }));
   });
 
   // ---- timed case study -----------------------------------------------------
