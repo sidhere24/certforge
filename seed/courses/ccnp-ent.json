@@ -3749,7 +3749,7 @@
           "content": "## What this is\nNetwork automation means software applies and checks a change instead of a person typing the same commands at every device. Cisco's blueprint keeps seven objectives in this half of Domain 6: Python scripts, valid JSON files, the principles and benefits of a data modelling language such as YANG, the Cisco Catalyst Center and SD-WAN Manager APIs, REST response codes, an Embedded Event Manager applet, and agent against agentless orchestration. This lesson works through that list and the layers it sits in.\n\n## What you will be able to do\n- Place a task on the right layer of the automation stack, from a device-local script to a controller pipeline\n- Read and write the Python components and the JSON files an automation script depends on\n- Explain what a YANG data model gives a team that a JSON or YAML file alone does not\n- Read a RESTCONF or Catalyst Center response and say what the status code and the payload are telling you\n- Build an Embedded Event Manager applet that reacts to a device event and acts on it\n- Choose between agent-based and agentless orchestration for a given estate, and justify the choice\n\n## The key ideas\n**The automation stack has four layers, and every task belongs on one of them.**\n1. Inside the device: the command-line interface, the guest shell, and Embedded Event Manager (EEM) applets run on the device itself.\n2. The controller: Cisco Catalyst Center and SD-WAN Manager hold the intent for a set of devices and expose an application programming interface (API).\n3. The orchestration tool: Ansible, Puppet, Chef or SaltStack applies one change across many devices.\n4. The pipeline: source control, checks, a staging step and a scoped rollout decide what runs, where, and in what order.\n**Python is the glue, and the blueprint asks you to read it rather than build a framework.** A script stores values in variables, chooses a path with conditionals, repeats work with loops, and packages steps into functions. It keeps collections in a list (ordered, changeable), a tuple (ordered, fixed), a set (unordered, unique) or a dictionary (key and value pairs), and handles errors with try and except. Two modules do most of the work: json converts between JSON text and Python objects, and requests sends HTTP requests.\n\n**JSON is the format the controllers speak.** JavaScript Object Notation (JSON) holds objects, arrays, strings, numbers, booleans and null. A JSON file uses double quotes, a colon between a key and its value, and has no trailing comma and no comment. Catalyst Center returns JSON, so a script parses the body before it can read a result. JSON represents data; it does not describe the shape of a configuration.\n\n**YANG is the modelling layer.** YANG is a data modelling language: a schema language describing configuration, operational state, notifications and actions. Its benefits are that a device and a tool agree on the structure of the data, a change can be validated before it is applied, one tool can be written once against many platforms, and intent can be expressed instead of a command sequence. The node types you need are the module (a namespace), the container (a group of related nodes), the list (repeated keyed entries) and the leaf (one value). YANG does not carry the data.\n\n**Two protocols carry modelled data, and they differ in transport and style.** NETCONF exchanges XML-encoded remote procedure call (RPC) messages over a Secure Shell (SSH) session and works in datastores: a candidate configuration is loaded, checked and committed, and the confirm-commit capability rolls the change back if the confirmation does not arrive. RESTCONF maps the same modelled data onto URI-addressable resources over HTTP or HTTPS, using ordinary HTTP methods such as GET to read and POST to create. Supported transports and model coverage differ by platform and release.\n\n**The controller APIs come in three directions.** The Intent API is northbound: an application calls it over HTTPS with standard HTTP verbs and JSON bodies, and Cisco says it exposes more than 1,000 operations covering device lifecycle, provisioning, software management, compliance and inventory. Events and Notifications is eastbound: Catalyst Center calls a handler you register when an event fires, and Cisco names Assurance events and Automation events such as software image management among them. The Integration API is westbound: it hands data to an IT service management (ITSM) system.\n\n**Read the status code before the payload.** 200 means the request succeeded, 201 a resource was created, 202 the request was accepted and the work is happening asynchronously - which is why Catalyst Center hands back a job identifier - and 204 that there is no body. 400 means a malformed request, 401 that the credentials were not accepted, 403 that the caller is not allowed to do this, and 404 that the resource does not exist. The code describes the request; the payload describes the network.\n\n**An EEM applet is a small automation that lives on the device.** An applet has a name, event statements that detect the condition, and action statements that respond. Cisco's objective is to construct an applet that automates configuration, troubleshooting or data collection, and the value of EEM is the speed of the response: the applet reacts on the device, with no round trip to a controller.\n\n**Agentless and agent-based orchestration differ in where the code runs.** Ansible is agentless: a control node connects over SSH and runs a module on the target, with nothing to install on the device. Puppet is agent-based: a central master applies configuration to agents running on the managed systems, and those agents commonly authenticate with certificates. Chef is also agent-based, and SaltStack can run with an agent or in a communication-only model. Choose agentless where you cannot install software on the target, and agent-based where the platform supports an agent.\n\n## Key terms\n- **Application programming interface (API)** - a documented way for one program to ask another to do something over a network protocol.\n- **Role-based access control (RBAC)** - granting a caller only the permissions its role needs, keeping an automation account inside its lane.\n- **Idempotent** - producing the same desired result when an operation is run repeatedly, so a rerun creates no extra effects.\n- **Ansible** - an agentless orchestration tool that connects over SSH and runs modules on the target, driven by YAML playbooks.\n- **Puppet** - an agent-based product in which a central master applies configuration to agents on the managed systems.\n- **Embedded Event Manager (EEM)** - the Cisco IOS XE feature that detects events on the device and runs actions in response.\n- **YANG** - a data modelling language describing the structure of network configuration and operational state.\n- **NETCONF** - the model-driven protocol that exchanges XML-encoded RPC messages over an SSH session.\n- **RESTCONF** - the model-driven protocol that exposes YANG-modelled data as URI-addressable resources over HTTP or HTTPS.\n- **JSON** - JavaScript Object Notation, a text format for objects, arrays, strings, numbers, booleans and null.\n- **Cisco Catalyst Center** - Cisco's campus and SD-Access controller, formerly Cisco DNA Center, the same product renamed.\n- **SD-WAN Manager** - the Cisco component that manages a Catalyst SD-WAN deployment and exposes the overlay through a REST API.\n\n## In practice\n**Reading a controller response in Python.** A script calls the Catalyst Center Intent API, saves the JSON body and prints only the fields the operator needs:\n\n```python\nimport requests\n\nurl = \"https://192.0.2.10/dna/intent/api/v1/network-device\"\nresponse = requests.get(url, headers={\"Content-Type\": \"application/json\"}, timeout=10)\nresponse.raise_for_status()\n\nfor device in response.json()[\"response\"]:\n    print(device[\"id\"], device[\"reachabilityStatus\"])\n```\n\nThe address 192.0.2.10 is reserved for documentation, so replace it with the real service address. `raise_for_status()` turns an HTTP error into an exception, and `response.json()` turns the body into Python data. The status code says whether the request was accepted; the reachability field inside says something about the network.\n\n**Reacting on the device with EEM.** In privileged EXEC mode on a supported Cisco IOS XE device, enter `event manager applet WATCH-LINK`, register `event interface name GigabitEthernet1/0/1 parameter operstatus`, enter `action 1.0 syslog msg LINK-CHANGE interface $event-interface`, and enter `exit`. The applet watches one interface and writes a system log message when its operational status changes. The exact syntax varies by platform and release, so confirm it in the documentation for the model you run.\n\n**Applying a repeatable change with Ansible.** In a repository, create `configure_interfaces.yml` with `hosts: access_switches`, `connection: network_cli` and `ansible_network_os: cisco.ios.ios`, and use the `cisco.ios.ios_interfaces` module to set interface descriptions and administrative states. Run it with `ansible-playbook configure_interfaces.yml --check` first: difference mode reports the proposed change without applying it. Review the output, then run it again without `--check`. Because the module manages declared attributes, a repeated run converges on the same state.\n\n## Common mistakes\n- **Putting a fleet-wide task on the device.** A device-local script or EEM applet cannot see the estate, so a task needing a whole-fleet view belongs in the controller or the orchestration layer.\n- **Reading a 200 as proof that the network is healthy.** The status code reports the HTTP exchange; the state of the interfaces, routes and services is in the payload, or in a separate check.\n- **Treating a 202 as a completed job.** 202 means the work was accepted and is running, so the result has to be fetched by tracking the job identifier.\n- **Assuming NETCONF and RESTCONF behave the same on every platform.** Both expose YANG models, but supported transports, operations and model coverage differ by platform and release.\n- **Putting credentials in a script.** An automation account needs only the permissions its job requires, and secrets belong in a secret store, not in source control.\n\n## Where to read more\n- Cisco, \"Implementing Cisco Enterprise Network Core Technologies v1.2 (350-401) Exam Topics\" (https://learningcontent.cisco.com/documents/marketing/exam-topics/350-401-ENCORE-v1.2.pdf) - the published objective list for Domain 6.\n- Cisco DevNet, \"Cisco Catalyst Center API\" (https://developer.cisco.com/docs/catalyst-center/) - the Intent, Events and Integration API surfaces.\n- Cisco DevNet, \"Cisco Catalyst SD-WAN Manager API\" (https://developer.cisco.com/sd-wan/) - the REST interface for the overlay.\n\n## Study notes\n- Domain 6 of the 350-401 ENCOR blueprint is titled Automation and Artificial Intelligence and carries 15%.\n- YANG describes configuration, operational state, notifications and actions; it does not carry the data.\n- NETCONF uses XML-encoded RPC over SSH; RESTCONF uses URI-addressable resources over HTTP or HTTPS.\n- Cisco states the Catalyst Center Intent API exposes more than 1,000 operations.\n- Ansible is agentless over SSH; Puppet is agent-based with a central master.\n- Idempotent means a repeated run leaves the same desired state and creates no duplicate.\n",
           "doc_url": "https://developer.cisco.com/docs/catalyst-center/",
           "doc_label": "Cisco DevNet: Cisco Catalyst Center API",
-          "est_minutes": 50,
+          "est_minutes": 48,
           "tasks": [
             "Create a local file named inventory.json holding two fictional devices, and run a Python script that prints each device name and management address.",
             "Write a local Ansible playbook named check_interfaces.yml with hosts: access_switches, and run ansible-playbook against it in --check mode.",
@@ -3805,7 +3805,8 @@
                 "Correct: A Dictionary stores key-value pairs, allowing each device identifier to map directly to its management IP address.",
                 "Wrong: A Tuple stores an ordered, immutable sequence of values rather than key-value pairs, so lookups require positional indexing.",
                 "Wrong: A Set stores unique values without key-value relationships, making it unsuitable for mapping identifiers to management addresses."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
             },
             {
               "prompt": "A standards-based network team must describe the structure, hierarchy, and operational state of device configurations for modeling and validation. Which data modeling language defines network configuration and state schemas for tools such as NETCONF and RESTCONF?",
@@ -3823,7 +3824,8 @@
                 "Wrong: JSON is a data interchange format for representing content; it does not define network data models or schemas.",
                 "Correct: XML provides markup for documents and exchanges, but it does not itself define typed network configuration schemas.",
                 "Wrong: YAML serializes structured data for human-readable files, while YANG supplies the formal network data model."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
             },
             {
               "prompt": "An automation engineer needs to configure several network devices from a central control host without installing software agents on the devices. The engineer will use a command-line tool to execute playbooks over an existing SSH connection. Which tool matches these requirements?",
@@ -3841,7 +3843,8 @@
                 "Wrong: Puppet commonly uses an installed agent to retrieve and apply configuration from its primary server.",
                 "Wrong: Chef commonly uses an installed client agent to retrieve and apply configuration from a management server.",
                 "Correct: A Salt minion is the agent component that receives commands, rather than the agentless control tool described."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
             },
             {
               "prompt": "A network operations team is selecting configuration management software for a centrally managed estate. The selected product should use a master-agent architecture, authenticate agents with certificates, and apply device configurations from the central server. Which tool fits?",
@@ -3859,7 +3862,8 @@
                 "Wrong: Ansible is agentless and connects over SSH; it does not use the requested certificate-based master-agent model.",
                 "Wrong: Salt can operate without agents, but the listed agentless mode does not establish a certificate-based master-agent model.",
                 "Wrong: Bash executes shell commands and scripts; it has no built-in master-agent architecture or certificate-based management."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
             },
             {
               "prompt": "A network engineer uses RESTCONF on a Cisco platform to create a new configuration resource from an external application. Which HTTP method should the application use for this operation?",
@@ -3877,25 +3881,8 @@
                 "Correct: POST submits data that creates a new resource, making it the typical RESTCONF method for creation.",
                 "Wrong: PUT replaces or updates an existing resource; it is not the typical method for creating a new resource.",
                 "Wrong: DELETE requests removal of an existing resource and therefore does not create the requested object."
-              ]
-            },
-            {
-              "prompt": "An operations team runs a configuration automation job every night. The job must be safe to rerun after a partial failure because repeating an applied change should not create a different result. Which property should the design include?",
-              "options": [
-                "Introducing unpredictable values into each execution",
-                "Executing several automated tasks at the same time",
-                "Calling a procedure repeatedly within the same script",
-                "Idempotency"
               ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "Idempotency means repeated application of the same operation produces the same intended effect, supporting safe reruns after partial failures. Randomness changes outcomes, concurrency coordinates simultaneous work, and recursion is a function-calling technique rather than this property.",
-              "optionReasons": [
-                "Wrong: Randomness introduces nondeterministic behavior, which conflicts with the consistent result required for safe reruns.",
-                "Wrong: Concurrency coordinates parallel or overlapping work but does not define whether repeated actions have the same effect.",
-                "Wrong: Recursion repeatedly calls a function and describes control flow rather than the safety property needed for reruns.",
-                "Correct: Idempotency ensures repeated actions produce the same intended effect, allowing an automation job to be rerun safely."
-              ]
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_restconf.html"
             },
             {
               "prompt": "A network engineer configures Cisco Embedded Event Manager to detect an interface status change and then run a remediation command. Which EEM component is responsible for identifying the event that starts the automation flow?",
@@ -3913,7 +3900,8 @@
                 "Wrong: An action performs the configured response after an event is detected; it does not identify the triggering event.",
                 "Wrong: A policy organizes event detection, actions, and related logic, but it is not the component that detects the event.",
                 "Wrong: An applet is the named EEM container for configuration; it does not itself identify the event that triggers execution."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-overview.html"
             },
             {
               "prompt": "A network automation script receives a JSON document as a string and needs to convert it into Python objects before updating a device configuration. Which Python function should the engineer use for this parsing step within the automation workflow?",
@@ -3931,7 +3919,8 @@
                 "Wrong: str() produces a string representation of an existing object; it does not decode JSON text into Python data structures.",
                 "Correct: json.loads() decodes a JSON document into the corresponding Python object, which is the required conversion direction.",
                 "Wrong: int() attempts numeric conversion of a value; it does not interpret the syntax and structure of a JSON document."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
             },
             {
               "prompt": "A network engineer is designing a YANG model for devices that support several similar interface records. Each record contains the same set of configuration fields and must be uniquely addressable. Which YANG statement should define this collection of configuration items?",
@@ -3949,7 +3938,8 @@
                 "Wrong: A leaf defines one scalar value in its parent node, not repeated configuration entries identified by keys.",
                 "Wrong: A container groups related nodes under one parent, but it does not define repeated entries distinguished by keys.",
                 "Correct: A module organizes related YANG definitions in a namespace; it does not define repeated configuration entries or their keys."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
             },
             {
               "prompt": "A network engineer is configuring a Cisco device over a secure, session-oriented transport and needs to use NETCONF. Which transport protocol should the engineer select for this operation?",
@@ -3967,7 +3957,8 @@
                 "Wrong: UDP is associated with SNMP and does not provide the secure, session-oriented transport required here.",
                 "Wrong: ICMP supports diagnostics such as ping and is not used to carry NETCONF management exchanges.",
                 "Correct: NETCONF uses SSH to transport management operations over a secure, session-oriented connection."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
             },
             {
               "prompt": "A network engineer is reviewing a YANG model before automating device configuration. One schema statement defines just one data value within the hierarchy, rather than a group or repeated collection. Which YANG node type represents this single configurable value?",
@@ -3985,7 +3976,8 @@
                 "Correct: A list contains repeated instances of a set of child nodes, so it represents a collection rather than one value.",
                 "Wrong: A container groups related schema nodes and may contain leaves or lists, but it does not itself represent one value.",
                 "Wrong: A module defines a YANG schema namespace and organizes its nodes, rather than representing a single configurable value."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
             },
             {
               "prompt": "A platform team is integrating with Cisco Catalyst Center to roll out configuration at scale. The team needs the northbound interface that exposes Catalyst Center's capabilities as standard REST methods over HTTPS with JSON structures. Which API should the integration target?",
@@ -4003,7 +3995,8 @@
                 "Wrong: The Integration API is the westbound side, handing data to ITSM and ticketing systems rather than serving applications.",
                 "Wrong: Events and Notifications pushes events outward to handlers; it does not serve application requests.",
                 "Wrong: NETCONF is a device-side protocol for modelled configuration, not the controller's own application interface."
-              ]
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
             },
             {
               "prompt": "An operations team wants to provision and monitor the SD-WAN overlay from a service catalogue rather than by hand. The integration needs Cisco's documented API for controlling, configuring and monitoring the devices in the overlay network. Which API is that?",
@@ -4021,43 +4014,8 @@
                 "Wrong: The Catalyst Center Intent API manages the campus and the SD-Access fabric, not the SD-WAN overlay devices.",
                 "Wrong: The AI Assistant is a conversational interface that gives guidance; it is not a device management API.",
                 "Wrong: The DevNet Python SDK is a client library that would call the SD-WAN Manager API, not the API itself."
-              ]
-            },
-            {
-              "prompt": "A Catalyst Center script posts a request to start a configuration deployment and receives HTTP 202 with a job identifier rather than a finished result. What does that status code tell the caller to do next?",
-              "options": [
-                "The request was accepted for processing, so poll the returned job for the outcome",
-                "The request completed, so the created resource is in the response body",
-                "The request was rejected, because the credentials on the request were not accepted",
-                "The request failed, because the addressed resource does not exist on the controller"
               ],
-              "correct": 0,
-              "difficulty": 3,
-              "explanation": "202 Accepted means the server took the request and will finish the work asynchronously, which is why Catalyst Center returns a job identifier to track. 201 Created reports a resource that already exists, 401 means the credentials failed, and 404 means the resource was not found.",
-              "optionReasons": [
-                "Correct: 202 Accepted tells the caller the work was queued and to check the job identifier for the result.",
-                "Wrong: 201 Created reports a resource that has already been created and returned, which is not an accepted job.",
-                "Wrong: 401 Unauthorized reports that the credentials were not accepted, which would not return a job identifier.",
-                "Wrong: 404 Not Found means the addressed resource does not exist, so there would be no job to track."
-              ]
-            },
-            {
-              "prompt": "A network operations team wants its service desk to raise a ticket automatically when a Catalyst Center event fires. The team needs the interface that lets Catalyst Center push notifications out to a handler the team registers.",
-              "options": [
-                "The Events and Notifications interface",
-                "The northbound Intent API",
-                "The westbound Integration API",
-                "The Ansible collection for Catalyst Center"
-              ],
-              "correct": 0,
-              "difficulty": 3,
-              "explanation": "Catalyst Center's Events and Notifications interface sets up handlers for events such as Assurance events and Automation events such as software image management, so external systems can react. The Intent API is northbound, the Integration API is westbound, and an Ansible collection is a client tool.",
-              "optionReasons": [
-                "Correct: Events and Notifications sets up handlers that Catalyst Center calls for Assurance and Automation events.",
-                "Wrong: The Intent API is the northbound interface applications call to read and change network state.",
-                "Wrong: The Integration API is the westbound side that hands data to ITSM and other third-party systems.",
-                "Wrong: An Ansible collection is a client-side tool that calls the API; it is not a notification interface."
-              ]
+              "source": "https://developer.cisco.com/docs/sdwan/"
             },
             {
               "prompt": "A team wants network configuration to live under version control and be applied from a pipeline. The product it is considering is HashiCorp's infrastructure-as-code tool, for which Cisco publishes providers that manage Cisco products. Which product is it?",
@@ -4075,7 +4033,8 @@
                 "Wrong: Ansible is an agentless orchestration tool that runs playbooks; it does not manage the code lifecycle.",
                 "Wrong: Puppet is a declarative configuration management product, not the infrastructure-as-code tool described.",
                 "Wrong: The Catalyst Center Intent API is a REST interface for applications, not a product that manages code."
-              ]
+              ],
+              "source": "https://developer.cisco.com/iac/"
             },
             {
               "prompt": "A team is choosing orchestration software for a mixed estate of network devices and servers. Some targets will not accept installed software. Which two statements about the two models are correct? (Choose TWO.)",
@@ -4099,7 +4058,8 @@
                 "Wrong: Cisco network devices are a standard target for the agentless approach, not an exception to it.",
                 "Wrong: A resident agent is not a precondition for a change, since the agentless model exists precisely to avoid one.",
                 "Wrong: A Salt minion can apply configuration to a managed device, so it is not limited to reporting."
-              ]
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
             }
           ],
           "source_key": "CCNP-ENT-d6s1",
@@ -4118,7 +4078,7 @@
           "content": "## What this is\nCisco now titles this domain Automation and Artificial Intelligence, and the second half of it is the artificial intelligence half. Cisco's own writing describes a specific set of capabilities rather than a vague promise: a generative AI interface for network work (Cisco AI Assistant), a model trained on Cisco material (the Cisco Deep Network Model), a five-stage operating model for agents (the Agentic Loop), a governed place to approve what those agents do (Agentic Actions), and a low-code automation surface the assistant can trigger (Agentic Workflows). This lesson teaches what each one does and what stays the operator's job.\n\n## What you will be able to do\n- Separate the three things \"AI in the network\" can mean, and place a Cisco product in one of them\n- Describe what Cisco AI Assistant is, the data it works from, and what it produces\n- Walk the five stages of the Agentic Loop and say where a human decision enters\n- Explain why Cisco treats governance, reasoning and audit as part of the AI feature, not an add-on\n- State the limits Cisco publishes, and the failure mode a confident wrong answer causes\n- Identify where AI-assisted operations and deterministic automation meet\n\n## The key ideas\n**\"AI in the network\" is three different ideas, and they are easy to mix up.**\n1. AI used to operate the network: Cisco AI Assistant, the Agentic Loop, and AI-powered assurance workflows inside Catalyst Center.\n2. AI and machine learning (ML) built into the platform: a model that tunes a radio or scores a change, running inside the device or the controller.\n3. The network carrying AI traffic: the AI data centre fabric, where the subject of the automation is a cluster of training and inference servers rather than a campus.\nDomain 6 is mostly the first; the third appears as architecture elsewhere.\n\n**Cisco AI Assistant is a generative AI interface over your own network's data.** Cisco describes it as using pretrained models tuned for domain-specific networking tasks and integrating with real-time data, powered by the Cisco Deep Network Model - a model trained explicitly on Cisco-specific material. What it produces, in Cisco's words, is guided troubleshooting and root-cause analysis, summarised network health, smart alerts prioritised by severity, and automation of routine work such as configuration and refresh. Cisco also describes the integration with Cisco ThousandEyes and the Meraki dashboard, which is how the assistant reaches service-level context.\n\n**The Deep Network Model is the network-specific part, and Deep Reasoning is the part that corrects itself.** Cisco describes Deep Reasoning as a self-correcting diagnostic process grounded in a Cisco-authored library of standardised networking skills, encoding the diagnostic methodology an experienced engineer would apply. The important property is the check: Cisco says the agent checks its work against observable network signals such as topology, port state and MAC behaviour. The agent reasons, and the network confirms. Cisco also publishes a Deep Reasoning Mode inside AI Assistant.\n\n**The Agentic Loop is the operating model, and it has five stages.** Cisco names them: sense, diagnose, remediate, validate, deploy. The loop is powered by Experience Metrics, Deep Reasoning, Digital Twin and Agentic Workflows. Sensing means watching alerts, events, configuration changes and user experience indicators, then clustering related events rather than treating each as a separate incident - Cisco's worked example is twenty access points rebooting at once, which the agent correlates with an upstream switch reboot and treats as one fault. Diagnosing is the Deep Reasoning step, remediating is where an action is proposed or executed, and validating is where the outcome is checked. A change that skips validation has not been shown to have fixed anything.\n\n**Governance is part of the AI feature, not a wrapper around it.** Cisco's Agentic Actions is where operators see what the agent observed, what it inferred, what evidence supports the recommendation, what action it proposes, and whether approval is required. Every decision includes reasoning, every action is captured in an audit trail, and every recommendation needing oversight appears in an approvals queue. Cisco says customers define autonomy controls by action type, network domain and change window, so autonomy is graduated rather than a single switch. Cisco is explicit that the goal is an agentic workforce operators can trust, not removing operators from the loop.\n\n**Agentic Workflows is where the AI hands over to deterministic automation.** Cisco describes it as a free-to-use automation tool in the Meraki dashboard, in the Automation tab. The Workflows Exchange holds premade automations released or approved by Cisco engineers, and the Workflows Editor is a visual drag-and-drop interface whose activities correspond to API calls. A workflow can be run by hand, by a webhook, by a schedule, or by the Cisco AI Assistant. Cisco's point about the pairing is the one worth learning: ask the assistant for an outcome rather than for help, it recommends the workflow and summarises the steps, and the two together deliver deterministic network automation with predictable and repeatable outcomes. The assistant adds reasoning; the workflow changes the network.\n\n**The limits are published, and so is the failure mode.** Cisco says plainly that generative AI is still a young technology that can make mistakes, and that expert-level IT professionals are the people equipped to evaluate the output for accuracy and detect hallucinations. Cisco's own illustration of hallucinated AI in production is an agent that diagnoses a Layer 2 loop and recommends shutting down a port in a linear topology where no loop exists - a confident wrong answer. Two things follow: the assistant proposes, the operator or an approval queue disposes; and a recommendation is only as good as the telemetry behind it.\n\n**The third meaning of AI in the network is the traffic itself.** Cisco describes the modern AI data centre as two connected worlds: the white space, where the training and inference compute lives, and the gray space, the power, cooling, building management and physical access systems that sustain it, which Cisco calls gray space automation. That is an architecture subject, so it belongs in the architecture and infrastructure domains.\n\n## Key terms\n- **Cisco AI Assistant** - Cisco's generative AI interface for network work, using models tuned for network tasks plus live operational data.\n- **Cisco Deep Network Model** - the model Cisco describes as trained explicitly on Cisco-specific material, and the foundation the AI Assistant is built on.\n- **Deep Reasoning** - Cisco's self-correcting diagnostic process, grounded in a library of networking skills, that checks a hypothesis against observable signals.\n- **Agentic Loop** - Cisco's five-stage model for an agent-driven action: sense, diagnose, remediate, validate, deploy.\n- **Digital Twin** - a representation of the network that a proposed change can be tested against before it is applied.\n- **Agentic Actions** - Cisco's control surface where operators see, approve, audit and control what agents did.\n- **Agentic Workflows** - Cisco's low-code automation tool in the Meraki dashboard, built from an editor whose activities correspond to API calls.\n- **Machine learning (ML)** - training a model on example data so it can score or predict new cases, used in networking products for tasks such as tuning a radio.\n- **Hallucination** - a confident, fluent answer from a generative model that the evidence does not support, the central risk Cisco names.\n- **Gray space** - in Cisco's AI data centre model, the power, cooling, building management and physical access systems around the compute core.\n- **Cisco Meraki** - Cisco's cloud-managed platform; its dashboard is where Agentic Workflows lives and where the AI Assistant finds wireless context.\n- **Deterministic** - describing a workflow whose outcome is the same every time because the steps are fixed.\n\n## In practice\n**Asking for an outcome rather than for help.** The assistant accepts a request such as \"set up a secure wireless network with identity-based access control\" and responds by recommending a workflow from the Exchange and summarising the steps it will take. The operator reviews that summary, then runs the workflow: the reasoning was in the recommendation, and the change was made by a fixed sequence of API calls.\n\n**Reading an agent's reasoning before approving it.** In Cisco's Agentic Actions view, a recommendation arrives with the signals observed, the inference drawn from them, the evidence behind that inference, the proposed action and whether approval is required. Read the evidence column first: if the topology, port state or interface counters the agent cites do not match what the operator sees, the inference has no foundation and the action should not be approved, however fluent the explanation is.\n\n## Common mistakes\n- **Reading Cisco AI Assistant as a place where changes are approved.** It produces guidance, recommendations and workflows; the approval belongs to the operator or the approvals queue.\n- **Treating a well-written answer as a verified diagnosis.** Cisco says generative AI can make mistakes, and calls a confident wrong answer in production the thing that erodes trust.\n- **Expecting a model to replace the approval step.** Cisco's design puts recommendations needing oversight into a queue and records the reasoning for every decision.\n- **Giving an agent broader permissions than the change it makes.** Scope the account to the action, the domain and the window, not to the platform.\n- **Reading \"AI\" in the network as one idea.** AI operating the network, AI built into a platform, and AI traffic on the network are separate subjects.\n\n## Where to read more\n- Cisco Blogs, \"Cisco AI Assistant - Your Shortcut to Smarter, More Productive IT\" (https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it) - what the assistant does and what data it works from.\n- Cisco Blogs, \"From signal to action: The next step in Cisco AgenticOps\" (https://blogs.cisco.com/networking/from-signal-to-action-the-next-step-in-cisco-agenticops) - the Agentic Loop, Deep Reasoning and the governance model.\n- Cisco Blogs, \"Agentic Workflows: Transforming Network Operations with AI-Powered Automation\" (https://blogs.cisco.com/networking/agentic-workflows-transforming-network-operations-with-ai-powered-automation) - the Workflows Editor, the Exchange and the trigger types.\n\n## Study notes\n- Cisco AI Assistant is a generative AI interface using pretrained models tuned for network tasks plus live operational data.\n- The Cisco Deep Network Model is trained explicitly on Cisco-specific material.\n- Deep Reasoning is self-correcting and checks its work against observable signals such as topology, port state and MAC behaviour.\n- The Agentic Loop stages are sense, diagnose, remediate, validate, deploy.\n- Agentic Actions holds the approvals queue and the audit trail; every decision includes reasoning.\n- Autonomy controls are defined by action type, network domain and change window.\n- Agentic Workflows sits in the Meraki dashboard Automation tab and can be triggered by webhook, schedule or the AI Assistant.\n- Cisco's goal is an agentic workforce operators can trust, not removing operators from the loop.\n",
           "doc_url": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it",
           "doc_label": "Cisco Blogs: Cisco AI Assistant - Your Shortcut to Smarter, More Productive IT",
-          "est_minutes": 41,
+          "est_minutes": 44,
           "tasks": [
             "Read the Cisco AI Assistant blog post and write down the four things Cisco says it produces: guided troubleshooting, summarised network health, prioritised alerts and automatable work.",
             "Read the AgenticOps article and list the five stages of the Agentic Loop in order, with the four capabilities Cisco says power it.",
@@ -4173,7 +4133,8 @@
                 "Wrong: The assistant proposes and summarises; it does not apply a guaranteed fix to devices without approval.",
                 "Wrong: Exporting every device's full configuration and state is a device export function, not what the assistant does.",
                 "Wrong: A conversational assistant does not change the change window or the approval attached to a change."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             },
             {
               "prompt": "A deployment of Cisco's agentic model keeps producing confident but wrong diagnoses. Cisco describes Deep Reasoning as the part that handles what a standard playbook cannot. What does Cisco say it does that addresses this?",
@@ -4191,7 +4152,8 @@
                 "Wrong: A higher confidence score hides the error; it does not test the diagnosis against what the network shows.",
                 "Wrong: Cisco's stated goal is to give operators an agentic workforce they can trust, not to remove them.",
                 "Wrong: An audit trail records what an agent did; it is not the check that makes a wrong diagnosis correct."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "Cisco's AgenticOps model structures every agent-driven action into a fixed sequence. An operator needs to know where a proposed change sits in that sequence before approving it. Which sequence does Cisco publish?",
@@ -4209,7 +4171,8 @@
                 "Wrong: That sequence renames Cisco's stages and puts escalation where validation belongs, so it does not match.",
                 "Wrong: Prediction is not one of the five stages Cisco names, so the sequence does not match the published loop.",
                 "Wrong: Approval and closure are governance steps around the loop, not the five stages of the loop itself."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "A security team is deciding how much autonomy to allow Cisco's agentic operations in the estate. Which two statements match what Cisco publishes about governing agent actions? (Choose TWO.)",
@@ -4233,7 +4196,8 @@
                 "Wrong: Cisco says every decision includes reasoning and that operators can see what the agent inferred.",
                 "Wrong: Cisco describes governed, incremental autonomy rather than full autonomy across the network.",
                 "Wrong: Cisco states the goal is an agentic workforce operators can trust, not removing operators from it."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "A team wants low-code automation that runs the same steps every time, and wants the AI Assistant to be able to start it. Which two statements match Cisco's description of Agentic Workflows? (Choose TWO.)",
@@ -4257,7 +4221,8 @@
                 "Wrong: Cisco says the Exchange also holds automations released or approved by Cisco engineers and providers.",
                 "Wrong: Cisco lists webhooks, a schedule and the AI Assistant as ways to trigger a workflow without clicking Run.",
                 "Wrong: Cisco describes Agentic Workflows as free to use in the Meraki dashboard, without needing a licence."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             },
             {
               "prompt": "A senior engineer is asked why an AI recommendation should be trusted over a reviewed playbook. Cisco's own writing stresses that generative AI can still be wrong and that experts are equipped to evaluate it. What does Cisco say the operator keeps doing?",
@@ -4275,7 +4240,8 @@
                 "Wrong: Cisco says the opposite, that the output still has to be evaluated and the operator keeps that job.",
                 "Wrong: Cisco does not present further training on local data as the step that makes the answer trustworthy.",
                 "Wrong: Narrowing the data to one device removes context rather than making the answer more reliable."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             },
             {
               "prompt": "Two proposals are on the table for a nightly job. One applies a known configuration template to 400 switches. The other projects which interfaces will run out of capacity next month. Which pair of tools fits each?",
@@ -4293,7 +4259,8 @@
                 "Wrong: It has the two the wrong way round: a template rollout is a repeatable change, not a prediction.",
                 "Wrong: A template applies a declared state; it does not forecast future growth from historical data.",
                 "Wrong: The assistant can recommend or trigger the workflow, but the workflow is what applies the change."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             },
             {
               "prompt": "A team is planning study time for Domain 6 of the 350-401 ENCOR exam, which Cisco now titles Automation and Artificial Intelligence at 15%. Which plan covers what that domain now holds?",
@@ -4311,7 +4278,54 @@
                 "Wrong: The rename added the AI half rather than replacing the automation objectives, which v1.2 keeps.",
                 "Wrong: The wireless objectives were removed in v1.2, so they are not part of the 15% domain at all.",
                 "Wrong: The Catalyst Center AI-powered workflow objective moved to Network Assurance, not the other way round."
-              ]
+              ],
+              "source": "https://learningcontent.cisco.com/documents/marketing/exam-topics/350-401-ENCORE-v1.2.pdf"
+            },
+            {
+              "prompt": "A network architect is writing a design note on the AI features Cisco publishes for network operations. Which TWO of the following statements about the Cisco deep network model match Cisco's own description of it?",
+              "options": [
+                "A purpose-built large language model trained on Cisco courseware and CCIE knowledge",
+                "A model that keeps adapting with reinforcement learning and new support insight",
+                "A general-purpose large language model that Cisco adapts for a single product line",
+                "A rule engine that checks device configuration against a published checklist"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's Deep Network Model blog describes a purpose-built large language model trained on Cisco courseware and CCIE-level knowledge, with reinforcement learning folded in so it keeps adapting. It is neither a general-purpose model nor a rule engine.",
+              "optionReasons": [
+                "Correct: Cisco describes it as a purpose-built model trained on Cisco courseware and CCIE-level knowledge.",
+                "Correct: Cisco says reinforcement learning with new data and support insight keeps the model adapting.",
+                "Wrong: The model is purpose-built for networking, and it is not a general-purpose model Cisco adapts.",
+                "Wrong: Cisco describes a trained language model, and not a rule engine that checks a checklist."
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
+            },
+            {
+              "prompt": "An operations team is deciding what Cisco AI Assistant will be used for in its workflow, and the lead wants the published capability list rather than a guess. Which TWO of the following are capabilities Cisco publishes for it?",
+              "options": [
+                "Guided troubleshooting that supports root-cause analysis and remediation steps",
+                "Summarised network health across the clients, LAN, WAN and applications in the estate",
+                "A guaranteed fix applied to the affected devices without anyone approving it",
+                "A complete export of the configuration and state of every device as one file"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's AI Assistant blog describes guided troubleshooting that simplifies root-cause analysis with suggested remediation steps, and visibility that summarises health across clients, LAN, WAN and applications. It proposes, and it applies no guaranteed fix.",
+              "optionReasons": [
+                "Correct: Guided troubleshooting that supports root-cause analysis is one of the capabilities Cisco describes.",
+                "Correct: Cisco describes summarised health across clients, LAN, WAN and applications as a capability.",
+                "Wrong: Cisco describes the assistant as proposing and explaining, and it does not apply a guaranteed fix.",
+                "Wrong: The assistant works with live platform data, and it is not an export of the whole estate's state."
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             }
           ],
           "source_key": "CCNP-ENT-d6s2",
@@ -4330,7 +4344,7 @@
           "content": "## What this is\nAutomation and AI overlap, and the overlap is where the useful engineering happens. Automation applies a change you already know how to make. AI helps work out what to do when the situation is not in a playbook. A mature network operation uses both, and the design work is in the handover between them: where the model's judgement ends, where the fixed workflow takes over, and what the operator still has to sign off. This lesson is that design work, using Cisco's published Agentic Loop and Cisco's own writing on why automation is what makes AI useful in networking.\n\n## What you will be able to do\n- Decide whether a given task belongs in a deterministic workflow, in a model-assisted decision, or in a person's hands\n- Describe the handover between a recommending model and an executing workflow, including where the approval sits\n- Use automation to turn a correlation into a tested causal claim\n- List the failure modes that appear when the two are combined, and the control that answers each\n- Write an autonomy policy in Cisco's terms of action type, network domain and change window\n- Explain what an operator remains accountable for once a change is agent-driven\n\n## The key ideas\n**The two do different jobs, and the split is not about sophistication.** A deterministic workflow is right when the condition is recognised and the remedy is known: a documented failure with a documented fix, applied to a known set of devices, with the same result every time. A model-assisted decision is right when the evidence has to be interpreted: symptoms that differ from site to site, a trend that has to be projected, a failure mode seen twice that cannot yet be described accurately. A person's hands are right when the change is irreversible, political, or affects a service with no tolerance for a wrong answer.\n\n**The handover has a shape, and Cisco's Agentic Loop is that shape.** Sensing and diagnosis sit with the AI: the agent reads the telemetry, reasons over it, and proposes an action. The proposed action, and everything after it, sits with the governed automation: the change is applied by a fixed sequence, and the result is validated against what the user is actually experiencing. In Cisco's own design the recommendation that needs oversight goes into an approvals queue, where the operator sees what the agent observed, what it inferred, what evidence supports it, and what action it proposes. Cisco is explicit that this is not a way of removing the operator from the loop; it is a way of putting a workforce around them.\n\n**Automation is what turns a correlation into a cause.** Cisco's own writing on this point is the sharpest thing in the domain. A model that has seen packet loss rise whenever a branch's traffic rises along a shared path may have learned a common cause rather than a cause: both rise together because of the daily cycle of internet traffic, and the loss would have happened on another path too. A correlation coefficient cannot tell the difference, but an intervention can. Send the traffic down a different path and watch whether the loss persists; if it disappears, the traffic was a cause rather than a fellow traveller. Cisco's conclusion is that this is the criticality of automation in unlocking the potential of AI in networking: an automated action is the only way to perform an intervention, and an intervention is the only way to turn a hypothesis into a tested claim. It is also the foundation of a self-healing network.\n\n**Determinism has to survive the AI.** When a workflow is triggered, the steps are fixed and the outcome is predictable and repeatable. An assistant that writes a new script each time is not deterministic; an assistant that chooses among a set of reviewed workflows is. This is why Cisco describes the pairing as asking the assistant for an outcome, having it recommend a workflow, and letting the workflow do the changing. Anything the model proposes should end up in something a person has read, a version-controlled file, and a pipeline can test.\n\n**Governance is expressed in three axes.** Action type, network domain and change window. That is enough to write a policy specific enough to be reviewed and specific enough to be audited: which actions the agent may take without asking, on which parts of the estate, and at what times of day. Everything outside those three axes is routed to the approvals queue, and the agent's own work is recorded. Cisco frames autonomy this way because trust has to be earned before it can be expanded, and a policy per action type lets an organisation widen autonomy one class of change at a time.\n\n**Validation is the stage that proves the work.** Cisco's loop validates after it remediates, using the experience metrics and the device's own state, and only then deploys. That ordering defends against the central failure mode. A confident but wrong diagnosis - Cisco's own example is an agent that diagnoses a Layer 2 loop and recommends shutting down a port in a linear topology with no loop - becomes a real outage if the remediation runs unattended and nothing checks whether the user's problem went away. Digital Twin validation tests a proposed change before it is applied; the validation stage tests the outcome after.\n\n**The failure modes are specific, and each has a control.**\n- A wrong diagnosis becomes an automated change. Control: require approval, scope the action, and validate the outcome.\n- The agent's permissions exceed the action. Control: least privilege, scoped to the action and the domain.\n- The data is wrong. Control: check the telemetry's completeness, freshness and attribution before trusting an inference.\n- A change that cannot be reversed is taken automatically. Control: keep irreversible changes in the approval path, whatever the policy says elsewhere.\n- The automation amplifies a bad model. Control: fixed, reviewed workflows rather than generated scripts, and a pipeline that tests them.\n\n**What the operator still owns.** The scope of the automation, the credentials it runs with, the change window, the validation evidence, the rollback, and the escalation when the answer is wrong. Cisco's framing is that the operator stays in the loop, and the reason is not politeness: in critical infrastructure, speed without trust creates risk, and a model that cannot explain itself cannot be governed.\n\n## Key terms\n- **Causal claim** - a statement that one thing brings about another, as opposed to a correlation, which only says two things vary together.\n- **Intervention** - a deliberate change made to the system so that the effect can be observed, which is how an automated reroute tests a causal claim.\n- **Deterministic automation** - automation whose steps are fixed and whose outcome is the same on every run, which keeps a workflow repeatable.\n- **Least privilege** - granting an account only the permissions the task needs, so that an automation or an agent can do its job and no more.\n- **Autonomy policy** - the written statement of where an agent may act without asking, expressed in Cisco's terms of action type, network domain and change window.\n- **Approvals queue** - the place Cisco's Agentic Actions holds every recommendation that needs a human decision before the action proceeds.\n- **Audit trail** - the record of what the agent observed, inferred, proposed and did, kept so the decision can be reviewed later.\n- **Digital Twin** - a representation of the network in which a proposed change can be tested before it is applied.\n- **Experience Metrics** - Cisco's view of what the user is experiencing, used to check that a remediation actually solved the problem.\n- **Self-healing network** - a network in which faults are detected, diagnosed and remediated with limited human involvement.\n\n## In practice\n**Testing a suspected cause with an automated intervention.** Suppose telemetry shows packet loss on a branch path rising with the traffic the branch sends over that path. A correlation report alone would be inconclusive, because both may track the daily cycle of internet traffic. The test is an intervention the automation can make safely: shift the branch onto a different path, keep the rest of the estate unchanged, and compare the loss. If the loss follows the branch onto the new path, the path was a cause. If the loss stays where it was, the path was a fellow traveller and the real cause is elsewhere.\n\n**Turning a model recommendation into a change someone can review.** A model proposes \"shut GigabitEthernet1/0/5 on SW-CORE-2\". The proposed action is put into a workflow rather than executed as generated text: the workflow contains the reviewed steps, it runs with the account scoped to that one interface, and it runs inside the change window. If the workflow is new, it goes through the pipeline first, and the first run of an untested workflow happens in check mode. What the operator reviews is the workflow diff, not a paragraph of prose - which is what makes it reviewable.\n\n## Common mistakes\n- **Letting the model write the change as well as the decision.** A generated script is unreviewed, untested and unversioned. The judgement may come from the model; the change should come from a workflow somebody has read.\n- **Approving on the strength of the explanation.** A confident, well-reasoned answer is exactly what a wrong answer looks like. Check the evidence against the device.\n- **Widening the action scope to save time.** An account that can change anything can change anything at the wrong moment. Scope by action, domain and window.\n- **Treating the model as the source of truth about the network.** The network is. The model reads it, and reads it only as well as the telemetry allows.\n- **Stopping after the remediation.** Without the validation stage, nothing has established that the user's problem is solved.\n\n## Where to read more\n- Cisco Blogs, \"Why Automation Will Unlock The Power of AI in Networking (Part 2)\" (https://blogs.cisco.com/networking/why-automation-will-unlock-the-power-of-ai-in-networking-part-2) - the correlation and causation argument, and the intervention that tests a suspected cause.\n- Cisco Blogs, \"From signal to action: The next step in Cisco AgenticOps\" (https://blogs.cisco.com/networking/from-signal-to-action-the-next-step-in-cisco-agenticops) - the five stages, the autonomy controls and the governance model.\n- Cisco, \"Implementing Cisco Enterprise Network Core Technologies v1.2 (350-401) Exam Topics\" (https://learningcontent.cisco.com/documents/marketing/exam-topics/350-401-ENCORE-v1.2.pdf) - the objective list and the boundary with Network Assurance.\n\n## Study notes\n- Automation applies a change you already know how to make; a model helps decide what to do when the situation is not in a playbook.\n- A correlation does not imply a cause; an intervention is what tests it.\n- Cisco's argument is that automation is what lets AI make causal claims, and the foundation of self-healing networks.\n- The Agentic Loop stages are sense, diagnose, remediate, validate, deploy.\n- Sensing and diagnosis sit with the AI; remediation, validation and deployment sit with the governed automation.\n- Autonomy controls are set by action type, network domain and change window.\n",
           "doc_url": "https://blogs.cisco.com/networking/why-automation-will-unlock-the-power-of-ai-in-networking-part-2",
           "doc_label": "Cisco Blogs: Why Automation Will Unlock The Power of AI in Networking (Part 2)",
-          "est_minutes": 41,
+          "est_minutes": 48,
           "tasks": [
             "Take the last three incidents in your estate and sort each one into workflow, model-assisted or human-only, and write the reason beside each one.",
             "Read the correlation and causation article and write one sentence on what the reroute intervention proves that a correlation coefficient cannot.",
@@ -4385,7 +4399,8 @@
                 "Wrong: Rerouting the traffic does not change how strongly the two signals correlate across the day.",
                 "Wrong: The reroute is a test of the hypothesis; the historical measurements are still the evidence.",
                 "Wrong: A successful reroute shows the path was contributing, not that the original path was faulty."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/why-automation-will-unlock-the-power-of-ai-in-networking-part-2"
             },
             {
               "prompt": "Cisco's agentic model separates the AI's job from the automation's job. Which two statements describe that split correctly? (Choose TWO.)",
@@ -4409,7 +4424,8 @@
                 "Wrong: Cisco governs the action: a recommendation that needs oversight goes to the approvals queue first.",
                 "Wrong: Choosing the remedy is the diagnosis step, not something the automation layer decides for itself.",
                 "Wrong: Cisco treats agents and automation as distinct: judgement in one, governed execution in the other."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "A team is choosing between a playbook and an AI-assisted workflow for a recurring fault. Which situation is the right fit for a playbook rather than a model?",
@@ -4427,7 +4443,8 @@
                 "Wrong: Symptoms that differ between sites and no known remedy need judgement, not a fixed sequence of steps.",
                 "Wrong: A projection over thousands of devices from historical data is a modelling job, not a fixed playbook.",
                 "Wrong: A failure mode the team cannot yet describe is a diagnosis problem, and a playbook would repeat the wrong steps."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "A team is reviewing a proposal to let an AI agent remediate faults on its own across the estate. Which two risks should the design answer first? (Choose TWO.)",
@@ -4451,7 +4468,8 @@
                 "Wrong: A shorter explanation is a style outcome, not a risk to the network or to the operator's decision.",
                 "Wrong: An approvals queue is the control that makes autonomy safe, so it belongs in the design.",
                 "Wrong: Time spent analysing telemetry is a trade-off the team accepts, not a failure of the approach."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "Cisco says autonomy is set per action type, per network domain and per change window. A campus team wants unattended remediation of link flaps on access switches overnight, and nothing else. Which control says that?",
@@ -4469,7 +4487,8 @@
                 "Wrong: It widens the agent to any action in the domain at any hour, which is the opposite of the stated intent.",
                 "Wrong: A working-hours window is the reverse of the intent, and it leaves the overnight period uncovered.",
                 "Wrong: It enables autonomy where the team does not want it and removes it where it does."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "An agent has applied a change on its own during an incident. Cisco's model puts a validation stage after remediation. Why is that stage there?",
@@ -4487,7 +4506,8 @@
                 "Wrong: The audit trail is kept by the governance layer, and it is not what validation is for.",
                 "Wrong: Cisco describes no retraining step inside the loop; the loop ends with validation and deployment.",
                 "Wrong: A policy check happens before the change is applied, while validation happens after it."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             },
             {
               "prompt": "An operator is deciding which part of an incident workflow to hand to an AI assistant and which to keep as a scripted action. Which split is sound?",
@@ -4505,7 +4525,8 @@
                 "Wrong: Applying the remedy without approval removes the operator from the loop that governs the change.",
                 "Wrong: Choosing the remedy is the judgement step; a script applies a decided action rather than picking it.",
                 "Wrong: Running both does the same work twice and leaves no clear owner for the decision."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
             },
             {
               "prompt": "A team wants AI to find the cause of a recurring fault, but the recommendations are consistently wrong. Before blaming the model, which condition should the team check first?",
@@ -4523,7 +4544,134 @@
                 "Wrong: How recently training data was refreshed does not change the data the assistant is reading now.",
                 "Wrong: Ticket-writing training affects how the answer is read, not whether the diagnosis is correct.",
                 "Wrong: A shorter prompt changes the length of the answer, not the evidence the reasoning is based on."
-              ]
+              ],
+              "source": "https://blogs.cisco.com/networking/cisco-ai-assistant-your-shortcut-to-smarter-more-productive-it"
+            },
+            {
+              "prompt": "An operations team runs a configuration automation job every night. The job must be safe to rerun after a partial failure because repeating an applied change should not create a different result. Which property should the design include?",
+              "options": [
+                "Introducing unpredictable values into each execution",
+                "Executing several automated tasks at the same time",
+                "Calling a procedure repeatedly within the same script",
+                "Idempotency"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Idempotency means repeated application of the same operation produces the same intended effect, supporting safe reruns after partial failures. Randomness changes outcomes, concurrency coordinates simultaneous work, and recursion is a function-calling technique rather than this property.",
+              "optionReasons": [
+                "Wrong: Randomness introduces nondeterministic behavior, which conflicts with the consistent result required for safe reruns.",
+                "Wrong: Concurrency coordinates parallel or overlapping work but does not define whether repeated actions have the same effect.",
+                "Wrong: Recursion repeatedly calls a function and describes control flow rather than the safety property needed for reruns.",
+                "Correct: Idempotency ensures repeated actions produce the same intended effect, allowing an automation job to be rerun safely."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A Catalyst Center script posts a request to start a configuration deployment and receives HTTP 202 with a job identifier rather than a finished result. What does that status code tell the caller to do next?",
+              "options": [
+                "The request was accepted for processing, so poll the returned job for the outcome",
+                "The request completed, so the created resource is in the response body",
+                "The request was rejected, because the credentials on the request were not accepted",
+                "The request failed, because the addressed resource does not exist on the controller"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "202 Accepted means the server took the request and will finish the work asynchronously, which is why Catalyst Center returns a job identifier to track. 201 Created reports a resource that already exists, 401 means the credentials failed, and 404 means the resource was not found.",
+              "optionReasons": [
+                "Correct: 202 Accepted tells the caller the work was queued and to check the job identifier for the result.",
+                "Wrong: 201 Created reports a resource that has already been created and returned, which is not an accepted job.",
+                "Wrong: 401 Unauthorized reports that the credentials were not accepted, which would not return a job identifier.",
+                "Wrong: 404 Not Found means the addressed resource does not exist, so there would be no job to track."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            },
+            {
+              "prompt": "A network operations team wants its service desk to raise a ticket automatically when a Catalyst Center event fires. The team needs the interface that lets Catalyst Center push notifications out to a handler the team registers.",
+              "options": [
+                "The Events and Notifications interface",
+                "The northbound Intent API",
+                "The westbound Integration API",
+                "The Ansible collection for Catalyst Center"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Catalyst Center's Events and Notifications interface sets up handlers for events such as Assurance events and Automation events such as software image management, so external systems can react. The Intent API is northbound, the Integration API is westbound, and an Ansible collection is a client tool.",
+              "optionReasons": [
+                "Correct: Events and Notifications sets up handlers that Catalyst Center calls for Assurance and Automation events.",
+                "Wrong: The Intent API is the northbound interface applications call to read and change network state.",
+                "Wrong: The Integration API is the westbound side that hands data to ITSM and other third-party systems.",
+                "Wrong: An Ansible collection is a client-side tool that calls the API; it is not a notification interface."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "prompt": "An operations team is deciding how much of its analysis to hand to an AI system, and the lead wants Cisco's own reasoning rather than a rule of thumb. Which TWO of the following follow from Cisco's account of why automation matters for AI in networking?",
+              "options": [
+                "A system that can intervene can test whether a suspected cause really produces the symptom",
+                "Finding true causal relationships is described as foundational to building self-healing networks",
+                "Automation removes the need for a model that reasons about cause and effect",
+                "An AI system can be given the power to bring passengers onto a platform, as an intervention"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 4,
+              "explanation": "Cisco's account is that the missing ingredient for AI in networking is a way to intervene, and automation supplies it: a system reroutes traffic, checks whether the symptom persists and only then treats the traffic as a cause.",
+              "optionReasons": [
+                "Correct: An intervention is how the system checks whether the suspected cause really produces the symptom.",
+                "Correct: Cisco describes true causal relationships as foundational to building self-healing networks.",
+                "Wrong: Automation gives the system a way to test a cause, and it does not remove the need to reason about one.",
+                "Wrong: Cisco's example says a system cannot be given that power, and it can only work with what it can change."
+              ],
+              "source": "https://blogs.cisco.com/networking/why-automation-will-unlock-the-power-of-ai-in-networking-part-2"
+            },
+            {
+              "prompt": "A network team has read Cisco's worked example of packet loss correlated with the traffic an organisation sends, and the lead wants to check the team's understanding. Which TWO of the following are true of that example?",
+              "options": [
+                "The organisation's own traffic and the packet loss can be correlated by a third common cause",
+                "Had the traffic taken a different path, the congestion and the packet loss would still have occurred",
+                "A model trained on that data proves that lower traffic would have removed the packet loss",
+                "The correlation becomes a causal claim once the p-value is close to zero"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 4,
+              "explanation": "Cisco's example shows a high correlation and a small p-value between an organisation's traffic and packet loss along a path, yet a third common cause, such as global internet traffic, may drive both. The loss would have happened on another path too.",
+              "optionReasons": [
+                "Correct: Cisco's example has a third variable, global internet traffic, driving both signals at once.",
+                "Correct: Cisco states the congestion and packet loss would still have occurred on a different path.",
+                "Wrong: Cisco says the prediction must not be read as a causal claim, so it does not prove that claim.",
+                "Wrong: A small p-value shows the correlation is strong, and it does not turn it into a causal claim."
+              ],
+              "source": "https://blogs.cisco.com/networking/why-automation-will-unlock-the-power-of-ai-in-networking-part-2"
+            },
+            {
+              "prompt": "A platform team is reviewing how Cisco's agentic operations are presented to its engineers, and the lead wants the published description rather than an assumption. Which TWO of the following statements about Cisco AI Canvas match Cisco's own description?",
+              "options": [
+                "A shared workspace where the network, cloud, security and observability domains meet",
+                "It is presented as the place where AI stops assisting and starts operating on its own",
+                "It replaces the change window, so updates are applied without a schedule",
+                "It is a model trained only on Cisco support tickets and on nothing else"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's Deep Network Model blog presents AI Canvas as the shared workspace where the network, cloud, security and observability domains meet in one real-time view, and as the place where AI stops assisting and starts operating on its own.",
+              "optionReasons": [
+                "Correct: Cisco describes a shared real-time workspace where every domain comes together in one view.",
+                "Correct: Cisco's own wording is that it is where AI stops assisting and starts operating on it.",
+                "Wrong: Cisco presents AI Canvas as a workspace for operators, and it is not a change-window substitute.",
+                "Wrong: The model behind it is trained on Cisco courseware and reasoning traces, and not on tickets alone."
+              ],
+              "source": "https://blogs.cisco.com/networking/meet-the-cisco-deep-network-model-trained-by-the-experts-purpose-built-for-the-network"
             }
           ],
           "source_key": "CCNP-ENT-d6s3",
