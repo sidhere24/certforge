@@ -128,7 +128,7 @@ const opening = NOTE
     : `${escapeText(exam?.name || course.title)} ${when ? `was retired on ${escapeText(when)}` : 'has been retired'} and can no longer be taken. The exam provider no longer sells it, and no new certificate can be issued for it.`;
 
 const content = [
-  '## This certification is no longer the current one',
+  '## Where the preparation for this certification is now',
   '',
   opening,
   '',
@@ -156,8 +156,8 @@ tx(() => {
     `INSERT INTO lessons(module_id, position, title, overview, content, est_minutes, source_key)
      VALUES(?, 0, ?, ?, ?, 3, ?)`,
     mod.lastInsertRowid,
-    'This exam has been retired',
-    'What happened, and where to go instead.',
+    'What happened, and where to go instead',
+    'What happened to this course, and where the preparation lives now.',
     content,
     `${course.exam_id}-notice`,
   );

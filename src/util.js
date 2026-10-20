@@ -44,6 +44,13 @@ export function renderInlineMarkdown(text) {
     return `<img src="${url}" alt="${alt}" loading="lazy" class="prose-img">`;
   });
   s = s.replace(new RegExp(String.raw`\[([^\]]+)\]${MD_URL}`, 'g'), (m, label, href) => {
+    // A link inside the site: "/courses/ccnp-col". It is the same site, so it
+    // opens in the same tab - and it is how a lesson points at another
+    // lesson, a course or a section of one.
+    const target = String(href || '').trim();
+    if (/^\/[A-Za-z0-9/_#?=&%.-]*$/.test(target)) {
+      return `<a href="${escapeHtml(target)}">${label}</a>`;
+    }
     const url = safeUrl(href);
     if (!url || !/^https?:\/\//i.test(url)) return label;
     return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
