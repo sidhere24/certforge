@@ -32,7 +32,10 @@ The **verdict** is what comes back:
 - every domain of the exam, with the score in it and the gap to the pass
   mark, so the next hour of study is spent in the right place;
 - one verdict - *ready to book*, *close*, or *not yet* - and one next action;
-- a readiness certificate, but only when the verdict is "ready".
+- the exam date, if the learner has set one: "10 days to your exam. At one
+  mock a week, 2 more mocks fit before it."
+- a readiness certificate, but only when the verdict is "ready" and the
+  learner holds the Sprint Pack.
 
 ## The pass mark
 
@@ -72,10 +75,11 @@ quiz is twenty questions about one lesson. Neither is evidence about the exam.
 |---|---|
 | The pass-mark rules, the breakdown, the verdict | `src/readiness.js` |
 | The mock, the verdict page, the certificate | `src/routes/readiness.js` |
+| The price list, the bands, the orders, the entitlements | `src/pricing.js`, `src/routes/pricing.js` |
 | The nav entry | `src/views.js` (Practice → Readiness) and the More page |
 | The entry point from an exam page | the "Take a timed mock first" button on the booking panel |
-| The entry point from the dashboard | the "Take a timed mock" button on Today |
-| The data | `practice_attempts` with `kind = 'mock'` |
+| The entry point from the dashboard | the "Take a timed mock" button, and the "Your verdicts" panel |
+| The data | `practice_attempts` with `kind = 'mock'`, `orders`, `entitlements` |
 
 ## What it is worth
 

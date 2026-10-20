@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { all, get, run, tx } from '../src/db.js';
+import { publicBaseUrl } from '../src/mail.js';
 
 const arg = (name, fallback = null) => {
   const flag = `--${name}`;
@@ -38,9 +39,12 @@ const FORCE = process.argv.includes('--force');
 const ALSO_DELETE_FILE = process.argv.includes('--delete-file');
 // Why the bank is going, in one sentence the learner reads.
 const REASON = arg('reason', 'The question bank that was published here has been removed: it was imported from a third-party document rather than written for this site, and a certification exam may only be sat by people who have not seen the real questions.');
+// A custom opening line, when the exam is not retired but its content is
+// covered elsewhere.
+const NOTE = arg('note', null);
 
 if (!SLUG) {
-  console.error('usage: remove-course.mjs --slug=<slug> [--mode=notice|delete] [--successor=EXAM-ID] [--delete-file] [--force]');
+  console.error('usage: remove-course.mjs --slug=<slug> [--mode=notice|delete] [--successor=EXAM-ID] [--reason="..."] [--note="..."] [--delete-file] [--force]');
   process.exit(2);
 }
 
@@ -111,15 +115,22 @@ const successorExam = SUCCESSOR ? get('SELECT short_code, name, status, successo
 const when = exam?.status === 'retired' ? (get('SELECT retires_on FROM exams WHERE id = ?', course.exam_id)?.retires_on || '') : '';
 
 const link = successorCourse
-  ? `The current exam is **${escapeText(successorExam?.short_code || SUCCESSOR)} - ${escapeText(successorExam?.name || successorCourse.title)}**, and its preparation is on this site: [${escapeText(successorCourse.title)}](/courses/${encodeURIComponent(successorCourse.slug)}).`
+  ? `The preparation for it is on this site: [${escapeText(successorCourse.title)}](${publicBaseUrl()}/courses/${encodeURIComponent(successorCourse.slug)}).`
   : 'The replacement exam is not on this site yet.';
+
+// A custom opening, for the case where the exam is not retired but its
+// content is covered elsewhere: the CCIE written exams are the same paper as
+// their CCNP track, with a lab on top.
+const opening = NOTE
+  ? NOTE
+  : exam?.status === 'scheduled'
+    ? `${escapeText(exam?.name || course.title)} retires on ${escapeText(when || 'the last day it can be taken')} and cannot be taken after that. The preparation for it is the same as the current exam's preparation, which is on this site.`
+    : `${escapeText(exam?.name || course.title)} ${when ? `was retired on ${escapeText(when)}` : 'has been retired'} and can no longer be taken. The exam provider no longer sells it, and no new certificate can be issued for it.`;
 
 const content = [
   '## This certification is no longer the current one',
   '',
-  exam?.status === 'scheduled'
-    ? `${escapeText(exam?.name || course.title)} retires on ${escapeText(when || 'the last day it can be taken')} and cannot be taken after that. The preparation for it is the same as the current exam's preparation, which is on this site.`
-    : `${escapeText(exam?.name || course.title)} ${when ? `was retired on ${escapeText(when)}` : 'has been retired'} and can no longer be taken. The exam provider no longer sells it, and no new certificate can be issued for it.`,
+  opening,
   '',
   '## What to do instead',
   '',
@@ -132,15 +143,14 @@ const content = [
 ].join('\n');
 
 tx(() => {
-  if (ph) {
-    run(`DELETE FROM lesson_tasks WHERE lesson_id IN (${ph})`, ...lessonIds);
+  if (ph) {    run(`DELETE FROM lesson_tasks WHERE lesson_id IN (${ph})`, ...lessonIds);
     run(`DELETE FROM lesson_labs WHERE lesson_id IN (${ph})`, ...lessonIds);
     run(`DELETE FROM questions WHERE lesson_id IN (${ph})`, ...lessonIds);
   }
   run('DELETE FROM modules WHERE course_id = ?', course.id);
   const mod = run(
     'INSERT INTO modules(course_id, position, title, summary) VALUES(?, 0, ?, ?)',
-    course.id, 'This exam has been retired', 'The certification was withdrawn by its issuer. Here is what to do instead.',
+    course.id, 'What happened to this course', 'Where the preparation for this certification lives now.',
   );
   run(
     `INSERT INTO lessons(module_id, position, title, overview, content, est_minutes, source_key)
