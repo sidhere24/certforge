@@ -9,7 +9,10 @@
 // grant function the admin button calls.
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logAudit } from '../db.js';import {
+import { get, logAudit } from '../db.js';
+import {
+  applyDiscount, getReferralCode, recordReferralCodeUse, referralPercent,
+} from '../queries.js';import {
   BANDS, PLANS, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements, listOrders, priceFor,
 } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -20,6 +23,24 @@ function examName(examId) {
   if (!examId) return null;
   const row = get('SELECT id, short_code, name FROM exams WHERE id = ?', examId);
   return row || null;
+}
+
+// The referral code the learner has been given, from the URL or from the
+// cookie the pricing page set.
+function referralCookie(req) {
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)lms_ref=([A-Za-z0-9]+)/);
+  return m ? m[1] : '';
+}
+
+// A code is usable if it exists, has not expired, and is not the learner's
+// own (a learner referring themselves is not a referral).
+function usableReferral(code, userId) {
+  if (!code) return null;
+  const row = getReferralCode(String(code).trim().toUpperCase());
+  if (!row) return null;
+  if (row.expires_at && row.expires_at <= new Date().toISOString().replace('T', ' ').slice(0, 19)) return null;
+  if (userId && row.user_id === userId) return null;
+  return row;
 }
 
 function planCard(plan, band, query) {
@@ -94,9 +115,34 @@ export function registerPricingRoutes(router) {
         </div>`
       : '';
 
+    // A referral code. The first purchase with a code is 10% off and every
+    // one after that is 5%, and the code is remembered so the learner does
+    // not have to type it twice.
+    const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
+    const refInfo = usableReferral(code, user?.id);
+    const firstPurchase = user && examId ? referralPercent(user.id, examId).isFirstPurchase : true;
+    const refBlock = `
+      <div class="panel band-panel">
+        <h2>Referral code</h2>
+        <form method="get" action="/pricing" class="inline-form">
+          <input type="hidden" name="band" value="${escapeHtml(band)}">
+          ${plan ? `<input type="hidden" name="plan" value="${escapeHtml(plan)}">` : ''}
+          ${examId ? `<input type="hidden" name="exam" value="${escapeHtml(examId)}">` : ''}
+          <label for="ref-code">Code</label>
+          <input id="ref-code" name="ref" value="${escapeHtml(code)}" placeholder="e.g. REFABC1234" maxlength="20" style="text-transform:uppercase">
+          <button class="btn btn-ghost btn-sm" type="submit">Apply</button>
+        </form>
+        <p class="muted small">${refInfo
+    ? `Code <strong>${escapeHtml(code)}</strong> is applied: ${firstPurchase ? '10% off your first purchase' : '5% off this purchase'}.`
+    : code
+      ? 'That code is not valid, or it has expired.'
+      : "Have a code? A learner's first purchase is 10% off and every one after that is 5%."}</p>
+      </div>`;
+
     const content = `
       ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with every domain broken down.')}
       ${examNote}
+      ${refBlock}
       <div class="panel band-panel">
         <div class="panel-row">
           <span class="muted">Prices for</span>
@@ -105,8 +151,8 @@ export function registerPricingRoutes(router) {
         <p class="muted small">The band is the currency, not a conversion. ${escapeHtml(BANDS[band].label)} pays in ${escapeHtml(BANDS[band].currency)}.</p>
       </div>
       <div class="grid-cards price-grid">
-        ${planCard('sprint', band, examId ? `&exam=${encodeURIComponent(examId)}` : '')}
-        ${planCard('all', band, '')}
+        ${planCard('sprint', band, `${examId ? `&exam=${encodeURIComponent(examId)}` : ''}${refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : ''}`)}
+        ${planCard('all', band, refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : '')}
         ${planCard('licence', band, '')}
       </div>
       <section class="panel">
@@ -147,10 +193,33 @@ export function registerPricingRoutes(router) {
     const band = String(url.searchParams.get('band') || bandForRequest(req)).toUpperCase();
     if (!PLANS[plan] || plan === 'licence') return redirect(res, '/pricing');
 
-    const amount = priceFor(plan, band);
     const currency = BANDS[band]?.currency || 'USD';
-    const orderId = createOrder({ userId: user.id, plan, examId, band, amountMinor: amount, currency, source: 'manual' });
-    logAudit({ actorId: user.id, actorEmail: user.email, action: 'pricing.order_created', target: `order:${orderId}`, meta: { plan, examId, band, amount } });
+    let amount = priceFor(plan, band);
+    const listPrice = amount;
+
+    // The referral discount. It applies only when a usable code was given:
+    // the price on the page is the price, and a code is what changes it.
+    const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
+    const refInfo = usableReferral(code, user.id);
+    let discountMinor = 0;
+    let percent = 0;
+    if (refInfo) {
+      const { percent: pct } = referralPercent(user.id, examId || plan);
+      percent = pct;
+      discountMinor = Math.round((amount * pct) / 100);
+      amount = amount - discountMinor;
+      recordReferralCodeUse(refInfo.code, user.id);
+    }
+
+    const orderId = createOrder({
+      userId: user.id, plan, examId, band, amountMinor: amount, currency,
+      source: 'manual', externalId: refInfo ? `ref:${refInfo.code}` : null,
+    });
+    logAudit({
+      actorId: user.id, actorEmail: user.email, action: 'pricing.order_created',
+      target: `order:${orderId}`,
+      meta: { plan, examId, band, amount, listPrice, discountMinor, percent, referral: refInfo ? refInfo.code : null },
+    });
     redirect(res, `/pricing/orders?placed=${orderId}`);
   });
 

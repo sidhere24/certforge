@@ -214,6 +214,9 @@ const BADGE_DEFS = [
   { id: 'domains-80', icon: '🎯', name: 'All Domains >80%', desc: 'Every domain above 80%' },
   { id: 'first-lab', icon: '🔬', name: 'First Lab', desc: 'Complete your first lab' },
   { id: 'flashcard-master', icon: '🧠', name: 'Flashcard Master', desc: 'Master 10 flashcards' },
+  { id: 'referral-1', icon: '★', name: 'First Referral', desc: 'Bring one learner with you' },
+  { id: 'referral-3', icon: '★', name: 'Trusted', desc: 'Three learners came with you' },
+  { id: 'referral-10', icon: '★', name: 'Ambassador', desc: 'Ten learners came with you' },
 ];
 
 export function badgeGrid(earned = new Set()) {

@@ -1140,6 +1140,14 @@ export function earnedBadges(userId) {
   const fcMastered = get('SELECT COUNT(*) AS n FROM flashcard_reviews WHERE user_id = ? AND level >= 2', userId)?.n || 0;
   if (fcMastered >= 10) earned.add('flashcard-master');
 
+  // The referral badges. A referral is rewarded with standing rather than
+  // with money: the leaderboard position, the badge, and the discount on the
+  // referrer's own next purchase. Cash would make the product a pyramid.
+  const refUses = get('SELECT COALESCE(SUM(usage_count), 0) AS n FROM referral_codes WHERE user_id = ?', userId)?.n || 0;
+  if (refUses >= 1) earned.add('referral-1');
+  if (refUses >= 3) earned.add('referral-3');
+  if (refUses >= 10) earned.add('referral-10');
+
   return earned;
 }
 
@@ -1547,6 +1555,17 @@ export function getReferralInfo(userId) {
 // "First purchase" currently means the learner's first discount row across all
 // exams, because no payments table exists yet. When one lands, this should key
 // off *completed* purchases instead of quoted discounts.
+// The referral percentage this learner would get, without writing anything.
+// 10% on the first purchase, 5% after that.
+export function referralPercent(userId, examId) {
+  const prior = get(
+    'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ? AND exam_id != ?',
+    userId, examId || '',
+  );
+  const isFirstPurchase = !prior || prior.n === 0;
+  return { percent: isFirstPurchase ? FIRST_PURCHASE_PCT : REPEAT_PURCHASE_PCT, isFirstPurchase };
+}
+
 export function applyDiscount(userId, examId, band = 'A') {
   const baseMinor = BAND_PRICES_MINOR[band];
   if (baseMinor == null) throw new Error(`Unknown price band: ${band}`);
