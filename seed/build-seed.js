@@ -108,11 +108,20 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
         // `node tools/validate-content.mjs` first to catch these with context.
         const where = `course "${def.slug}", lesson "${lesson.title}"`;
         const { prompt, options, correct, difficulty } = checkedQuestion(q, where);
+        // A multiple-response item ("select TWO") carries the whole set of
+        // correct options; correct_index stays the first of them. Without
+        // this, the item is published as a single-select question with the
+        // second answer silently dropped.
+        const correctSet = Array.isArray(q.correctIndices) && q.correctIndices.length > 1
+          ? q.correctIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < options.length)
+          : [];
+        const correctIndex = correctSet.length ? correctSet[0] : correct;
         run(
-          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           lessonId, qpos++, prompt, JSON.stringify(options),
-          correct, difficulty, q.explanation || '', reasonList(q.optionReasons, options.length), sourceMeta,
+          correctIndex, JSON.stringify(correctSet),
+          difficulty, q.explanation || '', reasonList(q.optionReasons, options.length), sourceMeta,
         );
         qCount++;
       }
