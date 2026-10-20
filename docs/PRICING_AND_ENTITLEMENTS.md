@@ -1,0 +1,114 @@
+# Pricing, orders and entitlements
+
+*What CertForge charges, to whom, and what a payment does when it arrives.*
+
+## What is sold
+
+| | Free | Sprint Pack | All-Access | Self-hosted licence |
+|---|---|---|---|---|
+| Lessons, question banks, practice, Recall, exam simulator | yes | yes | yes | yes |
+| Timed mock in the shape of the exam | one per exam, per month | unlimited | unlimited | unlimited |
+| The verdict against the vendor's own pass mark | yes | yes | yes | yes |
+| The printable readiness certificate | no | yes | yes | yes |
+| Price (Band A) | $0 | **$29** per exam | **$79** a year | from **$2,400** a year |
+| Price (Band B, India) | ₹0 | **₹499** per exam | **₹4,999** a year | on request |
+| Price (Band C) | ₹0 | **₹399** per exam | **₹4,999** a year | on request |
+
+The free tier is not a trial of a crippled product: it is the whole library,
+and one mock per exam so the verdict can be seen before anything is bought.
+What is sold is the verdict, which is the recommendation in
+`docs/audit/CEO_AND_BUSINESS.md` and the reasoning in
+`docs/HOSTING_AND_PAYMENTS.md`.
+
+## Why the bands are prices and not conversions
+
+$29 against a $165 exam is a 5.6x discount and easy to justify. A dollar
+price in India or in a lower-middle-income country is not a discount, it is
+an exclusion. So the band chooses the currency and the number, and the
+numbers were set for the market, not converted from each other:
+
+- **Band A** - the rest of the world, in US dollars.
+- **Band B** - India, in rupees.
+- **Band C** - the low and lower-middle-income countries, in rupees, at a
+  lower number still.
+
+The card country governs at checkout, so a VPN alone does not change the
+band. The list of Band C countries is a data table with a review date
+(`src/pricing.js`), because the World Bank re-groups countries and a country
+that graduates out of low income should not keep the poorest-country price
+for ever.
+
+**Band C's discount engine is not built yet.** The design is in
+`docs/HOSTING_AND_PAYMENTS.md`: a base price minus a discount worked out per
+learner from two honest signals - how far through the course they are, and
+how soon they sit the exam. Until it is built, a Band C learner pays the Band
+C list price of ₹399, which is inside the range the engine produces.
+
+## The self-hosted licence
+
+From `docs/audit/CEO_AND_BUSINESS.md`:
+
+- **$2,400 a year** for up to 50 named users;
+- **$12 per seat a year**, with a 25-seat minimum (a $300 a year floor);
+- **$6,000 a year** for an unlimited-seat licence, with the customer's
+  branding and priority support.
+
+A training academy charging ₹15,000-₹40,000 per student for a certification
+course needs a per-student practice bank; at 40 students a $480 a year spend
+against $50k of revenue is a rounding error, and the alternative is
+ExamTopics paid access at $80-229 per exam per student.
+
+## How a payment arrives
+
+No payment provider is connected. The flow that works today is real rather
+than a broken button:
+
+1. The learner picks a plan on `/pricing`. An **order** row is written with
+   the plan, the band, the price and `status = 'pending'`.
+2. The learner sees the order on `/pricing/orders`, with a plain statement
+   that card payment is not switched on and an administrator confirms each
+   order by hand.
+3. The administrator opens `/admin/orders` and presses **Grant**. The order
+   becomes `paid` and an **entitlement** is written.
+4. The entitlement unlocks the certificate and the unlimited mocks for that
+   exam (or for every exam, for All-Access).
+
+When a provider is connected, its webhook calls exactly the same grant
+function the button calls. The two paths are the same code, so there is
+nothing to rewrite when that happens.
+
+## The tables
+
+| Table | What it holds |
+|---|---|
+| `orders` | what a learner asked for: plan, exam, band, amount, currency, status, and the payment provider's id |
+| `entitlements` | what a learner has: scope (`exam`, `all` or `licence`), the exam, when it started and when it ends |
+
+The status values are `pending`, `paid` and `cancelled` for an order, and an
+entitlement is live while `ends_at` is in the future or null. A Sprint Pack
+does not expire (`ends_at` is null); All-Access is a year.
+
+## The referral discount
+
+The referral codes already exist: a learner's first purchase gets 10% off and
+every purchase after that gets 5%, and the rate is judged against the
+learner's own discount history so re-quoting the same exam keeps the rate it
+was first quoted at. The band prices it applies to are the ones in
+`src/pricing.js`.
+
+Two rules the referral scheme must not break:
+
+- the discount must never take a sale below the checkout floor, which in Band
+  C is the price minus the largest discount the engine can give;
+- a referral is a sale that would have happened anyway, so the commission is
+  worth less to us than the money, and the scheme is priced as if it were
+  worth nothing.
+
+## What is not here yet
+
+- No payment provider. `LMS_STRIPE_SECRET_KEY` and the Razorpay equivalent
+  are not set, so the admin grant is the path.
+- No email. The learner is told the order is recorded, and nothing is
+  promised about when it will be confirmed beyond "usually the same day".
+- No self-hosted provisioning. The licence is a price and a conversation, not
+  an automated install.

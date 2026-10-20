@@ -17,12 +17,58 @@ import {
 } from '../components.js';
 import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion } from '../views.js';
 import { pageMeta, siteJsonLd } from './seo.js';
+import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 
 const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
 
 function todayMinutes(userId) {
   const s = activitySeries(userId, 1);
   return s.length ? s[0].minutes : 0;
+}
+
+// The learner's verdicts: the best mock for each exam they have sat, and what
+// it says. This is the product's answer to "am I ready", so it belongs on the
+// first page they see, not three clicks away.
+function verdictPanel(userId) {
+  const rows = all(
+    `SELECT pa.*, e.short_code, e.name AS exam_name, e.vendor, e.passing_score
+       FROM practice_attempts pa
+       JOIN exams e ON e.id = pa.exam_id
+      WHERE pa.user_id = ? AND pa.kind = 'mock'
+      ORDER BY pa.id DESC`,
+    userId,
+  );
+  if (!rows.length) return '';
+
+  // One row per exam: the best attempt.
+  const best = new Map();
+  for (const r of rows) {
+    const pct = r.total ? (r.score / r.total) * 100 : 0;
+    const seen = best.get(r.exam_id);
+    if (!seen || pct > seen.pct) best.set(r.exam_id, { ...r, pct });
+  }
+
+  const items = [...best.values()].slice(0, 4).map((r) => {
+    const mark = passMark({ vendor: r.vendor, passing_score: r.passing_score });
+    const answers = JSON.parse(r.answers || '[]');
+    const topics = questionTopics(answers.map((a) => a.questionId));
+    const domains = domainBreakdown({ examId: r.exam_id, answers, topics });
+    const verdict = readinessVerdict({ pct: r.pct, passPct: mark.pct, domains });
+    const cls = verdict.level === 'ready' ? 'is-ok' : verdict.level === 'close' ? 'is-warn' : 'is-bad';
+    return `<li class="verdict-item ${cls}">
+      <span class="verdict-code">${escapeHtml(r.short_code || r.exam_id)}</span>
+      <span class="verdict-head">${escapeHtml(verdict.headline)}</span>
+      <span class="muted small">${Math.round(r.pct)}% against ${mark.pct}%</span>
+      ${verdict.weak.length ? `<span class="muted small">weakest: ${escapeHtml(verdict.weak[0].label)}</span>` : ''}
+    </li>`;
+  }).join('\n');
+
+  return `<section class="panel span-6" id="widget-verdict">
+    <h2>Your verdicts</h2>
+    <p class="muted small">The best timed mock you have sat for each exam, measured against the vendor's own pass mark.</p>
+    <ul class="verdict-list">${items}</ul>
+    <div class="quiz-actions"><a class="btn btn-ghost btn-sm" href="/readiness">All exams and mocks</a></div>
+  </section>`;
 }
 
 // The course the Today page is about.

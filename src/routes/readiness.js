@@ -25,7 +25,7 @@ import {
   questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
-import { hasEntitlement } from '../pricing.js';
+import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
@@ -121,11 +121,13 @@ export function registerReadinessRoutes(router) {
     // it gets the paywall, not a dead button.
     const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
     if (freeLeft === 0) {
+      // The price the learner would pay is the one in their own band.
+      const price = formatPrice('sprint', bandForRequest(req));
       return sendHtml(res, layout({
         title: exam.short_code || exam.id, user, active: 'examsim',
         content: `<section class="panel">
           <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
-          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack ($29) unlocks unlimited mocks and the readiness certificate for this exam.</p>
+          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the readiness certificate for this exam.</p>
           <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
@@ -263,7 +265,7 @@ export function registerReadinessRoutes(router) {
         </div>
         ${certificateEligible(verdict) && !entitled ? `
         <div class="notice" role="note" style="margin-top:.8rem">
-          <strong>The readiness certificate is part of the Sprint Pack ($29 for this exam).</strong>
+          <strong>The readiness certificate is part of the Sprint Pack (${escapeHtml(formatPrice('sprint', bandForRequest(req)))} for this exam).</strong>
           The verdict above is free, and so is everything else on this site. The certificate is the printable record of it, with the score and every domain.
           <a href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">See what it includes</a>.
         </div>` : ''}

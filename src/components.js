@@ -119,7 +119,7 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
           </fieldset>`).join('\n');
 
   return `
-      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1">
+      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}>
         ${hidden}
         <div class="quiz-stage" id="qStage">
         ${items}

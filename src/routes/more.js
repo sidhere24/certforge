@@ -34,6 +34,7 @@ export function registerMoreRoutes(router) {
       { href: '/exam', label: 'Exam simulator', note: 'Timed case studies and mock exams', ic: 'exam' },
       { href: '/vendors', label: 'By vendor', note: 'Every track, grouped by who issues it', ic: 'vendors' },
       { href: '/progress', label: 'Insights', note: 'Readiness, mastery and your plan', ic: 'insights' },
+      { href: '/pricing', label: 'Pricing', note: 'The free tier, and what the Sprint Pack adds', ic: 'cap' },
       { href: '/settings', label: 'Settings', note: 'Profile, design, study plan', ic: 'settings' },
     ];
     if (user.role === 'admin') {

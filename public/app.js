@@ -847,6 +847,13 @@ function setupQuizTimer() {
       // not end on time teaches the wrong lesson about exam-day timing.
       const form = document.getElementById('quizForm');
       if (form && form.dataset.autosubmit === '1') {
+        // A timed mock ends on the clock, unanswered questions and all: that
+        // is what the real exam does, and a mock that lets the learner
+        // review at zero is not a rehearsal of exam day.
+        if (form.dataset.timed === '1') {
+          form.submit();
+          return;
+        }
         const left = form.querySelectorAll('.question').length - form.querySelectorAll('.question input[type="radio"]:checked').length;
         if (left > 0) {
           const text = document.getElementById('quizReviewText');

@@ -85,7 +85,8 @@ certificate, at $29 an exam or $79 a year for everything. The free content
 stays free - the questions are the free part, and the mock is what a learner
 wants when the free part is not enough.
 
-Nothing is charged for yet. The price page, the payment provider and the
-entitlement table are the next piece of work, and they are in that order: a
-verdict you cannot buy is a feature, and a feature that costs money to use is
-a business.
+The pricing, the bands and the entitlements are in
+`docs/PRICING_AND_ENTITLEMENTS.md`. In short: the study material is free, one
+mock per exam per month is free so the verdict can be seen before anything is
+bought, and the Sprint Pack ($29 for one exam, $79 a year for everything)
+unlocks the unlimited mocks and the printable certificate.
