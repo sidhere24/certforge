@@ -1339,3 +1339,24 @@ blueprint work did:
   copy of the AWS Machine Learning bank - 208 shared questions - and the
   whole-library validator was the only thing that caught it.
 
+
+
+### The blueprint rebuilds, finished
+
+| exam | what changed | the bank now |
+|---|---|---|
+| CCNP Security (350-701) | v2.0: Content Security deleted, Secure Service Edge added, Network Security to 25% | 6 domains, 226 questions, 12 multiple-response |
+| CCNP Enterprise (350-401) | Domain 6 renamed Automation and Artificial Intelligence | 3 lessons in that domain, 33 questions, 5 multiple-response |
+| CCIE Enterprise Infrastructure | the same domain, at CCIE depth | 3 lessons, 27 questions, 5 multiple-response |
+| RHCSA (EX200) | re-cut onto Red Hat's ten published objectives | 10 modules, 200 questions, no invented weights |
+| RHCE (EX294) | re-cut onto Red Hat's seven published objectives | 7 modules, 195 questions, 7 multiple-response |
+| AWS Developer (DVA-C03) | the C03 domains and weights, plus the new AI-security task | 4 domains, 184 questions, 23 multiple-response |
+| SC-900 | the four modules renamed to Microsoft's own objective wording | the page and the blueprint say the same words |
+
+The AWS C02 banks went back to their own exam codes as well. Relabelling the
+C02 content onto the C03 codes had left the C02 Solutions Architect course
+serving zero questions, and two files sharing one slug - which is the kind
+of thing that republishes the wrong bank without anybody noticing.
+
+**The multiple-response items across the library: 550, in 48 exams.**
+
