@@ -29,15 +29,18 @@ export function domainBars(domains) {
   if (!domains.length) {
     return '<p class="muted">No domain mapping for this course yet.</p>';
   }
+  // The progress is a ring, not a bar. At 0% a bar shows a bare line at the
+  // far left, which reads as a mistake; a ring keeps its shape at every value
+  // and says "not started yet" instead.
   return domains.map((d) => {
     const band = d.readiness >= 75 ? 'is-high' : d.readiness >= 40 ? 'is-mid' : 'is-low';
     const acc = d.accuracy == null ? 'no quiz yet' : `${d.accuracy}% quiz`;
     return `<div class="domain-bar">
       <div class="domain-bar-top">
+        <span class="ring-sm ${band}" style="--pct:${Math.max(0, Math.min(100, d.readiness))}" aria-hidden="true"><span>${d.readiness}</span></span>
         <span class="name">${escapeHtml(d.label)}</span>
-        <span class="pct">${d.readiness}% · ${d.done}/${d.lessons} · ${escapeHtml(acc)}</span>
+        <span class="pct">${d.done}/${d.lessons} · ${escapeHtml(acc)}</span>
       </div>
-      <div class="domain-track"><div class="domain-fill ${band}" style="width:${Math.max(2, d.readiness)}%"></div></div>
     </div>`;
   }).join('\n');
 }

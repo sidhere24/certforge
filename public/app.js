@@ -316,6 +316,29 @@ function setupLessonOutline() {
   update();
 }
 
+// ---- the vendor index: jump to a vendor and open it -------------------
+function setupVendorIndex() {
+  const index = document.querySelector('.vendor-index');
+  if (!index) return;
+  const openTarget = () => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const group = document.getElementById(hash);
+    if (!group) return;
+    if (group.tagName === 'DETAILS') group.open = true;
+    group.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  index.addEventListener('click', (e) => {
+    const link = e.target.closest('a[href^="#"]');
+    if (!link) return;
+    e.preventDefault();
+    history.replaceState(null, '', link.getAttribute('href'));
+    openTarget();
+  });
+  window.addEventListener('hashchange', openTarget);
+  if (window.location.hash) openTarget();
+}
+
 function setupWatchSlider() {
   // The "watched" marker is a self-report, not a measurement: nobody
   // self-reports a video percentage accurately, and a fake number on the

@@ -2533,156 +2533,148 @@
           ],
           "questions": [
             {
-              "prompt": "WHERE d.department_id(+) = e.department_id keeps which unmatched rows?",
+              "prompt": "A reporting analyst must retain each employee row while finding its related department. The legacy Oracle join condition is written as WHERE d.department_id(+) = e.department_id. Which unmatched rows does this condition keep in the final result?",
               "options": [
-                "Employees with no matching department, shown with NULL department values",
-                "Departments with no matching employees",
-                "Both sides' unmatched rows",
-                "Neither side; the query errors"
+                "Employees with no department match, shown with NULL values",
+                "Departments for which no matching employee rows can be found",
+                "Unmatched rows from both employees and departments",
+                "No rows, because the legacy (+) join form is rejected"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "The (+) marks the deficient side, here departments, so all employee rows survive; employees lacking a department display NULL department columns.",
+              "explanation": "Oracle treats the (+) side as optional. With it on d.department_id, each employee row remains eligible, and an employee without a matching department receives NULLs for the department columns. Departments lacking employees do not survive the join.",
               "optionReasons": [
-                "Correct: (+) on departments makes that side optional, preserving every employee.",
-                "Wrong: Preserving departments would put (+) on the employee side instead.",
-                "Wrong: A full outer join is needed for both sides, which one (+) cannot do.",
-                "Wrong: The single-sided (+) form is legal here."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Correct: The (+) is on the department side, so employees lacking a matching department remain and receive NULL department values.",
+                "Wrong: This condition preserves employees. Preserving departments without employees would place (+) on the employee side instead.",
+                "Wrong: A full outer join preserves unmatched rows from both tables; one legacy (+) operator supplies only one optional side.",
+                "Wrong: Oracle accepts the (+) operator in this position, so the statement executes and returns the employee-preserving result."
+              ]
             },
             {
-              "prompt": "Combining WHERE e.department_id(+) = d.department_id with OR salary > 3000 causes",
+              "prompt": "An analyst changes an Oracle query to retain employees even when a department is missing, using WHERE e.department_id(+) = d.department_id OR salary > 3000. The query is then submitted for execution. What outcome should the analyst expect from this use of the legacy (+) outer-join operator?",
               "options": [
-                "A full outer join result",
-                "An inner join result",
-                "An error, because (+) may not share a condition with OR",
-                "Both sides of the join to be preserved"
+                "A result set equivalent to a full outer join operation",
+                "A result set equivalent to an inner join operation",
+                "An error because (+) may not be combined with OR",
+                "A result preserving unmatched rows from both tables"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "The (+) operator works only in single conditions joined by AND; mixing it with OR raises ORA-01416 or a similar join error.",
+              "explanation": "Oracle restricts the legacy (+) operator to a single condition connected with AND. When (+) appears in a predicate joined by OR, Oracle raises ORA-01416 because that syntax is not supported. The statement therefore fails rather than producing an inner or full outer join.",
               "optionReasons": [
-                "Wrong: Outer-join semantics are not the issue; syntax is rejected.",
-                "Wrong: Rather than degrading, the statement fails.",
-                "Correct: OR is on the list of constructs the (+) operator refuses.",
-                "Wrong: Neither side can be doubly preserved by this syntax."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Wrong: The statement fails during parsing or execution because of the unsupported combination; it does not produce a full outer join.",
+                "Wrong: The OR condition does not turn the invalid (+) expression into an inner join, and Oracle does not return rows for it.",
+                "Correct: Oracle's (+) operator may appear only in conditions combined with AND; using it with OR causes ORA-01416.",
+                "Wrong: The statement is rejected, so Oracle does not preserve both tables' unmatched rows or return a two-sided outer-join result."
+              ]
             },
             {
-              "prompt": "NATURAL JOIN between two tables that share two same-named columns joins on",
+              "prompt": "Two Oracle tables contain several columns with identical names, and the analyst needs an unqualified NATURAL JOIN without a USING clause. Assuming the shared columns have compatible data types, how does Oracle determine the join columns and what effect can additional shared columns have?",
               "options": [
-                "The first column of each table",
-                "The primary key declared in one table",
+                "The first column in each table, based on table order",
+                "The primary key declared in only one of the tables",
                 "All same-named columns with matching types",
-                "No columns until USING is stated"
+                "No columns at all unless a USING clause explicitly names them"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Every name-and-type match participates; extra shared columns silently shrink the result, which is why NATURAL JOIN is used sparingly.",
+              "explanation": "For NATURAL JOIN, Oracle matches columns that have the same name and compatible types. Each matching pair participates in the join. Consequently, adding another same-named column can reduce the result set. The first column and declared primary keys do not determine the join.",
               "optionReasons": [
-                "Wrong: There is no first-column rule.",
-                "Wrong: Declared keys play no part in the inference.",
-                "Correct: All matching column pairs bind the join, not just one.",
-                "Wrong: USING names columns explicitly, which is the escape hatch."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Wrong: NATURAL JOIN does not choose the first column by ordinal position or by the physical order of columns in either table.",
+                "Wrong: Primary-key declarations do not drive NATURAL JOIN column matching; Oracle relies on the columns' shared names and types.",
+                "Correct: Oracle includes every same-named column pair with compatible types, so extra shared names can narrow the joined result.",
+                "Wrong: A USING clause explicitly limits a join to named columns, but NATURAL JOIN can operate without one by inferring shared names."
+              ]
             },
             {
-              "prompt": "In a LEFT OUTER JOIN result, an unmatched left row shows what in the right table's columns?",
+              "prompt": "An analyst uses a LEFT OUTER JOIN to combine a parent table with a child table. One parent row has no matching child row and is still returned. Which values does Oracle display in the columns projected from the missing right-side table?",
               "options": [
-                "0",
-                "The right table's name",
-                "A duplicate of its own values",
-                "NULL"
+                "Zero values in every column projected from the right table",
+                "The right table's name in each joined column",
+                "A duplicate of the unmatched left row's original values",
+                "NULL values for the unmatched right-table columns"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Outer-join rows without a partner are padded with NULLs in the other table's columns.",
+              "explanation": "In a LEFT OUTER JOIN, Oracle retains each left-table row and searches for a matching right-table row. If no match exists, the right-side columns are populated with NULL because there is no right-side row to supply data. Zero would require an explicit expression.",
               "optionReasons": [
-                "Wrong: Zeros are substituted only by NVL-style expressions, not by the join itself.",
-                "Wrong: Table names are not values a join can project.",
-                "Wrong: The missing side contributes no data at all.",
-                "Correct: NULL fills every column of the matching side that has no row."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Wrong: The join itself does not substitute numeric zero; an expression such as NVL is required when zeros are desired.",
+                "Wrong: A table name is metadata, not a value that Oracle projects into the right-side columns for an unmatched left row.",
+                "Wrong: The unmatched right side supplies no row to copy, so the left row's values are not duplicated across the join.",
+                "Correct: Oracle pads an unmatched outer-join row with NULLs in the columns obtained from the missing right-side row."
+              ]
             },
             {
-              "prompt": "FROM employees e, departments d with no WHERE condition produces",
+              "prompt": "An analyst runs SELECT * FROM employees e, departments d without a WHERE clause or explicit join operator. The tables contain multiple rows, and the query is expected to execute successfully. What set of rows does Oracle return for this FROM clause?",
               "options": [
-                "The Cartesian product of both tables",
-                "An inner join on shared columns",
-                "A full outer join",
-                "An error about missing conditions"
+                "The complete Cartesian product formed from both tables",
+                "An inner join based on columns with identical names",
+                "A full outer join result between the two tables",
+                "An error because the FROM clause requires a condition"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "No join condition means every pairing, which is the Cartesian product; row count multiplies as n times m.",
+              "explanation": "Oracle permits a comma-separated FROM clause without a WHERE condition. It combines each row from employees with each row from departments, producing the Cartesian product. If the tables contain n and m rows, the result has n × m rows before any later filtering.",
               "optionReasons": [
-                "Correct: Every row pairs with every other row.",
-                "Wrong: Column-name inference is natural join behavior, not the default here.",
-                "Wrong: Outer joins declare themselves explicitly.",
-                "Wrong: Oracle runs it happily; only the row count balloons."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Correct: With no join or filter condition, Oracle pairs each employee row with each department row, producing the Cartesian product.",
+                "Wrong: Identical column names do not create an implicit join in a comma-separated FROM clause; NATURAL JOIN must be explicit.",
+                "Wrong: Oracle does not infer a full outer join from comma-separated tables, and outer-join keywords are not present here.",
+                "Wrong: Oracle allows this query to execute. The issue is the enlarged row count, not a requirement for a WHERE condition."
+              ]
             },
             {
-              "prompt": "Which ANSI statement is equivalent to the employee-manager self-join WHERE w.manager_id = m.employee_id?",
+              "prompt": "An HR analyst must list each employee beside that employee's manager by joining the employees table to itself. Which ANSI-style FROM and JOIN clause is equivalent to the worker-to-manager condition w.manager_id = m.employee_id?",
               "options": [
                 "FROM employees w JOIN employees m ON w.manager_id = m.employee_id",
                 "FROM employees w JOIN employees m USING (employee_id)",
-                "FROM employees w NATURAL JOIN employees m ON manager_id",
-                "FROM employees SELF JOIN employees m"
+                "FROM employees w NATURAL JOIN employees m ON (manager_id = employee_id)",
+                "FROM employees w SELF JOIN employees m"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "The ON clause carries the worker-to-manager equality; both references point at the same table through aliases.",
+              "explanation": "The ON clause states the worker-to-manager equality and relates two aliased references to the same employees table. USING would require identically named columns, while NATURAL JOIN infers columns by name and does not take an ON clause.",
               "optionReasons": [
-                "Correct: ON expresses the relation between the two aliased copies.",
-                "Wrong: employee_id and manager_id share no name, so USING has nothing to bind.",
-                "Wrong: NATURAL JOIN takes no ON clause, and no shared name exists to infer.",
-                "Wrong: The keyword is JOIN, not SELF JOIN."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Correct: ON expresses the employee-to-manager relationship between two aliased copies of the same employees table.",
+                "Wrong: USING requires a shared column name, but employee_id and manager_id are different named columns for this join.",
+                "Wrong: NATURAL JOIN does not accept an ON clause, and the unequal column names prevent inferred matching in this query.",
+                "Wrong: Oracle uses JOIN with table aliases for a self-join; SELF JOIN is not valid SQL syntax in this statement."
+              ]
             },
             {
-              "prompt": "A self-join's aliases are essential because",
+              "prompt": "During a reporting query, the employees table appears twice so each worker can be compared with the manager referenced by manager_id. Why must the two references use different table aliases for this self-join to be written and interpreted correctly?",
               "options": [
-                "One alias per table is the file limit",
-                "Two references to one table need distinct names",
-                "Aliases swap rows between schemas",
-                "Aliases turn the join into an outer join"
+                "One alias per table is a database file limit",
+                "Two references to one table require distinct alias names",
+                "Aliases transfer rows between separate database schemas",
+                "Aliases change a join into an outer join"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "The engine treats each alias as a separate copy of the table, letting manager_id of one reference meet employee_id of the other.",
+              "explanation": "Each alias identifies a separate query reference to employees. This lets one copy contribute manager_id and the other contribute employee_id, making the intended comparison unambiguous. Alias names do not affect schemas or join type.",
               "optionReasons": [
-                "Wrong: There is no one-alias file limit at play.",
-                "Correct: Distinct alias names distinguish the two copies in every clause.",
-                "Wrong: Aliases rename references within a query; they move nothing across schemas.",
-                "Wrong: Join type is chosen by keywords, never by aliasing."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Wrong: Oracle does not impose a one-alias-per-file limit; aliases serve to name table references within a query.",
+                "Correct: Distinct alias names let the query compare one table copy's manager_id with the other copy's employee_id.",
+                "Wrong: Aliases are query-level table names and do not move data or rows between separate database schemas.",
+                "Wrong: Aliases do not determine join type; LEFT, RIGHT, FULL, and INNER join keywords control row preservation."
+              ]
             },
             {
-              "prompt": "A FULL OUTER JOIN of employees and departments keeps",
+              "prompt": "An auditor compares employees with departments and must retain every employee and every department, including records on either side that have no counterpart in the other table. Which row set is preserved by a FULL OUTER JOIN between the two tables?",
               "options": [
-                "Matched pairs only",
+                "Only rows having matching employee and department values",
                 "Matched pairs plus unmatched rows from both tables",
-                "Unmatched left rows only",
-                "Unmatched right rows only"
+                "Only unmatched employee rows from the left table",
+                "Only unmatched department rows from the right table"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "FULL OUTER JOIN is the union of left and right outer joins: matched rows once, unmatched NULL-filled rows from each side.",
+              "explanation": "A FULL OUTER JOIN combines the results of left and right outer joins. It returns matched rows once and retains unmatched rows from each table, filling missing values from the other side with NULLs.",
               "optionReasons": [
-                "Wrong: Matched-only output is the plain inner join.",
-                "Correct: Both sides contribute their unmatched rows.",
-                "Wrong: Left-only preservation is LEFT OUTER JOIN.",
-                "Wrong: Right-only preservation is RIGHT OUTER JOIN."
-              ],
-              "source": "Oracle SQL Language Reference: Joins"
+                "Wrong: Returning only rows with matching values is the behavior of an inner join, not a full outer join.",
+                "Correct: A full outer join preserves matched rows and also includes unmatched rows from both employee and department tables.",
+                "Wrong: Preserving only unmatched employee-side rows corresponds to a left outer join, not the full result.",
+                "Wrong: Preserving only unmatched department-side rows corresponds to a right outer join, not the full result."
+              ]
             }
           ],
           "source_key": "d7s2",
@@ -2742,232 +2734,220 @@
           ],
           "questions": [
             {
-              "prompt": "WHERE salary = (SELECT salary FROM employees WHERE job = 'SALES') runs when several salespeople exist. The outcome is",
+              "prompt": "A payroll analyst runs a query that filters employees with WHERE salary = (SELECT salary FROM employees WHERE job = 'SALES'). Several employees have the SALES job, so the subquery returns more than one salary. What outcome should the analyst expect?",
               "options": [
-                "Rows matching the highest sales salary",
-                "All employees listed",
-                "No rows and no error",
+                "Employee rows matching the highest sales salary",
+                "Every employee row in the outer table",
+                "No employee rows and no error message",
                 "An error, because a multi-row result meets a single-row operator"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "= expects exactly one value; a multi-row subquery fails with the single-row subquery error.",
+              "explanation": "Oracle raises a single-row subquery error when the scalar equality subquery returns several rows. It does not select the maximum salary or quietly return an empty set.",
               "optionReasons": [
-                "Wrong: No implicit maximum conversion takes place.",
-                "Wrong: The statement fails before any row is returned.",
-                "Wrong: The error is unconditional, not quiet.",
-                "Correct: The single-row operator cannot accept several rows."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: The scalar equality expects one returned value, and several rows trigger the single-row subquery error.",
+                "Wrong: Oracle does not silently convert a multi-row subquery into a maximum salary for this comparison.",
+                "Wrong: The statement raises an error before the outer query can return employee rows to the caller.",
+                "Correct: The comparison is invalid for multiple returned rows, so it does not quietly return nothing."
+              ]
             },
             {
-              "prompt": "WHERE salary = (SELECT ... returns no rows at all). The outer query returns",
+              "prompt": "An HR report filters employees with WHERE salary = (SELECT salary FROM managers WHERE manager_id = 9001). The subquery is valid but returns no rows. Which outcome does Oracle produce for the outer query?",
               "options": [
-                "Every employee",
-                "No rows, because the subquery contributes NULL",
-                "The lowest-paid employee",
-                "An error like the multi-row case"
+                "All employee rows are returned",
+                "No employee rows are returned because the comparison is unknown",
+                "Only the employee with the lowest salary is returned",
+                "The query raises the same error as a multi-row subquery"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "An empty single-row subquery yields NULL, and salary = NULL is unknown for every row, so the result set is empty.",
+              "explanation": "An empty scalar subquery supplies NULL to the comparison. Since salary = NULL evaluates to unknown rather than true, Oracle filters out every outer row and returns no result set.",
               "optionReasons": [
-                "Wrong: Unknown behaves like false, not like an unfiltered match.",
-                "Correct: The comparison becomes unknown, and unknown rows are filtered out.",
-                "Wrong: Nothing special picks a lowest salary here.",
-                "Wrong: This path is legal, unlike the multi-row failure."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: The scalar subquery yields NULL, making the equality unknown and filtering out every employee row.",
+                "Correct: An unknown comparison does not behave like an unfiltered condition that returns all employees.",
+                "Wrong: The query contains no operation that selects the employee with the lowest salary.",
+                "Wrong: Returning no rows is valid here; the multi-row error applies when several values are returned."
+              ]
             },
             {
-              "prompt": "salary > ALL (subquery) is true when the salary is higher than",
+              "prompt": "A compensation review uses salary > ALL (SELECT salary FROM employees WHERE job_id = 'SALES') to identify employees paid above the sales salary group. Assuming the subquery returns values, which salaries qualify?",
               "options": [
-                "Every value the subquery returned",
-                "The minimum value the subquery returned",
-                "Any one value the subquery returned",
-                "The average of the subquery result"
+                "Salaries greater than every value returned by the subquery",
+                "Salaries greater only than the minimum value returned",
+                "Salaries greater than any one value returned",
+                "Salaries greater than the average of the returned values"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "ALL requires the comparison to hold against every returned row, so the salary must exceed even the maximum.",
+              "explanation": "The ALL quantifier requires the comparison to be true for every subquery value. Therefore, a qualifying salary must exceed the largest returned salary, not merely one of them.",
               "optionReasons": [
-                "Correct: Beating all returned values, including the top one, is the ALL rule.",
-                "Wrong: That describes a weaker, lower bound than ALL demands.",
-                "Wrong: Holding versus a single value is the ANY form.",
-                "Wrong: Aggregates play no role in the ALL comparison."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Correct: ALL requires the salary to exceed every returned value, including the largest salary in the group.",
+                "Wrong: Comparing only with the minimum establishes a weaker condition than the ALL quantifier requires.",
+                "Wrong: A comparison against any one qualifying value follows the semantics of ANY, not ALL.",
+                "Wrong: The ALL quantifier compares directly with returned rows and does not calculate an average."
+              ]
             },
             {
-              "prompt": "salary < ANY (subquery) is true when the salary is lower than",
+              "prompt": "A recruiter uses salary < ANY (SELECT salary FROM jobs WHERE job_family = 'SALES') to find employees whose pay is below at least one salary from the selected jobs. Which salaries meet the condition?",
               "options": [
-                "At least one value from the subquery result, that is, the maximum",
-                "Every value the subquery returned",
-                "The minimum value the subquery returned",
-                "The median of the subquery result"
+                "Salaries below at least one returned value, including the maximum",
+                "Salaries below every value returned by the subquery",
+                "Salaries below only the minimum value returned",
+                "Salaries below the median value of the returned salaries"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "ANY is satisfied by one qualifying member; being below the largest returned value suffices.",
+              "explanation": "ANY requires only one comparison to be true. Thus, a salary below the largest returned value qualifies, even if it is not below every value in the subquery.",
               "optionReasons": [
-                "Correct: Any single success is enough, so the ceiling is the largest value.",
-                "Wrong: Beating all values low-side is the < ALL form.",
-                "Wrong: Below the minimum is the < ALL condition.",
-                "Wrong: Aggregates are not part of ANY's semantics."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Correct: One successful comparison is sufficient for ANY, so a salary below the maximum returned value qualifies.",
+                "Wrong: Being lower than every returned value describes the < ALL condition rather than < ANY.",
+                "Wrong: The minimum value is relevant to < ALL, whereas ANY needs only one qualifying value.",
+                "Wrong: ANY compares with individual subquery results and does not use the median as its threshold."
+              ]
             },
             {
-              "prompt": "The subquery SELECT department_id FROM t2 includes one NULL. WHERE department_id NOT IN (SELECT ...) then returns",
+              "prompt": "A reporting query filters records with WHERE department_id NOT IN (SELECT department_id FROM department_exceptions). The subquery returns several department identifiers and one NULL. What result does the outer query produce?",
               "options": [
-                "Rows whose department is outside the list",
-                "Rows whose department is NULL",
-                "No rows",
-                "An invalid comparison error"
+                "Rows whose department identifier is outside the returned list",
+                "Rows whose department identifier is NULL",
+                "No rows are returned",
+                "Oracle reports an invalid-comparison error"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "NOT IN against a list containing unknown evaluates unknown for every row, emptying the outer result; NOT EXISTS avoids the trap.",
+              "explanation": "A NULL in a NOT IN subquery list causes the predicate to evaluate to unknown for outer rows, so no rows qualify. The statement remains valid; NOT EXISTS can handle this pattern differently.",
               "optionReasons": [
-                "Wrong: No listed value can clear a test contaminated by unknown.",
-                "Wrong: NULL department values are filtered out by the same rule.",
-                "Correct: Every NOT IN comparison turns unknown once a NULL sits in the list.",
-                "Wrong: The statement is legal; it simply returns nothing."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: The NULL in the subquery list makes the NOT IN predicate unknown, so the outer query returns no rows.",
+                "Wrong: A listed identifier cannot satisfy NOT IN when the list also contains an unknown value.",
+                "Correct: Rows with a NULL department identifier are also excluded because the predicate is not true.",
+                "Wrong: The statement is syntactically valid; Oracle returns an empty result rather than reporting an error."
+              ]
             },
             {
-              "prompt": "A correlated subquery is one that",
+              "prompt": "During a payroll audit, a developer writes a subquery that uses each employee's department_id while the outer statement is selecting employee records. Which characteristic identifies this construction, and why does the database evaluate it in the outer row's context?",
               "options": [
-                "Runs exactly once at parse time",
-                "Stays out of HAVING by rule",
-                "References columns of the outer query",
-                "Requires the IN operator"
+                "Runs only once when the statement is parsed",
+                "Is prohibited from appearing in a HAVING clause",
+                "Uses references to columns of the outer query",
+                "Requires every comparison to use the IN operator"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Correlation means the inner query binds at least one outer column, so it is evaluated for the outer row context.",
+              "explanation": "A correlated subquery references a column from the outer query. That reference ties the inner query to the current outer row, so its result can be evaluated in that row's context.",
               "optionReasons": [
-                "Wrong: Correlated subqueries are evaluated per outer row, not once.",
-                "Wrong: Correlated subqueries are legal in HAVING.",
-                "Correct: Outer-column references define correlation.",
-                "Wrong: IN is one option among =, EXISTS and more."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: A correlated subquery is evaluated for outer rows; parse-time execution describes a different optimization behavior.",
+                "Wrong: A correlated subquery can appear in HAVING, provided the surrounding grouping rules are satisfied.",
+                "Correct: Outer-query column references define a correlated subquery and link its evaluation to the current outer row.",
+                "Wrong: Correlation does not depend on IN; equality, EXISTS, and other operators can also be used."
+              ]
             },
             {
-              "prompt": "Which statement gives a 10% raise to everyone earning below their own department's average?",
+              "prompt": "HR must award a 10% salary increase to each employee whose current salary is below the average salary for that employee's own department. Which UPDATE statement performs this comparison against the correct departmental average?",
               "options": [
-                "UPDATE employees e SET salary = salary * 1.1 WHERE salary < (SELECT AVG(salary) FROM employees e2 WHERE e2.department_id = e.department_id)",
-                "UPDATE employees SET salary = salary * 1.1 WHERE salary < AVG(salary)",
-                "UPDATE employees SET salary = AVG(salary) * 1.1",
-                "UPDATE employees USING departments SET salary = salary * 1.1"
+                "UPDATE employees e SET salary=salary*1.1 WHERE salary<(SELECT AVG(salary) FROM employees x WHERE x.department_id=e.department_id)",
+                "An UPDATE that raises salary by 10% and compares each employee with the overall AVG(salary) calculated across all employees",
+                "An UPDATE that sets each employee's salary to AVG(salary) multiplied by 1.1 for all employees in the table",
+                "An UPDATE employees USING departments approach that raises salary by 10% and relates employees to departments without a correlated comparison"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "The correlated subquery binds e.department_id per row, so each employee is compared against their own department's average.",
+              "explanation": "The inner query calculates AVG(salary) after filtering on the outer row's department_id. The correlation therefore produces the applicable departmental average for each employee comparison.",
               "optionReasons": [
-                "Correct: The correlation to the outer row is what scopes the average per department.",
-                "Wrong: AVG is a group function and is invalid inside WHERE.",
-                "Wrong: An aggregate cannot be assigned as a per-row SET value in that form.",
-                "Wrong: USING belongs to joins, not to UPDATE statements."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Correct: The outer department_id reference makes the subquery calculate the average for the employee's own department.",
+                "Wrong: This version uses the overall average from all employees rather than the average for the employee's department.",
+                "Wrong: This form assigns an aggregate result directly and does not test the employee's current salary against a departmental average.",
+                "Wrong: Oracle UPDATE statements do not use the SQL-standard USING syntax shown by this proposed approach."
+              ]
             },
             {
-              "prompt": "Which pattern returns the three highest salaries?",
+              "prompt": "A report must display the three employees with the highest salaries. The query must use ROWNUM, and its final result must contain only the three highest-paid rows. Which pattern applies the row limit after the salaries have been sorted?",
               "options": [
-                "SELECT * FROM employees WHERE ROWNUM <= 3 ORDER BY salary DESC",
-                "SELECT TOP 3 salary FROM employees",
                 "SELECT * FROM (SELECT salary FROM employees ORDER BY salary DESC) WHERE ROWNUM <= 3",
-                "SELECT * FROM employees WHERE salary > 3"
+                "Applies ROWNUM <= 3 directly to employees and only then requests descending salary order on the unsorted result",
+                "SELECT * FROM (SELECT salary FROM employees ORDER BY salary DESC) WHERE ROWNUM <= 3",
+                "Compares each salary with the numeric value 3 rather than selecting a specified number of highest-paid rows"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "ROWNUM is assigned before outer sorting, so sorting must finish inside the inline view before the row ceiling applies.",
+              "explanation": "Oracle assigns ROWNUM before the outer query's ORDER BY can affect the selected rows. Sorting in an inline view first ensures that ROWNUM limits the highest salaries.",
               "optionReasons": [
-                "Wrong: ROWNUM there cuts rows from the unsorted set before the sort takes effect.",
-                "Wrong: TOP is T-SQL syntax, foreign to Oracle.",
-                "Correct: Sorted inline view then ROWNUM truncation is the classic top-N form.",
-                "Wrong: That compares salary to the number 3, not to a rank."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: ROWNUM is assigned before the outer ORDER BY, so this pattern can limit rows before the descending sort takes effect.",
+                "Wrong: TOP is SQL Server syntax and is not supported as a row-limiting clause in Oracle Database SQL.",
+                "Correct: The inline view sorts by salary first, allowing ROWNUM <= 3 to retain the three highest salaries.",
+                "Wrong: Comparing salary with the number 3 tests a numeric threshold; it does not select the three highest salaries."
+              ]
             },
             {
-              "prompt": "Which clause compares a group average against a subquery after GROUP BY department_id?",
+              "prompt": "A departmental summary groups employees by department_id and must retain only groups whose average salary exceeds the result of a subquery. The average must be tested after grouping has occurred. Which clause should contain this condition in the Oracle query?",
               "options": [
-                "HAVING",
-                "WHERE",
-                "FROM",
-                "ORDER BY"
+                "HAVING clause for grouped rows",
+                "WHERE clause applied to source rows before grouping",
+                "FROM clause containing the grouped table sources",
+                "ORDER BY clause used to arrange the final grouped results"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "HAVING is evaluated after grouping, so it may test AVG and compare it to an outer-independent subquery.",
+              "explanation": "HAVING is evaluated after GROUP BY and can contain aggregate functions such as AVG. It can therefore compare a departmental average with the result returned by a subquery.",
               "optionReasons": [
-                "Correct: HAVING filters groups, and aggregates are legal there.",
-                "Wrong: WHERE cannot hold group functions.",
-                "Wrong: FROM holds table sources, not group filters.",
-                "Wrong: ORDER BY never filters."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Correct: HAVING filters grouped rows, so AVG and a comparison with a subquery result are permitted in that clause.",
+                "Wrong: WHERE filters source rows before grouping and cannot directly evaluate a group function such as AVG.",
+                "Wrong: FROM identifies the tables or views used by the query; it does not provide a post-grouping filter.",
+                "Wrong: ORDER BY arranges query results and does not filter grouped rows by comparing an aggregate with a subquery."
+              ]
             },
             {
-              "prompt": "A scalar subquery in the select list returns",
+              "prompt": "A customer report places a scalar subquery in the SELECT list, and the subquery returns a single numeric value for each customer row processed. What output contract applies to that subquery when it is used in this position?",
               "options": [
-                "One value per outer row",
-                "One value for the whole query",
-                "One column of many values per row",
-                "A full result set per row"
+                "Returns a single scalar value for each outer row evaluated",
+                "Produces one constant value for the entire query result",
+                "Returns a column containing several values for each customer row",
+                "Returns a complete result set of multiple columns for each customer"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Scalar subqueries return a single value each time, so they sit inside the select list as one column of the output.",
+              "explanation": "A scalar subquery returns one value per evaluation. In a SELECT list, it is evaluated for each outer row, producing one additional output value for that row.",
               "optionReasons": [
-                "Correct: One scalar per evaluated outer row is the contract.",
-                "Wrong: A whole-query constant uses aggregated non-correlated form; the edge case is the returned NULL.",
-                "Wrong: Multiple values per row raise the multi-row error.",
-                "Wrong: Only single values are permitted in the select list position."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Correct: A scalar subquery in the SELECT list returns one value for each outer row to which the expression is applied.",
+                "Wrong: A non-correlated scalar subquery may repeat one constant value, but it is still evaluated within each outer row's expression context.",
+                "Wrong: Returning several values from a scalar subquery raises ORA-01427 because this position requires one value per row.",
+                "Wrong: A scalar subquery returns one value, not a complete multi-column result set for every customer row."
+              ]
             },
             {
-              "prompt": "DELETE FROM employees e WHERE NOT EXISTS (SELECT 1 FROM departments d WHERE d.department_id = e.department_id); removes",
+              "prompt": "As an HR data administrator, you need to remove employee records whose department key has no matching row in departments. Which employee rows are deleted by DELETE FROM employees e WHERE NOT EXISTS (SELECT 1 FROM departments d WHERE d.department_id = e.department_id)?",
               "options": [
-                "All employees",
-                "Employees whose department does not exist in departments",
-                "Departments without employees",
-                "Rows only if the subquery sorts first"
+                "All employee rows currently stored in the employees table",
+                "Employees whose department_id has no matching departments row",
+                "Department records in departments that currently have no employees",
+                "Employee rows only after the correlated subquery sorts its result first"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "The correlated EXISTS test keeps only rows whose department key is found; every other employee row is deleted.",
+              "explanation": "NOT EXISTS tests each employee row against departments through the correlated department_id. It is true when no matching department row exists, so the DELETE removes those employees. The first option fails because employees with valid department matches are retained.",
               "optionReasons": [
-                "Wrong: The predicate binds per employee row, so the delete is selective.",
-                "Correct: NOT EXISTS is true exactly when no department matches the row's key.",
-                "Wrong: The statement targets the employees table only.",
-                "Wrong: Correlated subqueries have no sort precondition."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: The correlated test retains employees whose department_id matches an existing row in the departments table.",
+                "Correct: NOT EXISTS is true for an employee only when no departments row matches that employee's department_id.",
+                "Wrong: The DELETE statement operates on employees, not on department records, and it does not remove departments.",
+                "Wrong: A correlated subquery does not need to sort its result, and sorting has no role in this deletion predicate."
+              ]
             },
             {
-              "prompt": "Which of these is NOT a subquery-safe location?",
+              "prompt": "A reporting analyst is building an Oracle query and must identify where a subquery cannot be placed in the stated SQL constructs. Which of these is NOT a subquery-safe location for the outer query in Oracle Database?",
               "options": [
-                "A WHERE comparison",
-                "An ORDER BY item of the outer query",
-                "A HAVING comparison",
-                "The FROM clause as an inline view"
+                "A WHERE clause comparison against a single selected value",
+                "An ORDER BY sort item in the outer query's result",
+                "A HAVING clause comparison on grouped data",
+                "The FROM clause as an inline view over a selected set of rows"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "ORDER BY takes column aliases, positions and expressions, not subqueries; WHERE, HAVING, FROM and SELECT all accept them.",
+              "explanation": "In Oracle SQL, the outer query's ORDER BY identifies sort keys; a subquery cannot be used as one of those sort items. WHERE and HAVING permit subqueries, and FROM supports inline views. Thus the ORDER BY location is not subquery-safe.",
               "optionReasons": [
-                "Wrong: WHERE accepts comparison subqueries routinely.",
-                "Correct: ORDER BY items are sort keys, and a subquery there is invalid.",
-                "Wrong: HAVING accepts subqueries against group values.",
-                "Wrong: Inline views are precisely subqueries in FROM."
-              ],
-              "source": "Oracle SQL Language Reference: Subqueries"
+                "Wrong: WHERE clauses support scalar and non-scalar subqueries, including comparisons against values returned by another query.",
+                "Correct: ORDER BY items define the outer result's sort keys; Oracle does not permit a subquery as an ORDER BY item.",
+                "Wrong: HAVING clauses can compare grouped results with subqueries that return suitable scalar values.",
+                "Wrong: An inline view is itself a subquery placed in the FROM clause and is a standard subquery-safe location."
+              ]
             }
           ],
           "source_key": "d8s1",
@@ -3027,102 +3007,97 @@
           ],
           "questions": [
             {
-              "prompt": "Which set operator keeps duplicate rows without a deduplication pass?",
+              "prompt": "During a nightly reporting job, a DBA combines employee extracts from two regional databases. The business requires every returned row to remain, including repeated employee records, so the SQL must preserve duplicates without a separate deduplication step. Which set operator should the developer use?",
               "options": [
-                "UNION",
-                "UNION ALL",
-                "INTERSECT",
-                "MINUS"
+                "UNION, removing duplicate rows from the combined result",
+                "UNION ALL, retaining every duplicate row from both branch results",
+                "INTERSECT, returning only rows common to both branches",
+                "MINUS, returning rows found only in the first query's result set"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "UNION ALL returns every row as-is; the other operators remove duplicates first.",
+              "explanation": "UNION ALL is correct because it returns both query results without removing duplicate rows. UNION is the leading alternative, but it performs distinct processing and can eliminate repeated rows that the reporting requirement says to retain.",
               "optionReasons": [
-                "Wrong: UNION deduplicates before returning.",
-                "Correct: UNION ALL concatenates the two result sets untouched.",
-                "Wrong: INTERSECT removes duplicates within its common rows.",
-                "Wrong: MINUS deduplicates the remainder it returns."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Wrong: UNION returns distinct rows, so repeated records may be removed and the extract would no longer preserve the source results.",
+                "Correct: UNION ALL concatenates the branch results and retains repeated rows, satisfying the requirement to preserve every returned record.",
+                "Wrong: INTERSECT returns only rows common to both branches, so records appearing in just one branch would be excluded.",
+                "Wrong: MINUS returns rows found in the first branch but not the second, so it would discard desired records from both inputs."
+              ]
             },
             {
-              "prompt": "Two branches: the first selects department_name (VARCHAR2) and the literal 'ALL'; the second selects location_id (NUMBER) and city. Combining them with UNION",
+              "prompt": "A developer builds a compound query. The first branch selects a VARCHAR2 department_name and the literal 'ALL'; the second selects a NUMBER location_id and a city. With both branches left in their current data types, what happens when UNION combines them?",
               "options": [
-                "Succeeds, showing the first branch's column names",
-                "Succeeds after converting location_id to text",
-                "Fails, because corresponding columns must have compatible data types",
-                "Fails, because the branch column names differ"
+                "Succeeds and displays the column names taken from the first branch",
+                "Succeeds after explicitly converting location_id to text data",
+                "Fails because corresponding columns need compatible data types",
+                "Fails because the branch column names are different"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Position-to-position types matter: NUMBER location_id against VARCHAR2 department_name breaks the compound query.",
+              "explanation": "UNION requires corresponding positions in all branches to have compatible data types. Here, the first position pairs VARCHAR2 with NUMBER, so the query is rejected. Column names do not need to match, and Oracle does not automatically convert the number to text.",
               "optionReasons": [
-                "Wrong: The query is rejected before naming matters.",
-                "Wrong: No automatic number-to-text bridging happens in set operands.",
-                "Correct: First position pairs text with a number, which the compatibility rule rejects.",
-                "Wrong: Names may differ freely; position and type are what count."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Wrong: Type incompatibility causes rejection before column names are returned; the first branch's names do not validate the query.",
+                "Wrong: Converting location_id to text changes the expression; UNION does not perform that number-to-text conversion automatically.",
+                "Correct: The first position combines VARCHAR2 and NUMBER values, which do not meet the compatible-type requirement for compound queries.",
+                "Wrong: Column names may differ between branches; Oracle checks corresponding positions and their data types, not identical naming."
+              ]
             },
             {
-              "prompt": "In a compound query, ORDER BY appears",
+              "prompt": "A report combines employee and department information in a compound query with multiple branches. The developer wants the combined output ordered by a selected column after all branches have been evaluated. Where should ORDER BY be placed, and which names can it reference?",
               "options": [
-                "Inside each branch, per result set",
-                "Once at the end, using the first query's names or positions",
-                "Twice: once per branch, once overall",
-                "At the end only if every branch has one"
+                "Inside each branch, so every branch receives its own separate ordering before results are combined",
+                "Once at the end of the compound query, using the first query's names or positions",
+                "Twice: once within each branch and once for the final result",
+                "At the end only when every branch returns one row each in the compound result"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "One ORDER BY after the last branch sorts the single compound result; it references the first branch's columns.",
+              "explanation": "ORDER BY belongs after the last branch because the compound operator produces one result to sort. The ORDER BY can reference names or positions from the first query. Branch-specific ORDER BY clauses are not part of this compound-query syntax.",
               "optionReasons": [
-                "Wrong: Per-branch ordering is invalid syntax in a compound query.",
-                "Correct: End position, one time, first-branch names is the rule.",
-                "Wrong: There is exactly one place and one time for ORDER BY here.",
-                "Wrong: No branch may carry its own sort."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Wrong: Branch-level ORDER BY is invalid here; sorting applies once to the combined result after the final branch.",
+                "Correct: Placing ORDER BY after the final branch sorts the combined result and permits references to the first query's names or positions.",
+                "Wrong: A compound query has one final ordering point; adding ORDER BY within branches and again overall does not fit the syntax.",
+                "Wrong: The number of rows in each branch is irrelevant; the combined result can be ordered after the last branch in the statement."
+              ]
             },
             {
-              "prompt": "Which operator returns rows present in the first query but absent from the second?",
+              "prompt": "While reconciling customer accounts, a SQL developer compares two result sets. The report must include each row found in the first query when that row has no corresponding match in the second query. Which Oracle set operator should be used to produce that difference?",
               "options": [
-                "MINUS",
-                "INTERSECT",
-                "UNION",
-                "EXCEPT ALL"
+                "MINUS, retaining rows found only in the first query",
+                "INTERSECT, returning rows common to both query results",
+                "UNION, combining rows from both query results",
+                "EXCEPT ALL, retaining duplicate differences between the results"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "MINUS keeps first-query rows that have no match in the second query's result.",
+              "explanation": "MINUS returns rows from the first query that do not appear in the second query, matching the required account difference. INTERSECT is the leading alternative, but it returns the overlap rather than the first-query-only rows needed for reconciliation.",
               "optionReasons": [
-                "Correct: MINUS is the difference of the two result sets.",
-                "Wrong: INTERSECT returns the overlap instead.",
-                "Wrong: UNION merges both sets.",
-                "Wrong: EXCEPT ALL is not an Oracle operator for this exam scope."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Correct: MINUS returns the rows in the first query that have no match in the second query, which matches the required difference.",
+                "Wrong: INTERSECT returns rows present in both query results, so it would omit accounts that occur only in the first result.",
+                "Wrong: UNION combines rows from both query results, including matches in the second, rather than filtering out first-result rows.",
+                "Wrong: EXCEPT ALL is not an Oracle set operator for this exam topic; Oracle uses MINUS for first-result minus second-result rows."
+              ]
             },
             {
-              "prompt": "Which operator lists values appearing in both of two result sets?",
+              "prompt": "A quality-control analyst compares two product lookup result sets and needs the values that occur in both, regardless of which query supplied them. Which Oracle set operator should the developer use to return the shared values as one deduplicated result?",
               "options": [
-                "INTERSECT",
-                "MINUS",
-                "UNION",
-                "UNION ALL"
+                "INTERSECT, returning values common to both result sets",
+                "MINUS, returning values found only in the first result set",
+                "UNION, combining all values from both result sets",
+                "UNION ALL, combining all values while retaining duplicates"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "INTERSECT keeps the common rows, deduplicated.",
+              "explanation": "INTERSECT returns the rows common to both query results and removes duplicate values from that shared result. MINUS is the leading alternative, but it returns first-query rows absent from the second, which is a difference rather than the requested overlap.",
               "optionReasons": [
-                "Correct: INTERSECT is the overlap operator.",
-                "Wrong: MINUS yields the difference, not the overlap.",
-                "Wrong: UNION combines everything from both sets.",
-                "Wrong: UNION ALL concatenates without any overlap logic."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Correct: INTERSECT returns values found in both query results and applies distinct processing to the shared rows, matching the request.",
+                "Wrong: MINUS returns first-query rows that are absent from the second result, so it identifies a difference rather than the overlap.",
+                "Wrong: UNION returns distinct values from both inputs, including values found in only one input, rather than only shared values.",
+                "Wrong: UNION ALL returns values from both inputs while retaining duplicates, but it does not restrict the result to shared rows."
+              ]
             },
             {
-              "prompt": "Two branch queries select different numbers of columns. Their UNION",
+              "prompt": "A reporting analyst combines two SELECT statements with UNION. One branch returns 12 columns, while the other returns 11, and the application expects a single result set. What happens when Oracle Database attempts to execute the compound query?",
               "options": [
                 "Runs, padding the shorter list with NULLs",
                 "Runs, repeating the last column",
@@ -3131,90 +3106,85 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Column count is matched position by position; unequal counts stop the statement with an error.",
+              "explanation": "Oracle requires each branch of a compound query to return the same number of columns. The mismatch raises an error rather than adding NULLs or repeating a value; alias matching does not resolve the structural difference.",
               "optionReasons": [
-                "Wrong: No padding algorithm exists for set operands.",
-                "Wrong: Nothing is repeated to square up the counts.",
-                "Wrong: Aliases are cosmetic; count and type matter.",
-                "Correct: The compound query requires identical column counts."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Wrong: No padding algorithm exists for set operands, so the unequal column lists cause an execution error.",
+                "Wrong: Nothing is repeated to make the column counts match, and Oracle Database reports the mismatch.",
+                "Wrong: Aliases do not determine compatibility; Oracle Database still requires matching column counts and suitable data types.",
+                "Correct: The compound query requires identical column counts; here the 12-versus-11 mismatch causes an error."
+              ]
             },
             {
-              "prompt": "Under UNION, two identical rows that both hold NULL in a column are",
+              "prompt": "A data steward compares two employee extracts with UNION. Each extract contains one matching employee row whose department and manager identifiers are both NULL. Based on Oracle Database's duplicate handling, how many copies of that identical NULL-bearing row appear in the UNION result?",
               "options": [
                 "Collapsed to one row",
-                "Both kept as-is",
-                "Discarded entirely",
-                "Raised as a comparison error"
+                "Both copies remain as they were",
+                "Both rows are removed from the result",
+                "A comparison error is raised"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Set operators treat NULLs as equal during deduplication, so identical NULL-bearing rows merge into one.",
+              "explanation": "UNION performs duplicate elimination after combining the branches. For this purpose, NULL values compare as equal, so the two identical rows containing NULLs are treated as duplicates and only one row remains. UNION ALL would retain both.",
               "optionReasons": [
-                "Correct: NULLs behave as duplicates for deduplication purposes.",
-                "Wrong: That description fits UNION ALL, not UNION.",
-                "Wrong: Duplicates are merged, not discarded wholesale.",
-                "Wrong: NULL comparisons inside deduplication are defined behavior, not errors."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Correct: NULLs behave as equal for duplicate elimination, so UNION returns one copy of the identical NULL-bearing row.",
+                "Wrong: Keeping both identical rows describes UNION ALL, whereas UNION performs duplicate elimination across its branches.",
+                "Wrong: UNION merges matching rows rather than discarding the entire result because one column contains NULL.",
+                "Wrong: Duplicate comparison accepts NULL values and produces no comparison error for these otherwise identical rows."
+              ]
             },
             {
-              "prompt": "Which data types are barred from being projected in a UNION query?",
+              "prompt": "A migration team builds a compound report in Oracle Database and must select comparable columns from multiple branches. Which data types must be excluded from the projected columns because they are unsupported in set-operator result sets?",
               "options": [
-                "LONG and BLOB",
-                "NUMBER and DATE",
-                "VARCHAR2 and CHAR",
-                "TIMESTAMP and INTERVAL"
+                "Projected LONG and BLOB data types",
+                "Projected NUMBER and DATE data types",
+                "Projected VARCHAR2 and CHAR data types",
+                "Projected TIMESTAMP and INTERVAL data types"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "The large-object types LONG, BLOB and CLOB cannot be part of set operator result sets.",
+              "explanation": "Oracle Database excludes LONG, BLOB, and CLOB from set-operator result sets. NUMBER, DATE, VARCHAR2, CHAR, TIMESTAMP, and INTERVAL are supported scalar types when corresponding columns have compatible types. Thus LONG and BLOB are barred.",
               "optionReasons": [
-                "Correct: LONG, BLOB and CLOB are unsupported in set operands.",
-                "Wrong: Numeric scalar types project fine.",
-                "Wrong: Character scalar types project fine.",
-                "Wrong: Temporal scalar types project fine."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Correct: LONG, BLOB, and CLOB are excluded from set operands, so the proposed combination of LONG and BLOB is barred.",
+                "Wrong: NUMBER and DATE are supported scalar types and can be projected when corresponding branch types are compatible.",
+                "Wrong: VARCHAR2 and CHAR are supported character types in compound queries when their corresponding types are compatible.",
+                "Wrong: TIMESTAMP and INTERVAL are supported temporal types and may be used when corresponding branch types are compatible."
+              ]
             },
             {
-              "prompt": "Which statement describes the column names of a UNION result?",
+              "prompt": "A dashboard developer creates a UNION of customer and account lookups. The branches use different aliases, but the application depends on the headings shown in the final result set. Which branch supplies those column names in Oracle Database?",
               "options": [
-                "They come from the last query branch",
-                "They come from the first query branch",
-                "They are generated as COLUMN1 and COLUMN2 always",
+                "They take names from the first query branch",
+                "They take names from the final query branch",
+                "Oracle generates COLUMN1 and COLUMN2 as default names",
                 "They must be identical across branches"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Only the first branch's select-list names surface; later branches match by position and type only.",
+              "explanation": "Oracle derives the result-set column names from the first query branch. Later branches are matched by position and compatible datatype, not by alias, so their headings do not replace the first branch's names. Generated names can appear for unaliased expressions.",
               "optionReasons": [
-                "Wrong: The last branch's names are never used for the header.",
-                "Correct: The first branch supplies the output heading.",
-                "Wrong: Generated names appear only when branches use raw expressions without aliases.",
-                "Wrong: Names across branches are free to differ."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Wrong: The final SELECT supplies the result-set headings; the last branch's aliases do not become the UNION output names.",
+                "Correct: The first query branch provides the column names displayed for the compound query's result set.",
+                "Wrong: Generated headings can occur for unaliased expressions, but the first branch still determines the output column names.",
+                "Wrong: Aliases may differ between branches because set operations align columns by position and compatible datatype, not by name."
+              ]
             },
             {
-              "prompt": "Mixing operators in one statement, (q1 UNION q2) MINUS q3, works because",
+              "prompt": "A SQL developer combines customer, order, and exception queries in one compound statement using (q1 UNION q2) MINUS q3. The business rule requires the UNION result to be completed before the MINUS comparison. Why does this operator combination work as written?",
               "options": [
-                "Set operators may be combined with parentheses to control order",
-                "MINUS may bind unary operands",
-                "Every operator is processed simultaneously",
-                "Parentheses are optional in such mixes"
+                "Set operators can be combined and explicitly grouped with parentheses to control order",
+                "MINUS may bind a single query as a unary operand",
+                "The set operators are processed simultaneously in one pass",
+                "Parentheses are optional when mixing these set operators"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Compound queries chain operators left to right, and parentheses make precedence explicit when mixing UNION with MINUS or INTERSECT.",
+              "explanation": "Oracle compound queries evaluate set operators in sequence. The parentheses make the grouping explicit: Oracle first forms the UNION of q1 and q2, then applies MINUS to that result and q3. MINUS does not take a unary operand, and the operators are not simultaneous.",
               "optionReasons": [
-                "Correct: Chaining and grouping mix freely with parentheses.",
-                "Wrong: Every operator here is binary.",
-                "Wrong: Operators are applied in sequence.",
-                "Wrong: Without parentheses, left-to-right evaluation governs; explicit grouping is recommended."
-              ],
-              "source": "Oracle SQL Language Reference: The UNION, UNION ALL, INTERSECT, MINUS Operators"
+                "Correct: Chaining and grouping can combine these operators, and parentheses make the intended evaluation order explicit.",
+                "Wrong: Every operator here is binary, so MINUS does not bind a single query as a unary operand.",
+                "Wrong: The operators are evaluated in sequence, not simultaneously, which is why the parenthesized UNION result feeds MINUS.",
+                "Wrong: Without parentheses, left-to-right evaluation governs; explicit grouping is recommended for the intended evaluation sequence."
+              ]
             }
           ],
           "source_key": "d9s1",
@@ -3274,26 +3244,25 @@
           ],
           "questions": [
             {
-              "prompt": "INSERT INTO departments (department_id, department_name) VALUES (99, 'Labs'); runs while department_id, manager_id and location_id satisfy their constraints — location_id is declared NOT NULL with no default. The outcome is",
+              "prompt": "An application inserts a new department with only department_id and department_name. The table also contains manager_id and location_id; location_id is NOT NULL and has no default. What result should the DBA expect?",
               "options": [
-                "Failure with an integrity error over the missing location_id",
-                "Success, with location_id stored as NULL",
-                "Success, with location_id stored as 0",
-                "Success, and the column set to unused"
+                "An integrity error occurs because location_id has no value",
+                "The insert succeeds and location_id contains a NULL value",
+                "The insert succeeds and location_id contains the value 0",
+                "The insert succeeds and location_id is marked as unused"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A NOT NULL column with no default must be covered by the INSERT; leaving it out fails the constraint.",
+              "explanation": "Because location_id is declared NOT NULL and has no default, the omitted column cannot receive a valid value. The insert therefore fails with an integrity constraint error, rather than storing NULL or an implicit value.",
               "optionReasons": [
-                "Correct: The NOT NULL constraint rejects rows without a value for location_id.",
-                "Wrong: NULL is exactly what the constraint forbids here.",
-                "Wrong: No implicit zero fill exists for skipped columns.",
-                "Wrong: Column state changes belong to DDL, not to inserts."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Correct: A NOT NULL column with no default requires a supplied value, so the insert fails.",
+                "Wrong: The constraint specifically prevents this row from being stored with a NULL location_id.",
+                "Wrong: Oracle does not automatically assign zero to an omitted numeric column in this case.",
+                "Wrong: An insert does not mark a column unused; that operation requires separate DDL."
+              ]
             },
             {
-              "prompt": "Which INSERT populates a table straight from another table's rows?",
+              "prompt": "A DBA must copy the c1 and c2 values from every row in t1 into t1's target table, t2. The target has matching column names. Which Oracle SQL statement performs this direct table-to-table insert correctly?",
               "options": [
                 "INSERT INTO t2 VALUES (SELECT c1, c2 FROM t1)",
                 "INSERT INTO t2 (c1, c2) SELECT c1, c2 FROM t1",
@@ -3302,166 +3271,157 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "The subquery form of INSERT uses SELECT in place of VALUES, loading all rows the query returns.",
+              "explanation": "Oracle SQL supports a subquery directly after the target column list, allowing rows returned by SELECT to populate the target table. The VALUES form shown in the first option is not valid for this table-to-table operation.",
               "optionReasons": [
-                "Wrong: VALUES takes expressions, not a query, in that form.",
-                "Correct: The column list with a SELECT source is the direct-load form.",
-                "Wrong: The clause order is wrong; INTO precedes the target table directly.",
-                "Wrong: SELECT INTO belongs to PL/SQL, not to SQL INSERT syntax."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Wrong: INSERT INTO with a target column list and SELECT source directly copies the returned rows.",
+                "Correct: The VALUES clause in this form does not accept the shown SELECT query as its input.",
+                "Wrong: FROM is placed incorrectly here; the target table follows the INTO keyword.",
+                "Wrong: SELECT INTO is PL/SQL syntax, not the Oracle SQL statement requested here."
+              ]
             },
             {
-              "prompt": "UPDATE employees SET salary = salary * 1.1; with no WHERE clause updates",
+              "prompt": "A support analyst runs UPDATE employees SET salary = salary * 1.1; to apply a salary increase, but the statement has no WHERE clause and the transaction is committed. Which employee records are affected by the update?",
               "options": [
-                "Rows where salary is NULL only",
+                "Only employee rows whose salary is currently NULL",
                 "Every row of the table",
-                "The first row scanned",
-                "Nothing but statistics"
+                "The first employee row examined by the optimizer",
+                "No employee rows, because statistics block changes"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "The default target set of an UPDATE is the whole table; WHERE narrows it.",
+              "explanation": "An UPDATE without a WHERE clause applies to every row in its target table. Rows with a NULL salary remain NULL under the expression, while all non-NULL salaries are multiplied by 1.1 before the commit.",
               "optionReasons": [
-                "Wrong: NULL salaries are ordinary rows here and are updated like the rest.",
-                "Correct: No WHERE means no restriction and a full-table update.",
-                "Wrong: Row scanning stops for nothing short of condition or interruption.",
-                "Wrong: Nothing statistical takes place; rows change values."
-              ],
-              "source": "Oracle SQL Language Reference: UPDATE"
+                "Wrong: Omitting WHERE removes the row restriction, so the update applies across the employees table.",
+                "Correct: Rows with NULL salaries are included in the update scope and their salaries remain NULL.",
+                "Wrong: The optimizer's scan order does not limit an unqualified UPDATE to one row.",
+                "Wrong: Statistics do not prevent this DML statement from changing eligible table rows."
+              ]
             },
             {
-              "prompt": "Multi-table INSERT ALL differs from INSERT FIRST in that ALL",
+              "prompt": "A data engineer uses a multi-table INSERT to route each source row into one or more target tables. The statement uses conditional WHEN branches and must compare INSERT ALL with INSERT FIRST. Which behavior describes the ALL form?",
               "options": [
-                "Sends rows only into the first passing branch",
-                "Requires unconditional branches",
-                "Loads into one table per statement",
-                "Let a source row enter every branch whose WHEN passes"
+                "It inserts each source row only into the first qualifying branch",
+                "It requires every branch to operate without conditions",
+                "It permits only one target table per INSERT statement",
+                "It can insert a source row into every qualifying WHEN branch"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "ALL evaluates every WHEN for each source row, so a row may land in many targets; FIRST stops at the first pass.",
+              "explanation": "INSERT ALL evaluates the conditional branches for each source row, allowing that row to be inserted into multiple targets when their WHEN conditions pass. INSERT FIRST instead stops after the first qualifying branch, so the behaviors differ.",
               "optionReasons": [
-                "Wrong: Stopping at the first pass is the FIRST form.",
-                "Wrong: WHEN-conditioned branches are central to both forms.",
-                "Wrong: The multi-table clause is what makes it multi-table.",
-                "Correct: The ALL form fans a row out to each qualifying branch."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Wrong: INSERT ALL can route one source row into every branch whose WHEN condition is satisfied.",
+                "Wrong: Stopping after the first qualifying branch is the defining behavior of INSERT FIRST.",
+                "Wrong: Both conditional forms are designed to support multiple target tables in one statement.",
+                "Correct: The branches may use conditional WHEN clauses, which are central to this comparison."
+              ]
             },
             {
-              "prompt": "In MERGE, the WHEN MATCHED THEN UPDATE clause raises an error if it tries to modify",
+              "prompt": "During a MERGE, a target row is matched through a join condition in the ON clause. The WHEN MATCHED THEN UPDATE branch attempts to change a column referenced by that condition. What does Oracle report for this statement?",
               "options": [
                 "Columns referenced in the ON condition",
-                "Columns not referenced in ON",
-                "The USING table",
-                "Rows already matched"
+                "An error because the UPDATE changes an unrelated target column",
+                "An error because the UPDATE attempts to change the USING table",
+                "An error because the UPDATE affects already matched rows"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Updating the join key would blur the matched rows' identity, so columns in the ON condition are off limits to the UPDATE branch.",
+              "explanation": "Oracle does not permit the WHEN MATCHED UPDATE branch to modify a target column referenced in the ON condition. Other target columns may be updated, and matched rows are precisely the rows eligible for that branch.",
               "optionReasons": [
-                "Correct: Join-key columns must stay stable during the merge.",
-                "Wrong: The remaining columns are exactly what MERGE updates.",
-                "Wrong: The source table is read-only from the MERGE's perspective.",
-                "Wrong: Matched rows are the target of the UPDATE branch."
-              ],
-              "source": "Oracle SQL Language Reference: MERGE"
+                "Correct: A column referenced in the ON condition cannot be modified by the matched UPDATE branch.",
+                "Wrong: Columns outside the ON condition are ordinary columns that the UPDATE branch may change.",
+                "Wrong: The USING table supplies source data and is not modified by the MERGE statement.",
+                "Wrong: Updating already matched rows is the intended purpose of the WHEN MATCHED UPDATE branch."
+              ]
             },
             {
-              "prompt": "After DELETE FROM t without COMMIT, another session querying t sees",
+              "prompt": "A support analyst runs DELETE FROM customer_order without issuing COMMIT, then asks a second database session to query the same table. What data will that second session observe while the first transaction remains open?",
               "options": [
-                "The rows gone",
-                "The rows still present, from the pre-change committed state",
-                "An empty table",
-                "A table locked read-only"
+                "Only the deleting session observes the rows as removed",
+                "Other sessions still see the last committed rows",
+                "The second session receives an empty result set",
+                "Both sessions see the table as read-only"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Uncommitted changes are invisible beyond the changing session, so other users see committed data.",
+              "explanation": "Oracle read consistency leaves other sessions on the last committed data until COMMIT. The deleting session sees its own pending changes. The DELETE locks affected rows but does not make the table read-only or expose an empty table elsewhere.",
               "optionReasons": [
-                "Wrong: Other sessions cannot observe uncommitted deletes.",
-                "Correct: Read consistency keeps other sessions on committed data until commit.",
-                "Wrong: Emptiness would appear only after commit.",
-                "Wrong: Rows lock individually rather than read-locks whole tables."
-              ],
-              "source": "Oracle SQL Language Reference: DELETE"
+                "Wrong: Read consistency shows other sessions the last committed rows until the deleting session issues COMMIT.",
+                "Correct: Only the deleting session sees the uncommitted removal, not the other database session.",
+                "Wrong: The committed rows remain visible to other sessions until the transaction is committed.",
+                "Wrong: DELETE locks affected rows but does not change the table to a read-only state for users."
+              ]
             },
             {
-              "prompt": "Which clause supplies a column's declared default value during INSERT?",
+              "prompt": "A developer must insert a row while allowing Oracle to supply the declared default for one column. Which expression should the developer place in the INSERT statement's VALUES list for that column?",
               "options": [
-                "NULL as the value",
-                "DEFAULT as the value in the VALUES list",
-                "AUTO as the value",
-                "The column's name as the value"
+                "Use NULL as the inserted column value",
+                "Use DEFAULT as the inserted column value",
+                "Use AUTO as the inserted column value",
+                "Use the column name as the inserted value"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "DEFAULT in the VALUES list asks for the column's declared default; NULL supplies an actual NULL instead.",
+              "explanation": "DEFAULT in the VALUES list tells Oracle to use the column's declared default value. Supplying NULL explicitly inserts a null value, while AUTO and a column name are not Oracle substitutes for a default in this context.",
               "optionReasons": [
-                "Wrong: A NULL literal stores NULL rather than the default.",
-                "Correct: The DEFAULT keyword resolves to the column's default at insert time.",
-                "Wrong: AUTO is not an Oracle value keyword here.",
-                "Wrong: Column names are not values in the VALUES list."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Wrong: The DEFAULT keyword causes Oracle to apply the column's declared default value during the insert.",
+                "Correct: NULL explicitly supplies a null value and therefore bypasses the column's declared default.",
+                "Wrong: AUTO is not the Oracle SQL keyword used to request a declared default value.",
+                "Wrong: A column name identifies a target in the column list but is not a value for its VALUES entry."
+              ]
             },
             {
-              "prompt": "Which pseudocolumn uniquely identifies a stored row?",
+              "prompt": "An Oracle developer needs a pseudocolumn that identifies the physical storage location of a row in a database table. Which pseudocolumn provides that row address, including its file, block, and slot information?",
               "options": [
-                "ROWNUM",
-                "SYS_GUID",
-                "ROWID",
-                "ROWSCN"
+                "The ROWNUM pseudocolumn assigns result positions",
+                "The SYS_GUID pseudocolumn generates a unique value",
+                "The ROWID pseudocolumn identifies the physical row",
+                "The ROWSCN pseudocolumn records the latest change"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "ROWID encodes which file, block and slot hold the row, making it a unique physical address.",
+              "explanation": "ROWID is a pseudocolumn that identifies a row's physical address by encoding its data object, file, block, and slot. ROWNUM numbers fetched results, SYS_GUID generates identifiers, and ROWSCN exposes system change information.",
               "optionReasons": [
-                "Wrong: ROWNUM numbers results at fetch time.",
-                "Wrong: SYS_GUID generates identifiers; it does not locate rows.",
-                "Correct: ROWID is the physical address of the row.",
-                "Wrong: ORA_ROWSCN timestamps rows by system change numbers, not addresses."
-              ],
-              "source": "Oracle SQL Language Reference: ROWID Pseudocolumn"
+                "Wrong: ROWID identifies the row's physical storage address, including the file, block, and slot positions.",
+                "Wrong: ROWNUM numbers rows as they are fetched from a query result; it is not a storage address.",
+                "Correct: SYS_GUID generates a unique identifier but does not identify where a row is physically stored.",
+                "Wrong: ROWSCN provides system change number information and does not serve as the row's physical address."
+              ]
             },
             {
-              "prompt": "Which statement commits automatically when it completes?",
+              "prompt": "After several data-changing statements, a database administrator must remove all rows from a table and have that operation committed without separately issuing COMMIT. Which statement provides the required behavior?",
               "options": [
-                "DELETE",
-                "TRUNCATE TABLE",
-                "INSERT with a subquery",
-                "MERGE"
+                "Execute a DELETE statement against the table",
+                "Execute a TRUNCATE TABLE statement on it",
+                "Execute an INSERT statement with a subquery",
+                "Execute a MERGE statement against the table"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "DDL commits its own transaction when it succeeds, while DML waits for an explicit COMMIT.",
+              "explanation": "TRUNCATE TABLE is a DDL statement, and successful DDL issues a commit as part of its execution. DELETE, INSERT, and MERGE are DML statements, so their changes remain uncommitted until an explicit COMMIT or rollback occurs.",
               "optionReasons": [
-                "Wrong: DELETE is DML and rolls back cleanly until committed.",
-                "Correct: TRUNCATE is DDL, and DDL issues a commit when it completes.",
-                "Wrong: That INSERT remains transactional.",
-                "Wrong: MERGE is DML and stays transactional."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Wrong: TRUNCATE TABLE is DDL and issues a commit when it completes, making the table removal persistent.",
+                "Correct: DELETE removes rows through DML and remains uncommitted until a separate COMMIT or rollback.",
+                "Wrong: An INSERT with a subquery is DML, so the inserted data remains subject to transaction control.",
+                "Wrong: MERGE is a DML operation and does not commit automatically when the statement completes successfully."
+              ]
             },
             {
-              "prompt": "Which multi-table insert clause uses WHERE-free routing in one statement?",
+              "prompt": "A data engineer must load each source row into the first matching target branch in one Oracle SQL statement. The routing must use conditional WHEN clauses without adding WHERE predicates to the source query. Which construct should the engineer use?",
               "options": [
-                "INSERT FIRST with WHEN branches",
-                "INSERT ALL with WHERE outside",
-                "INSERT INTO t1, t2 VALUES ...",
-                "MERGE INTO two tables"
+                "Use INSERT FIRST with conditional WHEN branches",
+                "Use INSERT ALL with a separate WHERE predicate",
+                "Use one INSERT INTO with two target tables",
+                "Use MERGE INTO against two target tables"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "INSERT FIRST routes each source row to the first branch whose WHEN passes; sources flow from a single SELECT beneath the clauses.",
+              "explanation": "INSERT FIRST evaluates the WHEN conditions in order and routes a source row to the first branch that matches. A single source query can feed the branches, and rows not selected by a branch continue to the remaining branch tests.",
               "optionReasons": [
-                "Correct: FIRST plus WHEN does priority routing inside the INSERT.",
-                "Wrong: WHERE cannot gate per-target branches in one INSERT that way.",
-                "Wrong: A single INSERT INTO takes one target table.",
-                "Wrong: MERGE operates on one target table at a time."
-              ],
-              "source": "Oracle SQL Language Reference: INSERT"
+                "Correct: INSERT FIRST with WHEN clauses routes each source row to the first branch whose condition evaluates true.",
+                "Wrong: INSERT ALL evaluates each conditional branch independently, unlike the priority routing provided by FIRST.",
+                "Wrong: A standard INSERT INTO statement targets one table and does not define multiple branch destinations.",
+                "Wrong: MERGE updates and inserts rows for one target table at a time rather than routing through multiple branches."
+              ]
             }
           ],
           "source_key": "d10s1",
@@ -3515,26 +3475,25 @@
           ],
           "questions": [
             {
-              "prompt": "Which statement undoes everything since savepoint sp1 but leaves the transaction open?",
+              "prompt": "During a data-repair task, an analyst must correct several rows without abandoning earlier valid changes. After creating savepoint SP1, the analyst discovers later edits that must be reversed, and the surrounding transaction must remain active for additional validation.",
               "options": [
                 "ROLLBACK",
                 "ROLLBACK TO SP1",
                 "COMMIT SP1",
-                "UNDO SP1"
+                "UNDO THE WORK SINCE SP1"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "ROLLBACK TO a savepoint reverts to that point while the transaction continues; a bare ROLLBACK would end the transaction.",
+              "explanation": "ROLLBACK TO SP1 restores the transaction state to the named savepoint and leaves the transaction open. A bare ROLLBACK would instead end the transaction and undo its uncommitted work, while COMMIT makes changes permanent.",
               "optionReasons": [
-                "Wrong: ROLLBACK with no name would empty the whole transaction and drop the transaction entirely.",
-                "Correct: ROLLBACK TO SP1 rewinds to the savepoint and keeps working inside the same transaction.",
-                "Wrong: COMMIT ends and finalizes the transaction, never rewinds it.",
-                "Wrong: UNDO is not an Oracle SQL statement."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Wrong: ROLLBACK TO SP1 restores the transaction to that savepoint, removes later work, and leaves the transaction active.",
+                "Correct: A bare ROLLBACK ends the transaction and undoes its uncommitted work, rather than preserving work before SP1.",
+                "Wrong: COMMIT SP1 is not valid Oracle syntax for a savepoint; committing finalizes changes instead of reversing them.",
+                "Wrong: UNDO is not an Oracle SQL command for reversing work to a named savepoint within an active transaction."
+              ]
             },
             {
-              "prompt": "How is a savepoint declared in SQL?",
+              "prompt": "An application developer is adding a recovery marker before running conditional updates in an Oracle transaction. The team needs the database to record a named point that can be referenced if a later statement fails, while keeping the work in the current transaction.",
               "options": [
                 "SAVEPOINT sp",
                 "CREATE SAVEPOINT sp",
@@ -3543,33 +3502,31 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "SAVEPOINT sp marks the point; UNDO-style prefixes and CREATE forms are not Oracle syntax for it.",
+              "explanation": "Oracle declares a savepoint with the SAVEPOINT keyword followed by a savepoint name. CREATE, SET, and the added AND REMEMBER clause do not form the Oracle savepoint-declaration syntax, so the standard statement should be used.",
               "optionReasons": [
-                "Correct: SAVEPOINT sp is the standard statement for naming a restore point.",
-                "Wrong: The word CREATE turns the statement into DDL; savepoints are transactional markers.",
-                "Wrong: The extra phrase makes the clause unparseable.",
-                "Wrong: SET belongs to SQL*Plus commands, not to savepoints."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Correct: SAVEPOINT sp is Oracle's standard syntax for declaring a named restore point within the current transaction.",
+                "Wrong: CREATE SAVEPOINT sp is not Oracle syntax; savepoints are transaction markers rather than schema objects created by DDL.",
+                "Wrong: AND REMEMBER is not part of Oracle's SAVEPOINT syntax, so this additional clause does not declare the marker.",
+                "Wrong: SET SAVEPOINT sp mixes SQL*Plus-style syntax with Oracle SQL and does not provide the savepoint declaration."
+              ]
             },
             {
-              "prompt": "SAVEPOINTS named after a savepoint you roll back to are",
+              "prompt": "In one Oracle transaction, a developer creates savepoint SP1 and then establishes two later savepoints. The developer rolls back to SP1, and the team asks what happens to the markers created after SP1 while the transaction continues with additional changes.",
               "options": [
-                "Kept for later rollback",
+                "Retained for possible later rollback",
                 "Renamed to SP1_2",
-                "Discarded along with their DML",
-                "Converted to transactions"
+                "Discarded with the associated DML",
+                "Converted into separate transactions"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Rolling back to sp invalidates every savepoint created after sp in this transaction.",
+              "explanation": "Rolling back to a savepoint invalidates that savepoint and the savepoints established after it in the same transaction. Their later work is undone with the rollback, but the transaction itself remains active and can continue with new work.",
               "optionReasons": [
-                "Wrong: Those savepoints' data is gone; keeping them would mislead.",
-                "Wrong: There is no renaming mechanism around savepoint rollback.",
-                "Correct: Later savepoints lose their validity once their marked work is undone.",
-                "Wrong: Savepoints never become their own transactions."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Wrong: Rolling back to a savepoint invalidates that marker and later savepoints, so their associated DML is also undone.",
+                "Wrong: Later savepoints do not remain available after a rollback reaches an earlier one because their marked work is reversed.",
+                "Correct: Oracle does not rename savepoints during rollback; a rollback restores the transaction state without renaming markers.",
+                "Wrong: Rolling back does not turn savepoints into transactions, because a savepoint is only a marker within its transaction."
+              ]
             },
             {
               "prompt": "Session A changes a row but has not committed. Session B submits DELETE on that row. Session B",
@@ -3591,80 +3548,76 @@
               "source": "Oracle SQL Language Reference: Transactions"
             },
             {
-              "prompt": "Session A runs a long SELECT against t. Mid-query, session B commits a change to t. Session A's result contains",
+              "prompt": "Session A starts a long-running SELECT against table t. While the query is executing, Session B commits an update to that table. The support analyst needs to determine which committed data the running SELECT can present under Oracle's read-consistency behavior.",
               "options": [
                 "Only committed values as of the moment its statement began reading",
-                "The mid-query committed changes too",
-                "A mix of selected blocks by chance",
-                "A read-consistency error"
+                "The mid-query committed values",
+                "Rows selected from mixed data blocks",
+                "A statement-level read-consistency error"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Statement-level read consistency gives each SELECT a snapshot at its start, later commits invisible to that statement.",
+              "explanation": "Oracle provides statement-level read consistency. The SELECT uses a consistent view established when the statement began, so a later commit from Session B is not visible to that query, and Oracle preserves earlier committed versions through undo data.",
               "optionReasons": [
-                "Correct: Snapshot consistency pins the view to the statement's start.",
-                "Wrong: That statement cannot see the B commit once inside its execution.",
-                "Wrong: Consistency is block-by-block deterministic, not by chance.",
-                "Wrong: Oracle serves this with undo rather than raising errors."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Correct: Oracle gives the SELECT a statement-level read-consistent view, so commits made after the statement began are not visible.",
+                "Wrong: A commit made after the SELECT began is outside that statement's snapshot and therefore is not included in its result.",
+                "Wrong: Oracle's consistency model returns a consistent statement-level view rather than randomly mixing committed versions across blocks.",
+                "Wrong: Oracle uses undo data to preserve the required read-consistent view, so this situation does not raise a consistency error."
+              ]
             },
             {
-              "prompt": "Which statement can be rolled back before it is committed?",
+              "prompt": "During a production cleanup, an application must remove selected customer rows from an orders table. Before the change is committed, the lead wants to know which SQL operation can still be undone through a normal transaction rollback. Which statement qualifies?",
               "options": [
-                "DELETE",
-                "TRUNCATE TABLE",
-                "CREATE TABLE",
-                "ALTER TABLE"
+                "DELETE removes selected rows and can be rolled back",
+                "TRUNCATE TABLE empties the table with an implicit commit",
+                "CREATE TABLE defines a new table with an implicit commit",
+                "ALTER TABLE changes a table definition with an implicit commit"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "DML statements are transactional; DDL statements such as TRUNCATE, CREATE and ALTER commit on their own.",
+              "explanation": "DELETE is transactional DML, so its effects can be undone with ROLLBACK before COMMIT. TRUNCATE TABLE, CREATE TABLE, and ALTER TABLE are DDL operations. Oracle performs implicit commits before and after DDL, so those changes are not undone by a later rollback of the current transaction.",
               "optionReasons": [
-                "Correct: DELETE runs inside a transaction and rolls back until commit.",
-                "Wrong: TRUNCATE is DDL and commits itself.",
-                "Wrong: CREATE is DDL and commits itself.",
-                "Wrong: ALTER is DDL and commits itself."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Correct: DELETE is transactional DML, so its effects can be rolled back before the transaction is committed.",
+                "Wrong: TRUNCATE TABLE is DDL, and Oracle performs an implicit commit before and after it in the session.",
+                "Wrong: CREATE TABLE is DDL, and Oracle performs an implicit commit before and after it in the session.",
+                "Wrong: ALTER TABLE is DDL, and Oracle performs an implicit commit before and after it in the session."
+              ]
             },
             {
-              "prompt": "When does a transaction begin?",
+              "prompt": "A DBA is explaining session behavior to an application team whose client does not issue explicit transaction-control commands. After one transaction has ended, the team wants to know exactly when Oracle begins the next transaction while the application runs a SELECT and then a DML statement.",
               "options": [
-                "With the first SELECT of the session",
-                "When the client mentions that it wants one",
-                "Only when SAVEPOINT or COMMIT is used",
-                "With the first DML statement after the previous transaction ends"
+                "With the first SELECT query executed in the current database session",
+                "When the client explicitly requests transaction processing",
+                "Only after SAVEPOINT or COMMIT is issued for the work",
+                "With the first DML statement after the prior transaction ends"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Oracle starts a transaction implicitly at the first DML after the previous one ends; reads do not start transactions.",
+              "explanation": "Oracle begins a transaction implicitly when the first DML statement executes after the previous transaction has ended. A SELECT can read data under Oracle's consistency rules without starting a transaction. SAVEPOINT operates within a transaction, while COMMIT ends one; neither initiates the next transaction.",
               "optionReasons": [
-                "Wrong: Reads participate in consistency without starting a transaction.",
-                "Wrong: The client needs no announcement; the database infers it.",
-                "Wrong: SAVEPOINT and COMMIT act inside or at the end of a transaction.",
-                "Correct: DML opens the transaction, unless one is already open."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Wrong: A SELECT may execute under consistency rules without starting a transaction, so the first query does not define the start.",
+                "Wrong: Oracle does not require a client announcement; transaction boundaries are inferred from SQL statements and controls.",
+                "Wrong: SAVEPOINT marks a point within a transaction, and COMMIT completes one; neither begins the next transaction.",
+                "Correct: The first DML statement after the prior transaction ends implicitly starts a new Oracle transaction in the session."
+              ]
             },
             {
-              "prompt": "What does a bare ROLLBACK do that ROLLBACK TO sp1 does not?",
+              "prompt": "During error handling, a developer must distinguish a full transaction rollback from a rollback to the savepoint sp1. The script may contain earlier DML, later DML, and locks acquired by the session. Which behavior belongs only to the bare ROLLBACK command?",
               "options": [
-                "Ends the whole transaction and releases all locks",
-                "Keeps the transaction open after the undo",
-                "Skips savepoint bookkeeping",
-                "Commits savepoints separately"
+                "ROLLBACK ends the entire transaction and releases its locks",
+                "ROLLBACK TO sp1 keeps the transaction active after undoing to sp1",
+                "ROLLBACK skips savepoint bookkeeping during transaction recovery",
+                "ROLLBACK commits each savepoint as a separate unit"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A named ROLLBACK TO stays inside the transaction; the bare form undoes everything and closes the transaction.",
+              "explanation": "A bare ROLLBACK undoes the transaction's changes, ends the transaction, and releases locks held by it. ROLLBACK TO sp1 only moves the transaction back to the named savepoint and leaves the transaction active, so later work can continue and locks acquired after sp1 may remain held.",
               "optionReasons": [
-                "Correct: The bare form closes out everything, including locks.",
-                "Wrong: Only ROLLBACK TO leaves a transaction open behind it.",
-                "Wrong: Savepoint accounting is fully involved in the rollback path.",
-                "Wrong: Nothing about savepoints is committed separately."
-              ],
-              "source": "Oracle SQL Language Reference: Transactions"
+                "Correct: A bare ROLLBACK ends the entire transaction, undoes its uncommitted work, and releases locks held by that transaction.",
+                "Wrong: ROLLBACK TO sp1 leaves the transaction active, allowing work to continue after the undo to the named savepoint.",
+                "Wrong: Both rollback forms use Oracle transaction and savepoint records; neither skips savepoint bookkeeping during recovery.",
+                "Wrong: ROLLBACK does not commit savepoints separately; it performs an undo operation within transaction handling."
+              ]
             }
           ],
           "source_key": "d10s2",

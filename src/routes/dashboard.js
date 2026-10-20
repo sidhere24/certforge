@@ -222,20 +222,31 @@ function renderToday(req, res, user) {
       <button class="widget-toggle${widgetPrefs.results === false ? ' is-off' : ''}" data-widget="results" aria-pressed="${widgetPrefs.results !== false}">Results</button>
     </div>`;
 
-  const continueHtml = widgetPrefs.continue !== false ? continueCard(continueLesson) : '';
-  const heatmapHtml = widgetPrefs.heatmap !== false ? `
-    <section class="panel span-6" id="widget-heatmap">
+  // Every toggle needs a target it can find, or the button does nothing.
+  // "Continue" had no id and "Results" was only rendered when there were
+  // results, so two of the four buttons did nothing at all.
+  const continueHtml = `
+    <div id="widget-continue"${widgetPrefs.continue === false ? ' class="widget-hidden"' : ''}>
+      ${widgetPrefs.continue !== false ? continueCard(continueLesson) : ''}
+    </div>`;
+  // Every widget is always rendered, hidden or not. If a turned-off widget
+  // were removed from the page, its button would have nothing to bring back
+  // - which is how two of the four buttons ended up doing nothing.
+  const hiddenClass = (on) => (on ? '' : ' class="widget-hidden"');
+  const heatmapHtml = `
+    <section class="panel span-6" id="widget-heatmap"${hiddenClass(widgetPrefs.heatmap !== false)}>
       <h2>Activity <span class="muted small">· last 365 days</span></h2>
       ${activityHeatmap(heatmapData)}
-    </section>` : '';
-  const badgesHtml = widgetPrefs.badges !== false ? `
-    <section class="panel span-6" id="widget-badges">
+    </section>`;
+  const badgesHtml = `
+    <section class="panel span-6" id="widget-badges"${hiddenClass(widgetPrefs.badges !== false)}>
       <h2>Achievements</h2>
       ${badgeGrid(badges)}
-    </section>` : '';
-  const resultsHtml = widgetPrefs.results !== false && recentResults.length ? `
-    <section class="panel span-6" id="widget-results">
+    </section>`;
+  const resultsHtml = `
+    <section class="panel span-6" id="widget-results"${hiddenClass(widgetPrefs.results !== false)}>
       <h2>Recent practice results</h2>
+      ${recentResults.length ? `
       <div class="recent-results">
         ${recentResults.map((r) => `
           <div class="rr-item">
@@ -244,8 +255,8 @@ function renderToday(req, res, user) {
             <span class="muted small" style="margin-left:auto">${escapeHtml(relativeTime(r.created_at))}</span>
           </div>`).join('')}
       </div>
-      ${scoreSparkline(scoreTrendData)}
-    </section>` : '';
+      ${scoreSparkline(scoreTrendData)}` : '<p class="muted small">No practice results yet. Every practice set and quiz you finish shows up here.</p>'}
+    </section>`;
 
   const content = `
     ${pageHeader(`Welcome back, ${user.name || user.email}`, 'Your cockpit for today.')}
@@ -286,7 +297,11 @@ function renderToday(req, res, user) {
 
       <section class="panel span-3">
         <h2>Exam domains</h2>
-        ${domainBars(domains)}
+        ${domains.length > 12
+          ? `<p class="muted small">${domains.length} domains across the exams you are taking. The ten that need the most work first.</p>
+             <div class="domain-bars is-capped">${domainBars(domains.slice(0, 10))}</div>
+             <details class="more-domains"><summary>Show all ${domains.length} domains</summary><div class="domain-bars">${domainBars(domains.slice(10))}</div></details>`
+          : domainBars(domains)}
       </section>
 
       <section class="panel span-6">

@@ -207,7 +207,7 @@ ${designSheet(design)}
         <span class="brand-mark">${icon('cap', 17)}</span>
         <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
       </a>
-      ${breadcrumbs}
+      ${breadcrumbs || `<span class="topbar-title">${escapeHtml(title)}</span>`}
       ${contentsMenu}
       ${account}
     </header>

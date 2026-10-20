@@ -266,22 +266,31 @@ export function registerCatalogRoutes(router) {
     }
     const ordered = VENDOR_ORDER.filter((v) => groups.has(v));
     for (const v of groups.keys()) if (!ordered.includes(v)) ordered.push(v);
+    // One card per vendor, each with its exams inside, and a row of links to
+    // jump between them. Seventy courses in one column was a long scroll
+    // with no way to find anything.
     const renderGroup = (title, items) => {
       const anchor = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const rows = items
         .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
         .join('\n');
-      return `<section class="vendor-group" id="${anchor}">
-        <h2 class="vendor-title">${escapeHtml(title)} <span class="muted small">· ${items.length} course${items.length === 1 ? '' : 's'}</span></h2>
+      const questions = items.reduce((a, c) => a + (c.question_count || 0), 0);
+      return `<details class="vendor-group panel" id="${anchor}"${ordered.indexOf(title) === 0 ? ' open' : ''}>
+        <summary class="vendor-group-head">
+          <span class="vendor-title">${escapeHtml(title)}</span>
+          <span class="muted small">${items.length} exam${items.length === 1 ? '' : 's'} · ${questions} questions</span>
+        </summary>
         <div class="catalog-list">${rows || emptyState('No courses yet', 'Add authorised courses to seed/courses.')}</div>
-      </section>`;
+      </details>`;
     };
     const total = courses.length;
+    const index = ordered.map((v) => `<a class="chip" href="#${String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-')}">${escapeHtml(v)} <span class="chip-n">${groups.get(v).length}</span></a>`).join('');
     const content = `
       ${pageHeader('Certifications by vendor', `Every track in the library, grouped by who issues the certification — ${total} courses across ${ordered.length} vendor${ordered.length === 1 ? '' : 's'}.`)}
       <div class="catalog-search">
         <input type="search" id="catalogSearch" placeholder="Search vendor courses…" aria-label="Search vendor courses" autocomplete="off">
       </div>
+      <div class="chip-row vendor-index">${index}</div>
       <div id="catalogView" data-view="list">
         ${ordered.map((v) => renderGroup(v, groups.get(v))).join('\n')}
       </div>
