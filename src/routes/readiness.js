@@ -80,6 +80,47 @@ function mocksLeft(daysLeft) {
   return Math.max(1, Math.ceil(daysLeft / 7));
 }
 
+
+// The exam's item types, in the mock.
+//
+// The real exam has multiple-response items - "select TWO" - and a mock made
+// only of single-select questions does not rehearse that. So a few of them
+// are swapped in: enough for the learner to meet the type, not so many that
+// the mock stops being the shape of the exam. The exam's own item types come
+// from the contract (seed/raw/EXAM_CONTRACTS.json), which the research
+// agents filled in from the vendor's published pages.
+function withMultipleResponseItems(exam, ids, size) {
+  const types = (() => {
+    try { return JSON.parse(exam.item_types || '[]').map((t) => String(t).toLowerCase()); } catch { return []; }
+  })();
+  if (!types.some((t) => t.includes('multiple response') || t.includes('multiple select'))) return ids;
+
+  const multi = all(
+    `SELECT q.id FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.exam_id = ? AND c.published = 1 AND q.correct_indices <> '[]'`, exam.id);
+  if (!multi.length) return ids;
+
+  const multiIds = multi.map((r) => r.id);
+  const already = ids.filter((id) => multiIds.includes(id));
+  const wanted = Math.min(3, Math.round(size / 12), multiIds.length);
+  if (already.length >= wanted) return ids;
+
+  // Take the multiple-response items that are not in the set, and put them in
+  // place of single-select ones, keeping the draw's order.
+  const spare = multiIds.filter((id) => !ids.includes(id));
+  const out = [...ids];
+  let spareIndex = 0;
+  for (let i = 0; i < out.length && already.length + spareIndex < wanted; i += 1) {
+    if (multiIds.includes(out[i])) continue;
+    out[i] = spare[spareIndex];
+    spareIndex += 1;
+  }
+  return out;
+}
+
 export function registerReadinessRoutes(router) {
   // ---- the mock ------------------------------------------------------------
   router.get('/mock/:exam', (req, res, { params }) => {
@@ -112,7 +153,9 @@ export function registerReadinessRoutes(router) {
       if (!draw.ids.length) {
         return sendHtml(res, layout({ title: exam.id, user, active: 'examsim', content: emptyState('Nothing to draw', 'This exam pool is empty.') }), 404);
       }
-      startPracticeSession(user.id, exam.id, draw.ids);
+      // The item types the exam has, in the mock.
+      const ids = withMultipleResponseItems(exam, draw.ids, size);
+      startPracticeSession(user.id, exam.id, ids);
       session = openPracticeSession(user.id, exam.id);
     }
 
