@@ -36,6 +36,8 @@ const MODE = arg('mode', 'notice');
 const SUCCESSOR = arg('successor', null);
 const FORCE = process.argv.includes('--force');
 const ALSO_DELETE_FILE = process.argv.includes('--delete-file');
+// Why the bank is going, in one sentence the learner reads.
+const REASON = arg('reason', 'The question bank that was published here has been removed: it was imported from a third-party document rather than written for this site, and a certification exam may only be sat by people who have not seen the real questions.');
 
 if (!SLUG) {
   console.error('usage: remove-course.mjs --slug=<slug> [--mode=notice|delete] [--successor=EXAM-ID] [--delete-file] [--force]');
@@ -113,9 +115,11 @@ const link = successorCourse
   : 'The replacement exam is not on this site yet.';
 
 const content = [
-  '## This certification is no longer offered',
+  '## This certification is no longer the current one',
   '',
-  `${escapeText(exam?.name || course.title)} ${when ? `was retired on ${escapeText(when)}` : 'has been retired'} and can no longer be taken. The exam provider no longer sells it, and no new certificate can be issued for it.`,
+  exam?.status === 'scheduled'
+    ? `${escapeText(exam?.name || course.title)} retires on ${escapeText(when || 'the last day it can be taken')} and cannot be taken after that. The preparation for it is the same as the current exam's preparation, which is on this site.`
+    : `${escapeText(exam?.name || course.title)} ${when ? `was retired on ${escapeText(when)}` : 'has been retired'} and can no longer be taken. The exam provider no longer sells it, and no new certificate can be issued for it.`,
   '',
   '## What to do instead',
   '',
@@ -123,7 +127,8 @@ const content = [
   '',
   '## About the material that used to be here',
   '',
-  'The question bank that was published here has been removed. It was imported from a third-party document rather than written for this site, and a certification exam may only be sat by people who have not seen the real questions. Nothing here is published now except this notice.',
+  REASON,
+  ' Nothing is published here now except this notice.',
 ].join('\n');
 
 tx(() => {

@@ -88,8 +88,10 @@ function queueState() {
   const unbuilt = [];
   for (const e of all) {
     // An entry marked sharedWith is covered by another course, and a retired
-    // exam is never built.
-    if (e.sharedWith || e.retired) continue;
+    // exam is never built. A retired entry carries its status in "status"
+    // ("retired" with a successor), which is what the registry says, so both
+    // spellings are honoured.
+    if (e.sharedWith || e.retired || e.status === 'retired') continue;
     const n = questionCount(e.slug);
     if (n < 150) unbuilt.push(`${e.code}(${n})`);
   }

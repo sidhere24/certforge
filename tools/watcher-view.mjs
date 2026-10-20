@@ -27,7 +27,10 @@ const q = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'content-queue.json
 const all = (q.queue || []).concat(q._held || []);
 const unbuilt = [];
 for (const e of all) {
-  if (e.sharedWith || e.retired) continue;
+  // A retired exam is never built - it has a successor, and the successor's
+  // course carries the preparation. The registry spells that "status":
+  // "retired", so both spellings are honoured here.
+  if (e.sharedWith || e.retired || e.status === 'retired') continue;
   const n = questionCount(e.slug);
   if (n < 150) unbuilt.push(`${e.code} (${n}) slug=${e.slug}`);
 }
