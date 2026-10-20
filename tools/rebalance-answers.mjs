@@ -104,11 +104,12 @@ function rebalance(q, label) {
   // with them.
   const movedTo = new Array(options.length).fill(0);
   {
-    const rest = original.filter((_, i) => i !== correct);
-    let r = 0;
     for (let i = 0; i < original.length; i += 1) {
-      if (i === correct) movedTo[correct] = target;
-      else { movedTo[i] = target === r ? r : (r + (r >= target ? 1 : 0)); r += 1; }
+      if (i === correct) { movedTo[i] = target; continue; }
+      // Its rank among the options that are not the correct one.
+      const rank = i - (i > correct ? 1 : 0);
+      // The r-th free slot: at "rank" when the target sits later, else one on.
+      movedTo[i] = rank < target ? rank : rank + 1;
     }
   }
 

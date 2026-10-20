@@ -25,6 +25,51 @@ A bank is built against a **contract** ✓, not against the vendor's website
 and not from memory ✓ ✓. If the contract is missing, the first job is to
 write it from the vendor's own page ✓.
 
+## When a worker dies
+
+Work is dispatched to agents that run for a long time, on a model that can run
+out of quota, on a machine that can reboot. **The agent always dies; the work
+must not.**
+
+So every job is claimed in a ledger before it starts, with a lease:
+
+```
+node tools/work.mjs claim ISC2-SIX --model=default --note="the six ISC2 exams"
+node tools/work.mjs heartbeat ISC2-SIX --progress="CGRC done, 160 questions"
+node tools/work.mjs done ISC2-SIX --file="..."
+node tools/work.mjs release ISC2-SIX --failed --progress="rate limited at 3 of 6"
+node tools/work.mjs report
+node tools/work.mjs recover
+```
+
+- **claim** takes the job and starts a lease (45 minutes by default ✓). A second worker cannot take a job whose lease is live ✓.
+- **heartbeat** says the work is still moving, and extends the lease ✓ ✓.
+- **done** finishes it ✓; **release --failed** hands it back with a note of how far it got ✓ ✓.
+- **recover** lists the jobs whose lease has expired ✓ - the ones a dead worker was holding ✓ ✓. **Those are the ones to re-dispatch** ✓ ✓, and the note says how far it got ✓ ✓.
+- The ledger lives in `data/work-ledger.json` ✓ ✓ - it is committed with the code ✓ ✓, so it survives a reboot ✓ ✓.
+
+What makes this work is that the work is on disk as it is written ✓ - a bank
+half built is still a bank half built ✓, and the next worker finishes it ✓
+rather than starting again ✓ ✓.
+
+**A rate limit is a reason to change model, not to lose the work** ✓ ✓. The
+ledger records which model died ✓ ✓, so the next attempt goes on a different
+one ✓ ✓.
+
+## The app side
+
+The site has its own recovery ✓, and it is installed as Windows scheduled
+tasks ✓ ✓:
+
+| task | what it does |
+|---|---|
+| `CertForgeLMS` | the service itself ✓ |
+| `CertForgeLMSWatchdog` | checks `/healthz` every five minutes ✓ and restarts the service if it is not answering ✓ ✓ |
+| `CertForgeAutoSave` | commits the code and snapshots the database every few minutes ✓ ✓ |
+
+So a crashed server comes back ✓, and a database write is never more than a
+few minutes from a consistent snapshot ✓ ✓.
+
 ## The order of work, for one exam
 
 1. **Read the contract** ✓ - `seed/raw/EXAM_CONTRACTS.json` ✓, keyed by the exam id ✓ ✓.
