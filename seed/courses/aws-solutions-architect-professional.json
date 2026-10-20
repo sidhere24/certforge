@@ -2432,273 +2432,259 @@
           "content": "## What this is\nReliability is the ability of an application to keep providing an acceptable service when something fails. At the professional level, the design must cover both infrastructure failure and application behavior. Redundant servers are not enough if a request waits forever for an unhealthy dependency, retries amplify an outage, or a repeated payment creates a duplicate order.\n\nThink of a restaurant kitchen. Having several cooks provides redundancy, but a dish can still fail if the waiter waits indefinitely for ingredients, repeatedly orders unavailable ingredients, or sends the same order twice. Reliability patterns are the rules that keep one failure from spreading through the whole service.\n\n## What you will be able to do\n- Map each failure mode to a bounded behavior such as a timeout, retry limit, circuit breaker, or idempotent write\n- Explain why backoff with jitter and bulkheads reduce cascading failures\n- Design a workload to degrade gracefully instead of failing completely\n- Explain the difference between capacity testing, fault injection, and continuous verification\n- Apply the ideas to an AWS architecture using concrete service and configuration names\n\n## The key ideas\n**Timeouts bound waiting.** Every remote call needs a timeout. A timeout is the maximum time the caller waits before treating the call as failed. Without it, a failed dependency can hold resources indefinitely. Retries and circuit breakers depend on calls eventually completing with a failure.\n\n**Retries bound repeated attempts.** A retry is another attempt after a failure. Retry only failures that may succeed later, such as selected server errors or temporary network failures. Do not automatically retry permanent client errors. Use exponential backoff, which increases the delay between attempts, and jitter, which adds randomness to those delays. Jitter prevents many clients from retrying together. Always cap attempts so the total work is bounded.\n\n**Circuit breakers bound calls to a failing dependency.** After repeated failures, a circuit breaker opens and calls are stopped for a cooling-off period. The application can then return cached data or a reduced result. After the period, a limited probe checks whether the dependency has recovered. A circuit breaker is not a substitute for a timeout. The timeout bounds one call; the circuit breaker bounds the number of calls to an unhealthy dependency.\n\n**Bulkheads isolate resources.** A bulkhead is a separate pool or limit for a dependency or workload. It prevents a slow dependency from consuming all threads, connections, or workers. The analogy stops at physical separation: in software, the boundary is usually made with separate pools, queues, or resource limits rather than a separate room.\n\n**Idempotency bounds duplicate effects.** An operation is idempotent when repeating it produces the same intended result as running it once. For a retried write, use an idempotency key supplied by the caller and store the result associated with that key. If the same request arrives again, return the stored result instead of applying the action twice. A queue is not automatically idempotent: a worker can receive a message again after a crash, so its handler must be safe to repeat.\n\n**Graceful degradation defines the acceptable reduced service.** For each dependency, decide what happens when it is unavailable. Options include serving cached data, omitting a nonessential feature, queuing work for later, or returning a clearly reduced response. The fallback should match the business requirement rather than being added after an incident.\n\n**Static stability removes decisions from the failure path.** A statically stable design has enough capacity and routing already prepared to absorb a known failure. For example, use pre-provisioned capacity, an Amazon Route 53 health check and failover policy, or cached content at an edge. The design should not depend on creating new infrastructure while the incident is happening.\n\n**Verification proves the design.** Load testing checks whether the system can handle expected traffic and resource limits. Fault injection deliberately causes failures, such as stopping an Amazon Elastic Compute Cloud (EC2) instance in a test environment, to observe recovery. Game days are organized exercises that test whether people and automation can respond correctly. Automated checks should measure recovery and blast radius, rather than relying only on a manual observation.\n\n## Key terms\n- **RTO (Recovery Time Objective)** - The maximum acceptable amount of time that a workload can be unavailable or unable to provide its intended service after a disruption, and it is used to guide recovery and disaster-recovery design.\n- **SLA (Service Level Agreement)** - A formal commitment that defines the service levels a provider must deliver, such as availability or response targets, and it is used to measure compliance and support business expectations.\n## In practice\nSuppose a trading dashboard calls a market-data API, writes orders, and publishes delayed work through a queue.\n\n1. In the application configuration, set a **2-second timeout** for each market-data call. This bounds the time one request can occupy a worker.\n2. Configure **three retries** with exponential backoff and jitter for selected **5xx** responses and transient network failures. Do not retry a permanent **4xx** validation error. This keeps the retry budget explicit.\n3. Add a circuit breaker. After **five failures in 10 seconds**, open it and serve the last cached quotes from **Amazon S3** or **Amazon CloudFront**. After the cooling-off period, allow one probe request. These values are design examples; choose them from the SLA, RTO, and dependency behavior rather than copying them blindly.\n4. For order placement, require a client request ID as the idempotency key. Store the key and response in **Amazon DynamoDB** with a conditional write, so a second request with the same key returns the first result rather than placing another order.\n5. Put asynchronous notifications in **Amazon SQS**. The handler records the message or business operation as processed before acknowledging it. If the worker crashes, redelivery must not create a second notification.\n6. Use **Amazon Route 53** health checks and a failover policy, or keep warm capacity available, so a failed origin does not require creating infrastructure during the incident.\n7. Run quarterly fault-injection game days in a non-production environment. Stop selected **Amazon EC2** instances, observe metrics in **Amazon CloudWatch**, and automate checks for order continuity, recovery time, and the number of affected requests.\n\n## Common mistakes\n- **Retrying every error.** A permanent validation error will normally fail again. Retrying it wastes capacity and increases load, so classify failures before retrying.\n- **Using a long timeout instead of a circuit breaker.** A timeout limits one wait. It does not stop many callers from repeatedly contacting a failed service, so a circuit breaker is still needed for the dependency.\n- **Treating FIFO as idempotency.** A queue's ordering behavior does not prevent a handler from repeating a side effect after a crash. The handler still needs an idempotency mechanism.\n- **Depending on new infrastructure during failure.** If failover requires a deployment or a new capacity approval, recovery depends on a second failure or a slow team. Pre-provisioned capacity and tested routing are more stable.\n- **Running fault tests without automated checks.** A manual “it looked fine” cannot continuously prove recovery behavior. Measure the effect and confirm that the intended safeguards fired.\n- **Measuring only the average.** Averages hide tail latency and concentrated failures. Use percentiles, error rates, recovery time, and dependency-specific measurements.\n\n## Where to read more\n- AWS Well-Architected Framework, “Reliability pillar” - principles for designing recoverable and fault-tolerant workloads.\n- AWS Well-Architected Framework, “Reliability Pillar” whitepaper - detailed questions for reviewing failure behavior, monitoring, and recovery.\n- Amazon Builders' Library, “Timeouts, retries and backoff with jitter” - guidance for controlling retries and avoiding retry storms.\n- Amazon Builders' Library, “Avoiding insurmountable queue backlogs” - patterns for isolating failures with queues and backpressure.\n- AWS Architecture Blog, “Using jitter to avoid synchronized retries” - explanation of how random delay reduces synchronized attempts.\n- AWS documentation, “Amazon DynamoDB Developer Guide” - conditional writes, idempotent request handling, and transaction behaviour.\n- AWS documentation, “Amazon SQS Developer Guide” - message visibility, redelivery, and safe consumer design.",
           "questions": [
             {
-              "prompt": "What is the purpose of exponential backoff with jitter in retry logic?",
+              "prompt": "An application calls a service that occasionally returns transient errors. The team needs a retry policy that protects the service during recovery without changing delivery guarantees. Which mechanism should the policy use, and what problem does it solve?",
               "options": [
-                "Guaranteeing exactly-once message delivery semantics",
+                "Exactly-once message delivery semantics",
                 "Spreading out retries after transient failures",
                 "Encrypting retry payloads in transit",
-                "Reducing the total retry attempt count"
+                "Reducing the total number of retry attempts"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Backoff spaces attempts over time and jitter desynchronizes clients, preventing synchronized retry storms from amplifying a recovery.",
+              "explanation": "Exponential backoff increases delays after transient failures, while jitter varies them so clients do not retry in sync. This reduces load on a recovering dependency and avoids synchronized retry storms, which can amplify an outage. It does not provide delivery guarantees, encryption, or a fixed attempt limit.",
               "optionReasons": [
-                "Wrong: delivery semantics come from the queue or idempotency design.",
-                "Correct: spacing and desynchronization protect the recovering dependency.",
-                "Wrong: transport encryption is unrelated to retry timing.",
-                "Wrong: attempt limits are a separate cap, not the purpose of backoff."
-              ],
-              "source": "AWS docs - Error handling retry strategies"
+                "Wrong: Backoff spaces retries, and jitter keeps clients from retrying together, reducing load on a dependency that is recovering from failure.",
+                "Correct: Exactly-once delivery depends on queue semantics, idempotency, and transaction design; retry timing does not establish it.",
+                "Wrong: Payload encryption protects data in transit; it does not govern when retries occur or how their timing is distributed.",
+                "Wrong: Attempt limits are configured separately; backoff and jitter determine when a permitted retry occurs, not how many are allowed."
+              ]
             },
             {
-              "prompt": "Clients hang when a dependency fails. What is the first control to add?",
+              "prompt": "During a dependency outage, requests to an API remain open and consume the caller's threads and connections. The team must add a first resilience control before enabling retries or scaling. Which control should it introduce, and what operational benefit does it provide?",
               "options": [
                 "A read replica for the dependency",
-                "A larger instance for the caller",
+                "A bounded timeout on every remote call",
                 "A timeout on every remote call",
-                "An auto scaling policy for callers"
+                "An Auto Scaling policy for service callers"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Timeouts bound the wait so the request thread, connection pool, and user experience stay available; every other resilience mechanism assumes calls can end.",
+              "explanation": "A timeout bounds how long a request waits for a remote dependency. Without it, failed calls can retain request threads and connections, reducing caller capacity. Timeouts therefore should be added before retries, circuit breakers, or scaling, because these controls require calls to return or fail within a known interval.",
               "optionReasons": [
-                "Wrong: replicas address read load, not hung dependency calls.",
-                "Wrong: capacity does not fix calls that never return.",
-                "Correct: bounding call time is the foundation of failure handling.",
-                "Wrong: scaling callers multiplies the hung connections."
-              ],
-              "source": "AWS docs - Timeouts in resilient applications"
+                "Wrong: A read replica can distribute read traffic, but it does not bound how long the caller waits for a failed dependency.",
+                "Wrong: A larger caller instance adds compute capacity, yet it does not release resources held by calls that remain stuck.",
+                "Correct: A timeout on every remote call bounds wait time and releases resources, allowing retries, breakers, and scaling to function.",
+                "Wrong: Auto Scaling adds caller capacity, but it can also increase connections held against an unhealthy dependency."
+              ]
             },
             {
-              "prompt": "Calls to a flaky payment service should pause for 60 seconds after repeated failures while cached results are served. Which?",
+              "prompt": "An order service depends on a flaky payment API. After repeated failures, calls should pause for 60 seconds while cached payment results are returned, then recovery should be tested with limited traffic. Which resilience pattern fits these requirements?",
               "options": [
-                "Retry with exponential backoff and jitter",
-                "Bulkhead isolation with a thread pool",
-                "Circuit breaker with a half-open state",
+                "Retrying calls with exponential backoff and jitter",
+                "Thread-pool bulkhead isolation",
+                "A circuit breaker with a half-open state",
                 "A longer client-side timeout window"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "The breaker opens after a failure threshold, stops calls during the cool-down while fallbacks serve traffic, and sends one half-open probe to test recovery.",
+              "explanation": "A circuit breaker opens after repeated failures, rejects calls during the 60-second cool-down, and permits a limited probe in the half-open state. Cached results can serve users meanwhile. Retries still contact the failing service, bulkheads only isolate resources, and a longer timeout extends each failed wait.",
               "optionReasons": [
-                "Wrong: retries keep hammering the failing service instead of pausing.",
-                "Wrong: bulkheads isolate capacity but do not stop calls to the dependency.",
-                "Correct: open, cool-down, half-open is exactly this behavior.",
-                "Wrong: longer timeouts make each failing call hang longer."
-              ],
-              "source": "AWS docs - Circuit breaker pattern"
+                "Wrong: Exponential backoff with jitter spaces attempts but still sends retries to the service during the requested pause.",
+                "Wrong: Thread-pool bulkhead isolation contains resource use, but it does not stop calls from reaching the failing payment service.",
+                "Correct: A circuit breaker with a half-open state pauses calls, serves cached results, and then tests recovery with a limited probe.",
+                "Wrong: A longer client-side timeout increases how long each failed request waits instead of pausing calls for 60 seconds."
+              ]
             },
             {
-              "prompt": "An API's static content must keep serving when its dynamic API fails, with zero new infrastructure. Which?",
+              "prompt": "A web application serves static assets from CloudFront and dynamic data from an API origin. The assets are already cached at the edge, and the API may fail. The team must preserve static availability with no additional infrastructure. Which design should it use?",
               "options": [
                 "CloudFront-cached content independent of the API",
-                "Lambda@Edge spinning up a backup API",
+                "Lambda@Edge running a backup API implementation",
                 "A warm standby API ready for promotion",
-                "Multi-Region API failover orchestrated by health checks"
+                "Multi-Region API failover with health-check orchestration"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Static stability means the failure response requires no provisioning: edge caches keep serving the already-cached content while the API is down.",
+              "explanation": "CloudFront can keep serving eligible static objects from its edge cache while the dynamic API origin is down. This requires no new resources because the objects remain in the existing distribution; standby APIs, edge compute, and Multi-Region failover add infrastructure or orchestration excluded by the constraint.",
               "optionReasons": [
-                "Correct: cached content at the edge survives without any reactive infrastructure.",
-                "Wrong: edge compute still depends on a working origin somewhere.",
-                "Wrong: warm standby pre-spends capacity the static design avoids.",
-                "Wrong: Regional failover is a larger machinery than the requirement allows."
-              ],
-              "source": "AWS docs - Static stability and multi-AZ design"
+                "Correct: CloudFront-cached content can remain available at the edge while the API origin fails, without provisioning new resources.",
+                "Wrong: Lambda@Edge runs edge logic, but it still needs a functioning origin and does not independently preserve static availability.",
+                "Wrong: A warm standby API reserves extra capacity for promotion, while this requirement excludes additional infrastructure.",
+                "Wrong: Multi-Region failover needs health checks and orchestration, adding machinery excluded by the no-new-infrastructure constraint."
+              ]
             },
             {
-              "prompt": "Workers crash mid-job without losing or duplicating work. Which design?",
+              "prompt": "Background workers process queued jobs that perform external side effects. A worker can crash after receiving but before finishing a job, so another worker may process it again. The design must avoid lost work and duplicate effects. Which combination should the team implement?",
               "options": [
                 "Visibility timeout plus idempotent handlers",
-                "Redelivering jobs with no idempotency checks",
-                "Sticky consumers pinned to each worker",
-                "Simply adding more queue consumers"
+                "Redelivering jobs without idempotency checks",
+                "Sticky consumers assigned to specific workers",
+                "Adding more queue consumers for throughput"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "The visibility timeout hides in-flight messages and redelivers after a crash; idempotent handlers make that redelivery safe instead of duplicating side effects.",
+              "explanation": "A visibility timeout temporarily hides an in-flight message so another consumer can receive it if a worker crashes. Redelivery can repeat side effects, so handlers must be idempotent and detect completed work. Together these controls support exactly-once effects, although the queue's delivery remains at least once.",
               "optionReasons": [
-                "Correct: redelivery plus idempotency is the exactly-once-effect combination.",
-                "Wrong: redelivery without idempotency duplicates every crashed job's effects.",
-                "Wrong: pinning consumers concentrates failure rather than containing it.",
-                "Wrong: more consumers increase throughput, not correctness."
-              ],
-              "source": "AWS docs - SQS visibility timeout"
+                "Correct: Visibility timeout enables redelivery after a crash; idempotent handlers prevent repeated processing from duplicating job effects.",
+                "Wrong: Redelivery without idempotency checks can repeat side effects when a job was completed before the worker crashed.",
+                "Wrong: Sticky consumers keep jobs on designated workers, concentrating failures and making recovery from a crashed worker less resilient.",
+                "Wrong: Adding more queue consumers can increase throughput, but it does not make redelivery safe or prevent duplicate side effects."
+              ]
             },
             {
-              "prompt": "What does the SQS visibility timeout do for a message being processed?",
+              "prompt": "An application processes orders through Amazon SQS. A worker sometimes takes longer than expected, and the team must understand what other consumers can see during that interval before deciding whether to extend the timeout.",
               "options": [
-                "Deletes the message permanently when received",
+                "Deletes the message permanently when it is received",
                 "Moves the message to a dead-letter queue automatically",
                 "Hides a message while one consumer processes it",
-                "Guarantees FIFO processing across all consumers"
+                "Guarantees FIFO processing across every queue consumer"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "While the timeout runs, the message is invisible to other consumers; if not deleted in time it reappears for redelivery.",
+              "explanation": "The SQS visibility timeout temporarily hides a received message from other consumers. If the consumer does not delete it before the timeout expires, the message becomes visible again for redelivery. Receipt does not delete it or move it to a dead-letter queue.",
               "optionReasons": [
-                "Wrong: deletion is an explicit consumer action after successful work.",
-                "Wrong: dead-letter movement happens only after max receives is exceeded.",
-                "Correct: visibility is the temporary hide that prevents concurrent processing.",
-                "Wrong: ordering guarantees are the FIFO queue's job, not the timeout's."
-              ],
-              "source": "AWS docs - SQS visibility timeout"
+                "Wrong: deletion is a separate consumer action after work succeeds; receipt alone does not permanently remove the message from the queue.",
+                "Wrong: a dead-letter queue receives a message only after the configured redrive policy is triggered, not merely on receipt.",
+                "Correct: the visibility timeout temporarily conceals the message from other consumers while one consumer processes it without overlap.",
+                "Wrong: FIFO ordering comes from the queue type and message-group settings, not from the message visibility timeout."
+              ]
             },
             {
-              "prompt": "Work must be processed strictly in submission order with deduplication. Which?",
+              "prompt": "A payments team submits work that must be handled in strict submission order, while duplicate submissions must be recognized and handled safely. The team needs an AWS messaging option that provides both guarantees for its workflow.",
               "options": [
                 "Amazon SNS with ordered delivery",
-                "Amazon SQS standard queue",
-                "Amazon SQS FIFO queue",
+                "An Amazon SQS standard message queue",
+                "Amazon SQS FIFO message queue service",
                 "EventBridge scheduled rules"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "FIFO queues provide strict ordering through message group sequences and deduplicate within a five-minute window.",
+              "explanation": "An Amazon SQS FIFO queue provides ordering within a message group and deduplicates messages by deduplication ID within the supported five-minute interval. Amazon SNS does not offer strict ordering, and a standard SQS queue provides neither FIFO ordering nor deduplication.",
               "optionReasons": [
-                "Wrong: SNS fan-out provides no ordering contract to subscribers.",
-                "Wrong: standard queues are best-effort ordered with at-least-once delivery.",
-                "Correct: FIFO is the only SQS mode with ordering and deduplication guarantees.",
-                "Wrong: scheduled rules emit events on a schedule, not ordered work."
-              ],
-              "source": "AWS docs - SQS FIFO queues"
+                "Wrong: Amazon SNS fans out notifications but does not provide strict ordering or the requested deduplication guarantee to consumers.",
+                "Wrong: an Amazon SQS standard queue may deliver messages out of order and does not support content-based deduplication.",
+                "Correct: an Amazon SQS FIFO queue provides ordered delivery within message groups and content-based deduplication.",
+                "Wrong: EventBridge scheduled rules publish events on a schedule; they do not process queued work in strict order."
+              ]
             },
             {
-              "prompt": "Failure of any one of four dependencies should reduce features, not kill the page. Which design?",
+              "prompt": "A web page depends on four external services. The product owner requires that one service outage reduce only the related page features, while the rest of the page remains usable. Which resilience design best satisfies this constraint?",
               "options": [
                 "Retries until every dependency responds",
-                "Fallback responses for each dependency",
-                "One try/catch wrapping every downstream call",
+                "Isolated fallback responses per dependency",
+                "One try/catch block around all downstream calls",
                 "Instant auto scaling of the failing dependency"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Per-dependency fallbacks - cached data, disabled widgets, queued actions - keep the composite experience alive when any single backend fails.",
+              "explanation": "Per-dependency fallbacks let each page component degrade independently, such as by serving cached data or disabling one widget, while other features remain available. A shared error handler could fail the whole page, and retries alone can delay or exhaust capacity.",
               "optionReasons": [
-                "Wrong: retrying until success converts partial failure into total stall.",
-                "Correct: granular fallbacks map to the granular failure requirement.",
-                "Wrong: a single catch block degrades everything to the same failure.",
-                "Wrong: scaling cannot fix a dependency failing for non-capacity reasons."
-              ],
-              "source": "AWS docs - Graceful degradation patterns"
+                "Wrong: repeated retries can prolong the outage and consume capacity instead of allowing unaffected page features to remain available.",
+                "Correct: per-dependency fallbacks isolate failures, so one outage can disable only its related feature while other functions continue.",
+                "Wrong: one shared try/catch boundary treats downstream calls as a unit, so a single failure can collapse the whole page.",
+                "Wrong: auto scaling adds capacity but does not correct dependencies that fail because of errors, configuration, or availability."
+              ]
             },
             {
-              "prompt": "Configuration errors caused a 40-minute outage. Config changes must stop taking apps down. Which design?",
+              "prompt": "A configuration mistake caused a 40-minute application outage. The team now needs controlled changes that reach instances progressively, use runtime monitoring, and can stop or reverse a harmful deployment before the full fleet is affected.",
               "options": [
                 "Pipeline approvals with a change advisory board",
                 "AppConfig staged rollout with metric alarms",
-                "CloudFormation change sets reviewed by humans",
+                "Reviewed CloudFormation change sets",
                 "Configuration baked into AMIs with rollbacks"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "AppConfig rolls configuration to slices of hosts with bake times, validates against CloudWatch alarms and validators, and rolls back automatically when metrics degrade - catching runtime-semantic errors reviews cannot.",
+              "explanation": "AWS AppConfig supports staged configuration deployment, bake times, validators, and monitoring with CloudWatch alarms. If monitored metrics deteriorate, a deployment can be halted or rolled back, detecting harmful runtime behavior that static approval or review may miss.",
               "optionReasons": [
-                "Wrong: approval boards add latency without runtime verification.",
-                "Correct: staged rollout plus metric-based rollback is the runtime guardrail for config.",
-                "Wrong: human review catches syntax, not runtime behavior at scale.",
-                "Wrong: AMI-baked config ties rollback to instance replacement speed."
-              ],
-              "source": "AWS docs - AWS AppConfig deployment strategies"
+                "Wrong: approval boards can review proposed changes, but they do not detect harmful runtime behavior during a staged deployment.",
+                "Correct: AppConfig staged rollouts with metric alarms can halt or reverse a configuration deployment when monitored behavior degrades.",
+                "Wrong: reviewed CloudFormation change sets cover infrastructure templates, not validated application configuration behavior during runtime.",
+                "Wrong: AMI-baked configuration requires image replacement or instance work to change, slowing correction when configuration causes an outage."
+              ]
             },
             {
-              "prompt": "A slow batch query path must not starve the interactive API on shared infrastructure. Which?",
+              "prompt": "A batch reporting query consumes shared compute and delays interactive API requests during peak periods. The architecture team needs to isolate the slow workload so it does not consume the capacity reserved for online users.",
               "options": [
-                "A bigger shared fleet serving both workloads",
+                "A larger shared fleet for both workloads",
                 "Separate worker pools behind their own queue",
                 "A read replica dedicated to the batch queries",
                 "Priority flags inside the shared application"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "The bulkhead pattern isolates capacity: batch work runs on its own workers fed by its own queue, so its slowness cannot consume interactive capacity.",
+              "explanation": "The bulkhead pattern separates batch and interactive workloads so each has its own capacity and queue. Slow batch jobs then cannot consume workers reserved for API traffic. A shared fleet preserves contention, while a read replica does not isolate compute usage.",
               "optionReasons": [
-                "Wrong: a shared fleet still lets batch work exhaust shared capacity.",
-                "Correct: isolated pools bound the blast radius of a slow path.",
-                "Wrong: the replica shifts contention to the database tier.",
-                "Wrong: in-process priority flags yield only when the runtime cooperates."
-              ],
-              "source": "AWS docs - Bulkhead pattern"
+                "Wrong: a larger shared fleet still lets batch jobs consume resources needed by interactive requests, so contention remains.",
+                "Correct: dedicated worker pools behind separate queues isolate capacity, limiting the batch workload's impact on interactive processing.",
+                "Wrong: a read replica may reduce database query contention, but it does not isolate shared compute consumed by the batch path.",
+                "Wrong: in-process priority helps only when the runtime cooperates; it does not create a firm boundary between workloads."
+              ]
             },
             {
-              "prompt": "What does Multi-AZ deployment of an RDS database provide?",
+              "prompt": "An application's RDS database must remain available if its primary Availability Zone is impaired. As an architect, select the deployment characteristic that directly provides this protection while the database continues serving the application to users.",
               "options": [
                 "Read scaling for analytical queries",
                 "Automatic failover to a standby in another AZ",
-                "Zero-downtime major version upgrades",
+                "Major version upgrades designed for zero downtime",
                 "Cross-Region replication for disaster recovery"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Multi-AZ keeps a synchronous standby in a second AZ and fails over automatically; reads scale with replicas and Regions are a separate concern.",
+              "explanation": "Multi-AZ maintains a synchronous standby in a second Availability Zone and supports automatic failover when the primary is unavailable. Read replicas support read scaling, while Cross-Region replication is a separate disaster-recovery design.",
               "optionReasons": [
-                "Wrong: read scaling is served by read replicas.",
-                "Correct: automatic synchronous standby failover is the feature.",
-                "Wrong: major upgrades still involve failover interruptions.",
-                "Wrong: Multi-AZ never spans Regions."
-              ],
-              "source": "AWS docs - Multi-AZ deployments for RDS"
+                "Wrong: Read replicas are designed to scale read workloads rather than provide database failover.",
+                "Correct: Multi-AZ pairs the primary with a synchronous standby and automatically promotes it during a failure.",
+                "Wrong: Multi-AZ improves availability but does not guarantee zero-downtime major version upgrades for every workload.",
+                "Wrong: Multi-AZ operates within a Region; Cross-Region replication is configured separately for disaster recovery."
+              ]
             },
             {
-              "prompt": "A payment webhook is retried by its sender; duplicate processing double-charges. Which design?",
+              "prompt": "A payment provider retries webhook deliveries after a timeout, and the receiver has already processed one request before receiving its duplicate. Choose a design that prevents a second charge while still acknowledging valid retried deliveries.",
               "options": [
                 "An ElastiCache processing lock with a TTL",
                 "Idempotency keys with DynamoDB conditionals",
-                "A longer retry interval chosen by the sender",
-                "A FIFO queue with deduplication enabled"
+                "A longer retry interval selected by the sender",
+                "A FIFO queue with message deduplication enabled"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A conditional put records the idempotency key before side effects run, so a replayed webhook fails the condition and is skipped - durable evidence, not a timing heuristic.",
+              "explanation": "Idempotency keys let the receiver detect a replay before charging the customer. A conditional DynamoDB write durably records each key, so a duplicate request is acknowledged without repeating the side effect. Retry timing and queue deduplication do not provide this durable check.",
               "optionReasons": [
-                "Wrong: a TTL cache lock can expire or evict, letting duplicates through.",
-                "Correct: durable conditional writes are the standard idempotency ledger.",
-                "Wrong: slower retries reduce but never eliminate duplicate arrival.",
-                "Wrong: queue deduplication covers a short window, not arbitrary retries."
-              ],
-              "source": "AWS docs - Idempotency with DynamoDB"
+                "Wrong: An ElastiCache lock can expire or be evicted, allowing a later duplicate to acquire the lock and repeat processing.",
+                "Correct: DynamoDB conditionals create a durable idempotency record that prevents the duplicated side effect.",
+                "Wrong: A longer retry interval may reduce rapid repeats but does not identify a request that was already processed.",
+                "Wrong: FIFO deduplication applies within its configured scope and does not replace durable webhook idempotency checks."
+              ]
             },
             {
-              "prompt": "What is the fastest lever to reduce client-visible latency for a read-heavy API?",
+              "prompt": "A read-heavy public API is slow because many requests repeatedly retrieve the same data from its database. The team needs the fastest design change that reduces client-visible response time without changing the application's core business logic.",
               "options": [
-                "Adding additional Availability Zones across the design",
+                "Adding additional Availability Zones across the application design",
                 "Enabling detailed monitoring on all instances",
                 "Upgrading the database instance class",
                 "Caching frequent reads at the edge or in memory"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "A cache shortens or removes the datastore round trip for hot reads, producing immediate latency gains that vertical database scaling rarely matches.",
+              "explanation": "A cache can serve frequent reads without the original datastore round trip, producing immediate latency improvements for hot data. Adding Availability Zones primarily improves fault tolerance, while monitoring and instance upgrades do not remove repeated database requests.",
               "optionReasons": [
-                "Wrong: AZ count affects fault tolerance, not per-request speed.",
-                "Wrong: monitoring changes visibility, not latency.",
-                "Wrong: vertical scaling helps throughput but keeps the same round trips.",
-                "Correct: caching removes the expensive path from the hot request flow."
-              ],
-              "source": "AWS docs - Caching strategies"
+                "Wrong: Adding Availability Zones improves distribution and fault tolerance, but it does not shorten each request path.",
+                "Wrong: Detailed monitoring adds operational visibility and metrics, but it does not perform work or reduce request latency.",
+                "Wrong: A larger instance can add capacity, yet each uncached read still incurs network and database round trips.",
+                "Correct: Caching frequent reads at the edge or in memory can remove the datastore round trip and lower latency."
+              ]
             },
             {
-              "prompt": "A hard dependency on one third-party API must degrade gracefully for up to 24 hours. Which design?",
+              "prompt": "A production application depends on a third-party API for a noncritical feature, but that provider may be unavailable for up to 24 hours. Select the design that preserves the rest of the application and degrades the affected feature predictably.",
               "options": [
-                "Rebuilding the integration from scratch during the outage",
+                "Rebuilding the third-party integration from scratch during the outage",
                 "Scaling the app tier to absorb failures",
                 "Longer retries against the primary provider",
                 "Abstraction layer with secondary provider and caching"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "An abstraction with a secondary provider plus cached last-known results converts a single dependency outage into a feature-reduction event with a defined ceiling.",
+              "explanation": "An abstraction layer isolates the application from one provider, while a secondary provider and cached last-known results can maintain the affected function. This converts a single dependency outage into a feature-reduction event with a defined recovery horizon.",
               "optionReasons": [
-                "Wrong: rebuilding under outage maximizes both risk and duration.",
-                "Wrong: app scaling does not repair a missing dependency.",
-                "Wrong: more retries against one provider do not create an alternative.",
-                "Correct: provider abstraction plus caches bounds the impact in time and scope."
-              ],
-              "source": "AWS docs - Implementing resilient architectures"
+                "Wrong: Rebuilding an integration during an outage increases delivery risk and does not provide an immediate usable dependency.",
+                "Wrong: Scaling the application tier adds capacity but does not restore data or functionality missing from the provider.",
+                "Wrong: Longer retries against the primary provider extend the wait and do not establish an alternative source of results.",
+                "Correct: An abstraction layer, secondary provider, and caching bound the outage's functional and operational impact."
+              ]
             },
             {
-              "prompt": "How should resilience claims be verified continuously?",
+              "prompt": "An architecture team must verify that failover, retries, and recovery procedures work as documented in production-like systems. Choose the approach that continuously tests resilience behavior and checks whether failures remain within agreed impact limits.",
               "options": [
                 "Regular fault-injection experiments with automated checks",
                 "Code review checklists for retry logic",
@@ -2707,14 +2693,13 @@
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Game days inject real faults in controlled environments while automated checks assert blast radius and recovery - continuously validating behavior rather than assumptions.",
+              "explanation": "Fault-injection experiments exercise runtime behavior under controlled failures, while automated checks can verify recovery and blast radius. Reviews and tabletop exercises assess plans, and launch-focused load tests primarily measure capacity rather than resilience behavior.",
               "optionReasons": [
-                "Correct: continuous fault injection with automated verification is the standard.",
-                "Wrong: checklists cannot observe runtime outcomes.",
-                "Wrong: tabletop exercises test plans, not running systems.",
-                "Wrong: launch-only load tests say nothing about failure behavior."
-              ],
-              "source": "AWS docs - Chaos engineering on AWS"
+                "Correct: Code review can identify retry concerns, but it does not demonstrate actual runtime recovery during injected failures.",
+                "Wrong: Regular fault-injection experiments with automated checks continuously validate recovery behavior and agreed limits.",
+                "Wrong: Tabletop exercises discuss scenarios and responsibilities, but they do not exercise failures in a running environment.",
+                "Wrong: Load tests before major launches primarily assess capacity and performance, not the full range of resilience failures."
+              ]
             }
           ],
           "source_key": "d2s4",
@@ -2745,137 +2730,130 @@
           "content": "## What this is\nPerformance design means matching a workload to a service that can meet its measured target. The target might be latency at a percentile, requests per second, transaction volume, or recovery time. The solution is not simply a larger server. It may need a cache, more read capacity, a queue, a different storage engine, or a combination of these.\n\nThink of a restaurant. More chefs help when every table needs attention at once. A dishwasher, a prepared-food counter, and extra serving space help when demand is concentrated in one area. You should diagnose the bottleneck before buying more of everything.\n\n## What you will be able to do\n- Translate a performance objective into a measurable target\n- Choose caching, read scaling, load leveling, and compute scaling for the right workload pattern\n- Recognise hot keys and design around partition limits\n- Select an appropriate database, storage class, and inference endpoint\n- Explain why a larger instance is not always the best first change\n\n## The key ideas\n**Start with the objective and bottleneck.** A latency target such as a p95 or p99 identifies the boundary for most requests, but it does not explain which component is slow. Measure the service path first. A slow database query, an overloaded partition, cache misses, and cold starts require different remedies.\n\n**Use caching when the same data is read repeatedly.** Amazon CloudFront is an edge cache for eligible content. Amazon ElastiCache is an in-memory cache close to an application. Amazon DynamoDB Accelerator (DAX) is a cache for DynamoDB. API Gateway can cache stage responses. Every cached value needs a time to live (TTL) and an invalidation or update plan; otherwise users may receive stale data.\n\n**Scale reads separately from writes.** Amazon RDS read replicas can serve read-heavy relational workloads through a reader endpoint, although promotion is needed before a replica becomes writable. Amazon Aurora separates compute scaling from storage scaling and offers reader endpoints. DynamoDB global tables provide replicas across Regions, but writes to the same item are still coordinated between Regions. Queueing spreads bursts so that consumers work at a controlled rate rather than all arriving simultaneously.\n\n**Watch for hot keys.** A DynamoDB partition key that receives most requests can create a hot partition. The table can have unused capacity elsewhere while that partition is throttled. Distribute writes with a salting scheme or redesign the key. This differs from a generally busy table, which may need more provisioned throughput or on-demand capacity.\n\n**Match compute to the traffic shape.** EC2 Auto Scaling adds or removes instances according to a policy. Scheduled scaling suits known peaks, while target tracking follows a measured metric. AWS Lambda manages serverless compute; memory and configuration affect execution time and cost. Provisioned concurrency keeps Lambda environments ready when consistently low latency is important. SageMaker real-time inference is for continuous, latency-sensitive prediction traffic, while asynchronous inference suits requests that can wait for a batch response.\n\n**Choose storage by access pattern.** Amazon OpenSearch Service supports search workloads. RDS engine and storage options differ: gp3 provides configurable storage performance, io2 provides higher transactional performance, and st1 and sc1 are intended for sequential and colder workloads. These options should follow workload requirements rather than a general preference.\n\n**Separate service and workload permissions.** Workload identity federation lets AWS workloads and external identities use short-lived credentials. IAM roles should follow least privilege. The analogy stops at credentials: federation avoids distributing long-lived secrets but does not decide which actions a role may perform.\n\n## Key terms\n- **Performance objective** - A measurable target for a workload, such as latency, throughput, availability, or recovery time.\n- **p95 and p99** - Percentile latency measures: p95 is the time within which 95 percent of measured requests completed, while p99 uses 99 percent of requests.\n- **QPS (queries per second)** - The number of requests handled each second.\n- **Amazon CloudFront** - A content delivery network that caches eligible content at edge locations to reduce latency and origin load.\n- **Amazon ElastiCache** - A managed in-memory caching service used to accelerate application reads and store shared data.\n- **Amazon DynamoDB Accelerator (DAX)** - A managed in-memory cache designed to accelerate DynamoDB reads.\n- **API Gateway** - An AWS service for publishing APIs that can include stage-level caching.\n- **Cache invalidation** - The process of removing or updating cached data when the source changes.\n- **Time to live (TTL)** - The period for which a cached item remains valid before expiration.\n- **Amazon RDS** - A managed relational database service; read replicas can provide additional read capacity, but a replica does not accept writes unless promoted.\n- **Reader endpoint** - A connection endpoint that routes reads among eligible replica instances rather than to the primary writer.\n- **Amazon Aurora** - AWS's managed relational database system that separates database compute from storage and supports reader endpoints.\n- **Amazon DynamoDB** - A managed key-value and document database that distributes data across partitions.\n- **Partition key** - The DynamoDB attribute used to determine which partition stores an item and groups the request for that item.\n- **Hot partition** - A partition receiving a disproportionate share of requests and becoming a throttling bottleneck.\n- **Salting** - Adding a calculated variation to a key so requests spread across partitions instead of concentrating on one.\n- **Amazon SQS** - A managed message queue used to decouple producers from consumers and absorb short traffic spikes.\n- **Queue depth** - The number of messages waiting in a queue, commonly used as a signal for consumer scaling.\n- **Age of oldest message** - The wait time of the oldest queued message, useful for detecting work that is falling behind.\n- **Load leveling** - Placing a queue between request producers and workers so bursts become steadier downstream work.\n- **EC2 Auto Scaling** - A service that adjusts the number of Amazon EC2 instances according to capacity policies.\n- **Amazon EC2** - AWS's virtual machine service, available in instance families, sizes, and generations.\n- **Virtual machine (VM)** - Software-defined computer that runs an operating system and workloads as if it were physical hardware.\n- **AWS Lambda** - A serverless compute service that runs code in response to events and manages the underlying infrastructure.\n- **Serverless** - A cloud operating model in which the customer manages code and data while the provider manages servers, scaling, and availability.\n- **Provisioned concurrency** - A Lambda setting that keeps execution environments ready to reduce cold-start latency.\n- **Amazon SageMaker real-time inference** - A hosting option that returns predictions immediately for latency-sensitive online requests.\n- **Amazon SageMaker asynchronous inference** - A hosting option for requests that can wait while a serverless inference queue processes them.\n- **Amazon OpenSearch Service** - A managed service for search and analytics workloads.\n- **gp3** - A general-purpose RDS storage type with configurable performance characteristics.\n- **io2** - An RDS storage type intended for high-performance transactional workloads.\n- **st1 and sc1** - RDS storage types intended for sequential-access and colder data workloads.\n- **Workload identity federation** - A mechanism that lets AWS workloads use external identity provider trust to obtain temporary AWS credentials.\n- **IAM role** - An AWS identity containing permissions that can be assumed by a trusted principal, commonly used by workloads.\n- **Least privilege** - Granting only the permissions needed for a defined task.\n- **AWS Organizations** - A service for organizing multiple AWS accounts into management groups and applying controls across them.\n- **Management group** - An AWS Organizations container used to apply policies and organize accounts.\n- **AWS account** - A container for AWS resources, identity, and billing boundaries.\n## In practice\nConsider an order API with a target of **100 milliseconds at p99**, with bursts during a scheduled event.\n\n1. Measure the request path. If reference data is fetched repeatedly, place it in **CloudFront** when it is suitable CDN content, or in **ElastiCache** when the application needs an in-memory lookup close to its compute.\n2. If DynamoDB requests are delayed but the table has spare overall capacity, inspect the partition key distribution. A single customer identifier may form a hot partition. Change the key design or salt writes when the access pattern allows it.\n3. If relational history queries consume database capacity, create an Amazon RDS read replica and direct read-only history queries to its **Reader endpoint**. Keep writes on the primary.\n4. Place order processing on **Amazon SQS** behind the API. Configure an AWS Auto Scaling target or scaling policy to add consumers as **queue depth** or **age of oldest message** increases.\n5. If the API runs in a container on Amazon EC2, use **EC2 Auto Scaling** with target tracking for a variable workload. Add a scheduled scaling action for a known event peak.\n6. If prediction calls must be answered in the request path, evaluate an **Amazon SageMaker real-time endpoint**. Use asynchronous inference only when delayed responses are acceptable.\n\nThe final design records the target, test result, component measured, chosen scaling mechanism, and cost trade-off. This makes the reasoning reviewable rather than treating \"make it faster\" as the architecture.\n\n## Common mistakes\n- **Increasing instance size first.** A larger instance may cost more without fixing a hot partition, missing cache, or slow query. The bottleneck determines the useful lever.\n- **Sending writes to a read replica.** Replicas serve reads; a replica must be promoted before it can become a writable database instance.\n- **Treating every DynamoDB throttle as insufficient table capacity.** A hot partition can throttle while other partitions have unused capacity, so key distribution must be checked.\n- **Caching without a freshness plan.** If the source changes but cached data is not expired or invalidated, users receive stale results.\n- **Using asynchronous inference for a strict online latency target.** It deliberately accepts waiting, so it is not equivalent to a real-time response.\n- **Keeping permanent peak capacity for a brief known event.** Scheduled scaling can add capacity near the event and remove it afterward, reducing idle cost.\n\n## Where to read more\n- AWS Well-Architected Framework, \"Performance Efficiency Pillar\" - principles for selecting resources, architectures, and scaling mechanisms.\n- Amazon CloudFront documentation, \"Caching Content\" - cache controls, invalidation, and content caching behaviour.\n- Amazon DynamoDB documentation, \"Designing partition keys to distribute workloads evenly\" - partition design and hot-partition guidance.\n- Amazon RDS documentation, \"Read Replicas\" - read scaling, reader endpoints, and promotion behaviour.\n- Amazon EC2 Auto Scaling documentation, \"Auto Scaling groups\" - scaling groups, policies, and capacity management.\n- AWS Lambda documentation, \"Configuring provisioned concurrency\" - ready execution environments for lower-latency requests.\n- Amazon SageMaker documentation, \"Real-time inference\" and \"Asynchronous inference\" - hosting options and their different response models.",
           "questions": [
             {
-              "prompt": "Which service caches full API responses at edge locations near users?",
+              "prompt": "An application team needs to reduce latency and origin load for cacheable API responses while serving users across multiple countries. Which AWS service should the architect select for full-response caching at edge locations near those users?",
               "options": [
-                "DynamoDB Accelerator",
-                "ElastiCache Redis",
-                "AWS Global Accelerator",
-                "Amazon CloudFront"
+                "Amazon DynamoDB Accelerator for application data",
+                "Amazon ElastiCache for managed Redis clusters",
+                "AWS Global Accelerator for network path optimization",
+                "Amazon CloudFront for edge response caching"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "CloudFront caches HTTP responses at edge locations, cutting both latency and origin load for cacheable content.",
+              "explanation": "Amazon CloudFront caches cacheable HTTP responses at edge locations, reducing latency for nearby users and lowering requests sent to the origin. DynamoDB Accelerator and ElastiCache operate within a VPC, while Global Accelerator optimizes network paths without caching full responses.",
               "optionReasons": [
-                "Wrong: DAX accelerates DynamoDB reads inside a VPC, not at the edge.",
-                "Wrong: ElastiCache runs inside VPC subnets, not near end users.",
-                "Wrong: Global Accelerator routes over the backbone but caches nothing.",
-                "Correct: CloudFront is the edge cache for web content and APIs."
-              ],
-              "source": "AWS docs - Amazon CloudFront caching"
+                "Wrong: DynamoDB Accelerator accelerates DynamoDB reads within a VPC and does not cache responses at edge locations.",
+                "Wrong: Amazon ElastiCache provides managed Redis clusters inside VPC subnets rather than at locations near end users.",
+                "Wrong: AWS Global Accelerator improves routing over the AWS network but does not store full application responses.",
+                "Correct: Amazon CloudFront caches eligible HTTP responses at edge locations, reducing latency and origin request load."
+              ]
             },
             {
-              "prompt": "A reporting workload needs more relational read capacity without changing the writer. Which?",
+              "prompt": "A reporting workload needs additional relational read capacity while the existing writer continues handling production writes. The architect must scale reads without replacing the writer or altering the database schema. Which approach is appropriate?",
               "options": [
-                "The Multi-AZ standby serving reporting queries",
-                "Storage autoscaling on the primary",
-                "Read replicas attached to the database",
-                "A larger writer instance class"
+                "Assigning reporting traffic to the Multi-AZ synchronous standby",
+                "Enabling storage autoscaling on the production database",
+                "Adding read replicas and routing queries through a reader endpoint",
+                "Resizing the database to a larger writer instance class"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Read replicas accept read traffic through a reader endpoint; the Multi-AZ standby is reserved for failover and never serves reads.",
+              "explanation": "Read replicas handle reporting queries and can be reached through a reader endpoint, adding read capacity without changing the writer. A Multi-AZ standby supports availability rather than read distribution, while storage autoscaling and a larger writer address other constraints.",
               "optionReasons": [
-                "Wrong: the standby exists for failover only and is unreachable for queries.",
-                "Wrong: storage growth does not add query capacity.",
-                "Correct: replicas are the read-scaling mechanism.",
-                "Wrong: vertical scaling helps the writer, not read distribution."
-              ],
-              "source": "AWS docs - Working with read replicas"
+                "Wrong: A Multi-AZ standby supports failover and does not provide a read endpoint for reporting traffic.",
+                "Wrong: Storage autoscaling increases available storage capacity but does not add relational query-processing capacity.",
+                "Correct: Read replicas provide additional read capacity, and a reader endpoint can distribute reporting queries among them.",
+                "Wrong: A larger writer instance may improve capacity but leaves reporting reads on the production writer."
+              ]
             },
             {
-              "prompt": "DynamoDB writes are skewed to a few hot partition keys and throttled. First action?",
+              "prompt": "A DynamoDB table experiences write throttling because several partition keys receive most of the traffic. The application can revise its partition-key strategy, and provisioned capacity is already at its configured maximum. What should the architect recommend first?",
               "options": [
-                "Migrating the table to on-demand capacity mode",
-                "Salting hot partition keys to spread writes",
-                "Raising auto scaling maximum targets",
-                "Enabling DAX for the hot partition"
+                "Switching the table from provisioned to on-demand capacity mode",
+                "Distributing hot partition keys with a salting strategy",
+                "Raising the application autoscaling maximum target",
+                "Adding DynamoDB Accelerator in front of the hot records"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A hot key throttles because a single partition absorbs the writes; salting spreads load across partitions, which no capacity setting can do.",
+              "explanation": "Salting distributes writes that target a few keys across multiple partitions, reducing the request concentration on each partition. Capacity modes and scaling targets do not remove per-partition limits, while DynamoDB Accelerator accelerates eligible reads rather than changing write distribution.",
               "optionReasons": [
-                "Wrong: on-demand mode still enforces per-partition request ceilings.",
-                "Correct: key redesign distributes write load across partitions.",
-                "Wrong: scaling targets do not raise per-partition write limits.",
-                "Wrong: DAX caches reads; it does not change write distribution."
-              ],
-              "source": "AWS docs - DynamoDB design patterns for hot keys"
+                "Wrong: On-demand capacity still applies DynamoDB request-rate controls within individual partitions and hot-key limits.",
+                "Correct: Salting hot partition keys spreads write traffic across partitions and directly addresses the uneven workload.",
+                "Wrong: Raising autoscaling targets adds overall capacity but does not increase the limit for a single partition.",
+                "Wrong: DynamoDB Accelerator caches eligible DynamoDB reads and does not redistribute writes across partitions."
+              ]
             },
             {
-              "prompt": "Global users need p99 under 200ms on read-heavy content with second-level staleness tolerated. Which?",
+              "prompt": "A global media platform must provide read-heavy content with a p99 latency below 200 ms for users on several continents. The team permits up to a few seconds of staleness and wants cached content to be delivered from locations near users. Which design meets these requirements?",
               "options": [
-                "A single us-east-1 origin behind latency routing",
-                "CloudFront dynamic caching with Regional origins",
-                "Global Accelerator in front of one origin Region",
-                "Replicated ElastiCache in every Region without a CDN"
+                "One us-east-1 origin with latency-based routing for every user",
+                "Amazon CloudFront caching with short TTLs and Regional origins",
+                "AWS Global Accelerator routing users to one origin Region",
+                "Amazon ElastiCache replication in every Region without a CDN"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Edge caching absorbs most requests near users while short-TTL dynamic caching honors the staleness budget; the other designs either keep miss-path latency high or skip the edge entirely.",
+              "explanation": "Amazon CloudFront serves cached content from nearby edge locations, while short TTLs keep responses within the accepted staleness window. Regional origins can support a distributed backend. Global Accelerator alone does not cache content, and replicated ElastiCache without a CDN omits the edge delivery layer.",
               "optionReasons": [
-                "Wrong: a single origin keeps trans-oceanic round trips on every miss.",
-                "Correct: cached responses at the edge meet the p99 with allowed staleness.",
-                "Wrong: acceleration without caching leaves origin latency in the path.",
-                "Wrong: Regionally replicated caches without a CDN add cost while missing the edge path."
-              ],
-              "source": "AWS docs - CloudFront dynamic content caching"
+                "Wrong: A single us-east-1 origin leaves cache misses dependent on transoceanic requests for users on other continents.",
+                "Correct: Amazon CloudFront with short TTLs delivers cached content near users while respecting the permitted staleness window.",
+                "Wrong: AWS Global Accelerator improves network routing but does not cache responses, so origin distance remains in the request path.",
+                "Wrong: Replicated ElastiCache adds regional cache infrastructure but does not provide the required edge delivery path."
+              ]
             },
             {
-              "prompt": "Analytics queries slow the transactional workload; the writer must not change. Which?",
+              "prompt": "Analytics queries are slowing a transactional relational workload, and the production writer must remain unchanged. The team needs current data for interactive reports and should avoid rebuilding the application. Which option best isolates the analytical traffic?",
               "options": [
-                "Nightly ETL exports of the tables",
-                "Increasing the writer instance class",
-                "Reader endpoint routing analytics to replicas",
-                "A second cluster restored from historical snapshots"
+                "Running nightly table exports for downstream analytics analysis",
+                "Increasing the capacity of the transactional writer instance",
+                "Routing analytics through a reader endpoint backed by replicas",
+                "Restoring historical snapshots into a separate database cluster"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "The Aurora reader endpoint load-balances across replicas, isolating analytics from the writer without schema or application rewrites.",
+              "explanation": "A reader endpoint distributes analytical reads across read replicas, isolating them from the transactional writer while preserving current data and existing query clients. A larger writer still shares resources, nightly exports introduce freshness delays, and a restored cluster adds operational complexity.",
               "optionReasons": [
-                "Wrong: nightly exports impose up to a day of staleness.",
-                "Wrong: a bigger writer still shares itself with analytics load.",
-                "Correct: replicas plus the reader endpoint separate analytical reads.",
-                "Wrong: a snapshot-restored cluster lags freshness and adds restore time."
-              ],
-              "source": "AWS docs - Aurora reader endpoints"
+                "Wrong: Nightly exports provide data only at the schedule boundary and are unsuitable for queries requiring current records.",
+                "Wrong: A larger writer adds capacity but continues running transactional and analytical work on the same database instance.",
+                "Correct: A reader endpoint routes analytics to replicas, separating analytical reads from the transactional writer and preserving current data.",
+                "Wrong: A snapshot-restored cluster introduces restoration work and a separate data-copying path for analytics workloads."
+              ]
             },
             {
-              "prompt": "What does Redis cluster mode enabled provide in ElastiCache?",
+              "prompt": "An application team is planning its first ElastiCache deployment for a high-traffic session store. The architecture must expand memory and request throughput as the dataset grows, while the team wants Redis clustering managed by AWS. Which capability should the architect configure?",
               "options": [
-                "Managed patching without client changes",
-                "Sharding across multiple node groups",
-                "Persistent storage on EBS volumes",
-                "Multi-Region active-active writes"
+                "Managed patching without requiring client changes",
+                "Sharding data across multiple node groups",
+                "Persistent data storage on EBS volumes",
+                "Multi-Region active-active write coordination"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Cluster mode splits the keyspace into shards across node groups, scaling memory and throughput horizontally with replicas per shard.",
+              "explanation": "Cluster mode enabled partitions the Redis keyspace into shards spread across node groups, with replicas supporting availability within each shard. It therefore scales memory and throughput horizontally. Managed patching addresses maintenance, while EBS storage and cross-Region active-active writes are separate capabilities.",
               "optionReasons": [
-                "Wrong: maintenance behavior is unrelated to keyspace sharding.",
-                "Correct: cluster mode is the sharding configuration for Redis.",
-                "Wrong: ElastiCache memory is in-memory; EBS is not part of the engine.",
-                "Wrong: cross-Region topology is not part of cluster mode."
-              ],
-              "source": "AWS docs - ElastiCache cluster mode"
+                "Wrong: Cluster mode partitions the keyspace into shards across node groups, supporting horizontal memory and throughput scaling.",
+                "Correct: Managed patching is a maintenance feature and does not provide the partitioning behavior required for horizontal scaling.",
+                "Wrong: ElastiCache for Redis stores data in memory; EBS-backed storage is not an engine capability in cluster mode.",
+                "Wrong: Cluster mode does not create an active-active multi-Region topology or provide cross-Region write coordination."
+              ]
             },
             {
-              "prompt": "Traffic follows a consistent known daily curve. Which capacity mechanism fits best?",
+              "prompt": "A retail platform's request volume follows the same daily pattern each day, with a predictable morning peak and another rise before closing. The operations team needs to prepare capacity before traffic increases while avoiding permanent peak-sized resources. Which scaling mechanism is the best fit?",
               "options": [
-                "Scheduled scaling at known peaks",
+                "Scheduled scaling for anticipated daily peaks",
                 "Manual scaling before each business day",
-                "Target tracking on average CPU across the fleet",
+                "Target tracking based on average fleet CPU",
                 "Step scaling on a single memory alarm"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Scheduled actions pre-position capacity exactly when the known curve rises, avoiding both the lag of reactive scaling and the waste of permanent peak.",
+              "explanation": "Scheduled scaling fits a demand pattern whose peak times are known in advance because capacity can be prepared before traffic arrives. Manual scaling repeats operator effort, target tracking reacts after utilization rises, and step scaling responds to a specific alarm rather than the full daily curve.",
               "optionReasons": [
-                "Correct: known patterns are the use case for scheduled scaling.",
-                "Wrong: manual steps are the automation opportunity the schedule replaces.",
-                "Wrong: CPU tracking reacts after the rise instead of anticipating it.",
-                "Wrong: single-metric step scaling is reactive and narrowly scoped."
-              ],
-              "source": "AWS docs - Scheduled scaling"
+                "Correct: Scheduled scaling anticipates a known demand curve and positions capacity before predictable peaks, avoiding reactive delays.",
+                "Wrong: Manual scaling requires repetitive human action and is less reliable than a schedule for a known daily traffic pattern.",
+                "Wrong: Target tracking reacts to a selected metric after demand changes, so it does not precisely anticipate known peak times.",
+                "Wrong: Step scaling reacts to a metric threshold on one resource, rather than planning capacity for a known daily curve."
+              ]
             },
             {
               "prompt": "A Lambda API adds multi-second cold-start latency after idle periods. Which fix?",
@@ -2916,7 +2894,7 @@
               "source": "AWS docs - Amazon OpenSearch Service"
             },
             {
-              "prompt": "Ten-fold traffic bursts hit for two minutes every hour; latency must stay flat. Which design?",
+              "prompt": "A ticketing service receives a sudden tenfold traffic burst every hour, lasting about two minutes, while its downstream database has a limited processing rate. Response latency must remain stable during each burst, and the team wants to avoid operating at peak capacity around the clock. Which design best fits these constraints?",
               "options": [
                 "Scheduled ramps at every burst window",
                 "Queue-based load leveling with scaled consumers",
@@ -2925,109 +2903,103 @@
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "A queue absorbs each burst instantly while consumers scale on queue depth; bursts flatten into steady work without paying for permanent peak capacity.",
+              "explanation": "A queue absorbs each burst while consumers scale in response to workload depth, smoothing demand into a manageable processing rate. Scheduled ramps can leave surge capacity idle after each burst, permanent peak capacity raises baseline cost, and manual scaling is too slow and inconsistent for sudden load.",
               "optionReasons": [
-                "Wrong: scheduled ramps still pay for idle surge capacity after each burst.",
-                "Correct: buffering plus consumer scaling is the classic spike absorber.",
-                "Wrong: permanent peak capacity is the cost the design avoids.",
-                "Wrong: manual intervention per burst is neither reliable nor fast."
-              ],
-              "source": "AWS docs - Load leveling with Amazon SQS"
+                "Wrong: Queue-based load leveling buffers bursts while scaled consumers process the work at a controlled rate.",
+                "Correct: Scheduled ramps can provision surge capacity for each window, but that capacity remains idle between the short bursts.",
+                "Wrong: Permanent peak capacity provides stability but keeps the business at the highest resource cost throughout the day.",
+                "Wrong: Manual scaling depends on timely operator intervention and is unsuitable for repeated, sudden traffic bursts."
+              ]
             },
             {
-              "prompt": "Which service provides a managed in-memory cache purpose-built for DynamoDB?",
+              "prompt": "An application stores player profiles in DynamoDB and experiences repeated reads for the same hot items. The team wants a managed, purpose-built cache that preserves DynamoDB access patterns while reducing read latency. Which AWS service should it use?",
               "options": [
-                "CloudFront edge caches",
-                "Amazon MemoryDB clusters",
-                "ElastiCache Redis clusters",
-                "DynamoDB Accelerator (DAX)"
+                "Amazon CloudFront content caching",
+                "Amazon MemoryDB Redis-compatible clusters",
+                "ElastiCache for Redis clusters",
+                "DynamoDB Accelerator (DAX) clusters"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "DAX is the DynamoDB-parallel cache: drop-in API compatibility with microsecond read latency in front of hot items.",
+              "explanation": "DAX is a purpose-built in-memory cache for DynamoDB and supports DynamoDB API semantics, making it suitable for repeated reads of hot items. CloudFront caches delivery content, while MemoryDB and ElastiCache are Redis-compatible stores requiring a separate data model and client integration.",
               "optionReasons": [
-                "Wrong: CloudFront caches web content at the edge, not table items.",
-                "Wrong: MemoryDB is a Redis-compatible database, not a DAX-style accelerator.",
-                "Wrong: ElastiCache requires application-side integration and a different API.",
-                "Correct: DAX is the dedicated DynamoDB cache."
-              ],
-              "source": "AWS docs - DynamoDB Accelerator"
+                "Wrong: DAX is designed specifically to accelerate DynamoDB reads while preserving DynamoDB API behavior for application integration.",
+                "Wrong: CloudFront caches delivery content at the edge and does not provide DynamoDB-compatible caching or access semantics.",
+                "Wrong: MemoryDB is a Redis-compatible durable database, not a purpose-built cache that preserves DynamoDB API access patterns.",
+                "Correct: ElastiCache for Redis requires a separate Redis data model and client integration, so it is not a DynamoDB accelerator."
+              ]
             },
             {
-              "prompt": "SQS consumers over-provision because producers burst hourly. Which signal should drive scaling?",
+              "prompt": "During hourly bursts, an SQS producer sends far more messages than steady consumers can process, causing a growing backlog. The architecture team needs a metric-driven signal for adding consumer capacity without relying on infrastructure utilization or producer-side traffic. Which signal should drive scaling?",
               "options": [
-                "A fixed consumer count sized at yearly peak",
+                "Fixed consumer capacity based on annual peak",
                 "Queue depth and age-of-oldest-message metrics",
-                "CPU and memory of consumer instances",
-                "Request counts on the front-end load balancer"
+                "CPU and memory utilization of consumer hosts",
+                "Request count on the public load balancer"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Queue depth measures backlog directly and message age reveals stalls; scaling on the queue's own metrics tracks the real work rather than proxies.",
+              "explanation": "Queue depth shows how many messages are waiting, and age of the oldest message shows how long work has waited. These SQS metrics directly expose backlog and processing stalls. Instance CPU or memory may remain normal while messages wait, while load-balancer request counts reflect producer traffic rather than pending work.",
               "optionReasons": [
-                "Wrong: yearly-peak sizing is the over-provisioning problem to remove.",
-                "Correct: the queue's backlog metrics are the demand signal for consumers.",
-                "Wrong: instance utilization lags actual backlog and misses stalls.",
-                "Wrong: front-end counts reflect producers, not pending work."
-              ],
-              "source": "AWS docs - Scaling consumers on SQS metrics"
+                "Wrong: Queue depth and oldest-message age measure pending SQS work and processing delay, providing a direct signal for consumer scaling.",
+                "Correct: A fixed annual-peak count retains the over-provisioning problem and does not react when a burst creates a current backlog.",
+                "Wrong: Consumer CPU and memory can remain moderate while messages accumulate, so they do not reliably indicate queue pressure.",
+                "Wrong: Load-balancer request counts measure incoming producer traffic, not the number or age of messages awaiting consumption."
+              ]
             },
             {
-              "prompt": "Which EBS volume type delivers the most IOPS per provisioned gigabyte?",
+              "prompt": "A transactional workload on EC2 requires an EBS volume with the highest provisionable IOPS per gigabyte for latency-sensitive database operations. The team is comparing the available EBS volume types and needs the option optimized for high random I/O rather than cold storage or sequential throughput. Which type should it select?",
               "options": [
-                "io2 volumes",
-                "sc1 volumes",
-                "gp3 volumes",
-                "st1 volumes"
+                "io2 Block Express volumes",
+                "sc1 cold HDD volumes",
+                "gp3 general-purpose SSD volumes",
+                "st1 throughput-optimized HDD volumes"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "io2 is the high-durability, high-IOPS line provisioned up to 256,000 IOPS with the best IOPS-per-GB ratio for transactional workloads.",
+              "explanation": "io2 Block Express is the EBS type optimized for high IOPS per provisioned gigabyte and consistent transactional performance. gp3 is balanced, sc1 targets infrequent cold data, and st1 targets sequential throughput on HDD. Thus, for the stated density requirement, io2 is the matching choice.",
               "optionReasons": [
-                "Correct: io2 provides the highest provisionable IOPS density.",
-                "Wrong: sc1 is cold HDD for infrequent access.",
-                "Wrong: gp3 is balanced but caps far lower on IOPS.",
-                "Wrong: st1 is a throughput-optimized HDD for sequential workloads."
-              ],
-              "source": "AWS docs - EBS volume types"
+                "Correct: io2 Block Express is designed for high, consistent IOPS density on SSD storage for latency-sensitive transactional workloads.",
+                "Wrong: sc1 is a cold HDD volume optimized for infrequent access and does not provide the highest IOPS-per-gigabyte ratio.",
+                "Wrong: gp3 is a balanced general-purpose SSD type, but its provisionable IOPS-to-capacity density is below io2.",
+                "Wrong: st1 is a throughput-optimized HDD type for sequential workloads, not for maximum IOPS per provisioned gigabyte."
+              ]
             },
             {
-              "prompt": "A game leaderboard needs sub-50ms rank reads globally; state already lives in DynamoDB. Which?",
+              "prompt": "A multiplayer game stores leaderboard records in DynamoDB and must serve global rank reads in under 50 ms. The team wants to retain the current table design, place data near players, and accelerate hot reads without introducing a separate database family. Which architecture should it choose?",
               "options": [
                 "Aurora MySQL with cross-Region replicas",
-                "A Redshift cluster with streaming ingestion",
-                "ElastiCache Redis with manual cross-Region sync",
-                "Global tables with DAX for hot reads"
+                "Redshift with streaming ingestion",
+                "ElastiCache Redis with manual cross-Region synchronization",
+                "DynamoDB global tables with DAX for hot reads"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Global tables keep data Regional near players while DAX caches hot leaderboard reads locally in microseconds, all without moving off the existing data model.",
+              "explanation": "DynamoDB global tables replicate the existing table across Regions, while DAX provides low-latency, DynamoDB-compatible caching for hot reads. This preserves the current data model and supports global access. Aurora introduces another database, Redshift serves analytics, and manual Redis synchronization adds complexity.",
               "optionReasons": [
-                "Wrong: a different database family means a full data-model migration.",
-                "Wrong: a warehouse serves analytics, not per-user rank reads.",
-                "Wrong: manual sync cannot hold a seconds-level staleness contract.",
-                "Correct: managed Regional replicas plus a local cache meet the latency budget."
-              ],
-              "source": "AWS docs - DynamoDB global tables and DAX"
+                "Wrong: Aurora MySQL requires changing the data model and application access layer, conflicting with retaining the DynamoDB table.",
+                "Wrong: Redshift is an analytical data warehouse, so it is not designed for low-latency per-player leaderboard rank reads.",
+                "Wrong: Manual cross-Region Redis synchronization introduces operational work and does not provide the stated managed global-table pattern.",
+                "Correct: Global tables keep replicated DynamoDB data near players, and DAX accelerates hot reads with compatible application access."
+              ]
             },
             {
-              "prompt": "GPU inference needs p95 under 150ms while controlling compute cost. Which hosting choice?",
+              "prompt": "A machine-learning team must serve GPU-based inference with a p95 latency below 150 ms while keeping compute costs aligned with demand. The application requires model capacity to remain warm and scale automatically rather than relying on scheduled jobs or manually managed GPU hosts. Which hosting choice should it use?",
               "options": [
-                "A SageMaker real-time endpoint with autoscaling",
-                "Batch transform jobs every five minutes",
-                "EC2 GPU instances scaled by hand",
-                "SageMaker serverless inference for all request traffic"
+                "SageMaker real-time endpoint with autoscaling",
+                "SageMaker batch transform every five minutes",
+                "EC2 GPU instances with manual capacity management",
+                "SageMaker serverless inference for all traffic"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Real-time endpoints keep models warm on managed infrastructure with instance-level autoscaling, meeting p95 without paying for a permanently manual GPU fleet.",
+              "explanation": "A SageMaker real-time endpoint keeps inference capacity warm and supports autoscaling to meet interactive p95 latency while aligning capacity with demand. Five-minute batch jobs do not provide immediate responses, manual EC2 GPU hosts add operations, and serverless cold starts can violate this latency budget.",
               "optionReasons": [
-                "Correct: warm managed endpoints meet latency with automated capacity.",
-                "Wrong: five-minute batches violate the interactive latency requirement.",
-                "Wrong: manual GPU fleets fail the operational-cost objective.",
-                "Wrong: serverless inference cold starts break the p95 budget."
-              ],
-              "source": "AWS docs - SageMaker real-time inference"
+                "Correct: A real-time SageMaker endpoint supports warm managed capacity and autoscaling for latency-sensitive, variable GPU inference demand.",
+                "Wrong: Five-minute batch transforms are asynchronous and scheduled, so their processing delay conflicts with the sub-150 ms request target.",
+                "Wrong: Manually managed EC2 GPU capacity adds operational work and does not provide the endpoint's managed autoscaling behavior.",
+                "Wrong: Serverless inference may incur cold-start delays, making it less suitable when requests must meet the stated p95 target."
+              ]
             }
           ],
           "source_key": "d2s5",
