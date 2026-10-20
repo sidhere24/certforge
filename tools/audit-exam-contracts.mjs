@@ -72,10 +72,11 @@ for (const exam of exams) {
     const types = (l.itemTypes || []).map((t) => String(t).toLowerCase());
     const wantsMultiple = types.some((t) => t.includes('multiple response') || t.includes('multiple select'));
     const hasMultiple = qs.some((q) => {
-      const opts = JSON.parse(q.options || '[]');
-      return opts.length > 0 && q.correct_index === null;
+      let set = [];
+      try { set = JSON.parse(q.correct_indices || '[]'); } catch { set = []; }
+      return Array.isArray(set) && set.length > 1;
     });
-    if (wantsMultiple) {
+    if (wantsMultiple && !hasMultiple) {
       notes.push({ kind: 'item types', detail: 'the exam has multiple-response items; every question in the bank is single-select' });
     }
     if (types.some((t) => t.includes('case study')) && !get('SELECT COUNT(*) n FROM case_studies WHERE exam_id = ?', exam.id).n) {

@@ -382,12 +382,25 @@ tx(() => {
         const reasons = Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
           ? JSON.stringify(q.optionReasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()))
           : '[]';
+        // A multiple-response item ("select TWO") carries the whole set of
+        // correct options; correct_index stays the first of them. Without
+        // this, the item is published as a single-select question with the
+        // second answer silently dropped.
+        let correctSet = [];
+        if (Array.isArray(q.correctIndices) && q.correctIndices.length > 1) {
+          correctSet = q.correctIndices.map(Number)
+            .filter((n) => Number.isInteger(n) && n >= 0 && n < options.length);
+        }
+        const correctIndex = correctSet.length ? correctSet[0] : correct;
         questionPosition += 1;
         run(
-          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           dbLesson.id, questionPosition, prompt, JSON.stringify(options),
-          correct, Number.isInteger(q.difficulty) ? q.difficulty : 3,
+          // A multiple-response item ("select TWO") carries the whole set of
+          // correct options; correct_index stays the first of them.
+          correctIndex, JSON.stringify(correctSet),
+          Number.isInteger(q.difficulty) ? q.difficulty : 3,
           q.explanation || '', reasons, SOURCE,
         );
         dbPrompts.add(prompt);
