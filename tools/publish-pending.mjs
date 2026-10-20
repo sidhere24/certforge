@@ -1,0 +1,76 @@
+// Publish the banks whose new content is on disk but not yet live.
+//
+// WHY
+//   A bank is edited on disk and then published. If that second step is
+//   forgotten the site keeps serving the old bank, and nothing says so: the
+//   lesson pages look fine, the exam still has questions, and the change is
+//   invisible until somebody notices that the new content never arrived.
+//
+//   This tool finds the gap. For every course file on disk it compares the
+//   bank with what the database is serving - the question count and, when
+//   the exam has them, the multiple-response items - and publishes the ones
+//   the site is behind on.
+//
+// SAFETY
+//   A file is only published once it has stopped changing. A bank that is
+//   being written right now is not final, and publishing a half-written file
+//   is worse than publishing nothing.
+//
+//   The publisher itself refuses a bank that is mostly a copy of another one,
+//   and the strict validator runs before anything is published.
+//
+// Usage:
+//   node tools/publish-pending.mjs              (publish what is behind)
+//   node tools/publish-pending.mjs --dry-run    (list it, publish nothing)
+//   QUIET_MINUTES=10 node tools/publish-pending.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+import { all } from '../src/db.js';
+
+const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..');
+const COURSES = path.join(ROOT, 'seed', 'courses');
+const QUIET_MINUTES = Number(process.env.QUIET_MINUTES || 4);
+const DRY = process.argv.includes('--dry-run');
+
+// What the site is serving, keyed by the course's slug.
+const live = new Map();
+for (const r of all(`SELECT c.slug, c.exam_id, COUNT(q.id) n,
+      SUM(CASE WHEN q.correct_indices <> '[]' THEN 1 ELSE 0 END) multi
+    FROM courses c JOIN modules m ON m.course_id = c.id JOIN lessons l ON l.module_id = m.id
+    LEFT JOIN questions q ON q.lesson_id = l.id
+    GROUP BY c.slug`)) live.set(r.slug, r);
+
+const pending = [];
+for (const name of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json'))) {
+  const file = path.join(COURSES, name);
+  const ageMin = (Date.now() - fs.statSync(file).mtimeMs) / 60000;
+  if (ageMin < QUIET_MINUTES) continue;
+  let def;
+  try { def = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+  const questions = (def.modules || []).flatMap((m) => m.lessons || []).flatMap((l) => l.questions || []);
+  if (!questions.length) continue;
+  const multi = questions.filter((q) => Array.isArray(q.correctIndices) && q.correctIndices.length > 1).length;
+  const row = live.get(def.slug);
+  if (!row) { console.log(`  ${name}: ${def.exam || def.slug} is not live yet`); continue; }
+  if (Number(row.n) === questions.length && Number(row.multi) === multi) continue;
+  pending.push({ name, slug: def.slug, exam: def.exam, onDisk: questions.length, live: Number(row.n), multiOnDisk: multi, multiLive: Number(row.multi) });
+}
+
+if (!pending.length) {
+  console.log('nothing to publish: every bank on disk is what the site is serving');
+  process.exit(0);
+}
+
+for (const p of pending) {
+  console.log(`  ${p.name.padEnd(42)} ${String(p.exam).padEnd(12)} questions ${p.live} -> ${p.onDisk}   multiple-response ${p.multiLive} -> ${p.multiOnDisk}`);
+}
+if (DRY) { console.log('\n(dry run - nothing was published)'); process.exit(0); }
+
+const files = pending.map((p) => path.join('seed', 'courses', p.name));
+const res = spawnSync(process.execPath, ['tools/publish-many.mjs', ...files], { cwd: ROOT, encoding: 'utf8', timeout: 3600000 });
+const out = `${res.stdout || ''}${res.stderr || ''}`;
+for (const line of out.split('\n')) {
+  if (/rebuilt|replaced|refus|error|domains:|flashcard|weights/i.test(line)) console.log(line);
+}

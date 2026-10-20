@@ -3879,6 +3879,838 @@
           "notes": "- SD-Access uses DNA Center to control a policy-based switched fabric with LISP for control and VXLAN for data forwarding.\n- DNA Center provides centralized management, design, provisioning, assurance, and northbound REST APIs for automation.\n- SD-Access fabric roles include edges for access, borders for inter-network connectivity, and control-plane nodes for LISP map-server and map-resolver services.\n- SD-WAN separates components into vManage for management, vSmart for control, vBond for orchestration, and vEdge or cEdge for data forwarding.\n- vManage centrally creates and distributes SD-WAN policy, while vEdge and cEdge establish IPsec overlay tunnels.\n- OMP exchanges routes, services, and management information between vSmart and SD-WAN data-plane nodes.\n- vBond orchestrates the SD-WAN fabric and enables vEdges behind NAT to discover vSmart and vManage.\n- SD-WAN supports application-aware routing by centrally applying policy to direct traffic according to application requirements.\n- Intent-based networking lets an operator state business intent while the controller generates configuration and verifies the resulting state.\n- SD-Access and SD-WAN automation improves deployment repeatability, policy consistency, change rollout speed, and troubleshooting."
         }
       ]
+    },
+    {
+      "title": "Domain 6: Automation and Artificial Intelligence (15%)",
+      "summary": "Cisco blueprint Domain 6 in ENCOR v1.2, weighted at 15 per cent, taught at expert depth for the CCIE Enterprise Infrastructure written paper: running Python safely on a Cisco device, reading the JSON contract between a script and a controller API, the YANG modelling layer that sits underneath both, how an EEM applet reacts inside the device, and the agent-based and agentless orchestration models.",
+      "lessons": [
+        {
+          "title": "6.3 Python and JSON for Network Automation",
+          "overview": "This lesson treats Python and JSON as the substrate of an expert automation design: where the interpreter runs on a Cisco device, how the on-box library reports a partial failure across a fleet, and how the JSON contract with a controller API has to be read rather than assumed.",
+          "content": "## What this is\nEvery automation design rests on two things: a language that can express a decision, and a format that can carry the result. On Cisco platforms those two things are Python and JSON. A senior engineer is not asked to memorise syntax; the question is where the interpreter lives, what it can reach, and what happens when one device in a fleet behaves differently from the rest.\n\nThink of a customs declaration. The manifest is the script and the form format is the contract. A declaration that lists one crate wrongly holds up the whole consignment, and the clerk who spots it needs to see which line was wrong rather than that the form was rejected. Automation is the same: partial failure has to be identifiable, and the contract has to be precise.\n\n## What you will be able to do\n- Explain where Python runs on a Cisco IOS XE device, how it is selected, and what limits it\n- Predict what the on-box Cisco CLI Python module returns for a configuration push, and what it raises\n- Design a fleet change so that one rejected command does not abandon the remaining devices\n- Read a Catalyst Center JSON body and tell the authentication response from the inventory response\n- Decide whether a piece of data belongs in a JSON string, a number or a boolean\n\n## The key ideas\n**On-box Python is a container, not a process on the main plane.** Cisco's Open IOS XE FAQ states that Python scripts are executed in a Linux container with built-in security, that only a limited amount of CPU can be used by the Linux container, and that Linux user namespace protection is there so that the box cannot be compromised. The container is Guest Shell, a virtualized Linux-based environment built into the image, and Cisco's Python API chapter is explicit that Guest Shell must be enabled before Python will run.\n\n**The interpreter is a choice.** Guest Shell ships with Python 2.7. Cisco's documentation records Python 3.6 support from Cisco IOS XE Amsterdam 17.1.1, with Python 3 the default from 17.3.1, and it notes that when a device is moved to version 3 both versions exist on the device. The commands *guestshell run python2* and *guestshell run python3* select the interpreter, and Cisco also warns that the Cisco-provided CLI module has to be updated alongside the interpreter.\n\n**The on-box library returns results and raises exceptions.** The Cisco CLI Python module exposes six functions. *cli.execute* runs a single EXEC command and returns the output as a string, and *cli.executep* prints it instead. *cli.clip* and *cli.cli* run a command, or a batch separated by semicolons. *cli.configure* applies a list of configuration commands and returns one result per command, each holding the command, its line number, the output and a success flag; *cli.configurep* prints those results. A command that the device rejects raises an exception rather than returning a quiet failure, which is why a fleet script has to handle it.\n\n**Arguments and results come from two different places.** Cisco's documentation shows a script reading the values typed after the script name from *sys.argv*, and joining them into the interface name it configures. A script that has to run against a whole estate therefore carries the target in its arguments and the outcome in its return value, and the two must not be confused.\n\n**JSON is a contract with six value kinds.** JSON has an object, an array, a string, a number, a boolean and null. Object member names are quoted strings, a document carries no comments, and a trailing comma is a parse error. Cisco's Catalyst Center documentation requires every payload to and from that REST interface to be in JSON, and shows the device inventory response as an object whose *response* key holds an array of device records while a *version* key sits beside it. The authentication call is a different shape again: one object holding a *Token* value.\n\n**Reading the response is part of the contract.** A body that parses is not the same as a body that succeeded. Cisco's RESTCONF chapter shows a YANG-Patch reply that repeats the patch identifier and gives an edit status for each edit, with an *ok* member on success and an *errors* member carrying the error type, the error tag, the error path and an error message on failure. Cisco's Catalyst Center documentation makes the same point from the other side: the token endpoint answers with a 401 and a description of invalid credentials, so a client has to read the status as well as the body.\n\n**Idempotency decides whether a change can be re-run.** An operation is idempotent when running it again leaves the same desired state and creates nothing extra. A fleet change that appends a line each time it runs is not idempotent, and in a deployment that is retried automatically the drift accumulates silently.\n\n## Key terms\n- **Application programming interface (API)** - a published set of calls that one program uses to ask another program to do something, rather than a person clicking through a user interface.\n- **Idempotent** - producing the same desired result when a task is run repeatedly, so that a second run creates no additional change.\n- **JSON** - JavaScript Object Notation, a text format for structured data made of objects, arrays, strings, numbers, booleans and null.\n- **Guest Shell** - the virtualized Linux-based environment built into a Cisco IOS XE device image in which Python scripts run.\n- **Exception** - the Python signal raised when a command or operation fails, which ends the script unless it is handled.\n- **sys.argv** - the Python list that holds the arguments typed after the script name when it was launched.\n- **Partial failure** - a run in which some targets succeed and others fail, and the outcome has to be attributable to each target.\n\n## In practice\n**Making one bad switch cost one switch.** A script pushes a list of configuration commands to twelve access switches in turn. The eighth rejects a command. The decision a learner can get wrong is to let the exception end the run, which leaves nine switches untouched, or to catch it once around the whole fleet, which loses the information about which switch failed. The shape that survives both tests is an error handler around each device: the failure is recorded against that device and the loop moves on, so the engineer opens a ticket for one switch rather than re-running the whole estate.\n[Hmm - \"which also loses the information about which switch failed\" is fine.]\n\n**Telling the three JSON shapes apart.** Three bodies come back from the Catalyst Center platform, and they look similar in a log. The token response is one object with a single Token member. The inventory response is one object whose response member holds an array of device objects, with a version member beside it. An error response carries a status code that explains itself. The decision a learner can get wrong is to write a parser that looks for a top-level array and then treat the token call as a failed inventory call, because the token body is perfectly valid JSON with nothing in it.\n\n**Choosing the type that survives the round trip.** A device's reachability state is published as the word Reachable, its interface count as a number, and its enabled state as a boolean. Writing the word as a quoted string, the count as a quoted string and the state as the word true are all plausible-looking mistakes. The decision a learner can get wrong is to quote everything so that the payload is uniform, which changes the type of two of the three values and breaks any client that compares them numerically or tests them for truth.\n\n## Common mistakes\n- **Treating the on-box container as ordinary device compute.** Cisco limits the CPU the container may use, and the container is isolated from the main operating system.\n- **Assuming one interpreter is the only one on the box.** After an upgrade both versions exist, and the command that starts the script decides which one runs.\n- **Ignoring the exception and letting the run stop.** A rejected command raises, and an unhandled exception abandons the rest of the estate.\n- **Sending the same command list to every device as one call.** A batch either stops at the first rejection or hides which command failed.\n- **Writing a JSON member name without quotes.** It reads correctly to the eye and it is a parse error.\n- **Quoting every value for uniformity.** It changes the type of the data and breaks the client that consumes it.\n- **Reading a parsed body as a successful one.** The status code and the status object inside the body both have to be read.\n\n## Where to read more\n- Cisco, \"Programmability Configuration Guide, Cisco IOS XE 17.15.x - Python API\" - the on-box library, the six functions, the exception behaviour and the supported interpreters.\n- Cisco, \"Open IOS XE FAQ\" - how the container is isolated, how the interpreters are chosen and what the configuration management tools require.\n- Cisco, \"Catalyst Center API - Getting Started\" - the JSON payloads, the token flow and the shape of an inventory response.\n- Cisco, \"Programmability Configuration Guide, Cisco IOS XE 17.15.x - RESTCONF Protocol\" - the patch reply and the per-edit status it returns.\n\n## Study notes\n- Python on Cisco IOS XE runs in a Linux container with built-in security and a limited CPU allowance.\n- Guest Shell must be enabled before Python runs, and it ships with Python 2.7.\n- Python 3.6 is supported from Cisco IOS XE Amsterdam 17.1.1, and Python 3 is the default from 17.3.1.\n- guestshell run python2 and guestshell run python3 select the interpreter, and both can exist on the device.\n- The Cisco CLI Python module exposes cli, clip, execute, executep, configure and configurep.\n- cli.configure returns one result per configuration command, each with a success flag and the error information.\n- A rejected command raises an exception, so a fleet script has to handle it per device.\n- sys.argv holds the arguments typed after the script name.\n- JSON has six value kinds: object, array, string, number, boolean and null.\n- The Catalyst Center token response holds one Token member, and the inventory response holds an array under the response member.\n- A YANG-Patch reply repeats the patch identifier and reports a status for every edit.\n- An operation is idempotent when a repeat run leaves the same desired state and adds nothing.",
+          "doc_url": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html",
+          "doc_label": "Cisco: Programmability Configuration Guide, Cisco IOS XE 17.15.x - Python API",
+          "est_minutes": 42,
+          "tasks": [
+            "Read the Open IOS XE FAQ entry on Python support and write down the three protections Cisco names for the container.",
+            "Read the Cisco Python API chapter and tabulate the six CLI functions against what they return, what they print and what they raise.",
+            "Write a one-page decision note titled \"when one device in a fleet fails\", describing where the error handler has to sit and why.",
+            "Draw three Catalyst Center JSON bodies on paper - token, inventory and error - and label the key that carries the payload in each.",
+            "Read the Catalyst Center Getting Started page and list the fields in one device record that you would want in an audit extract, and say which are strings and which are numbers."
+          ],
+          "interview": [
+            {
+              "q": "What stops a badly written on-box Python script from harming the forwarding plane?",
+              "a": "The script runs inside the Guest Shell container, which has built-in security, a limited CPU allowance and Linux user namespace protection that isolates it from the device itself."
+            },
+            {
+              "q": "How does a fleet script avoid one bad switch stalling the whole change?",
+              "a": "It handles the exception per device rather than per batch, records the failure against that device and continues with the rest of the estate."
+            },
+            {
+              "q": "Why is a 200 reply not enough to declare an automation run successful?",
+              "a": "Because the status code describes the exchange, while the body carries the per-edit or per-record status that says whether the change actually landed."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "On-box CLI module results",
+              "whatToShow": "The configure return with one result per command and its success flag.",
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            },
+            {
+              "caption": "Catalyst Center token response",
+              "whatToShow": "The single JSON object holding the Token member after the token call.",
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A customer's security team asks how a Python script running on a Catalyst switch is stopped from consuming the resources that the forwarding plane needs. Which answer matches Cisco's own description of the Guest Shell environment?",
+              "options": [
+                "The script runs in a separate virtual machine that reserves a fixed slice of memory and CPU",
+                "The script runs in the main IOS process and is throttled when the routing table grows large",
+                "The script runs in a Linux container with built-in security, and only a limited share of CPU is available to it",
+                "The script runs outside the device on a management server and reaches the box over the API"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cisco's Open IOS XE FAQ states that Python scripts are executed in a Linux container with built-in security, that only a limited amount of CPU can be used by that container, and that Linux user namespace protection keeps the box safe.",
+              "optionReasons": [
+                "Wrong: Guest Shell is a container rather than a virtual machine, so that description does not fit it.",
+                "Wrong: The script runs in the container and not in the main IOS process, so the routing table is not the trigger.",
+                "Correct: Cisco describes a Linux container with built-in security and a limited CPU allowance for it.",
+                "Wrong: On-box Python runs inside the device, and an off-box manager reaches it through an interface instead."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "An engineer has upgraded a switch so that both Python 2 and Python 3 are present on it, and a scheduled job has to run under a chosen interpreter. Which TWO of the following statements about how Cisco IOS XE selects that interpreter are correct?",
+              "options": [
+                "The guestshell run python2 command starts version 2 inside the Guest Shell container",
+                "The guestshell run python command picks the newest interpreter present on the device",
+                "The guestshell run python3 command starts version 3 inside the Guest Shell container",
+                "The guestshell enable command is the one that starts an interpreter on the device"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                2
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's Python API chapter records that a device carrying both versions selects one with the guestshell run command: python2 runs version 2 and python3 runs version 3. On a device with only the original interpreter, guestshell run python starts version 2.",
+              "optionReasons": [
+                "Correct: The python2 keyword of the guestshell run command starts version 2 inside the container.",
+                "Wrong: The plain keyword still selects version 2 on a device that has both versions of Python on it.",
+                "Correct: The python3 keyword of the guestshell run command starts version 3 inside the container.",
+                "Wrong: The guestshell enable command turns the feature on and it does not start an interpreter on it."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            },
+            {
+              "prompt": "A team is moving a hand-built inventory file into the Catalyst Center API. The file lists each device as a quoted name and a quoted address, but the platform expects an array of objects under the response key. Which change produces a body the platform will accept?",
+              "options": [
+                "Keep the flat list and quote the array itself as one long string value",
+                "Replace the quoted address with a bare number so the array reads as a number list",
+                "Move each device into its own object inside an array, keeping the field names quoted",
+                "Add a trailing comma after the last device and close the array on the next line"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Cisco's Catalyst Center documentation shows the inventory body as an object whose response key holds an array of device objects, each with quoted field names. A quoted list is one text value and a trailing comma is a parse error.",
+              "optionReasons": [
+                "Wrong: Quoting the whole list makes it a single string, and the platform would read no records.",
+                "Wrong: A number list removes the field names the platform needs in order to identify each device.",
+                "Correct: The documented body is an array of objects with quoted field names inside the response key.",
+                "Wrong: A trailing comma before the closing bracket is a parse error rather than a formatting choice."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            },
+            {
+              "prompt": "A script is building a Catalyst Center request body and one field carries a device reachability value that the platform documents as the word Reachable. How should that value be written in the JSON body the client sends?",
+              "options": [
+                "As a bare word, because JSON allows unquoted identifiers as values",
+                "As a number, because the field records a count of reachable devices",
+                "As a quoted string, because JSON strings are written between double quotes",
+                "As a true or false literal, because the field records a binary condition"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "JSON permits six kinds of value: object, array, string, number, boolean and null. A status word such as Reachable is a string and must be written between double quotes, while true and false are the boolean literals and are written without quotes around them.",
+              "optionReasons": [
+                "Wrong: JSON has no unquoted identifier form, so a bare word would be rejected by the JSON parser.",
+                "Wrong: The field records a single status and not a count, so a number changes the meaning of it.",
+                "Correct: A status word is a JSON string, so it is written between double quotes in the request body.",
+                "Wrong: A true or false literal would lose the specific status value that the platform publishes."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            },
+            {
+              "prompt": "A Python script on a Catalyst switch pushes a list of configuration commands to twelve access switches in turn. One switch rejects a command, and the engineer needs the remaining switches to be configured while the failure is recorded. Which structure should the script use?",
+              "options": [
+                "Call the configuration function without a handler so that the script stops at the first rejection",
+                "Run each configuration call in a separate thread and ignore the return value of every one of them",
+                "Wrap each device's configuration call in a try and except block and log the failure before continuing",
+                "Collect the commands into one list and send the whole list to each switch in a single call"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Cisco's Python API chapter shows that the configuration functions raise an exception when the device rejects the commands, so the script has to handle the error. Catching it per device records which switch failed and lets the rest proceed.",
+              "optionReasons": [
+                "Wrong: An unhandled exception ends the script at the first rejected switch, and the rest stay unconfigured.",
+                "Wrong: Running calls in threads and discarding the results loses the error detail the engineer needs.",
+                "Correct: Handling the exception per device records the failure and lets the remaining switches proceed.",
+                "Wrong: Batching commands into one call per switch hides which command failed and stops at the first error."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            },
+            {
+              "prompt": "An operations team runs a Python script inside Guest Shell on a Cisco IOS XE device and wants to be clear about which actions belong on the box rather than on a management server. Which TWO of the following belong in that script?",
+              "options": [
+                "Writing the collected output to a file on the device for the record",
+                "Requesting an access token from the Catalyst Center platform over the network",
+                "Reading the output of a show command through the on-box cli module",
+                "Opening a Secure Shell session to the device from a separate management server"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                2
+              ],
+              "difficulty": 4,
+              "explanation": "A script inside Guest Shell works on the device it is running on: the cli module runs the show command there and the result can be written to a file on the device. A token request or an SSH session belongs to an external client.",
+              "optionReasons": [
+                "Correct: Writing the result to a file on the device is what leaves a record of what the script did.",
+                "Wrong: Asking Catalyst Center for a token is a northbound call that belongs in an external client.",
+                "Correct: The on-box cli module is how a script running on the device reads the state of that device.",
+                "Wrong: Opening a session to the device from another server is an off-device action the script does not perform."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            },
+            {
+              "prompt": "A platform architect is documenting the on-box programmability feature and needs to state the use cases Cisco actually publishes for it. Which set of use cases does Cisco's Python API documentation list for Python on Cisco IOS XE?",
+              "options": [
+                "Interactive Python prompts, running Python scripts, routing peering and traffic policing",
+                "Running Python scripts, replacing NETCONF, replacing RESTCONF and managing licences",
+                "Interactive Python prompts, running Python scripts, zero-touch provisioning and EEM actions",
+                "Interactive Python prompts, running Python scripts, exporting configuration and inspecting optics"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cisco's Python API chapter states that Python programmability gives programmatic access to a device's command line and lists the use cases as interactive prompts, running scripts, zero-touch provisioning and EEM actions.",
+              "optionReasons": [
+                "Wrong: Routing peering and traffic policing are device features and not documented uses of the Python feature.",
+                "Wrong: Cisco does not present on-box Python as a replacement for either NETCONF or for RESTCONF.",
+                "Correct: Cisco lists interactive prompts, scripts, zero-touch provisioning and EEM actions as the use cases.",
+                "Wrong: Configuration export and optics inspection are operational tasks and not the documented use cases."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            },
+            {
+              "prompt": "A RESTCONF client has issued a PATCH with a YANG-Patch document against a Cisco IOS XE device, and the engineer has to report what the device did. Which TWO of the following can the client learn from the reply body?",
+              "options": [
+                "Whether an individual edit failed and the path at which the failure happened",
+                "The current running configuration of every interface on the target device",
+                "The patch identifier that ties the reply back to the patch the client submitted",
+                "The list of YANG models the device will support after a future software upgrade"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                2
+              ],
+              "difficulty": 4,
+              "explanation": "Cisco's RESTCONF chapter shows a YANG-Patch reply that carries the patch identifier and, for each edit, an edit status. A failed edit brings an errors member with the error type, the error tag and the error path, and a successful one brings an ok member.",
+              "optionReasons": [
+                "Correct: A per-edit errors member reports the failure and the path at which the edit failed on it.",
+                "Wrong: The reply describes the patch that was applied and not the running configuration of the device.",
+                "Correct: The reply repeats the patch identifier so the client can match it to the request it sent.",
+                "Wrong: The supported model list comes from the capabilities exchange and not from a patch reply."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_restconf.html"
+            },
+            {
+              "prompt": "A client calls the Cisco Catalyst Center API and needs to know what the platform expects on the wire and what the responses look like. Which TWO of the following statements about those JSON payloads are correct?",
+              "options": [
+                "A successful device inventory call returns the records under the response key",
+                "A successful inventory call returns the device records under a headers key",
+                "All payloads sent to and returned by the REST interface are in JSON format",
+                "The platform accepts XML payloads on the same paths when a client prefers them"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                2
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's Catalyst Center documentation states that all payloads to and from the REST interface must be in JSON format, and it shows the inventory response holding its records under the response key. The interface is documented for JSON.",
+              "optionReasons": [
+                "Correct: The documented inventory response places the array of device records under the response key.",
+                "Wrong: A successful inventory call returns the records under the response key and not under headers.",
+                "Correct: Cisco states the rule for payloads in both directions on the Catalyst Center REST interface.",
+                "Wrong: The documented interface takes JSON, and an XML alternative on the same paths is not published."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            },
+            {
+              "prompt": "A scheduled job in an operations platform calls the Catalyst Center API every hour to pull the device inventory. The platform must hold a valid access token for each call it makes. Which behaviour does Cisco's authentication documentation specify for that token?",
+              "options": [
+                "The token stays valid until the platform is restarted, so one token is enough",
+                "The token expires after a single use and is replaced by the client on every call",
+                "The token stays valid for one hour, so the client obtains a new one for each run",
+                "The token is valid indefinitely and the client keeps the first one it receives forever"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Cisco's authentication API documentation states that the access token remains valid for one hour and must be sent as the X-Auth-Token header on later calls. An hourly client therefore takes a fresh token each time.",
+              "optionReasons": [
+                "Wrong: The validity is tied to the hour and not to the lifetime of the client process on its own.",
+                "Wrong: A token is reusable across the calls inside its hour and is not consumed when it is used.",
+                "Correct: The documented validity is one hour, so an hourly job takes a fresh token on each run.",
+                "Wrong: Cisco documents a one-hour validity, so an indefinite token is not what the platform issues."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/authentication-api/"
+            },
+            {
+              "prompt": "A device team runs a Python script from Guest Shell with an argument that names the interface the script has to configure. The script has to pull that value out of the command line. Which Python feature carries the arguments typed after the script name?",
+              "options": [
+                "The os.environ mapping, which holds the environment variables of the Guest Shell",
+                "The json.loads function, which parses a text argument into a Python value",
+                "The sys.argv list, which holds the arguments passed to the script on the command line",
+                "The cli.configure function, which applies configuration to the device"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cisco's Python API chapter shows a script taking its arguments from sys.argv, taking the values typed after the script name and joining them into the interface name it configures. os.environ holds environment variables instead.",
+              "optionReasons": [
+                "Wrong: os.environ carries the environment of the shell session and not the command-line arguments.",
+                "Wrong: json.loads converts JSON text into Python data and the argument here is a plain interface name.",
+                "Correct: sys.argv is the documented place where a script reads the values typed after its own name.",
+                "Wrong: cli.configure applies configuration to the device and reads nothing from the command line."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/python_api.html"
+            }
+          ],
+          "source_key": "CCIE-ENT-d6s3",
+          "video": {
+            "id": "g-myJ1poR48",
+            "title": "CCNA: APIs & JSON",
+            "channel": "Teknically Speaking",
+            "duration": 2255,
+            "url": "https://www.youtube.com/watch?v=g-myJ1poR48",
+            "topic": "Python and JSON for Network Automation"
+          },
+          "notes": "- Python on Cisco IOS XE runs in a Linux container with built-in security and a limited CPU allowance.\n- Guest Shell must be enabled before Python runs, and it ships with Python 2.7.\n- Python 3.6 is supported from Cisco IOS XE Amsterdam 17.1.1, and Python 3 is the default from 17.3.1.\n- guestshell run python2 and guestshell run python3 select the interpreter, and both can exist on the device.\n- The Cisco CLI Python module exposes cli, clip, execute, executep, configure and configurep.\n- cli.configure returns one result per configuration command, each with a success flag and the error information.\n- A rejected command raises an exception, so a fleet script has to handle it per device.\n- sys.argv holds the arguments typed after the script name.\n- JSON has six value kinds: object, array, string, number, boolean and null.\n- The Catalyst Center token response holds one Token member, and the inventory response holds an array under the response member.\n- A YANG-Patch reply repeats the patch identifier and reports a status for every edit.\n- An operation is idempotent when a repeat run leaves the same desired state and adds nothing."
+        },
+        {
+          "title": "6.4 YANG Data Models and the Cisco Controller APIs",
+          "overview": "This lesson connects the modelling layer to the controller layer: how YANG describes the data, how a client discovers what a device supports, and how the Catalyst Center and SD-WAN Manager APIs fit on top of those models for a multi-domain estate.",
+          "content": "## What this is\nThe modelling layer and the controller layer are different things, and an expert design keeps them apart. YANG says what the data is. The controller APIs say what a client may ask for. A senior engineer's job in a large estate is to pick the right layer for each requirement: the model for anything that has to be read consistently, the controller for anything that has to be applied across an estate.\n\nThink of a shipping manifest and a port authority. The manifest describes each container exactly - type, weight, destination - and every party can read it. The port authority is the one that decides what may be loaded, when it may leave and who is notified. The manifest does not move the ship, and the authority does not describe the cargo.\n\n## What you will be able to do\n- Explain what a YANG data model specifies and how the language stays independent of the transport\n- Choose between an open model and a native model for a given multi-vendor requirement\n- Explain how a client discovers the models a device supports, in both YANG 1.0 and YANG 1.1\n- Map the Catalyst Center path prefixes, the token flow and the domain list onto real automation jobs\n- Choose between the Catalyst Center API, the SD-WAN Manager API and a device-level interface for a given requirement\n\n## The key ideas\n**A data model determines the structure, the syntax and the semantics.** Cisco's Open IOS XE FAQ defines a data model as a description that explicitly and precisely determines the structure, syntax and semantics of the data. A model covers configuration and operational state, can define the format of event notifications, and can define the signature of remote procedure calls. YANG version 1.1 is specified in RFC 7950 and is a modular language representing data structures in a tree format.\n\n**The node types carry the structure.** A container holds one set of child nodes. A list holds a set of entries that share a structure and that are each identified by a key, which is how an interface or an address is modelled. A leaf holds a single value, and a leaf-list holds one value type that may repeat. A grouping holds reusable nodes that a module instantiates where it needs them, and an augment adds nodes from another module into an existing tree.\n\n**Open and native models answer different questions.** An open model is defined by an ecosystem such as IETF, IEEE, ITU, Metro-Ethernet Forum or CableLabs, and it is what makes a multi-vendor estate tractable. A native model exposes the features unique to one vendor's operating system. Cisco's FAQ is explicit about the limit: native models cover only the most frequently used features, and many long-standing features are deliberately not modelled at all, though a model package can be added later through the in-service model update feature.\n\n**Discovery is a protocol exchange, not a download.** Devices with NETCONF or RESTCONF enabled advertise their capabilities, meaning the YANG models they support, during an initial hello and capabilities exchange. In YANG version 1.1 a module is advertised through the ietf-yang-library instead of the hello capability list, and Cisco recommends that clients gather the supported model list from the library. A device can also return the model it implements, on request, through the get-schema operation.\n\n**Modelled data travels over two doors.** NETCONF is the XML-based remote procedure call protocol of RFC 6241, carried over a Secure Shell session on port 830, with the base operations get, get-config, edit-config, copy-config, delete-config, lock, unlock, close-session and kill-session, and with a candidate datastore that can be confirmed and rolled back. RESTCONF is the HTTP-based protocol of RFC 8040, carrying the same models with the HTTP methods and the media types application/yang-data+xml and application/yang-data+json. Cisco's documentation also offers a practical bridge: from Cupertino 17.7.1, *show running-config | format netconf-xml* and *show running-config | format restconf-json* translate a running configuration into the structured form a model-driven client uses.\n\n**The Catalyst Center API is organised by prefix and by domain.** The published prefixes are intent for policy-driven operations, data for aggregation and monitoring, and system for backup, restore, users and diagnostics. The Intent API is the northbound interface built on policy-based abstraction of business intent, organised into functional domains that include Devices, Sites, Topology, Discovery, Configuration Templates, Software Image Management, Device Onboarding, Path Trace, Command Runner, Task, Event Management and Compliance.\n\n**Authentication is a token with an hour on it.** Cisco's authentication documentation describes a POST to /dna/system/api/v1/auth/token that carries basic credentials in the Authorization header and returns an access token valid for one hour. The token then travels as the X-Auth-Token header on every later call, and a 401 response reports invalid credentials.\n\n**Work is either immediate or tracked.** Synchronous calls return data straight away, while asynchronous calls are used for scheduled operations and carry status that the client follows through the platform's task resources. Cisco also publishes event and notification handlers on the eastbound side, so external systems can react to what the platform observes, and integration with IT service management on the westbound side, so assurance data can be carried into an incident or change process.\n\n**The SD-WAN Manager API is the overlay's control surface.** Cisco describes it as a Representational State Transfer application programming interface for controlling, configuring and monitoring the Cisco devices in an overlay network, with the use cases of provisioning the overlay without manual work, network visibility for monitoring tools, integration with third-party tools, and network as code.\n\n## Key terms\n- **Application programming interface (API)** - a published set of calls that one program uses to ask another program to do something, rather than a person clicking through a user interface.\n- **Data model** - a description that determines the structure, syntax and semantics of the data a system exchanges.\n- **YANG** - the data modelling language, specified in RFC 7950 for version 1.1, used to model configuration and operational state for network devices.\n- **Grouping** - a reusable set of YANG nodes that a module instantiates where it needs them.\n- **Augment** - a YANG statement that adds nodes from another module into an existing tree.\n- **Open model** - a data model defined by a standards body or industry organisation, and so portable across vendors.\n- **Native model** - a data model that exposes the features unique to one vendor's network operating system.\n- **Capability exchange** - the hello and capability message exchange in which a device advertises the YANG models it supports.\n- **ietf-yang-library** - the container that a YANG 1.1 server uses to advertise the modules it supports.\n- **RESTCONF** - the HTTP-based protocol, specified in RFC 8040, that carries YANG data using the HTTP methods.\n- **NETCONF** - the XML-based remote procedure call protocol, specified in RFC 6241, that carries YANG data over a Secure Shell session.\n- **Intent API** - the northbound Catalyst Center interface that exposes policy-driven network operations organised into functional domains.\n- **Task resource** - the Catalyst Center object that carries the status of an asynchronous operation so a client can follow it.\n- **Idempotent** - producing the same desired result when a task is run repeatedly, so that a second run creates no additional change.\n\n## In practice\n**Choosing the interface for a mixed estate.** A company pushes one interface template to four thousand access switches and then reads the resulting state back for an audit, and it will not install a permanent client on every access switch. The decision a learner can get wrong is to reach for a device-level interface on every switch, because it is the most precise. The Catalyst Center Intent API is the northbound interface for policy-driven work across an estate, and it is published for exactly this shape of job; the device-level interface is then used to read back the state on the device that matters.\n[Hmm - \"the device that matters\" - let me phrase better.]\n\n**Deciding between the two controller APIs.** A tool has to provision the WAN overlay and report how the branches are behaving, and it also has to hold the campus inventory and push a campus template. The two controllers are not interchangeable. Cisco's SD-WAN Manager API documentation describes an interface for controlling, configuring and monitoring devices in an overlay network, and Cisco's Catalyst Center documentation describes a platform whose domains cover devices, sites, discovery and configuration templates for the campus and data centre estate. Splitting the tool along those lines is the decision.\n\n**Modelling a feature Cisco has not modelled.** A customer depends on a long-standing feature that Cisco has deliberately left out of the native model set, and the business wants it driven through a modelled interface. Cisco's FAQ names the route: a model package installed on the device outside the standard software update process, using the in-service model update feature. The decision a learner can get wrong is to wait for a release that models it, or to abandon modelling and go back to parsing command output.\n\n## Common mistakes\n- **Treating a data model as a transport.** It describes data; NETCONF and RESTCONF carry it.\n- **Expecting a native model to cover a whole operating system.** Cisco states that native coverage stops at the most frequently used features.\n- **Deriving the YANG 1.1 model list from the hello capabilities.** In YANG 1.1 the library carries it, and Cisco recommends reading it there.\n- **Confusing the Catalyst Center domains with its path prefixes.** The prefixes say which family of operations a call belongs to; the domains say which capability is being used.\n- **Reusing a token for longer than its hour.** The published validity is one hour.\n- **Treating an accepted asynchronous call as a completed one.** The task resource carries the status.\n- **Reaching for the wrong controller for a job.** One manages the WAN overlay, the other manages the campus and data centre estate.\n\n## Where to read more\n- Cisco, \"Open IOS XE FAQ\" - the definitions of YANG, the node types, open and native models, and the in-service model update.\n- Cisco, \"Programmability Configuration Guide, Cisco IOS XE 17.15.x - NETCONF Protocol\" - the capabilities exchange, the YANG library and the datastore operations.\n- Cisco, \"Programmability Configuration Guide, Cisco IOS XE 17.15.x - RESTCONF Protocol\" - the media types, the root resource and YANG-Patch.\n- Cisco, \"Catalyst Center API - Introduction\" and \"Getting Started\" - the Intent API, the path prefixes and the token flow.\n\n## Study notes\n- A data model determines the structure, syntax and semantics of the data.\n- YANG version 1.1 is specified in RFC 7950, and version 1.0 was RFC 6020.\n- Containers hold one set of child nodes, lists hold keyed entries, leaves hold one value.\n- A grouping holds reusable nodes, and an augment adds nodes from another module into a tree.\n- YANG is protocol independent, so one model can be carried as XML or JSON.\n- Open models come from IETF, IEEE, ITU, Metro-Ethernet Forum, CableLabs or OpenConfig.\n- Native models expose one vendor's features and cover only the most frequently used ones.\n- Devices advertise supported models in the hello and capabilities exchange.\n- In YANG 1.1 the model list is advertised through the ietf-yang-library.\n- The get-schema operation returns a model from the device on request.\n- NETCONF is RFC 6241 over SSH on port 830; RESTCONF is RFC 8040 over HTTP.\n- The RESTCONF media types are application/yang-data+xml and application/yang-data+json.\n- The Catalyst Center prefixes are intent, data and system, and the token lives for one hour.\n- Asynchronous Catalyst Center work is followed through the task resources.\n- The SD-WAN Manager API controls, configures and monitors devices in the overlay network.",
+          "doc_url": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html",
+          "doc_label": "Cisco: Programmability Configuration Guide, Cisco IOS XE 17.15.x - NETCONF Protocol",
+          "est_minutes": 47,
+          "tasks": [
+            "Read the Open IOS XE FAQ entries on YANG and write down the node types with one example of each.",
+            "Read the Cisco NETCONF chapter and note the base operations the device supports, then mark which one copies a datastore into another.",
+            "Make a one-page table of the Catalyst Center path prefixes and the functional domains, and put one job beside each pair.",
+            "Read the Catalyst Center Authentication API page and write down the endpoint, the two headers involved and the lifetime of the token.",
+            "Read the SD-WAN Manager API introduction and list the four use cases Cisco gives for that interface."
+          ],
+          "interview": [
+            {
+              "q": "How does a client discover the YANG models a device supports in YANG 1.1?",
+              "a": "The device advertises its capabilities during the hello exchange, and for YANG 1.1 the model list is advertised through the ietf-yang-library, which Cisco recommends clients read."
+            },
+            {
+              "q": "When is a native model the right answer rather than an open model?",
+              "a": "When the requirement depends on a feature that only that platform exposes, and the estate does not need the configuration to travel between suppliers."
+            },
+            {
+              "q": "How does an asynchronous Catalyst Center operation report that it finished?",
+              "a": "The call returns work that is followed through the platform task resources, which carry the status until the operation completes."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "YANG module list",
+              "whatToShow": "The supported modules advertised by a device during the capabilities exchange.",
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
+            },
+            {
+              "caption": "Catalyst Center functional domains",
+              "whatToShow": "The domain list covering devices, sites, discovery, templates and task management.",
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A modelling team maintains one enterprise YANG module that many controllers consume, and it must not duplicate the same interface definition across product families. Which YANG construct lets a module reuse a common set of nodes under different parents?",
+              "options": [
+                "An augment, which adds nodes defined in another module into a given tree",
+                "A deviation, which changes the behaviour of a node defined in another module",
+                "A notification, which announces a change in state as it happens",
+                "A grouping, which holds reusable nodes that a module instantiates where it needs them"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "YANG's grouping statement holds a reusable set of nodes that a module can instantiate under any parent, which is how a common interface definition is written once and used in several places. An augment adds nodes from another module.",
+              "optionReasons": [
+                "Wrong: An augment adds nodes from another module into a tree and it is a different kind of reuse.",
+                "Wrong: A deviation changes the behaviour of an existing node and does not carry a reusable definition.",
+                "Wrong: A notification announces a state change and it holds no reusable node definition of any kind.",
+                "Correct: A grouping is the reusable container that a module instantiates wherever it is needed."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A controller supports both YANG 1.0 and YANG 1.1 devices and must build one reliable model list. Cisco's documentation states that a YANG 1.1 module is advertised through the ietf-yang-library rather than in the NETCONF hello message. What should the controller do?",
+              "options": [
+                "Parse the hello message capabilities, because the library only lists the models it loads",
+                "Query the running configuration for the module list that the device has activated",
+                "Ask the device for each model with a separate get-schema call before it can be listed",
+                "Read the supported models from the ietf-yang-library rather than deriving them from hello"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Cisco's NETCONF chapter states that in YANG version 1.1 a server advertises support for modules through the ietf-yang-library instead of the hello message, and it recommends that clients gather the supported model list from the library.",
+              "optionReasons": [
+                "Wrong: In YANG 1.1 the hello capability list is not where the model list is advertised to a client.",
+                "Wrong: The running configuration holds configuration and not the list of supported data models.",
+                "Wrong: The library already lists the models, so a schema call for each one is not needed first.",
+                "Correct: Cisco recommends the ietf-yang-library as the source of the supported model list on a device."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
+            },
+            {
+              "prompt": "A customer depends on a long-standing feature on Cisco IOS XE that Cisco has deliberately not modelled, and the business wants that feature driven through a modelled interface. Which mechanism does Cisco describe for adding the model outside a normal software update?",
+              "options": [
+                "A full platform reload that brings the feature into the standard native model set",
+                "A REST endpoint that returns the feature as unstructured command output",
+                "A vendor-neutral open model written by the customer for that one feature",
+                "An in-service model update that installs a model package on the device as it runs"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Cisco's FAQ notes that many long-standing features are deliberately not modelled, and that a model package can be installed on a device outside the standard IOS XE software update process by using the in-service model update feature.",
+              "optionReasons": [
+                "Wrong: A reload does not bring deliberately unmodelled features into the native model set of Cisco.",
+                "Wrong: Returning raw command output abandons the modelled interface that the customer asked for.",
+                "Wrong: An open model written by the customer is not the mechanism that Cisco describes for this case.",
+                "Correct: Cisco names the in-service model update feature and a model package as the documented route."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A company must push one interface template to 4,000 access switches and then read the resulting state back for an audit. The team must not put a permanent client on every access switch. Which combination of Cisco interfaces best fits the requirement?",
+              "options": [
+                "The Catalyst Center Intent API for the read-back and EEM on the device for the rollout",
+                "An agent-based configuration tool on each switch for the rollout and NETCONF for the read-back",
+                "The SD-WAN Manager API for the rollout and syslog on the device for the read-back",
+                "The Catalyst Center Intent API for the rollout and RESTCONF on the device for the read-back"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "The Catalyst Center Intent API is the northbound interface for policy-driven configuration across an estate, and the documented constraint is that nothing is installed on the managed devices. RESTCONF is the device-level interface for one device.",
+              "optionReasons": [
+                "Wrong: EEM reacts to events on one device and it is not the mechanism that pushes a template fleet-wide.",
+                "Wrong: An agent-based tool would put a client on every access switch, which the requirement excludes.",
+                "Wrong: The SD-WAN Manager API manages the WAN overlay and syslog is not a configuration read-back.",
+                "Correct: The Intent API drives the fleet change and RESTCONF reads the modelled state back from a device."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "prompt": "A platform team is mapping its automation work to the published Catalyst Center API domains. Which group of three belongs to the platform's device lifecycle and configuration domain, as Cisco documents it?",
+              "options": [
+                "Topology, Path Trace and the network Applications domain",
+                "Command Runner, the Task domain and the File domain",
+                "Users, the Licences domain and the Platform domain",
+                "Devices, Configuration Templates and Software Image Management"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Cisco's Catalyst Center documentation lists Devices, Configuration Templates and Software Image Management among the platform's functional domains, covering the device lifecycle, the templates used to provision them and the images distributed to them.",
+              "optionReasons": [
+                "Wrong: Topology, path trace and applications belong to the observability side of the platform itself.",
+                "Wrong: Command runner, task and file are the operational and file-handling domains and not the lifecycle set.",
+                "Wrong: Users, licences and platform cover administration rather than the device lifecycle itself.",
+                "Correct: Cisco lists devices, configuration templates and software image management as separate domains."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "prompt": "An architect is building a closed-loop workflow on the Cisco Catalyst Center platform and needs the interfaces that carry it. Which TWO of the following are documented parts of the Catalyst Center API surface a client can use?",
+              "options": [
+                "Task resources that let a client track work it started asynchronously",
+                "A private protocol that replaces HTTP for pushing configuration to a device",
+                "A built-in scripting language that runs on the managed devices themselves",
+                "Event and notification handlers that let other systems react to what happens"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                3
+              ],
+              "difficulty": 4,
+              "explanation": "Cisco describes three interfaces around the platform: the Intent API for policy-driven operations, events and notifications on the eastbound side so external systems can react, and integration with IT service management on the westbound side.",
+              "optionReasons": [
+                "Correct: Task resources are the documented way to track operations the platform runs asynchronously.",
+                "Wrong: The platform's northbound and eastbound interfaces are published REST interfaces over HTTP.",
+                "Wrong: On-device scripting is an IOS XE feature and it is not part of the platform's API surface.",
+                "Correct: Event and notification handlers are the documented eastbound route for external reaction."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "prompt": "A network architect is integrating a tool with the SD-WAN Manager API. The tool has to push overlay configuration and read the health of the sites. Which description of that API matches Cisco's published definition?",
+              "options": [
+                "A YANG-based interface that edits modelled configuration on a single edge router",
+                "A streaming telemetry endpoint that a collector subscribes to for interface counters",
+                "A configuration archive that exports the running configuration of every edge device",
+                "A REST interface for controlling, configuring and monitoring the devices in the overlay"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Cisco's SD-WAN Manager API documentation describes it as a Representational State Transfer application programming interface for controlling, configuring and monitoring devices in an overlay network, and it lists provisioning and visibility as its use cases.",
+              "optionReasons": [
+                "Wrong: A YANG-based interface edits modelled configuration inside one device and not the overlay.",
+                "Wrong: Streaming telemetry delivers counters to a collector and does not push overlay configuration.",
+                "Wrong: A configuration archive is an export of device configurations and not a live management interface.",
+                "Correct: Cisco's definition is a REST interface for controlling, configuring and monitoring the overlay."
+              ],
+              "source": "https://developer.cisco.com/docs/sdwan/"
+            },
+            {
+              "prompt": "A developer must add a monitoring query that returns aggregated site health, and it is not a configuration operation or a platform backup. Which Catalyst Center path prefix should carry that call, and what does that prefix cover?",
+              "options": [
+                "The intent prefix, which carries the policy-driven configuration operations",
+                "The system prefix, which carries backup, restore and user management",
+                "The platform prefix, which carries the device model and capability enquiry",
+                "The data prefix, which carries aggregation for monitoring and analytics"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Cisco's getting-started documentation splits the Catalyst Center API into three prefixes: intent for policy-driven operations such as the device inventory, data for aggregation used by monitoring, and system for backup, restore and users.",
+              "optionReasons": [
+                "Wrong: The intent prefix carries the policy-driven configuration operations and not aggregated health.",
+                "Wrong: The system prefix covers backup, restore, user management and diagnostics on the platform.",
+                "Wrong: There is no platform prefix in the published set, and the three are intent, data and system.",
+                "Correct: The data prefix is the published home for aggregation, monitoring and analytics calls."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/getting-started/"
+            },
+            {
+              "prompt": "A company runs an estate built by more than one supplier and the team wants one model that works across it. Which TWO of the following properties of a YANG data model does Cisco's documentation identify as a benefit for that estate?",
+              "options": [
+                "The model defines the structure and types of the data, so clients agree on meaning",
+                "The model removes the need for authentication on the interface that carries it",
+                "The model guarantees that a device will accept every value a client sends it",
+                "The model is protocol independent, so it can be carried over several transports"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                3
+              ],
+              "difficulty": 4,
+              "explanation": "Cisco's FAQ describes YANG as a modular, tree-shaped, protocol-independent language, and defines a data model as something that explicitly and precisely determines the structure, syntax and semantics of the data.",
+              "optionReasons": [
+                "Correct: The definition of a data model centres on the structure, syntax and semantics of the data.",
+                "Wrong: How the transport is authenticated is a property of the interface and not of the data model.",
+                "Wrong: The model describes valid structure, and the device still decides whether it accepts a value.",
+                "Correct: Protocol independence is what lets one model travel over NETCONF, RESTCONF or other transports."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A NETCONF client holds a candidate configuration on a Cisco IOS XE device and must replace the whole candidate before it commits the result. Which NETCONF operation performs the replacement of a complete datastore?",
+              "options": [
+                "edit-config, which merges a set of changes into the target datastore",
+                "get-config, which retrieves the running configuration from the device",
+                "delete-config, which removes the named configuration datastore entirely",
+                "copy-config, which copies a configuration datastore into another datastore"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Cisco's NETCONF documentation lists the base operations as get, get-config, edit-config, copy-config, delete-config, lock, unlock, close-session and kill-session, and the FAQ maps the HTTP method PUT onto copy-config.",
+              "optionReasons": [
+                "Wrong: edit-config applies a set of changes and that is a merge rather than a datastore copy of it.",
+                "Wrong: get-config reads the configuration out of the device and it changes nothing on the box at all.",
+                "Wrong: delete-config removes a datastore and it does not replace its contents with another one.",
+                "Correct: copy-config is the operation that copies one configuration datastore into another one."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_yang_netconf.html"
+            },
+            {
+              "prompt": "A company runs a mixed campus and WAN estate and wants one standard for the way it is automated. Which TWO of the following statements about Cisco's automation surfaces are accurate for that kind of company?",
+              "options": [
+                "YANG models let one controller read the same structure over NETCONF and RESTCONF",
+                "EEM applets are the documented way to roll a configuration template across a fleet",
+                "The Catalyst Center API is documented to accept XML payloads when a client prefers them",
+                "Catalyst Center and SD-WAN Manager each publish a REST interface for their own domain"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                3
+              ],
+              "difficulty": 5,
+              "explanation": "Cisco publishes a REST interface for Catalyst Center and a REST interface for SD-WAN Manager, each covering its own domain, and it publishes YANG as a protocol-independent language so one model can be read over NETCONF or RESTCONF.",
+              "optionReasons": [
+                "Correct: Protocol independence is what allows one model to be read over either of the two transports.",
+                "Wrong: An applet reacts to an event on one device and fleet-wide configuration is a controller job.",
+                "Wrong: Cisco documents the platform's REST interface as taking JSON payloads in both directions.",
+                "Correct: Each controller publishes its own REST interface, and Cisco documents both of them clearly."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            }
+          ],
+          "source_key": "CCIE-ENT-d6s4",
+          "video": {
+            "id": "dTun33611JA",
+            "title": "Mastering NETCONF with YANG Suite: Simplified Network Configuration and Automation",
+            "channel": "Cisco",
+            "duration": 655,
+            "url": "https://www.youtube.com/watch?v=dTun33611JA",
+            "topic": "YANG Data Models and the Cisco Controller APIs"
+          },
+          "notes": "- A data model determines the structure, syntax and semantics of the data.\n- YANG version 1.1 is specified in RFC 7950, and version 1.0 was RFC 6020.\n- Containers hold one set of child nodes, lists hold keyed entries, leaves hold one value.\n- A grouping holds reusable nodes, and an augment adds nodes from another module into a tree.\n- YANG is protocol independent, so one model can be carried as XML or JSON.\n- Open models come from IETF, IEEE, ITU, Metro-Ethernet Forum, CableLabs or OpenConfig.\n- Native models expose one vendor's features and cover only the most frequently used ones.\n- Devices advertise supported models in the hello and capabilities exchange.\n- In YANG 1.1 the model list is advertised through the ietf-yang-library.\n- The get-schema operation returns a model from the device on request.\n- NETCONF is RFC 6241 over SSH on port 830; RESTCONF is RFC 8040 over HTTP.\n- The RESTCONF media types are application/yang-data+xml and application/yang-data+json.\n- The Catalyst Center prefixes are intent, data and system, and the token lives for one hour.\n- Asynchronous Catalyst Center work is followed through the task resources.\n- The SD-WAN Manager API controls, configures and monitors devices in the overlay network."
+        },
+        {
+          "title": "6.5 API Responses, EEM Applets and Orchestration Models",
+          "overview": "This lesson covers how an expert reads an API response, how an EEM applet is built to react inside the device, and how the agent-based and agentless orchestration models differ in what they require on the managed system.",
+          "content": "## What this is\nThree things decide whether an automation design holds up under load: what the interface says when it fails, what the device does on its own when the management path is gone, and what the tool needs installed on the managed system. These are not academic distinctions. They are the three points at which a well-planned design and a hopeful one come apart.\n\nThink of an aircraft. The instrument panel tells the crew the state of the engine, and each reading carries a code that says whether the value is normal, advisory or a failure. The crew does not treat any panel as proof that the flight is safe; they read the codes. A separate system sits in the aircraft and reacts on its own when something happens, because there are events the crew cannot see in time. And the maintenance strategy decides whether every aircraft carries a client for the maintenance system or whether the system reaches out to it.\n\n## What you will be able to do\n- Interpret the HTTP status codes that come back from a network API and say what each one reports\n- Build an EEM applet that reacts to one event and runs several actions in a controlled order\n- Choose the EEM event detector that matches the condition being watched\n- Register a Python script as an EEM policy and explain the ordering of the steps\n- Tell an agent-based orchestration tool from an agentless one, and justify the choice for an estate\n\n## The key ideas\n**The status code describes the exchange; the body describes the work.** A 204 tells the client the request succeeded and carries no representation, which is the normal answer to a completed delete. A 200 carries a body. A 202 says the work has been accepted and is still to be finished. A 400 describes a request the server could not read, a 401 says the credentials were not accepted, a 403 says the identity was accepted and the entitlement is missing, a 404 says the resource is not there and a 415 says the representation the client sent is not one the server will take. Cisco's authentication documentation shows the 401 that a Catalyst Center token call returns for invalid credentials, and Cisco's RESTCONF chapter shows a patch reply that repeats the patch identifier and reports the outcome of every edit inside it.\n\n**EEM is the on-device half of automation.** Cisco describes Embedded Event Manager as a distributed and customized approach to event detection and recovery offered directly in a Cisco IOS device. The reason it lives there is that not all event management can be done off the device: some faults compromise the communication path to the external manager, and capturing the state of the device during such a fault is what makes an immediate recovery action possible.\n\n**An applet is deliberately constrained.** Cisco's documentation supports three kinds of configuration statement in applet configuration mode: event commands, which give the trigger criteria; action commands, which give what to perform; and the set command, for which only the _exit_status variable is supported. Only one event command is allowed in an applet. Several action commands are allowed. If the applet is left without an event command, Cisco displays a warning and the applet is not registered, which matters because an unregistered policy looks configured and does nothing.\n\n**Order is a property of the label, not of the typing.** The action commands are uniquely identified by the label argument, and Cisco sorts them into ascending alphanumeric key sequence using that label as the sort key before running them. The same chapter also notes that an existing applet is not replaced until applet configuration mode is exited, and that modifying a running applet in place is safe.\n\n**The detector decides what counts as an event.** Cisco's documentation lists the detectors introduced across releases: SNMP and syslog from the first version, then application-specific, counter, interface counter, timer and the watchdog system monitor; then CLI, online insertion and removal, and the generic online diagnostic; then enhanced object tracking, resource and redundancy framework; then SNMP notification and remote procedure call; then custom CLI, routing, NetFlow and IP SLA; then neighbour discovery, identity and the MAC address table. The syslog detector screens log messages for a regular expression pattern, and a later release added matching on individual log fields such as facility and mnemonic.\n\n**The action set is a fixed vocabulary.** The documented actions include generating prioritised syslog messages, reloading the software, switching to a secondary processor in a fully redundant configuration, sending SNMP traps, sending a short email, executing a command line command, reading and setting the state of a tracked object, and running a policy.\n\n**Python can be the policy.** Cisco's EEM Python Module chapter states that policies support Python scripts, that the scripts run inside Guest Shell, and that the EEM Python package exposes action, command-line execution and environment variable interfaces. Registration needs Guest Shell enabled, a user policy directory set with the event manager directory command, and the policy file registered with the event manager, which parses it by file extension and treats a .py file as a Python policy. An applet action can then run that script at the moment its event fires.\n\n**The orchestration models differ in what they demand of the device.** Cisco's Open IOS XE FAQ is the reference. Ansible uses an agentless architecture and therefore requires no software agent on the devices under management, and it expresses configuration in a playbook. Puppet has traditionally used an agent-based architecture requiring a software agent installed on the device being managed, with its configuration in a manifest, although Puppet now supports direct NETCONF integration to IOS XE devices. Chef has traditionally used an agent-based architecture as well, its configuration lives in a cookbook, and it requires a software agent on the device under management, which in turn requires Guest Shell running on the switch to host the Chef agent - and Cisco notes there are no plans to support Chef agents on Cisco Catalyst platforms.\n\n**Both models are declarative.** Cisco's FAQ notes that tools such as Ansible and Chef usually operate on a declarative model, in which the user specifies their intent rather than giving a specific series of commands, leaving the implementation details to the tool. A script that issues a fixed command list is the other pattern, and it is the one that breaks when the platform changes.\n\n**Idempotency is the test of a design.** An operation is idempotent when running it again leaves the same desired state and creates nothing extra. It is the property that lets an automation platform retry safely, and it is the property that separates a change that can be re-run from one that has to be rolled back by hand.\n\n## Key terms\n- **Application programming interface (API)** - a published set of calls that one program uses to ask another program to do something, rather than a person clicking through a user interface.\n- **Embedded Event Manager (EEM)** - the Cisco IOS feature that detects events on the device itself and runs the actions that a policy defines.\n- **Applet** - a simple EEM policy defined directly in the device command line configuration.\n- **Event detector** - the on-device component that watches for a particular kind of event and publishes it when it matches.\n- **Policy** - an EEM entity that defines an event and the actions to take when that event occurs.\n- **Idempotent** - producing the same desired result when a task is run repeatedly, so that a second run creates no additional change.\n- **Agent-based tool** - a configuration management tool that needs a software agent installed on the device being managed.\n- **Agentless tool** - a configuration management tool that reaches managed devices from a central controller without software installed on them.\n- **Playbook** - the Ansible text file holding the configuration to push and the devices it goes to.\n- **Manifest** - the Puppet text file holding the configuration to push and the devices it goes to.\n- **Cookbook** - the Chef text file holding the configuration to push and the devices it goes to.\n- **Declarative model** - a way of expressing a change as the state wanted, leaving the steps to reach it to the tool.\n\n## In practice\n**Building an applet that a change can rely on.** An operations group wants a policy that fires on a particular logged message, raises a syslog entry, runs a command and, if a counter is over its limit, reloads the device. The decision a learner can get wrong is to write four event commands, one per condition, because each condition feels like a separate trigger. Cisco allows one event command inside an applet, and the conditions that are genuinely different belong in different applets, each with its own actions. The second decision is to type the actions in the order that seems logical and assume they will run in that order. The label argument decides, and the labels sort into ascending alphanumeric order.\n\n**Reading a response before declaring success.** A script posts a change, the platform answers with a status, and the body carries the detail. The decision a learner can get wrong is to treat a successful status as the end of the matter. Cisco's YANG-Patch reply shows why that fails: a request that carried three edits can be accepted as a whole and still fail one of them, and the failed edit appears only in the body, with the error path that says where. The same discipline applies to a token call that answers with 401, which is a statement about the credentials rather than about the path.\n\n**Choosing an orchestration model for an estate.** Cisco's FAQ gives the decision in one line, and it is the only line that matters: an agentless tool needs nothing on the device, and an agent-based tool needs an agent installed on the device being managed. The decision a learner can get wrong is to pick the agent-based tool because it is the more capable of the two and then to discover the platform does not support an agent on that device, which is exactly the position Cisco records for Chef on the Catalyst platforms.\n\n## Common mistakes\n- **Reading the status code and ignoring the body.** The body carries the per-item status that decides whether the work landed.\n- **Retrying a 401 unchanged.** The same credentials produce the same 401, and the path is not the problem.\n- **Building an applet with several event commands.** Only one is allowed, and an applet with none is not registered.\n- **Assuming the typed order of the actions is the run order.** The label argument sets the sequence.\n- **Registering a Python policy and expecting it to fire by itself.** It still needs its event specification and an applet action to run it.\n- **Choosing an agent-based tool without checking platform support.** Cisco records the Chef agent position for Catalyst platforms explicitly.\n- **Confusing a declarative model with an imperative script.** One states intent, the other issues a fixed sequence.\n\n## Where to read more\n- Cisco, \"Embedded Event Manager Configuration Guide - Embedded Event Manager Overview\" - the event detectors, the actions and the reason the feature lives on the device.\n- Cisco, \"Embedded Event Manager Configuration Guide - Writing Embedded Event Manager Policies Using the Cisco IOS CLI\" - applet structure, the label ordering and the commands.\n- Cisco, \"Programmability Configuration Guide, Cisco IOS XE 17.15.x - EEM Python Module\" - the registration steps and the Python interfaces.\n- Cisco, \"Open IOS XE FAQ\" - the agent-based and agentless comparison and the declarative model.\n\n## Study notes\n- A 204 carries no body, a 200 carries one and a 202 means the work is still to be finished.\n- A 400 is unreadable, a 401 is bad credentials, a 403 is missing entitlement, a 404 is a missing resource and a 415 is an unacceptable representation.\n- EEM offers event detection and recovery directly on a Cisco IOS device, because a fault can break the path to the manager.\n- An applet allows one event command, multiple action commands and a set command for _exit_status only.\n- An applet with no event command is not registered, and Cisco displays a warning.\n- Actions are sorted into ascending alphanumeric order using the label argument.\n- The syslog detector screens messages on a regular expression and can match individual log fields.\n- The action vocabulary includes syslog, reload, SNMP trap, mail, command execution and running a policy.\n- Python policies need Guest Shell, a user policy directory and registration with the event manager.\n- Ansible is agentless and uses a playbook; Puppet and Chef are agent-based and use a manifest and a cookbook.\n- The Chef agent needs Guest Shell running on the switch, and Cisco records no plans for Catalyst support.\n- Ansible and Chef operate on a declarative model in which the user states intent.\n- An operation is idempotent when a repeat run leaves the same desired state and adds nothing.",
+          "doc_url": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-overview.html",
+          "doc_label": "Cisco: Embedded Event Manager Configuration Guide - Embedded Event Manager Overview",
+          "est_minutes": 50,
+          "tasks": [
+            "Read the EEM Overview chapter and list the event detectors Cisco names, grouped by the release that introduced them.",
+            "Read the EEM CLI chapter and write down the three statement types an applet supports, the limit on event commands, and how the run order is decided.",
+            "Write a one-page status code cheat sheet for your team with the codes 200, 202, 204, 400, 401, 403, 404, 415 and 429, and what each one reports.",
+            "Read the Open IOS XE FAQ entries on Puppet, Chef and Ansible and produce a three-row comparison of the agent requirement, the artefact file and the transport.",
+            "Decide for your own estate which of the two orchestration models it could run, and write the two questions you would ask a platform owner."
+          ],
+          "interview": [
+            {
+              "q": "How do you tell a completed operation from one that has merely been accepted?",
+              "a": "A 202 means the work has been accepted and is still pending, while a 200 or a 204 reports that it has finished, and the body carries the per-item status in either case."
+            },
+            {
+              "q": "Why does Cisco limit an EEM applet to one event command?",
+              "a": "Because an applet defines one event and the actions that follow it. Several conditions belong in separate applets, and an applet left without an event command is not registered."
+            },
+            {
+              "q": "Why does the order of the actions inside an applet not depend on how they were typed?",
+              "a": "Cisco sorts the actions into ascending alphanumeric key sequence using the label argument as the sort key, and runs them in that sequence."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Applet action labels",
+              "whatToShow": "Action lines carrying label arguments that set the order in which they run.",
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-policy-cli.html"
+            },
+            {
+              "caption": "Agentless and agent-based comparison",
+              "whatToShow": "The Ansible, Puppet and Chef entries from the Open IOS XE FAQ side by side.",
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A script sends a RESTCONF DELETE to remove a configuration resource on a Cisco IOS XE device, and the operation succeeds with no payload in the reply. Which HTTP status code and its meaning describe that outcome for the client?",
+              "options": [
+                "200 OK, which tells the client the request succeeded and carries the result",
+                "204 No Content, which tells the client the request succeeded and carries no body",
+                "202 Accepted, which tells the client the work has been scheduled and is pending",
+                "304 Not Modified, which tells the client the cached copy is still current"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A delete that succeeds and returns no representation is answered with 204 No Content, which reports success and an empty body. A 200 would carry a body, and a 202 reports work that has been accepted but not finished.",
+              "optionReasons": [
+                "Wrong: A 200 reply carries a representation in the body and a completed delete returns none of it.",
+                "Correct: The no-body success reply is 204 No Content, and the client reads that back as a success.",
+                "Wrong: A 202 says the work has been accepted for later completion and the delete is not yet done.",
+                "Wrong: A 304 is a caching answer about a stored copy and it does not report the result of a delete."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_restconf.html"
+            },
+            {
+              "prompt": "An integration team must choose the right status code when a request to a network API is syntactically valid but the server will not process it because the body uses a media type it will not accept. Which status code fits that situation?",
+              "options": [
+                "400 Bad Request, which states the request itself was malformed and unreadable",
+                "415 Unsupported Media Type, which states that the body format is not accepted",
+                "403 Forbidden, which states the identity was recognised but access was refused",
+                "404 Not Found, which states the requested resource could not be located"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A body sent with a media type the server will not accept is answered with 415 Unsupported Media Type, because the issue is the representation type rather than the syntax of the request. A malformed request is a bad request.",
+              "optionReasons": [
+                "Wrong: A bad request describes a malformed or unreadable request and not an unacceptable media type.",
+                "Correct: The status code that names an unacceptable body representation is 415 Unsupported Media Type.",
+                "Wrong: A forbidden result is about the identity's entitlement and not the format of the body sent.",
+                "Wrong: A not-found result means the resource is missing, and that is a different failure entirely."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/m_1715_prog_restconf.html"
+            },
+            {
+              "prompt": "An engineer is registering an EEM policy on a Cisco IOS XE device. The policy must react to a single interface event and then raise a syslog message, run a command and reload the device if a counter is over its limit. Which applet shape does Cisco's documentation allow?",
+              "options": [
+                "Three event commands, and one action command that branches on the event type",
+                "One event command, and three action commands whose labels set the order they run in",
+                "One event command and one action command, because an applet holds a single statement",
+                "No event command, because the event is selected by the order of the actions"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Cisco's EEM documentation allows one event command in an applet and several action commands, and it sorts the actions into ascending alphanumeric order using the label argument as the sort key. An applet with no event command is not registered.",
+              "optionReasons": [
+                "Wrong: Only one event command is allowed inside an applet, so three separate events would not register.",
+                "Correct: One event command with several labelled actions matches the documented applet structure.",
+                "Wrong: Multiple action commands are allowed, so a single statement is not the limit in an applet.",
+                "Wrong: An applet without an event command is not registered, and the warning Cisco gives says so."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-policy-cli.html"
+            },
+            {
+              "prompt": "A campus operations team wants an EEM policy to fire when a router logs a particular message, and it also wants to know which interface the message refers to. Which detector gives the policy both the match and the context?",
+              "options": [
+                "The counter detector, which publishes when a named counter crosses a threshold",
+                "The syslog detector, which screens messages against a pattern and exposes the fields",
+                "The timer detector, which publishes events on a countdown or a schedule",
+                "The routing detector, which publishes when a route entry changes"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Cisco's EEM documentation describes the syslog detector as screening log messages for a regular expression pattern match, and a later release added matching on individual log fields such as facility and mnemonic.",
+              "optionReasons": [
+                "Wrong: The counter detector publishes on a counter threshold and it does not read log messages.",
+                "Correct: The syslog detector screens messages on a pattern and can expose the individual log fields.",
+                "Wrong: The timer detector publishes on a schedule and so it does not match the content of a message.",
+                "Wrong: The routing detector watches route entries in the routing information base and not the log."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-overview.html"
+            },
+            {
+              "prompt": "A team is choosing between the tools Cisco documents for configuration management and wants the agent question settled before it commits. Which TWO of the following statements about those tools match Cisco's own description?",
+              "options": [
+                "Chef requires a software agent on the managed device, hosted in Guest Shell",
+                "Ansible uses an agentless architecture and needs no software agent on the device",
+                "Puppet keeps its configuration in a cookbook, and Chef keeps it in a playbook",
+                "Both Puppet and Chef reach devices over a plain agentless Secure Shell session"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's FAQ states that Ansible uses an agentless architecture and therefore requires no software agent on the devices under management, and that Chef requires a software agent on the device under management, which needs Guest Shell to host it.",
+              "optionReasons": [
+                "Correct: Cisco states that Chef needs an agent on the device, which requires Guest Shell to host it.",
+                "Correct: Cisco states that Ansible uses an agentless architecture and needs nothing installed on the device.",
+                "Wrong: The artefact names are reversed, and the manifest belongs to Puppet while the cookbook is Chef's.",
+                "Wrong: Puppet and Chef are described as agent-based, and an agentless SSH session belongs to Ansible."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A team is choosing between an Ansible playbook and a hand-written script that issues a fixed sequence of commands. The team must state the desired state and let the tool work out how to apply it. Which statement describes the difference Cisco's documentation draws?",
+              "options": [
+                "The tools work on an imperative model, in which the user lists every command in the correct order",
+                "The tools work on a declarative model, in which the user states intent and the tool supplies the steps",
+                "Both models produce identical results, and the difference is only in the file that holds the work",
+                "The declarative model applies only to servers, and network devices still need command sequences"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Cisco's FAQ notes that configuration management tools such as Ansible and Chef usually operate on a declarative model, in which the user specifies their intent rather than giving a series of instructions on how to do it.",
+              "optionReasons": [
+                "Wrong: Listing every command in order is the imperative pattern that the declarative model replaces.",
+                "Correct: The declarative model states the intent and leaves the implementation steps to the tool.",
+                "Wrong: The two models differ in what the user supplies and not only in the file that holds the work.",
+                "Wrong: Cisco describes the declarative model as the usual one for the network devices in question."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A customer has chosen Chef for a campus estate of Catalyst switches and has read Cisco's guidance on the tool before the rollout starts. Which statement reflects what Cisco actually says about Chef on Catalyst platforms?",
+              "options": [
+                "A Chef agent is installed on the Catalyst and it needs no other component on the device",
+                "A Chef agent needs Guest Shell on the switch, and Cisco notes no plans to support Chef agents there",
+                "Chef reaches Catalyst switches over NETCONF and it needs no agent at all",
+                "Cisco supports a Chef agent on Catalyst platforms but not on the routing platforms"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cisco's FAQ states that Chef requires a software agent on the device under management, that this requires Guest Shell running on the switch to host the agent, and that there are no plans to support Chef agents on Cisco Catalyst platforms.",
+              "optionReasons": [
+                "Wrong: Cisco records the agent as needing Guest Shell to host it and not as a self-contained install.",
+                "Correct: Cisco names the Guest Shell requirement and the absence of plans for Catalyst support.",
+                "Wrong: The agentless NETCONF integration Cisco mentions in that document belongs to Puppet itself.",
+                "Wrong: Cisco's statement is about the Catalyst platforms and it does not set up a routing-platform exception."
+              ],
+              "source": "https://www.cisco.com/c/en/us/products/collateral/ios-nx-os-software/ios-xe/nb-06-cisco-ios-xe-faq-en.html"
+            },
+            {
+              "prompt": "A device has to keep reacting to events when the path to its management station has failed, and the engineer is documenting why. Which TWO of the following statements about Cisco Embedded Event Manager are correct for it?",
+              "options": [
+                "An applet is defined in the command line, while a script policy is written in Tool Command Language",
+                "Event detection happens on the device, which matters when the path to a manager is down",
+                "Actions inside an applet run in the order in which they were typed into the configuration",
+                "A policy that names no event is still registered and runs on every event the device sees"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 3,
+              "explanation": "Cisco's EEM overview explains that on-device event management is valuable because not all event management can be done off the device when a fault compromises the path to the external manager, and it defines an applet as a policy in the command line.",
+              "optionReasons": [
+                "Correct: Cisco distinguishes the command-line applet from the script policy that is written in Tcl.",
+                "Correct: The on-device design is the reason EEM still works when the management path has failed.",
+                "Wrong: Actions are sorted by their label argument and so the order they were typed does not decide it.",
+                "Wrong: Cisco documents a warning and states that an applet with no event is not registered at all."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/eem/configuration/xe-16/eem-xe-16-book/eem-overview.html"
+            },
+            {
+              "prompt": "A company has to show an auditor what a configuration change did and prove that it can be reviewed before it runs. Which TWO of the following belong in a Catalyst Center automation that has to be auditable from end to end?",
+              "options": [
+                "Reading the resulting state back from the devices and comparing it with the intent",
+                "Keeping the configuration templates in version control and reviewing each change",
+                "Running the change from a laptop that only the engineer who made it can reach",
+                "Storing the run logs on the same laptop so that they travel with the change"
+              ],
+              "correct": 0,
+              "correctIndices": [
+                0,
+                1
+              ],
+              "difficulty": 4,
+              "explanation": "An auditable change is one that can be reviewed before it runs and verified afterwards. Version-controlled templates give the review, and reading the state back from the devices gives the verification.",
+              "optionReasons": [
+                "Correct: Reading the state back and comparing it with the intent is what proves the change took effect.",
+                "Correct: Templates under version control are what let a change be reviewed before it is applied.",
+                "Wrong: A change that lives only on one engineer's laptop leaves no reviewable record behind it.",
+                "Wrong: Logs stored on that laptop are lost with the machine and they are not an audit record of it."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "prompt": "An engineer wants a Python script to run as an EEM policy on a Cisco IOS XE device and has to work out the registration steps. Which sequence does Cisco's EEM Python Module chapter describe for putting that in place?",
+              "options": [
+                "Copy the script to the device and install it as a configuration template",
+                "Enable Guest Shell, set a user policy directory, and register the policy file with EEM",
+                "Enable Guest Shell and point the event manager at a remote web server",
+                "Register the script from the management station so the device pulls it at boot"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cisco's EEM Python Module chapter requires Guest Shell to be enabled, then sets a directory for user policy files with the event manager directory command, and registers the policy file with the event manager, which parses it by file extension.",
+              "optionReasons": [
+                "Wrong: A configuration template is a platform feature and it does not register an EEM policy on a box.",
+                "Correct: Enabling Guest Shell, naming a policy directory and registering the file are the documented steps.",
+                "Wrong: The policy file is stored on the device and it is not fetched from a remote web server at all.",
+                "Wrong: The policy is registered from the device configuration and not from a management station."
+              ],
+              "source": "https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/prog/configuration/1715/b_1715_programmability_cg/eem_python_module.html"
+            },
+            {
+              "prompt": "A company runs a Catalyst Center estate and wants every configuration change to be repeatable, reviewable and verifiable, and it has to prove all three to an auditor. Which design best satisfies those qualities at the same time?",
+              "options": [
+                "Let the engineers apply changes from their own consoles and record the steps afterwards",
+                "Store the templates in version control, drive them through the Intent API, and read the state back",
+                "Keep the templates on the platform and let each engineer choose from them in the interface",
+                "Write a script that replays the same command list on every device without checking the result"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "Repeatable comes from a template under version control, reviewable from the record that the version control system keeps, and verifiable from reading the resulting state back from the devices after the change.",
+              "optionReasons": [
+                "Wrong: Console changes leave nothing behind that a reviewer could examine at a later date at all.",
+                "Correct: Version control gives repeatability and review, and the read-back gives verification of it.",
+                "Wrong: A template library without version control does not record which version was applied to it.",
+                "Wrong: Replaying commands without reading the state back proves that the commands ran and not that they worked."
+              ],
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            }
+          ],
+          "source_key": "CCIE-ENT-d6s5",
+          "video": {
+            "id": "OWKPxAgh9DU",
+            "title": "get started with Ansible Network Automation (FREE cisco router lab)",
+            "channel": "NetworkChuck",
+            "duration": 902,
+            "url": "https://www.youtube.com/watch?v=OWKPxAgh9DU",
+            "topic": "API Responses, EEM Applets and Orchestration Models"
+          },
+          "notes": "- A 204 carries no body, a 200 carries one and a 202 means the work is still to be finished.\n- A 400 is unreadable, a 401 is bad credentials, a 403 is missing entitlement, a 404 is a missing resource and a 415 is an unacceptable representation.\n- EEM offers event detection and recovery directly on a Cisco IOS device, because a fault can break the path to the manager.\n- An applet allows one event command, multiple action commands and a set command for _exit_status only.\n- An applet with no event command is not registered, and Cisco displays a warning.\n- Actions are sorted into ascending alphanumeric order using the label argument.\n- The syslog detector screens messages on a regular expression and can match individual log fields.\n- The action vocabulary includes syslog, reload, SNMP trap, mail, command execution and running a policy.\n- Python policies need Guest Shell, a user policy directory and registration with the event manager.\n- Ansible is agentless and uses a playbook; Puppet and Chef are agent-based and use a manifest and a cookbook.\n- The Chef agent needs Guest Shell running on the switch, and Cisco records no plans for Catalyst support.\n- Ansible and Chef operate on a declarative model in which the user states intent.\n- An operation is idempotent when a repeat run leaves the same desired state and adds nothing."
+        }
+      ]
     }
   ]
 }
