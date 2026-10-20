@@ -55,7 +55,7 @@ export function registerPracticeRoutes(router) {
     const exams = practiceOverview(user.id);
     const withPool = exams.filter((e) => e.pool > 0);
 
-    const cards = exams.map((e) => {
+    const cards = withPool.map((e) => {
       const ready = e.pool > 0;
       const seen = e.pool - e.unseen;
       const href = `/practice/${encodeURIComponent(e.id)}`;
@@ -77,7 +77,8 @@ export function registerPracticeRoutes(router) {
       ${pageHeader('Practice', 'A balanced draw from the whole exam pool. No enrollment needed.')}
       ${withPool.length ? '' : `<div class="empty"><h3>Nothing to practise yet</h3>
         <p class="muted">Import a course for an exam and its questions become available here.</p></div>`}
-      <div class="grid-cards">${cards}</div>`;
+      <div class="grid-cards">${cards}</div>
+      ${exams.length > withPool.length ? `<p class="muted small">${exams.length - withPool.length} exam${exams.length - withPool.length === 1 ? '' : 's'} in the library ${exams.length - withPool.length === 1 ? 'has' : 'have'} no bank yet.</p>` : ''}`;
 
     sendHtml(res, layout({
       title: 'Practice', user, active: 'examsim', content,

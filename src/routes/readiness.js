@@ -561,7 +561,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         ${verdict
     ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
              <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>`
-    : `<p class="muted">No mock yet. A mock is ${Math.min(40, pool)} questions on the clock, weighted to the exam's own domains.</p>`}
+    : `<p class="muted">No mock yet. A mock is ${exam.item_count ? `${exam.item_count} questions in ${exam.duration_minutes} minutes, the exam's own shape` : `${Math.min(40, pool)} questions on the clock`}, weighted to the exam's own domains.</p>`}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
           ${best && verdict && certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
