@@ -20,7 +20,7 @@
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all } from '../db.js';
 import {
-  completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool,
+  completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
   questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession,
 } from '../queries.js';
@@ -72,6 +72,11 @@ function mocksInWindow(userId, examId) {
     userId, examId,
   );
   return row?.n || 0;
+}
+
+// How many mocks fit before an exam, at one a week.
+function mocksLeft(daysLeft) {
+  return Math.max(1, Math.ceil(daysLeft / 7));
 }
 
 export function registerReadinessRoutes(router) {
@@ -217,6 +222,22 @@ export function registerReadinessRoutes(router) {
 
     const course = courseFor(exam.id);
     const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+
+    // The exam date, if the learner has set one. It turns "you are 12 points
+    // short" into "you are 12 points short and the exam is in nine days",
+    // which is the difference between a score and a plan.
+    const prefs = getPrefs(user.id);
+    const examDate = prefs.exam_date ? new Date(`${prefs.exam_date}T00:00:00`) : null;
+    const daysLeft = examDate && !Number.isNaN(examDate.getTime())
+      ? Math.ceil((examDate.getTime() - Date.now()) / 86400000)
+      : null;
+    const timeNote = daysLeft == null ? ''
+      : daysLeft < 0
+        ? `<p class="muted small">Your exam date (${escapeHtml(prefs.exam_date)}) has passed. Set a new one in Settings if you have booked another.</p>`
+        : daysLeft <= 14
+          ? `<p class="muted small"><strong>${daysLeft} day${daysLeft === 1 ? '' : 's'} to your exam</strong> (${escapeHtml(prefs.exam_date)}). At one mock a week, ${mocksLeft(daysLeft)} more mock${mocksLeft(daysLeft) === 1 ? '' : 's'} ${mocksLeft(daysLeft) === 1 ? 'fits' : 'fit'} before it.</p>`
+          : `<p class="muted small">${daysLeft} days to your exam (${escapeHtml(prefs.exam_date)}).</p>`;
+
     const domainRows = domains.map((d) => {
       const gap = Math.round((d.pct - mark.pct) * 10) / 10;
       const short = d.pct < mark.pct;
@@ -243,6 +264,7 @@ export function registerReadinessRoutes(router) {
       <section class="panel">
         <h2>Where the marks are</h2>
         <p class="muted small">Each domain of the exam, your score in it, and how far it is from the ${mark.pct}% mark. A gap of zero means that domain is exactly at the pass mark; a negative gap means it is short.</p>
+        ${timeNote}
         ${domains.length ? `<table class="verdict-table">
           <thead><tr><th>Domain</th><th>Score</th><th>Percent</th><th>Gap</th></tr></thead>
           <tbody>${domainRows}</tbody>
