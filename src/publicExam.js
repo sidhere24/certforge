@@ -103,6 +103,8 @@ function skillsMeasured(domains, contract = null) {
     contract.sources?.studyGuide ? `Study guide: ${contract.sources.studyGuide}` : null,
     contract.sources?.examGuide ? `Exam guide: ${contract.sources.examGuide}` : null,
     contract.sources?.sampleQuestions ? `The vendor's own sample questions: ${contract.sources.sampleQuestions}` : null,
+    contract.logistics?.itemTypes?.length ? `The kinds of item it contains: ${contract.logistics.itemTypes.join(', ')}.` : null,
+    contract.logistics?.items ? `${contract.logistics.items} items, in ${contract.logistics.minutes || 'a timed'} minutes.` : null,
     contract.checkedAt ? `Checked against the vendor's pages on ${contract.checkedAt}` : null,
     contract.notes || null,
   ].filter(Boolean) : [];
