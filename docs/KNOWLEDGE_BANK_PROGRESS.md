@@ -1019,3 +1019,61 @@ and a learner plans their revision around it. Three things were broken:
 335 of the library's 418 domains now carry a weight. The 83 that do not are
 the ones where no vendor publishes one, and they show a name with no number,
 which is the honest answer.
+
+## The catalogue is complete, and the last gaps are closed
+
+Eight banks were built or rebuilt while the queue was running:
+
+| Bank | Questions | Note |
+|---|---|---|
+| AZ-104 | 215 | rebuilt from scratch - the dump-derived one |
+| AWS Certified AI Practitioner | 185 | five domains from the AWS guide v1.1 |
+| SC-900 | 196 | expanded from 48 |
+| AWS Security Specialty | 417 | six domains, the SCS-C03 guide |
+| Salesforce Platform App Builder | 230 | the CLCOR-style blueprint, 76 Trailhead pages |
+| CCNP Collaboration | 230 | CLCOR v2.0 |
+| CCNP Service Provider | 235 | 350-501 v1.1 |
+| CCNP Automation | 201 | 350-901 AUTOCOR v2.0 |
+
+82 of the 92 exams in the registry now have a real bank. The ten that do not
+are: one retired exam, one exam that is retiring and whose successor is
+covered, five CCIE written exams (which are the same paper as their CCNP
+track and now carry a notice that says so and links to it), the multi-track
+suite, and the retired AZ-500.
+
+**19 leftover template courses and 580 cloned questions are gone.** They were
+unpublished, so nobody saw them, but they were the reason one answer could be
+credited to seven exams.
+
+## The Band C discount engine
+
+The design in `docs/HOSTING_AND_PAYMENTS.md` is now code. A Band C learner
+pays a base price minus a discount worked out from two signals the app
+already has: how far through the course they are (readiness, the same number
+the Insights ring shows, and their best quiz score) and how soon they sit the
+exam (`user_prefs.exam_date`). Country support is automatic. The floor is
+enforced, so the price never falls below what the payment fee costs.
+
+The page shows the arithmetic - "Rs 309 of Rs 399, country support -Rs 90" -
+and the order charges the same quote the page showed.
+
+## Bugs found and fixed while the work ran
+
+- **The asset version stamp was not fine-grained enough.** The stylesheet is
+  served with a one-year immutable cache, and the version in the URL was the
+  file's size and mtime in base 36 truncated to ten characters. Base 36 of a
+  millisecond timestamp changes at the last digit every 48ms and at the
+  third-from-last every hour, so two edits an hour apart could produce the
+  same version and the browser would keep the old stylesheet for a year. It
+  is a content hash now.
+- **`--rebuild` could not create a course.** It opened a transaction inside
+  the caller's transaction, so publishing a bank whose course did not exist
+  yet failed with "cannot start a transaction within a transaction".
+- **A request to `//` returned a 500.** `new URL("//", base)` throws, because
+  a path starting with two slashes is a protocol-relative URL.
+- **The notice pages were invisible.** They replaced unpublished template
+  courses and inherited the flag.
+- **A notice page became an exam domain.** "What happened to this course"
+  appeared in the Skills measured panel.
+- **Lesson markdown could not link inside the site.** The renderer only
+  linked absolute URLs, so a lesson could not point at another course.
