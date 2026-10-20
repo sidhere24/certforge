@@ -921,3 +921,60 @@ have given the candidate the questions. So the verdict is now built.
 - A pool is only drawn from published courses. It used to include
   unpublished template courses, which is how one cloned question ended up
   counting for seven exams.
+
+## AZ-104 is no longer exam-dump derived
+
+The bank every other bank is measured against has been rebuilt from
+Microsoft's own documentation: 215 authored questions across the five
+Microsoft domains, 18 lessons, every question carrying the Microsoft Learn
+page it came from (112 distinct pages). The imported version is gone from
+the file and from the database.
+
+The rebuild also exposed two things worth keeping:
+
+- **A file's slug has to be the course slug the exam already uses.** The
+  rebuild used "az-104" while the exam's course is
+  "az-104-microsoft-azure-administrator", so publishing created a SECOND
+  course for the same exam - with the old imported bank still live beside
+  it. `tools/check-slugs.mjs` now checks every file for that.
+- **The asset version stamp was not fine-grained enough.** The stylesheet
+  and the script are served with a one-year immutable cache, and the
+  version in the URL was the file's size and mtime in base 36 truncated to
+  ten characters. Base 36 of a millisecond timestamp only changes at the
+  last digit every 48ms and at the third-from-last every hour, so two
+  edits an hour apart could produce the same version - and the browser
+  would keep the old stylesheet for a year. It is a content hash now: a
+  byte that changes changes the version, and a version that does not change
+  means the file did not.
+
+## The pages the learner sees, measured rather than assumed
+
+A Lighthouse pass over the main pages, with the fixes that came out of it:
+
+| Page | Before | After |
+|---|---|---|
+| / | 0.91 / 1 / 0.8 | 1 / 1 / 1 |
+| /catalog | 0.96 / 1 / 1 | 1 / 1 / 1 |
+| /courses/:slug | 0.96 / 1 / 1 | 1 / 1 / 1 |
+| /readiness | 1 / 1 / 0.8 | 1 / 1 / 1 |
+| /progress | 0.92 / 1 / 0.8 | 1 / 1 / 1 |
+| /pricing | - | 1 / 1 / 1 |
+
+What it found, and what was wrong:
+
+- The locked badges were dimmed with opacity, which took the text to 2.6:1
+  against white. The lock is now a dashed border and a dimmed icon, and
+  the text keeps its colour.
+- The habit cells were 20x20 and the mastery cells 14x14 - below the 24px
+  a finger needs. They are 26px and 24px now.
+- The progress bars had no accessible name at all.
+- The continue card's aria-label did not contain the text on the card, which
+  breaks the voice-control contract. It has no label now: the card's own
+  text is the name.
+- A link inside a muted paragraph was the same colour as the words around
+  it. Links in muted text are now the accent colour and underlined.
+- The heading levels skipped a step on the practice and simulator pages.
+- Four signed-in pages had no meta description and asked to be indexed.
+  They now say what they are and ask not to be indexed.
+- The bottom nav's "More" is the one link a crawler could not read, which
+  cost the pricing page a point of SEO. It is "More pages" now.
