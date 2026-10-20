@@ -102,7 +102,8 @@ for (const f of files) {
         if (!reasons.length) continue;
         if (!reasons.some((r) => broken(r))) continue;
         batch.push({
-          id: q.id,
+          q,
+          id: null,
           question: q.prompt,
           options: q.options,
           correctIndex: q.correct,
@@ -113,50 +114,60 @@ for (const f of files) {
   }
   if (!batch.length) continue;
 
-  // Ten questions a call keeps the reply inside the budget.
+  // The course files carry no question ids - the database assigns them when
+  // the bank is imported - so the questions are numbered for the model and
+  // mapped back by position.
   for (let i = 0; i < batch.length; i += 10) {
-    const chunk = batch.slice(i, i + 10);
+    const chunk = batch.slice(i, i + 10).map((q, n) => ({ ...q, id: `Q${n + 1}` }));
+    const position = i;
     questionsSent += chunk.length;
     calls += 1;
     try {
       const out = await callModel(chunk);
-      // The ids come back as strings whatever they were, so the keys are
-      // compared as strings too - a number-to-string mismatch made every
-      // repair silently miss.
       const byId = new Map(out.map((x) => [String(x.id), x.reasons]));
-      if (process.env.DEBUG_REPAIR && !byId.size) {
-        console.log('  DEBUG: no ids in the reply:', JSON.stringify(out).slice(0, 200));
-      }
       let changed = false;
-      for (const item of chunk) {
+      let rejected = 0;
+      for (const [n, item] of chunk.entries()) {
         const reasons = byId.get(item.id);
-        if (!Array.isArray(reasons) || reasons.length !== item.notes.length) continue;
+        if (!Array.isArray(reasons) || reasons.length !== item.notes.length) {
+          if (process.env.DEBUG_REPAIR && rejected < 1) {
+            console.log('  DEBUG: shape', JSON.stringify({ id: item.id, got: Array.isArray(reasons) ? reasons.length : null, want: item.notes.length }));
+            rejected += 1;
+          }
+          continue;
+        }
         // The prefixes still have to line up with the answer key.
-        const okPrefix = item.notes.every((n, idx) => {
+        const okPrefix = item.notes.every((note, idx) => {
           const want = idx === item.correctIndex ? /^correct:/i : /^wrong:/i;
           return want.test(String(reasons[idx] || ''));
         });
-        if (!okPrefix) continue;
-        if (!reasons.every((r) => !broken(r))) continue;
+        if (!okPrefix) {
+          if (process.env.DEBUG_REPAIR && rejected < 1) {
+            console.log('  DEBUG: prefix', JSON.stringify({ id: item.id, correctIndex: item.correctIndex, notes: item.notes.map((x) => x.text.slice(0, 24)), got: reasons.map((r) => String(r).slice(0, 24)) }));
+            rejected += 1;
+          }
+          continue;
+        }
+        if (!reasons.every((r) => !broken(r))) {
+          if (process.env.DEBUG_REPAIR && rejected < 1) {
+            console.log('  DEBUG: still broken', JSON.stringify(reasons));
+            rejected += 1;
+          }
+          continue;
+        }
         if (reasons.every((r, idx) => String(r).trim() === String(item.notes[idx].text).trim())) continue;
-        item.notes.forEach((n, idx) => { n.text = String(reasons[idx]).trim(); });
+        item.notes.forEach((note, idx) => { note.text = String(reasons[idx]).trim(); });
+        // The question object itself is carried in the batch, so the repair
+        // lands on the right question without a second pass of matching.
+        item.q.optionReasons = item.notes.map((x) => x.text);
         changed = true;
         fixed += item.notes.length;
       }
       if (changed) {
-        // Write the repaired notes back onto the questions.
-        const byId = new Map(batch.map((x) => [x.id, x]));
-        for (const m of j.modules || []) {
-          for (const l of m.lessons || []) {
-            for (const q of l.questions || []) {
-              const item = byId.get(q.id);
-              if (item) q.optionReasons = item.notes.map((n) => n.text);
-            }
-          }
-        }
         if (!DRY) fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
         console.log(`  ${f}: repaired notes in this chunk`);
       }
+      void position;
     } catch (e) {
       errors.push(`${f}: ${String(e.message).slice(0, 80)}`);
       await new Promise((r) => setTimeout(r, 3000));
