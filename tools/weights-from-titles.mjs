@@ -25,13 +25,19 @@ const rows = db.prepare(`SELECT d.id, d.exam_id, d.label, d.weight, m.title AS m
 let written = 0;
 let found = 0;
 for (const r of rows) {
-  if (r.weight) continue;
   const title = String(r.module_title || r.label || '');
   // "20%", "20-25%", "20–25 %", "20-30%"
   const m = title.match(/\(?\s*(\d{1,2})\s*(?:[-–—]\s*(\d{1,2}))?\s*%/) || title.match(/\(?\s*(\d{1,2})\s*%/);
   if (!m) continue;
   found += 1;
   const weight = m[2] ? `${m[1]}-${m[2]}` : m[1];
+  // The title wins over a weight that is already in the table. The title is
+  // the current blueprint - it was written from the vendor's live exam guide
+  // when the bank was built - while a weight already there can be a
+  // catalogue entry for an older blueprint. When the title carries no weight
+  // the existing value is left alone, which is what the Microsoft catalogue
+  // relies on.
+  if (r.weight === weight) continue;
   db.prepare('UPDATE exam_domains SET weight = ? WHERE id = ?').run(weight, r.id);
   written += 1;
 }
