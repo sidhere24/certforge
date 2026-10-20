@@ -22,6 +22,7 @@ import { reviewOptions } from './views.js';
 import { bookExamPanel } from './booking.js';
 import { passMark } from './readiness.js';
 import { get } from './db.js';
+import { contractFor } from './contracts.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
 const DIFFICULTY_LABELS = {
@@ -79,12 +80,23 @@ function keyFacts(course, spread, tree) {
 
 // The vendor's own domain names for this exam. Only a handful of exams carry this
 // data today, so an empty list simply renders nothing.
-function skillsMeasured(domains) {
+function skillsMeasured(domains, contract = null) {
   if (!domains.length) return '';
   // The weights matter more than the names: a candidate who cannot see where
   // the marks are cannot budget their hours. Microsoft publishes them as
   // ranges, and the range is shown as published.
   const hasWeights = domains.some((d) => d.weight);
+  // What the vendor publishes about the blueprint itself: which version is
+  // current, when the skills were last measured, and what changed. This is
+  // the honest answer to "what will the next version of this exam ask?" -
+  // the vendor publishes the blueprint, and this bank follows it.
+  const blueprint = contract ? [
+    contract.sources?.studyGuide ? `Study guide: ${contract.sources.studyGuide}` : null,
+    contract.sources?.examGuide ? `Exam guide: ${contract.sources.examGuide}` : null,
+    contract.sources?.sampleQuestions ? `The vendor's own sample questions: ${contract.sources.sampleQuestions}` : null,
+    contract.checkedAt ? `Checked against the vendor's pages on ${contract.checkedAt}` : null,
+    contract.notes || null,
+  ].filter(Boolean) : [];
   return `<section class="panel prose" id="skills-measured">
     <h2>Skills measured</h2>
     <p class="muted small">The domains this exam covers, using the vendor's own names${hasWeights ? ', and the weight each one carries in the exam' : ''}.</p>
@@ -93,6 +105,10 @@ function skillsMeasured(domains) {
         <span class="skill-name">${escapeHtml(d.label)}</span>
         ${d.weight ? `<span class="skill-weight">${escapeHtml(String(d.weight))}%</span>` : ''}
       </li>`).join('\n')}
+    ${blueprint.length ? `<div class="blueprint-note">
+      <h3>Which version of the blueprint this is</h3>
+      <ul>${blueprint.map((b) => `<li>${escapeHtml(b)}</li>`).join('\n      ')}</ul>
+    </div>` : ''}
     </ul>
   </section>`;
 }
@@ -206,7 +222,7 @@ export function publicBookingSection(course, spread, signedIn = false, userId = 
 export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn, notesComplete = false }) {
   return [
     keyFacts(course, spread, tree),
-    skillsMeasured(domains),
+    skillsMeasured(domains, contractFor(course.exam_id)),
     indexable && !signedIn ? sampleQuestionBlock(course, samples, notesComplete) : '',
   ].filter(Boolean).join('\n');
 }

@@ -1435,6 +1435,24 @@ export function sampleQuestions(courseId, limit = 6) {
 // hand-authored courses, and the AI knowledge bank still to be imported), so a
 // published course can legitimately carry only a summary explanation. When it does,
 // the page must say less - never claim a format the bank does not actually use.
+// How many of a course's questions name the page they came from.
+//
+// This is the answer to "is this just the exam dumped out?" - every question
+// in the library cites the vendor's own documentation, so the provenance can
+// be checked. The page only claims it when it is measured, not assumed.
+export function courseSourceCoverage(courseId) {
+  const row = get(
+    `SELECT COUNT(*) AS total,
+            SUM(CASE WHEN q.source IS NOT NULL AND TRIM(q.source) <> '' AND q.source <> 'core' THEN 1 ELSE 0 END) AS cited
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?`, courseId);
+  const total = row?.total || 0;
+  const cited = row?.cited || 0;
+  return { total, cited, complete: total > 0 && cited === total };
+}
+
 export function courseOptionNoteCoverage(courseId) {
   const rows = all(
     `SELECT q.options, q.option_reasons
