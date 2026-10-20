@@ -411,6 +411,7 @@ for (const file of files) {
         const out = await callWithRetry('You are a technical teacher writing for complete beginners. You follow the output contract exactly.', user);
         const entry = (Array.isArray(out) ? out[0] : out);
         const problems = acceptTerms(entry.content, undefinedNow);
+        const stillMissing = undefinedNow.filter((t) => !isDefined(String(entry.content || ''), t));
         if (problems.length) {
           console.log(`  ~ kept ${lesson.title.slice(0, 52)} (terms failed: ${problems.slice(0, 2).join('; ')})`);
           kept += 1;
