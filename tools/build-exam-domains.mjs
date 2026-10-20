@@ -45,9 +45,15 @@ const courses = db.prepare(`SELECT c.id, c.slug, c.exam_id, c.title,
     (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id=q.lesson_id JOIN modules m ON m.id=l.module_id WHERE m.course_id=c.id) AS questions
   FROM courses c WHERE c.published = 1 AND c.exam_id IS NOT NULL`).all();
 
+// A course with no questions has nothing to measure - a notice page, for
+// example, is a single lesson that says where the preparation moved to. It
+// must not become an "exam domain", or the Skills measured panel would show
+// "What happened to this course" as a domain of the exam.
+const measurable = courses.filter((c) => c.questions > 0);
+
 // the course with the most questions wins the exam's domains
 const primary = new Map();
-for (const c of courses) {
+for (const c of measurable) {
   if (!primary.has(c.exam_id) || c.questions > primary.get(c.exam_id).questions) primary.set(c.exam_id, c);
 }
 
