@@ -2860,22 +2860,23 @@
               ]
             },
             {
-              "prompt": "A report must display the three employees with the highest salaries. The query must use ROWNUM, and its final result must contain only the three highest-paid rows. Which pattern applies the row limit after the salaries have been sorted?",
+              "prompt": "Which pattern returns the three highest salaries?",
               "options": [
+                "SELECT * FROM employees WHERE ROWNUM <= 3 ORDER BY salary DESC",
+                "SELECT TOP 3 salary FROM employees",
                 "SELECT * FROM (SELECT salary FROM employees ORDER BY salary DESC) WHERE ROWNUM <= 3",
-                "Applies ROWNUM <= 3 directly to employees and only then requests descending salary order on the unsorted result",
-                "SELECT * FROM (SELECT salary FROM employees ORDER BY salary DESC) WHERE ROWNUM <= 3",
-                "Compares each salary with the numeric value 3 rather than selecting a specified number of highest-paid rows"
+                "SELECT * FROM employees WHERE salary > 3"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Oracle assigns ROWNUM before the outer query's ORDER BY can affect the selected rows. Sorting in an inline view first ensures that ROWNUM limits the highest salaries.",
+              "explanation": "ROWNUM is assigned before outer sorting, so sorting must finish inside the inline view before the row ceiling applies.",
               "optionReasons": [
-                "Wrong: ROWNUM is assigned before the outer ORDER BY, so this pattern can limit rows before the descending sort takes effect.",
-                "Wrong: TOP is SQL Server syntax and is not supported as a row-limiting clause in Oracle Database SQL.",
-                "Correct: The inline view sorts by salary first, allowing ROWNUM <= 3 to retain the three highest salaries.",
-                "Wrong: Comparing salary with the number 3 tests a numeric threshold; it does not select the three highest salaries."
-              ]
+                "Wrong: ROWNUM there cuts rows from the unsorted set before the sort takes effect.",
+                "Wrong: TOP is T-SQL syntax, foreign to Oracle.",
+                "Correct: Sorted inline view then ROWNUM truncation is the classic top-N form.",
+                "Wrong: That compares salary to the number 3, not to a rank."
+              ],
+              "source": "Oracle SQL Language Reference: Subqueries"
             },
             {
               "prompt": "A departmental summary groups employees by department_id and must retain only groups whose average salary exceeds the result of a subquery. The average must be tested after grouping has occurred. Which clause should contain this condition in the Oracle query?",
@@ -4529,22 +4530,23 @@
               ]
             },
             {
-              "prompt": "An analyst writes a report that must rank employees by salary and show only the top five. The query places a SELECT in the FROM clause. How should the DBA describe this FROM-clause subquery in Oracle SQL terms when no separate view object is created?",
+              "prompt": "An inline view is",
               "options": [
-                "A subquery in the FROM clause named temporarily",
-                "A synonym containing a SELECT query body",
-                "A view missing its required AS clause",
+                "A view created once and stored unwisely",
+                "A synonym with a SELECT body",
+                "A view missing its AS clause",
                 "A subquery in the FROM clause named temporarily"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "An inline view is a subquery in a FROM clause that Oracle treats as a statement-local view. It is not assigned a separate object name and does not persist for later reuse. Such a subquery commonly supports top-N sorting by placing the ordered query in an inline view and limiting rows outside it.",
+              "explanation": "Inline views live in FROM for one statement's lifetime, and are also how top-N queries structure their inner sort.",
               "optionReasons": [
-                "Wrong: An inline view is a FROM-clause subquery treated as a statement-local view, often used to sort rows before an outer limit.",
-                "Wrong: A synonym is a schema object that points to another object; it does not contain a SELECT query body as an inline view does.",
-                "Wrong: An inline view is written directly in a FROM clause. The AS-clause requirement applies to CREATE VIEW, not this form.",
-                "Correct: An inline view exists only within its statement and is not stored as a persistent view object for later sessions."
-              ]
+                "Wrong: Storage is the opposite of inline; inline views persist nowhere.",
+                "Wrong: Synonyms rename objects; they hold no query.",
+                "Wrong: Every view definition needs its AS.",
+                "Correct: FROM-placement subqueries run as unnamed, statement-local views."
+              ],
+              "source": "Oracle SQL Language Reference: CREATE VIEW"
             }
           ],
           "source_key": "d13s1",
@@ -4833,83 +4835,79 @@
           ],
           "questions": [
             {
-              "prompt": "Which view prefix shows only the objects you own?",
+              "prompt": "As a database developer, you need a dictionary view that lists only the tables, views, and other objects owned by your user account. It must exclude objects merely granted to you and avoid database-wide administration views. Which prefix should you use?",
               "options": [
-                "ALL_",
-                "DBA_",
-                "V$",
-                "USER_"
+                "ALL_ scope prefix",
+                "DBA_ database-wide prefix",
+                "V$ dynamic-instance prefix",
+                "USER_ current-schema prefix"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "USER_ views scope to your schema; ALL_ adds granted objects and DBA_ covers the whole database.",
+              "explanation": "The USER_ prefix limits catalog results to objects in the current user's schema. ALL_ also includes objects granted to the user, while DBA_ provides database-wide visibility and generally requires additional privileges.",
               "optionReasons": [
-                "Wrong: ALL_ includes granted-object rows too.",
-                "Wrong: DBA_ requires elevated rights and sees everything.",
-                "Wrong: V$ reports instance state, not catalog ownership.",
-                "Correct: USER_ is the own-schema scope."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: ALL_ also includes objects accessible through grants, so its scope extends beyond objects owned by the current user.",
+                "Wrong: DBA_ presents database-wide catalog information and generally requires privileges beyond ordinary object ownership.",
+                "Wrong: V$ contains dynamic performance views about instance activity, not ownership-scoped dictionary records.",
+                "Correct: USER_ restricts the rows to objects owned in the current user's schema, matching the stated ownership requirement."
+              ]
             },
             {
-              "prompt": "Which view lists column names, types and lengths for your tables?",
+              "prompt": "During schema review, you must retrieve the names, data types, and lengths of columns belonging to tables in your own schema. You need one dictionary view with a row per column rather than a table-level summary. Which USER_ view should you query?",
               "options": [
-                "USER_TABLES",
-                "USER_CONSTRAINTS",
-                "USER_TAB_COLUMNS",
-                "USER_INDEXES"
+                "USER_TABLES table-level listing for owned tables",
+                "USER_CONSTRAINTS constraint and rule catalog for owned tables",
+                "USER_TAB_COLUMNS column-level listing for owned tables",
+                "USER_INDEXES index catalog for owned tables"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "USER_TAB_COLUMNS is the per-column catalog; USER_TABLES lists per-table rows.",
+              "explanation": "USER_TAB_COLUMNS describes the columns of tables in the current user's schema, including column names and data types with lengths where applicable. USER_TABLES instead provides one row per table, so it does not show each column's details.",
               "optionReasons": [
-                "Wrong: USER_TABLES is one row per table.",
-                "Wrong: USER_CONSTRAINTS lists value rules instead.",
-                "Correct: One row per column, with type and length, is exactly this view.",
-                "Wrong: USER_INDEXES lists index definitions."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: USER_TABLES records one row per table and therefore does not provide the requested column-level details.",
+                "Wrong: USER_CONSTRAINTS catalogs constraint metadata, including constraint types and search conditions, rather than columns.",
+                "Correct: USER_TAB_COLUMNS lists column names and data types, with lengths where applicable, for tables in the user's schema.",
+                "Wrong: USER_INDEXES describes indexes and their properties, so it is not the source for table column definitions."
+              ]
             },
             {
-              "prompt": "USER_SEQUENCES exposes LAST_NUMBER as",
+              "prompt": "A support analyst checks a sequence definition in USER_SEQUENCES after values have been issued from several sessions. The analyst needs to interpret the LAST_NUMBER column correctly. What does this column represent in the Oracle data dictionary?",
               "options": [
-                "The number handed out last session",
-                "The count of issued numbers",
+                "The prior session's last assigned value",
+                "The total count of values issued so far",
                 "The next number the sequence will hand out",
-                "The minimum value declared"
+                "The minimum value declared for the sequence"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "LAST_NUMBER tracks where the sequence currently sits on disk, typically the next cache boundary.",
+              "explanation": "LAST_NUMBER identifies the next sequence value recorded for issuance rather than an issuance count, a session history value, or the declared minimum. The column comes from the sequence definition in the data dictionary.",
               "optionReasons": [
-                "Wrong: Per-session history is not cataloged here.",
-                "Wrong: Counts of issuance are never compiled in that view.",
-                "Correct: LAST_NUMBER reports the upcoming value the catalog recorded.",
-                "Wrong: Bounds are separate columns."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: The column does not provide session-by-session assignment history; it reports a sequence-level value in the dictionary.",
+                "Wrong: No total issuance count is stored in LAST_NUMBER; the catalog reports a sequence number, not an accumulated tally.",
+                "Correct: LAST_NUMBER is documented as the next sequence number to be issued and therefore matches the requested meaning.",
+                "Wrong: The minimum and maximum sequence bounds are stored in separate columns rather than in LAST_NUMBER."
+              ]
             },
             {
-              "prompt": "Which constraint type code marks a foreign key in USER_CONSTRAINTS?",
+              "prompt": "A schema analyst is querying USER_CONSTRAINTS to identify table constraints that enforce relationships to keys in other tables. The analyst needs the CONSTRAINT_TYPE code used for a foreign key. Which code identifies that referential constraint type?",
               "options": [
-                "P",
-                "U",
-                "R",
-                "C"
+                "P: primary-key code",
+                "U: unique-constraint code",
+                "R: referential-constraint code",
+                "C: check or NOT NULL constraint code"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Type R marks referential (foreign key) constraints; P is primary, U unique and C check.",
+              "explanation": "In USER_CONSTRAINTS, type R identifies a referential constraint, which enforces a relationship to a key in another table. P identifies a primary key, U identifies a unique key, and C identifies a check condition such as a NOT NULL rule.",
               "optionReasons": [
-                "Wrong: P marks primary keys.",
-                "Wrong: U marks unique keys.",
-                "Correct: R stands for the referential type.",
-                "Wrong: C marks check constraints, including NOT NULL."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: P is the constraint-type code for a primary key, so it identifies a different kind of table constraint.",
+                "Wrong: U is the constraint-type code for a unique key, rather than a foreign key relationship.",
+                "Correct: R is the constraint-type code that identifies a referential constraint enforcing a key relationship.",
+                "Wrong: C identifies check conditions, including NOT NULL rules, rather than foreign key relationships."
+              ]
             },
             {
-              "prompt": "USER_CONSTRAINTS lists",
+              "prompt": "After reviewing the constraint metadata available to your user account, you need to determine which table constraints will appear in USER_CONSTRAINTS. The result should reflect your schema without database-wide rows or tables merely granted to you. Which scope applies?",
               "options": [
                 "Every constraint in the database",
                 "Constraints of your own tables only",
@@ -4918,71 +4916,67 @@
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "USER_ scope applies here too: only constraints inside your schema appear.",
+              "explanation": "USER_CONSTRAINTS is scoped to constraints on tables owned in the current user's schema, so it lists constraints for the user's own tables. DBA_CONSTRAINTS provides database-wide results, while ALL_CONSTRAINTS includes granted tables.",
               "optionReasons": [
-                "Wrong: DBA_CONSTRAINTS is the database-wide view.",
-                "Correct: USER_ scope is your schema, per the prefix rule.",
-                "Wrong: Granted-row inclusion is ALL_'s job.",
-                "Wrong: Views carry constraints of the check-option kind, not only."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: Database-wide constraint information is exposed through DBA_CONSTRAINTS, rather than the user's scoped USER_ view.",
+                "Correct: USER_CONSTRAINTS lists constraints on tables owned within the current user's schema, matching the requested scope.",
+                "Wrong: ALL_CONSTRAINTS covers tables granted to the user; USER_CONSTRAINTS is limited to tables owned by that user.",
+                "Wrong: Constraints can apply to tables as well as views, and the USER_ view is not restricted to view constraints."
+              ]
             },
             {
-              "prompt": "Which view surveys every object you own, with its type code?",
+              "prompt": "As a database administrator, you are reviewing the schema objects owned by your Oracle account. You need one dictionary view that surveys those objects and identifies each object's type for routine maintenance. Which view should you query?",
               "options": [
-                "USER_OBJECTS",
-                "USER_TAB_COLUMNS",
-                "USER_ERRORS",
-                "USER_VIEWS"
+                "USER_OBJECTS inventories owned objects and their types",
+                "USER_TAB_COLUMNS describes owned table columns",
+                "USER_ERRORS lists compilation errors for owned objects",
+                "USER_VIEWS describes owned views and their metadata"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "USER_OBJECTS crosses tables, views, indexes, sequences and more in one listing.",
+              "explanation": "USER_OBJECTS lists the objects owned by the current user and identifies each object's type, so it supports a broad ownership review. USER_TAB_COLUMNS is limited to column metadata, while USER_ERRORS contains diagnostics and USER_VIEWS contains view metadata.",
               "optionReasons": [
-                "Correct: USER_OBJECTS is the whole-catalog survey view.",
-                "Wrong: That one is column-specific.",
-                "Wrong: That one lists compile diagnostics.",
-                "Wrong: That one lists view definitions only."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Correct: USER_OBJECTS is the dictionary view that lists objects owned by the current user and provides each object's type.",
+                "Wrong: USER_TAB_COLUMNS describes columns belonging to owned tables, not the complete set and types of owned objects.",
+                "Wrong: USER_ERRORS lists compilation errors for invalid owned objects, rather than providing a general inventory of owned objects.",
+                "Wrong: USER_VIEWS covers owned views only, so it does not survey other object types such as tables, indexes, or sequences."
+              ]
             },
             {
-              "prompt": "DESCRIBE employees matches which dictionary query for column shape?",
+              "prompt": "During a schema review, a developer runs DESCRIBE employees and needs a dictionary query that returns comparable column information. Which query best matches the column names, data types, and nullability displayed by that command?",
               "options": [
-                "SELECT * FROM user_tables",
-                "SELECT constraint_name FROM user_constraints",
-                "SELECT text FROM user_views",
-                "SELECT column_name, data_type FROM user_tab_columns"
+                "A query of USER_TABLES for owned table-level metadata and storage attributes",
+                "A query of USER_CONSTRAINTS for owned constraint names and statuses",
+                "A query of USER_VIEWS for the stored SQL text and metadata of owned views",
+                "A query of USER_TAB_COLUMNS for column names and types"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "DESCRIBE prints column names, types and nullability — the same facts USER_TAB_COLUMNS holds in query form.",
+              "explanation": "DESCRIBE employees presents table column metadata, including column names, data types, and nullability. USER_TAB_COLUMNS exposes those same column details in queryable form. USER_TABLES provides table-level attributes, whereas USER_CONSTRAINTS and USER_VIEWS concern constraints and view definitions.",
               "optionReasons": [
-                "Wrong: USER_TABLES lacks column names and types.",
-                "Wrong: Constraints are separate metadata.",
-                "Wrong: View definitions store query text.",
-                "Correct: Per-column shape facts come from USER_TAB_COLUMNS."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: USER_TAB_COLUMNS exposes column names, data types, and nullability, matching the per-column details shown by DESCRIBE employees.",
+                "Wrong: USER_TABLES describes table-level attributes, but it does not list each table column's name and data type for comparison.",
+                "Wrong: USER_CONSTRAINTS reports constraint metadata, so it does not reproduce the employee table's column names and data types.",
+                "Correct: USER_VIEWS exposes view definitions, not the column-level structure of the employees table described by DESCRIBE."
+              ]
             },
             {
-              "prompt": "USER_ERRORS reports what, and for which objects?",
+              "prompt": "While compiling objects in your own schema, you need to inspect the problems Oracle recorded for invalid stored code. Which information does USER_ERRORS report, and which class of objects can it describe during the next deployment check?",
               "options": [
-                "Row errors logged during inserts",
-                "Failed logins across the database",
-                "Duplicate rows found in tables",
-                "Compile errors of your stored objects"
+                "Insert-time row errors recorded in transaction logs",
+                "Failed login attempts tracked by the database auditor",
+                "Duplicate table rows detected during data validation",
+                "Compilation errors associated with owned stored objects"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "The view lists the compile-time diagnostics for your invalid stored code, such as views and procedures.",
+              "explanation": "USER_ERRORS contains compile-time diagnostics for invalid stored objects owned by the current user, including views and procedures. It does not report row-level insert failures, failed login attempts, or duplicate data, which concern operations, auditing, or validation.",
               "optionReasons": [
-                "Wrong: Row-content errors are logged elsewhere, not here.",
-                "Wrong: Audit trails belong to aud$ style views.",
-                "Wrong: Data validation is not dictionary work.",
-                "Correct: Invalid stored objects publish their errors through this view."
-              ],
-              "source": "Oracle Reference: Static Data Dictionary Views"
+                "Wrong: USER_ERRORS lists compilation errors for invalid stored objects owned by the current user, such as views or procedures.",
+                "Wrong: Row-level insert errors may be handled by logging or database error mechanisms, but this view does not inventory them.",
+                "Wrong: Failed login tracking is handled by database auditing, not by the dictionary view that describes invalid stored objects.",
+                "Correct: Duplicate rows are data-quality issues found through validation, not compilation diagnostics published for stored objects."
+              ]
             }
           ],
           "source_key": "d15s1",
@@ -5042,64 +5036,61 @@
           ],
           "questions": [
             {
-              "prompt": "What does SYSDATE return?",
+              "prompt": "An application must display the current Oracle database time without applying a time-zone conversion or relying on fractional seconds. Which statement accurately identifies the value returned by SYSDATE in this situation?",
               "options": [
                 "The server's date and time, zone-free",
-                "The session's time zone shifted date",
-                "UTC time of the database host",
-                "An INTERVAL value spanning the day"
+                "A session-zone DATE representing the current time",
+                "A UTC DATE tied to the database host",
+                "An INTERVAL covering the current day"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "SYSDATE reads the server's clock and comes back as a zoneless DATE.",
+              "explanation": "SYSDATE returns a DATE obtained from the Oracle server's operating-system clock, without a time-zone component or fractional seconds. The session-zone value is associated with CURRENT_DATE, while SYSTIMESTAMP provides zone information.",
               "optionReasons": [
-                "Correct: The OS clock is the source, and the type carries no zone.",
-                "Wrong: Session-zone conversion belongs to CURRENT_DATE.",
-                "Wrong: UTC is not the promised anchor of SYSDATE.",
-                "Wrong: A DATE type is returned, not an INTERVAL."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Correct: SYSDATE reads the operating-system clock of the database server and returns a DATE without time-zone metadata.",
+                "Wrong: CURRENT_DATE reflects the session time zone; SYSDATE is not adjusted to that session setting before return.",
+                "Wrong: SYSDATE does not guarantee a UTC value, and it does not expose the host offset as time-zone metadata.",
+                "Wrong: The result type is DATE, not INTERVAL, and the value represents a date-time rather than a duration."
+              ]
             },
             {
-              "prompt": "Which function returns a TIMESTAMP WITH TIME ZONE for the session's current time?",
+              "prompt": "A reporting query must capture the current instant in a way that preserves the session's time-zone information for later display. Which Oracle function returns a TIMESTAMP WITH TIME ZONE value for that requirement directly?",
               "options": [
-                "LOCALTIMESTAMP",
-                "SYSDATE",
-                "CURRENT_DATE",
-                "CURRENT_TIMESTAMP"
+                "LOCALTIMESTAMP with no zone information",
+                "SYSDATE as a plain DATE without time-zone data",
+                "CURRENT_DATE as a plain DATE without fractional seconds",
+                "CURRENT_TIMESTAMP preserving zone data"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "CURRENT_TIMESTAMP carries the session's zone in the value; LOCALTIMESTAMP strips the zone and returns DATETIMESTAMP-style pure values.",
+              "explanation": "CURRENT_TIMESTAMP returns the current date and time in the session time zone as TIMESTAMP WITH TIME ZONE. LOCALTIMESTAMP omits time-zone information, while SYSDATE and CURRENT_DATE return DATE values rather than zone-bearing timestamps.",
               "optionReasons": [
-                "Wrong: LOCALTIMESTAMP returns a plain TIMESTAMP.",
-                "Wrong: SYSDATE is a DATE with no fractional seconds.",
-                "Wrong: CURRENT_DATE is a plain DATE.",
-                "Correct: The WITH TIME ZONE type is this function's return."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: LOCALTIMESTAMP returns TIMESTAMP data in the session time zone but omits the time-zone region or offset.",
+                "Wrong: SYSDATE returns a plain DATE from the server clock, not a TIMESTAMP WITH TIME ZONE value as a result.",
+                "Wrong: CURRENT_DATE returns a DATE adjusted to the session time zone, not a TIMESTAMP WITH TIME ZONE value.",
+                "Correct: CURRENT_TIMESTAMP returns TIMESTAMP WITH TIME ZONE data using the session's current time-zone setting."
+              ]
             },
             {
-              "prompt": "SESSIONTIMEZONE returns",
+              "prompt": "An administrator checks the active session's time-zone information and needs the numeric offset that Oracle reports for it. Which value is returned by SESSIONTIMEZONE when the session uses a numeric time-zone offset?",
               "options": [
-                "The named region's abbreviation always",
-                "The database time zone by default",
-                "The UTC offset of the server host",
-                "The offset string of the session's zone, like +02:00"
+                "A named region's abbreviation from NLS settings",
+                "The database time zone offset by default",
+                "The operating-system host's current UTC offset",
+                "The session offset in a string such as +02:00"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "SESSIONTIMEZONE yields the offset in the +hh:mm style, or a region name when the session sets one.",
+              "explanation": "SESSIONTIMEZONE returns the session time-zone offset in the +hh:mm format, such as +02:00. DBTIMEZONE reports the database time-zone offset, while SESSIONTIMEZONE does not return a named region abbreviation or the server host's offset.",
               "optionReasons": [
-                "Wrong: Region abbreviations come from NLS settings, not this function by rule.",
-                "Wrong: DBTIMEZONE is the one that returns the database zone.",
-                "Wrong: Server host offsets belong to SYSTIMESTAMP's zone.",
-                "Correct: The offset-style string is the standard return."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: SESSIONTIMEZONE reports the active session's numeric time-zone offset in the +hh:mm character format.",
+                "Wrong: A regional abbreviation or name is not the standard result of SESSIONTIMEZONE's numeric offset output.",
+                "Wrong: DBTIMEZONE is the function associated with the database time-zone offset, not the active session value.",
+                "Correct: The server host's UTC offset is not the value reported as the active session's time-zone offset."
+              ]
             },
             {
-              "prompt": "TZ_OFFSET('Asia/Kolkata') returns",
+              "prompt": "A developer needs the time-zone offset for the named region Asia/Kolkata and must supply it in Oracle's standard numeric offset format. What value does TZ_OFFSET('Asia/Kolkata') produce for this purpose in SQL?",
               "options": [
                 "+05:30",
                 "05:30",
@@ -5108,128 +5099,121 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "TZ_OFFSET yields the offset string in +hh:mm form for the named region.",
+              "explanation": "TZ_OFFSET accepts a time-zone region or offset and returns the corresponding offset in the +hh:mm format. For the region Asia/Kolkata, the result is +05:30, including the plus sign; it is not the abbreviation IST or a decimal-hour value.",
               "optionReasons": [
-                "Correct: Kolkata is +05:30 in the +hh:mm style.",
-                "Wrong: The sign is part of the standard return.",
-                "Wrong: Abbreviations are not what TZ_OFFSET yields.",
-                "Wrong: Decimal hours are not the output format."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Correct: Asia/Kolkata uses UTC+05:30, and TZ_OFFSET formats the result as +05:30 with a plus sign.",
+                "Wrong: The standard +hh:mm output includes the plus sign for a positive offset, so 05:30 is incomplete.",
+                "Wrong: IST is a time-zone abbreviation; TZ_OFFSET returns the numeric offset rather than the abbreviation text.",
+                "Wrong: TZ_OFFSET uses the +hh:mm character format and does not express the result as decimal hours."
+              ]
             },
             {
-              "prompt": "FROM_TZ(ts, 'zone') converts",
+              "prompt": "A stored variable contains a TIMESTAMP representing a local event, and the application must interpret that value in a specified named time zone while retaining zone information. Which Oracle function should be used to perform this conversion?",
               "options": [
-                "A DATE into TIMESTAMP",
-                "A string into DATE when no format is given",
-                "A TIMESTAMP value into TIMESTAMP WITH TIME ZONE with that zone",
-                "An interval into a timestamp"
+                "A DATE value implicitly converted into a plain TIMESTAMP result",
+                "A character value parsed into a DATE",
+                "A TIMESTAMP converted to TIMESTAMP WITH TIME ZONE",
+                "An INTERVAL value changed into a timestamp"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "FROM_TZ stamps the given timestamp with the named zone, producing a TIMESTAMP WITH TIME ZONE.",
+              "explanation": "FROM_TZ attaches the specified time zone to a TIMESTAMP and returns TIMESTAMP WITH TIME ZONE data. It does not convert between time zones, parse character input with a format model, or turn an INTERVAL into a timestamp.",
               "optionReasons": [
-                "Wrong: DATE-to-TIMESTAMP conversions happen implicitly or via CAST.",
-                "Wrong: That is TO_DATE's job, not FROM_TZ's.",
-                "Correct: The stamped timestamp-with-zone value is exactly the output.",
-                "Wrong: Intervals are unrelated to this function."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: FROM_TZ starts with TIMESTAMP data; it does not perform the DATE-to-TIMESTAMP conversion described by this option.",
+                "Wrong: Parsing character input according to a format model is the role of TO_DATE, not FROM_TZ, in this context.",
+                "Correct: FROM_TZ attaches the supplied zone to a TIMESTAMP and returns a TIMESTAMP WITH TIME ZONE value.",
+                "Wrong: FROM_TZ operates on a TIMESTAMP and a time-zone argument; an INTERVAL is not its input type."
+              ]
             },
             {
-              "prompt": "Which interval literal is valid?",
+              "prompt": "A reporting application needs a literal that represents five years and three months. Which interval literal uses a valid Oracle interval precision and expresses that intended duration without relying on a conversion function or an unsupported precision?",
               "options": [
-                "INTERVAL '5-3' YEAR TO MONTH",
-                "INTERVAL '5' DAY TO MONTH",
-                "INTERVAL '5' YEAR TO DAY",
-                "TO_INTERVAL('5 months')"
+                "INTERVAL '5-3' YEAR TO MONTH literal",
+                "INTERVAL '5' DAY TO MONTH precision",
+                "INTERVAL '5' YEAR TO DAY precision",
+                "TO_INTERVAL('5 months') with no format"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "The two interval types are YEAR TO MONTH and DAY TO SECOND; '5-3' YEAR TO MONTH names five years and three months.",
+              "explanation": "Oracle supports YEAR TO MONTH, DAY TO SECOND, DAY TO HOUR, and DAY TO MINUTE. The literal '5-3' YEAR TO MONTH represents five years and three months. DAY TO MONTH and YEAR TO DAY are unsupported, while TO_INTERVAL requires a format argument.",
               "optionReasons": [
-                "Correct: That is the standard YEAR TO MONTH literal form.",
-                "Wrong: There is no DAY TO MONTH interval type.",
-                "Wrong: There is no YEAR TO DAY interval type.",
-                "Wrong: TO_INTERVAL is not a function name in Oracle SQL."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Correct: This is the standard literal form for a YEAR TO MONTH interval, with 5 denoting years and 3 denoting months.",
+                "Wrong: DAY TO MONTH is not a supported interval precision; Oracle uses DAY TO SECOND when subday components are required.",
+                "Wrong: YEAR TO DAY is not a supported interval precision, because Oracle does not combine a year field directly with day fields.",
+                "Wrong: Oracle's TO_INTERVAL function requires a format argument, so TO_INTERVAL('5 months') omits required syntax."
+              ]
             },
             {
-              "prompt": "Adding INTERVAL '2 6:30' DAY TO MINUTE to SYSTIMESTAMP does",
+              "prompt": "A data pipeline must add a fixed duration to the current session timestamp, including two days, six hours, and thirty minutes, without changing the timestamp's time-zone region. Which statement accurately describes the result of adding the specified DAY TO MINUTE interval to SYSTIMESTAMP?",
               "options": [
-                "Advance the timestamp by two months and six days",
-                "Advance the timestamp by two days, six hours and thirty minutes",
-                "Convert the timestamp's zone",
-                "Round the timestamp to the nearest half hour"
+                "Shift the timestamp by two months and six days",
+                "Shift it forward by two days, six hours, and thirty minutes",
+                "Convert the timestamp to the time zone of another named region",
+                "Round the timestamp to the closest half-hour boundary"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "The literal reads two days, then hours:minutes, and the addition shifts the value by exactly that span.",
+              "explanation": "The literal uses DAY TO MINUTE precision: the first field is 2 days, and 6:30 supplies 6 hours and 30 minutes. Adding it to SYSTIMESTAMP shifts the timestamp by that duration. The first option instead substitutes months, which are not present in the literal.",
               "optionReasons": [
-                "Wrong: Months come from a YEAR TO MONTH interval, not this one.",
-                "Correct: DAY TO MINUTE precision covers days, hours and minutes.",
-                "Wrong: Zone conversion needs FROM_TZ or AT TIME ZONE.",
-                "Wrong: Rounding is not part of interval addition."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: A YEAR TO MONTH interval carries years and months, while this DAY TO MINUTE literal carries days, hours, and minutes.",
+                "Correct: DAY TO MINUTE covers days, hours, and minutes, so SYSTIMESTAMP advances by two days, six hours, and thirty minutes.",
+                "Wrong: Converting a time zone requires a time-zone expression such as AT TIME ZONE or FROM_TZ, not adding this interval.",
+                "Wrong: Interval addition performs a duration shift; it does not round the result to the nearest half-hour boundary."
+              ]
             },
             {
-              "prompt": "EXTRACT(YEAR FROM SYSDATE) returns",
+              "prompt": "An analyst needs one numeric component from today's date for a dashboard filter. Which result is produced by running EXTRACT(YEAR FROM SYSDATE), and how does that differ from formatting the date as text or truncating it to a year boundary?",
               "options": [
-                "The full date as text",
-                "A timestamp with the year set",
-                "The first day of that year",
-                "The year as a number"
+                "The full calendar date converted to text",
+                "A timestamp with the year component set",
+                "The first day of the extracted year",
+                "The extracted year as a NUMBER"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "EXTRACT isolates one field of a datetime or interval; YEAR comes back as a NUMBER.",
+              "explanation": "EXTRACT(YEAR FROM SYSDATE) isolates only the year field from the current date. Oracle returns the extracted value as a NUMBER, not as text, a reconstructed timestamp, or January 1. The first option would require TO_CHAR, while the truncated-year date would come from TRUNC.",
               "optionReasons": [
-                "Wrong: Text conversion needs TO_CHAR, not EXTRACT.",
-                "Wrong: No timestamp is constructed; one field only returns.",
-                "Wrong: The truncated date comes from TRUNC(SYSDATE, 'YY').",
-                "Correct: The field extracts into a numeric value."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: EXTRACT returns a numeric field; converting SYSDATE to text requires TO_CHAR with a date format model.",
+                "Wrong: EXTRACT retrieves one field and does not construct or return a timestamp with a modified year component.",
+                "Wrong: TRUNC(SYSDATE, 'YY') returns the first day of the year, whereas EXTRACT returns only the year value.",
+                "Correct: EXTRACT isolates the YEAR field from SYSDATE and returns it as a NUMBER suitable for numeric use."
+              ]
             },
             {
-              "prompt": "Two sessions in different time zones call CURRENT_TIMESTAMP at the same instant. The results",
+              "prompt": "Two database sessions use different session time zones. They evaluate CURRENT_TIMESTAMP during the same instant. Which statement best describes the returned values, including their relationship to each other, their time-zone information, and their behavior for reporting?",
               "options": [
-                "Rank one above the other as later",
-                "Carry different zone offsets for the same moment",
-                "Match only when both sessions run in UTC",
-                "Error unless the zones are identical"
+                "Show that one session's result is later than the other's",
+                "Carry different regional offsets for the same moment",
+                "Match only when both sessions use UTC",
+                "Fail unless both session zones are identical"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "The instant is shared; each value is stamped with its own session zone, so the offsets differ and the wall-clock pieces differ.",
+              "explanation": "CURRENT_TIMESTAMP evaluates the current instant in each session's time zone. Thus, the two sessions return values representing the same moment but labeled with different regional offsets and wall-clock times. This does not create an earlier/later ordering, and matching results are not required when session zones differ.",
               "optionReasons": [
-                "Wrong: Point-in-time ordering never shifts between sessions.",
-                "Correct: Same instant, different zone stamps is exactly the design.",
-                "Wrong: Matching needs equal zones, not specifically UTC.",
-                "Wrong: Zone differences are tolerated per session."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: The two values denote the same instant, so session zone differences do not rank one result as later in time.",
+                "Correct: Each value represents the same instant and is labeled with its session's regional time-zone offset.",
+                "Wrong: The displayed values need not match, and UTC is not a requirement for representing a common instant.",
+                "Wrong: Sessions may use different time zones; CURRENT_TIMESTAMP supports that configuration without an error."
+              ]
             },
             {
-              "prompt": "NEW_TIME(date, from_zone, to_zone) exists for",
+              "prompt": "A legacy application stores a DATE and needs to display the same calendar moment in another named time zone. Which Oracle feature supports that conversion, and what value type does it operate on when the time zone is supplied by region name?",
               "options": [
-                "TIMESTAMP WITH TIME ZONE values natively",
-                "Refactoring intervals into days",
-                "The older DATE type, converting between named zones",
-                "Setting the session time zone"
+                "Handle TIMESTAMP WITH TIME ZONE values natively",
+                "Refactor interval values into separate day components",
+                "Convert the older DATE type between two named time zones",
+                "Set the session time zone for later statements"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "NEW_TIME predates the timestamp types and converts DATE values between zones; newer code uses AT TIME ZONE instead.",
+              "explanation": "NEW_TIME operates on Oracle DATE values and accepts source and destination named time zones. TIMESTAMP WITH TIME ZONE conversions use AT TIME ZONE or FROM_TZ instead, and NEW_TIME does not change session settings.",
               "optionReasons": [
-                "Wrong: Timestamp types convert through AT TIME ZONE or FROM_TZ.",
-                "Wrong: Interval math never reads a zone.",
-                "Correct: The DATE type is what NEW_TIME shifts.",
-                "Wrong: ALTER SESSION, not a function, sets the session zone."
-              ],
-              "source": "Oracle NLS Guide: Datetime Data Types and Time Zone Support"
+                "Wrong: For TIMESTAMP WITH TIME ZONE values, Oracle uses AT TIME ZONE or FROM_TZ rather than NEW_TIME.",
+                "Wrong: NEW_TIME converts a date between time zones and does not perform any calculation that refactors intervals into days.",
+                "Correct: NEW_TIME converts a DATE value between two named time zones by applying the source and destination zones.",
+                "Wrong: ALTER SESSION SET TIME ZONE changes the session time zone; it does not convert one stored DATE value."
+              ]
             }
           ],
           "source_key": "d16s1",
