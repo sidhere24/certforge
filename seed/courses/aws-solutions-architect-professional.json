@@ -27,26 +27,25 @@
           "content": "## What this is\nNetwork connectivity is the set of paths that lets workloads communicate across VPCs, AWS accounts, on-premises locations, and AWS Regions. In a complex organisation, the design must balance reachability, isolation, resilience, cost, and operational effort.\n\nThink of a road network. A direct road joins two places, a hub road lets many places reach one another, and a private service entrance serves one destination. AWS connectivity options play similar roles, but each has a different purpose and routing behaviour.\n\n## What you will be able to do\n- Choose VPC peering, AWS Transit Gateway, or AWS PrivateLink based on the required communication pattern\n- Design a hybrid connection with AWS Direct Connect and an AWS Site-to-Site VPN\n- Share connectivity across AWS accounts and organisation units\n- Use Amazon Route 53 Resolver and VPC endpoints for private name resolution and service access\n- Explain how routing, DNS, security groups, and resilience work together\n\n## The key ideas\n**Match the primitive to the requirement.** VPC peering creates a private, direct connection between two VPCs. Routing is not transitive: if A peers with B and B peers with C, A does not automatically reach C. It is simple for a small number of tightly related VPCs.\n\nAWS Transit Gateway is a regional routing hub. VPCs, AWS Direct Connect gateways, and other supported attachments connect to it. Transit Gateway route tables can control which attachments can communicate, allowing shared hubs without making every network segment mutually reachable. It is useful when many networks need a scalable, centrally managed design.\n\nAWS PrivateLink exposes a particular service privately instead of connecting whole networks. AWS PrivateLink interface endpoints and gateway endpoints support this pattern. Use it when a consumer needs access to a service, not broad network-to-network reachability.\n\n**Design the organisation boundary deliberately.** An AWS Transit Gateway can be shared with other AWS accounts through AWS Resource Access Manager (AWS RAM). Place the shared network resources in a network account and apply an AWS Organizations policy that restricts which accounts can attach to the shared infrastructure. This separates network administration from application account administration.\n\n**Plan hybrid resilience.** AWS Direct Connect provides a dedicated private connection to AWS. AWS Site-to-Site VPN provides an encrypted connection over the internet and can be used as a backup. A Direct Connect gateway associates the connection with one or more Transit Gateway attachments, or directly with a VPC in supported designs. For widespread VPC access, Transit Gateway plus Direct Connect gateway is a common hub-and-spoke pattern.\n\nDo not confuse connection redundancy with location redundancy. A link aggregation group (LAG) combines multiple physical connections at one Direct Connect location. It can improve capacity and resilience at that location, but it does not provide the independence of separate connections at different locations.\n\n**Resolve names privately.** Amazon Route 53 Resolver inbound endpoints let on-premises DNS query private hosted zones associated with the connected VPCs. Outbound endpoints forward selected queries from VPCs to on-premises or other DNS servers. Use private hosted zones for internal names and rules to control forwarding. A CNAME record aliases one name to another; an SRV record identifies a service, protocol, and port.\n\n**Use the correct endpoint type.** Gateway endpoints for Amazon S3 and Amazon DynamoDB use route tables and add no hourly or per-gigabyte charge. Interface endpoints use elastic network interfaces in an AWS Availability Zone and support security groups. Each subnet that uses an interface endpoint needs a route to its endpoint prefix. PrivateLink combines private service access with interface endpoint technology.\n\n**Control access and recovery separately.** Security groups filter traffic at interfaces. Least privilege means granting only the access required. Recovery objectives also drive design: recovery time objective (RTO) is the maximum acceptable outage duration, while recovery point objective (RPO) is the maximum acceptable data-loss interval. A highly available connection does not by itself guarantee the application meets its RTO or RPO.\n\n## Key terms\n- **DNS (Domain Name System)** - A naming system that translates human-readable domain names, such as `example.com`, into IP addresses that computers use to connect over a network.\n- **CNAME (Canonical Name)** - A DNS record that aliases one hostname to another hostname rather than storing an IP address directly.\n- **SRV record** - A DNS record that specifies the target host, port, priority, and weight for a particular service, helping clients locate available servers.\n- **RTO (Recovery Time Objective)** - The maximum acceptable time a workload may be unavailable after a disruption, and therefore the target time for restoring service.\n- **RPO (Recovery Point Objective)** - The maximum acceptable amount of data loss, measured in time, when recovering from a disruption.\n- **Availability zone** - An isolated, physically separate data center location within an AWS Region, designed to provide continuous operation if one location fails.\n## In practice\nConsider twelve VPCs in three AWS accounts that must reach an on-premises data centre.\n\n1. In the **AWS Organizations** console, create an organization unit named **Network Shared Services** and place the three accounts in it, or arrange accounts under a suitable shared-services unit.\n2. In the **network account**, open **AWS Transit Gateway** and create a Transit Gateway. Attach the twelve VPCs from their own accounts. Enable **AWS RAM sharing**, then accept the attachment invitations in each consumer account.\n3. In the **AWS RAM** console, share the Transit Gateway with the permitted accounts. Use an AWS Organizations policy to restrict sharing to the intended organization units.\n4. Create a **Transit Gateway route table**. Put the on-premises attachment in a shared route table and place each VPC attachment in the table that should reach it. Keep unrelated VPC attachments in separate route tables when they must not communicate.\n5. In the **AWS Direct Connect** console, create a **Direct Connect gateway**. Associate it with the Transit Gateway. In a supported owned or hosted connection configuration, attach the Direct Connect connection to the gateway.\n6. At the on-premises router, route the required private prefixes toward Direct Connect. For backup, create an **AWS Site-to-Site VPN** connection and add a VPN connection to the Transit Gateway. Ensure the failover policy and routes are tested.\n7. In **Route 53 Resolver**, create an **outbound endpoint** in each VPC that needs on-premises DNS. Create a forwarding rule for the on-premises domain, such as `corp.example.com`, and associate it with the outbound endpoint.\n8. Create **inbound endpoints** in the VPCs where the data centre must resolve private AWS names. Associate the relevant private hosted zones with those endpoints.\n9. For a shared S3 bucket, create an **Amazon S3 gateway endpoint** in the network account, share it through AWS RAM, and add the endpoint prefix to the route table of every subnet that uses it. For a private service requiring an interface endpoint, create the endpoint in each required Availability Zone and subnet, then add its prefix to that subnet's route table.\n\n## Common mistakes\n- **Using VPC peering for a large many-to-many network.** Peering does not provide transitive routing, and every additional peer connection increases administration.\n- **Using PrivateLink to connect two complete networks.** PrivateLink provides access to a service; it is not a general replacement for Transit Gateway routing.\n- **Treating a LAG at one location as location-independent redundancy.** A LAG shares one physical location's failure domain, unlike connections installed at separate locations.\n- **Reversing Route 53 Resolver endpoint roles.** Inbound endpoints serve incoming on-premises queries; outbound endpoints forward queries out from VPCs.\n- **Choosing an interface endpoint when a gateway endpoint applies.** S3 and DynamoDB gateway endpoints have a different pricing model and route-table operation.\n- **Creating an interface endpoint without subnet routes.** Traffic in a subnet needs a route to the endpoint prefix to reach the interface endpoint.\n\n## Where to read more\n- AWS Documentation, \"AWS Transit Gateway\"\n- AWS Documentation, \"AWS Resource Access Manager (AWS RAM)\"\n- AWS Documentation, \"AWS Direct Connect\"\n- AWS Documentation, \"Resolving DNS queries between your VPCs and on-premises network\"\n- AWS Documentation, \"Gateway endpoints for Amazon S3\"\n- AWS Documentation, \"Interface VPC endpoints\"\n- AWS Documentation, \"Creating a VPC endpoint\"\n- AWS Documentation, \"AWS Site-to-Site VPN\"",
           "questions": [
             {
-              "prompt": "A network of 30 VPCs must all communicate with each other. Which approach avoids configuring a peering connection for every pair?",
+              "prompt": "A network architect must connect 30 VPCs so every VPC can reach the others, without maintaining a peering connection for each pair. Which service should anchor the design?",
               "options": [
-                "AWS Transit Gateway",
+                "AWS Transit Gateway hub",
                 "Amazon Route 53 Resolver",
-                "AWS Direct Connect Gateway",
+                "AWS Direct Connect gateway",
                 "VPC endpoint services"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Transit Gateway is a regional hub: attach each VPC once and transitive routing handles every pair, replacing the n-squared peering mesh.",
+              "explanation": "AWS Transit Gateway acts as a regional routing hub. Attaching each VPC once enables transitive routing between attachments, avoiding the connection management required by a full peering mesh.",
               "optionReasons": [
-                "Correct: the hub provides transitive routing across all attachments.",
-                "Wrong: the Resolver handles DNS, not private IP connectivity.",
-                "Wrong: a DX Gateway connects Direct Connect to VPCs, not VPCs to each other.",
-                "Wrong: endpoint services expose single services, not whole networks."
-              ],
-              "source": "AWS docs - AWS Transit Gateway"
+                "Correct: AWS Transit Gateway provides transitive routing among all attached VPCs.",
+                "Wrong: Amazon Route 53 Resolver supports DNS resolution rather than private network routing.",
+                "Wrong: AWS Direct Connect gateway links Direct Connect connections to selected VPCs.",
+                "Wrong: VPC endpoint services provide access to specific services, not VPC-to-VPC connectivity."
+              ]
             },
             {
-              "prompt": "Which service provides dedicated private network connectivity between an on-premises data center and AWS?",
+              "prompt": "A healthcare company must establish private connectivity between its on-premises data center and AWS for predictable network access. Which AWS service provides a dedicated physical connection to AWS?",
               "options": [
                 "AWS Direct Connect",
                 "AWS Site-to-Site VPN",
@@ -55,55 +54,52 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Direct Connect is a dedicated physical connection through a DX location; the other options traverse the internet or edge networks.",
+              "explanation": "AWS Direct Connect provides a dedicated private connection through an AWS Direct Connect location. A Site-to-Site VPN uses encrypted tunnels over the internet, while the other services support edge delivery.",
               "optionReasons": [
-                "Correct: Direct Connect is the dedicated private link to AWS.",
-                "Wrong: Site-to-Site VPN tunnels are encrypted but ride the internet.",
-                "Wrong: Global Accelerator accelerates traffic over the AWS backbone, providing no dedicated link.",
-                "Wrong: CloudFront is a content delivery network, not a data center link."
-              ],
-              "source": "AWS docs - AWS Direct Connect"
+                "Correct: AWS Direct Connect provides a dedicated private physical connection to AWS.",
+                "Wrong: AWS Site-to-Site VPN uses encrypted connectivity over the public internet.",
+                "Wrong: AWS Global Accelerator improves traffic routing over the AWS global network.",
+                "Wrong: Amazon CloudFront distributes content through a content delivery network."
+              ]
             },
             {
-              "prompt": "Two VPCs are being peered, but their CIDR ranges overlap. What is the outcome?",
+              "prompt": "A network engineer is creating a VPC peering connection for two application networks. The planned IPv4 CIDR ranges overlap, and the engineer expects asymmetric or partial routing. What will AWS do?",
               "options": [
-                "The peering request is rejected outright",
-                "DNS resolution stops between the paired VPCs",
-                "Only IPv6 routes are affected",
-                "Routing works in one direction only"
+                "Reject the peering request",
+                "Stop DNS resolution",
+                "Affect only IPv6 routes",
+                "Allow one-way routing"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "VPC peering requires non-overlapping CIDR blocks; the console and API reject the connection outright when ranges intersect.",
+              "explanation": "AWS VPC peering requires the connected VPCs to have non-overlapping CIDR blocks. When the ranges overlap, the peering request is rejected before DNS or routing behavior becomes relevant.",
               "optionReasons": [
-                "Correct: overlapping CIDRs are rejected at peering creation.",
-                "Wrong: DNS is unaffected; the failure happens before any routing exists.",
-                "Wrong: overlap in IPv4 blocks the peering entirely, not just IPv6.",
-                "Wrong: one-directional routing is not a peering behavior."
-              ],
-              "source": "AWS docs - VPC peering limitations"
+                "Correct: AWS rejects a VPC peering request when the specified CIDR blocks overlap.",
+                "Wrong: DNS resolution does not stop because the peering connection is not established.",
+                "Wrong: Overlapping IPv4 CIDR blocks prevent creation regardless of IPv6 routing behavior.",
+                "Wrong: AWS does not permit a peering connection with one-directional routing as a workaround."
+              ]
             },
             {
-              "prompt": "On-premises servers must resolve DNS names of private hosted zones in a VPC. What is configured?",
+              "prompt": "A systems administrator must let on-premises servers resolve records in private hosted zones associated with a VPC. The administrator also wants to avoid exposing those records publicly. What should be configured?",
               "options": [
                 "An inbound Resolver endpoint",
-                "A Route 53 public hosted zone",
+                "A Route 53 public zone",
                 "An outbound Resolver endpoint",
-                "VPC peering with DNS support"
+                "A VPC peering connection"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Inbound Resolver endpoints receive queries from on-premises networks, letting them resolve names served by VPC-associated private hosted zones.",
+              "explanation": "An inbound Route 53 Resolver endpoint accepts DNS queries from on-premises networks and forwards them to the Resolver. It supports resolving names in private hosted zones associated with the VPC.",
               "optionReasons": [
-                "Correct: inbound endpoints accept queries arriving from on-premises.",
-                "Wrong: public zones are resolvable from the internet, not the goal here.",
-                "Wrong: outbound endpoints carry VPC-originated queries outward, the reverse direction.",
-                "Wrong: peering DNS covers VPC-to-VPC queries, not data center to VPC."
-              ],
-              "source": "AWS docs - Route 53 Resolver endpoints"
+                "Correct: An inbound Resolver endpoint receives DNS queries arriving from on-premises networks.",
+                "Wrong: A Route 53 public hosted zone publishes records for public DNS resolution.",
+                "Wrong: An outbound Resolver endpoint sends queries from VPC networks toward external DNS services.",
+                "Wrong: A VPC peering connection can support DNS between VPCs but does not serve on-premises clients."
+              ]
             },
             {
-              "prompt": "An application in a private subnet must call DynamoDB without traversing the internet. Which endpoint type is most cost-effective?",
+              "prompt": "An application in a private subnet must access DynamoDB while remaining off the public internet. The architect wants the lower-cost AWS endpoint option for this supported service. What should be added?",
               "options": [
                 "A gateway endpoint",
                 "A NAT gateway route",
@@ -112,90 +108,85 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Gateway endpoints for S3 and DynamoDB add a route-table entry at no hourly charge; interface endpoints bill per AZ-hour and data processed.",
+              "explanation": "A gateway endpoint for DynamoDB adds a route-table destination without hourly endpoint charges. An interface endpoint can also provide private access, but it adds hourly charges per Availability Zone and data processing costs.",
               "optionReasons": [
-                "Correct: gateway endpoints carry no hourly endpoint charges.",
-                "Wrong: a NAT gateway egresses to the public service endpoint and adds data processing charges.",
-                "Wrong: interface endpoints work but add per-AZ hourly cost.",
-                "Wrong: PrivateLink is the interface-endpoint model for third-party services, not cheaper for DynamoDB."
-              ],
-              "source": "AWS docs - VPC endpoint types"
+                "Correct: A gateway endpoint provides private DynamoDB access without hourly endpoint charges.",
+                "Wrong: A NAT gateway route sends traffic through a public service endpoint and incurs charges.",
+                "Wrong: An interface endpoint supports DynamoDB access but adds per-AZ hourly and data costs.",
+                "Wrong: A PrivateLink service is a customer-provided service pattern, not the DynamoDB endpoint choice."
+              ]
             },
             {
-              "prompt": "A hub-and-spoke network must connect 12 VPCs across 3 accounts to on-premises via Direct Connect. Which design?",
+              "prompt": "An enterprise must connect 12 VPCs in three AWS accounts to its on-premises network through Direct Connect. A security review requires one centrally managed routing hub and a single hybrid entry point.",
               "options": [
-                "Direct Connect hosted connection per account",
-                "Transit Gateway peering attachments per region",
-                "Full mesh VPC peering with a VPN per pair",
-                "Transit Gateway with a DX Gateway attachment"
+                "A Direct Connect hosted connection in each account",
+                "Transit Gateway peering attachments across Regions",
+                "A full mesh of VPC peering links with a VPN per pair",
+                "A Transit Gateway with a DX Gateway attachment"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "One Transit Gateway routes transitively between all VPC attachments, and the DX Gateway attachment brings the single Direct Connect into that hub.",
+              "explanation": "Transit Gateway provides transitive routing among VPC attachments across accounts, while a DX Gateway attachment connects the Direct Connect virtual interface to that hub. Regional peerings do not satisfy this multi-VPC hybrid requirement.",
               "optionReasons": [
-                "Wrong: hosted connections per account provide no inter-VPC routing at all.",
-                "Wrong: regional TGW peerings address multi-Region, not this hybrid requirement.",
-                "Wrong: a full mesh with per-pair VPNs multiplies cost and operational load.",
-                "Correct: TGW plus DX Gateway is the standard multi-VPC hybrid hub."
-              ],
-              "source": "AWS docs - Transit Gateway with Direct Connect Gateway"
+                "Wrong: A hosted connection per account provides AWS access but no shared routing hub or inter-VPC transit.",
+                "Wrong: Transit Gateway peering adds cross-Region links; it does not replace the required hub and Direct Connect attachment.",
+                "Wrong: Full mesh peering plus a VPN for every pair scales poorly and creates unnecessary routing and cost.",
+                "Correct: A Transit Gateway with a DX Gateway attachment supports central transit routing and the Direct Connect path."
+              ]
             },
             {
-              "prompt": "Users worldwide need the lowest latency to an application, with static IP addresses for allowlisting. Which service?",
+              "prompt": "A global SaaS application must serve users across continents with low latency and provide stable IP addresses that enterprise customers can add to outbound allowlists. The team wants health-aware routing over AWS's global network.",
               "options": [
-                "Route 53 latency-based routing",
-                "AWS Global Accelerator",
-                "Elastic Load Balancing cross-Region",
-                "CloudFront with multiple origins"
+                "Route 53 latency-based DNS routing",
+                "AWS Global Accelerator traffic routing",
+                "Elastic Load Balancing across AWS Regions",
+                "CloudFront with multiple application origins"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Global Accelerator routes users over the AWS backbone to the nearest healthy endpoints and presents a fixed pair of anycast IPs suitable for allowlists.",
+              "explanation": "Global Accelerator provides a fixed pair of anycast IP addresses and routes traffic over the AWS global network to healthy regional endpoints. Route 53 uses DNS records that clients may cache, while load balancers and CloudFront do not provide the required static IP contract.",
               "optionReasons": [
-                "Wrong: latency-based routing returns DNS answers that clients cache, and exposes no static IPs.",
-                "Correct: Global Accelerator provides static anycast IPs and backbone routing.",
-                "Wrong: cross-Region load balancing lacks the static IP contract for allowlisting.",
-                "Wrong: CloudFront serves cached content from edge locations, not arbitrary application endpoints."
-              ],
-              "source": "AWS docs - AWS Global Accelerator"
+                "Wrong: Route 53 can select by latency, but its DNS answers can be cached and it does not expose static anycast IPs.",
+                "Correct: AWS Global Accelerator provides static anycast IPs and health-aware routing over the AWS global network.",
+                "Wrong: Cross-Region load balancing can distribute traffic, but it does not provide the required fixed anycast IP addresses.",
+                "Wrong: CloudFront focuses on cached content delivery; it is not a dynamic global accelerator for arbitrary application endpoints."
+              ]
             },
             {
-              "prompt": "A SaaS provider must expose one private application to customers in other AWS accounts without VPC peering. Which?",
+              "prompt": "A SaaS provider in one AWS account needs customers in other accounts to reach one private application without accepting network-level adjacency or establishing VPC peering. The provider must control and publish the service endpoint.",
               "options": [
-                "VPC peering with route tables",
-                "A shared transit gateway",
-                "AWS PrivateLink",
-                "An interface endpoint in the provider VPC"
+                "VPC peering connections with route tables",
+                "A shared AWS Transit Gateway",
+                "AWS PrivateLink endpoint service",
+                "Consumer-side interface VPC endpoints"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "PrivateLink exposes a single service through an endpoint service; consumers create interface endpoints in their own VPCs with no network-level adjacency.",
+              "explanation": "AWS PrivateLink lets the provider publish an endpoint service and lets consumers create interface endpoints in their own VPCs. It provides private service access across accounts without network-level adjacency or VPC peering.",
               "optionReasons": [
-                "Wrong: the requirement explicitly rules out peering, and peering exposes whole networks.",
-                "Wrong: a shared transit gateway routes networks, leaking more than one service.",
-                "Correct: PrivateLink is the cross-account private service exposure pattern.",
-                "Wrong: the consumer side creates the endpoint; the provider publishes an endpoint service."
-              ],
-              "source": "AWS docs - AWS PrivateLink"
+                "Wrong: VPC peering is excluded by the requirement and would expose network-level adjacency rather than a single application.",
+                "Wrong: A shared Transit Gateway connects networks, while this design requires provider-managed, single-service exposure.",
+                "Correct: AWS PrivateLink lets the provider publish an endpoint service that consumers access privately across accounts.",
+                "Wrong: Consumers create interface endpoints; the provider must create the endpoint service and attach its application."
+              ]
             },
             {
-              "prompt": "An interface endpoint works from us-east-1a, but instances in us-east-1b time out calling it. What is the likely cause?",
+              "prompt": "After deploying an interface VPC endpoint, instances in one Availability Zone can call it successfully, while instances in another Availability Zone consistently time out. The endpoint is healthy, and the service provider has not rejected requests.",
               "options": [
-                "The client security group denies egress 443",
-                "The endpoint service rejected cross-AZ calls",
-                "Missing route to the endpoint in 1b",
-                "NAT gateway routes endpoint traffic instead"
+                "Egress on TCP port 443 blocked by the client SG",
+                "The endpoint service rejected calls from another AZ",
+                "A missing route in 1b to the endpoint ENIs",
+                "NAT gateway sends endpoint-bound traffic elsewhere"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Every subnet calling an interface endpoint needs its own route to the endpoint prefix list; a missing route in 1b reproduces exactly this AZ-specific failure.",
+              "explanation": "Interface endpoint traffic follows the route tables of the calling subnets. If the route to the endpoint prefix list is absent in one Availability Zone, instances there time out even though the endpoint works elsewhere.",
               "optionReasons": [
-                "Wrong: an egress denial would fail uniformly regardless of AZ.",
-                "Wrong: the endpoint service does not evaluate caller AZs.",
-                "Correct: each calling subnet requires a route to the endpoint ENIs.",
-                "Wrong: NAT would still reach the interface endpoint; it changes cost, not reachability."
-              ],
-              "source": "AWS docs - Interface endpoint routing"
+                "Wrong: An egress denial on port 443 would affect clients in both Availability Zones, not only the failing AZ.",
+                "Wrong: Endpoint service acceptance is account- and service-specific; it does not normally reject callers by Availability Zone.",
+                "Correct: Each calling subnet needs a route to the interface endpoint ENIs; a missing route in 1b explains the failure.",
+                "Wrong: A NAT gateway can provide egress for endpoint-bound traffic; it does not explain an AZ-specific missing route."
+              ]
             },
             {
               "prompt": "Maximum resiliency for a Direct Connect deployment requires which topology?",
@@ -217,118 +208,112 @@
               "source": "AWS docs - Direct Connect resiliency recommendations"
             },
             {
-              "prompt": "One Transit Gateway serves prod and dev VPCs; prod traffic must never reach dev. What enforces the isolation?",
+              "prompt": "An architecture team connects production and development VPCs to one Transit Gateway. The application owner requires blocked development access without separating the VPCs. Which design most directly enforces that boundary?",
               "options": [
-                "Separate subnets for prod and dev",
-                "Non-overlapping prod and dev CIDR ranges",
-                "Separate TGW route tables per environment",
-                "Security groups applied on TGW attachments"
+                "Place production and development resources in separate subnets",
+                "Assign non-overlapping CIDR ranges to the two environments",
+                "Use separate Transit Gateway route tables for each environment",
+                "Apply security groups to the Transit Gateway attachments"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Route-table associations and propagations on the gateway decide which attachments can see which routes; one route table per environment keeps prod and dev disjoint.",
+              "explanation": "Transit Gateway route-table associations and propagations control which attachments can exchange routes. Separate route tables for production and development keep their route propagation independent, enforcing the required isolation.",
               "optionReasons": [
-                "Wrong: subnets segment within a VPC and do not control gateway routing.",
-                "Wrong: distinct CIDRs do not stop routing; routes decide reachability.",
-                "Correct: separate route tables on the gateway keep the environments disjoint.",
-                "Wrong: attachment security groups filter flows within an allowed route path, not between route tables."
-              ],
-              "source": "AWS docs - Transit Gateway route tables"
+                "Wrong: Subnets segment resources within a VPC but do not control Transit Gateway routing.",
+                "Wrong: Non-overlapping CIDR ranges support address planning but do not block inter-VPC routing.",
+                "Correct: Separate Transit Gateway route tables keep production and development routes isolated.",
+                "Wrong: Security groups on attachments filter permitted flows but do not define route-table reachability."
+              ]
             },
             {
-              "prompt": "Two VPCs have overlapping CIDRs that cannot be renumbered; each must consume a service in a third VPC. What works?",
+              "prompt": "Two application VPCs have overlapping CIDR ranges, and renumbering is outside the team's control. Each must privately access a service hosted in a third VPC. Which approach supports this requirement?",
               "options": [
-                "Interface endpoints to an endpoint service",
-                "VPC peering after subnet renumbering",
-                "Site-to-Site VPN between the VPCs",
-                "A transit gateway with isolated route tables"
+                "Interface endpoints for an endpoint service",
+                "VPC peering after renumbering the application VPCs",
+                "A Site-to-Site VPN between the overlapping VPCs",
+                "A Transit Gateway using isolated route tables"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Transit Gateway routing cannot reconcile overlapping CIDR attachments either; PrivateLink-style endpoint services reach the service by DNS name with no address overlap involved.",
+              "explanation": "An interface endpoint lets a client reach an endpoint service without relying on routes between the overlapping CIDR ranges. Transit Gateway and VPN alternatives still require compatible routed address space for direct VPC-to-VPC communication.",
               "optionReasons": [
-                "Correct: endpoint services carry no overlapping-CIDR routing requirement.",
-                "Wrong: the scenario forbids renumbering.",
-                "Wrong: a VPN still creates routed paths between overlapping address spaces.",
-                "Wrong: a transit gateway rejects or misroutes attachments with intersecting CIDRs."
-              ],
-              "source": "AWS docs - Overlapping CIDR guidance for VPC connectivity"
+                "Correct: Interface endpoints access an endpoint service without requiring the client and service CIDRs to overlap.",
+                "Wrong: VPC peering still needs compatible address ranges, while renumbering is excluded by the scenario.",
+                "Wrong: A Site-to-Site VPN creates a routed path that remains problematic with overlapping VPC address space.",
+                "Wrong: Transit Gateway route tables do not resolve overlapping prefixes between attached VPCs."
+              ]
             },
             {
-              "prompt": "Direct Connect is primary with a VPN backup, but during a DX outage apps kept timing out for minutes. What most likely?",
+              "prompt": "A hybrid network uses Direct Connect as its primary path and a VPN for backup. During a Direct Connect outage, application traffic continued using the failed path for several minutes. What most likely explains the delay?",
               "options": [
-                "The VPN used a mismatched pre-shared key",
-                "Security groups denied VPN traffic",
-                "The DX Gateway route table missed a prefix",
-                "The BGP hold timer kept stale routes"
+                "The VPN was configured with an incorrect pre-shared key",
+                "Security group rules blocked traffic arriving through the VPN",
+                "The Direct Connect Gateway route table omitted a prefix",
+                "The BGP hold timer retained stale routes after the outage"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Traffic follows BGP's view: when DX fails, its routes persist until the hold timer expires and withdrawals propagate, delaying failover to the VPN path.",
+              "explanation": "BGP routes remain installed until the relevant session expires and route withdrawals propagate. If the hold timer and failover behavior are not tuned, traffic may continue toward Direct Connect during the transition to the VPN backup.",
               "optionReasons": [
-                "Wrong: mismatched keys prevent the tunnel from establishing at all.",
-                "Wrong: security-group denial would fail from the start, not only during outages.",
-                "Wrong: a missing DX Gateway prefix fails specific destinations continuously.",
-                "Correct: stale BGP routes survive until hold-timer expiry, delaying failover."
-              ],
-              "source": "AWS docs - Direct Connect BGP failover behavior"
+                "Wrong: An incorrect pre-shared key would prevent the VPN session from forming rather than delay failover.",
+                "Wrong: Security group rules denying VPN traffic would affect normal operation, not only the outage period.",
+                "Wrong: An omitted prefix would cause selective reachability loss rather than delayed path failover.",
+                "Correct: The BGP hold timer can retain stale routes, postponing traffic transfer to the VPN backup path."
+              ]
             },
             {
-              "prompt": "VPCs in 4 Regions must share one service VPC and reach on-premises. Which multi-Region design?",
+              "prompt": "An enterprise operates application VPCs across four AWS Regions and must connect them to a shared services VPC and an on-premises network. Which architecture provides a supported multi-Region transit design?",
               "options": [
-                "TGWs joined by peering attachments",
-                "A single global transit gateway instance",
-                "Full mesh VPC peerings across every region",
-                "One Direct Connect Gateway per VPC"
+                "Regional Transit Gateways connected with peering attachments",
+                "One global Transit Gateway instance for all Regions",
+                "A full mesh of VPC peering connections across all Regions",
+                "One Direct Connect Gateway attached to each application VPC"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Transit Gateways are Regional; peering attachments stitch regional hubs into one fabric while each attachment stays inside its Region's blast radius.",
+              "explanation": "Transit Gateway is a Regional service. Peering attachments can connect Transit Gateways in different Regions, creating a multi-Region hub that supports shared services and can connect toward on-premises networks.",
               "optionReasons": [
-                "Correct: regional gateways plus TGW peering is the multi-Region hub pattern.",
-                "Wrong: no global transit gateway exists; the service is Regional by design.",
-                "Wrong: a full mesh across Regions scales poorly and still lacks a hub policy point.",
-                "Wrong: DX Gateways attach Direct Connect to VPCs, providing no inter-Region fabric."
-              ],
-              "source": "AWS docs - Transit Gateway peering attachments"
+                "Correct: A full mesh of VPC peerings is less scalable and does not provide the intended regional transit hubs.",
+                "Wrong: Transit Gateway is Regional, and AWS provides no single global Transit Gateway instance.",
+                "Wrong: Regional Transit Gateways with peering attachments form a supported multi-Region transit fabric.",
+                "Wrong: Direct Connect Gateways support private connectivity but do not create the inter-Region transit fabric."
+              ]
             },
             {
-              "prompt": "Which factor most directly determines the AWS Region for a latency-sensitive hybrid workload?",
+              "prompt": "A workload repeatedly exchanges data with a fixed on-premises location and must respond with low latency. During Region selection, which factor most directly determines the best AWS Region for this hybrid workload?",
               "options": [
-                "Availability of the required service in the Region",
-                "Per-Region instance pricing differences",
-                "Network latency to the on-premises location",
-                "The number of Availability Zones available"
+                "Availability of every required service in the candidate Region",
+                "Differences in instance pricing between candidate Regions",
+                "Network latency between the Region and the on-premises site",
+                "The number of Availability Zones offered in the Region"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "When the workload exchanges traffic with a fixed physical site, RTT to that site dominates user latency; the other factors matter only after that filter passes.",
+              "explanation": "For a fixed on-premises destination, network round-trip time directly affects application responsiveness. Service availability is an eligibility check, while pricing and Availability Zone count influence cost and resilience rather than path latency.",
               "optionReasons": [
-                "Wrong: service availability is a prerequisite filter, not the latency driver.",
-                "Wrong: pricing shapes cost optimization, not latency.",
-                "Correct: fixed-site RTT is the primary latency constraint for hybrid designs.",
-                "Wrong: AZ count affects fault tolerance inside a Region, not distance to users."
-              ],
-              "source": "AWS docs - Regions and Availability Zones"
+                "Wrong: Service availability determines whether a Region qualifies, but it does not directly measure workload latency.",
+                "Wrong: Regional pricing affects cost optimization but does not determine communication delay for the workload.",
+                "Correct: Network latency to the fixed on-premises site is the direct factor for a latency-sensitive design.",
+                "Wrong: Availability Zone count affects resilience within a Region but does not measure distance to the site."
+              ]
             },
             {
-              "prompt": "What does a VPC Flow Log record for troubleshooting traffic flows?",
+              "prompt": "An infrastructure engineer is troubleshooting why traffic between two VPC-connected workloads is being rejected. Which VPC Flow Log field set provides the relevant evidence, and what information does the log record?",
               "options": [
-                "IP traffic metadata",
-                "Application layer logs",
-                "DNS query histories",
-                "Packet payload contents"
+                "IP traffic metadata for flows",
+                "Application-layer log entries",
+                "DNS query history records",
+                "Packet payload content in flow records"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Flow Logs capture metadata - addresses, ports, protocol, action - without payloads, giving evidence of acceptance or rejection at each interface.",
+              "explanation": "VPC Flow Logs capture IP traffic metadata, including addresses, ports, protocol, and accept or reject actions, making them useful for network troubleshooting. Application logs are not a substitute: they come from workloads and do not show network-level handling.",
               "optionReasons": [
-                "Correct: flow logs are metadata records of accepted and rejected flows.",
-                "Wrong: application logs come from the workload itself, not VPC infrastructure.",
-                "Wrong: DNS histories come from Resolver query logging, a separate feature.",
-                "Wrong: payloads are never captured; that would exceed the service's scope."
-              ],
-              "source": "AWS docs - VPC Flow Logs"
+                "Correct: VPC Flow Logs record IP traffic metadata, including addresses, ports, protocol, and accept or reject action.",
+                "Wrong: Application-layer logs come from the application or supporting services, rather than VPC traffic metadata.",
+                "Wrong: DNS query histories require Resolver query logging or a comparable DNS-specific log, not VPC Flow Logs.",
+                "Wrong: VPC Flow Logs do not capture packet payloads; they record metadata about network flows and actions."
+              ]
             }
           ],
           "source_key": "d1s1",
@@ -453,45 +438,43 @@
               "source": "AWS docs - Permissions boundaries"
             },
             {
-              "prompt": "Which service continuously detects threats by analyzing VPC Flow Logs, CloudTrail events, and DNS logs?",
+              "prompt": "An enterprise security team must continuously detect suspicious activity across its AWS environment. The team wants a managed service that evaluates VPC Flow Logs, CloudTrail events, and DNS logs and produces actionable findings without deploying agents. Which AWS service should it use?",
               "options": [
-                "AWS Security Hub",
-                "Amazon Inspector",
-                "Amazon GuardDuty",
-                "AWS CloudTrail"
+                "AWS Security Hub for consolidated security alerts",
+                "Amazon Inspector for workload vulnerability scanning",
+                "Amazon GuardDuty for managed threat detection",
+                "AWS CloudTrail for recording API activity"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "GuardDuty is the managed threat-detection service that ingests those log sources and raises findings without agents or infrastructure.",
+              "explanation": "Amazon GuardDuty is the managed threat-detection service that analyzes these log sources and raises findings for malicious or unauthorized behavior. AWS Security Hub aggregates security findings but does not perform this raw-log threat analysis, while Inspector focuses on workload vulnerabilities.",
               "optionReasons": [
-                "Wrong: Security Hub aggregates findings from other services rather than analyzing raw logs itself.",
-                "Wrong: Inspector scans workloads for software vulnerabilities and network exposure.",
-                "Correct: GuardDuty analyzes flow, CloudTrail, and DNS data for threats.",
-                "Wrong: CloudTrail records API events; it performs no threat analysis."
-              ],
-              "source": "AWS docs - Amazon GuardDuty"
+                "Wrong: AWS Security Hub aggregates findings from integrated services rather than analyzing the listed logs for threats.",
+                "Wrong: Amazon Inspector scans workloads for package vulnerabilities and network exposure rather than analyzing account activity logs.",
+                "Correct: Amazon GuardDuty analyzes flow, CloudTrail, and DNS data to identify threats and produce managed findings.",
+                "Wrong: AWS CloudTrail records API activity for investigation and auditing; it does not generate threat detections."
+              ]
             },
             {
-              "prompt": "An S3 bucket must be reachable only from a specific VPC through its endpoint. Which condition?",
+              "prompt": "A company stores sensitive objects in Amazon S3 and requires access to travel through one approved S3 VPC endpoint. Requests through other network paths must not qualify, even when they originate from the same VPC. Which bucket policy condition should the architect specify?",
               "options": [
-                "An endpoint policy allowing all S3 actions",
-                "A security group on the S3 gateway endpoint",
-                "A bucket policy limited with aws:sourceIp",
-                "A bucket policy using aws:sourceVpce"
+                "An endpoint policy permitting all S3 actions",
+                "A security group attached to the S3 gateway endpoint",
+                "A bucket policy using aws:sourceIp CIDR restriction",
+                "A bucket policy using aws:sourceVpce restriction"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "The aws:sourceVpce condition key ties access to the specific VPC endpoint ID, so requests entering through any other path, including NAT egress, are refused.",
+              "explanation": "The aws:sourceVpce condition restricts qualifying requests to the specified S3 VPC endpoint. An aws:sourceIp condition can also match traffic arriving by other routes, while an endpoint policy governs calls through the endpoint rather than enforcing endpoint-only bucket access.",
               "optionReasons": [
-                "Wrong: endpoint policies filter which endpoint calls are permitted; they do not restrict the bucket to a VPC.",
-                "Wrong: gateway endpoints have no ENIs and therefore no security groups.",
-                "Wrong: a CIDR condition can also be satisfied from inside the network outside the intended endpoint path.",
-                "Correct: sourceVpce binds the request to the named VPC endpoint."
-              ],
-              "source": "AWS docs - Bucket policy examples for VPC endpoints"
+                "Wrong: An endpoint policy controls use of the endpoint but does not enforce endpoint-only access to the bucket.",
+                "Wrong: S3 gateway endpoints are not attached to security groups, so no security group can be associated with the endpoint.",
+                "Wrong: aws:sourceIp can match requests reaching S3 through other paths, not only the approved VPC endpoint.",
+                "Correct: aws:sourceVpce matches requests made through the specified VPC endpoint, enforcing the required access path."
+              ]
             },
             {
-              "prompt": "Data must be encrypted with a key the company controls, rotated yearly, with per-key usage logging. Which design?",
+              "prompt": "A regulated team must encrypt application data with a key it governs, enable annual key rotation, and retain usage records for each key. The architect must select a design that supports a company-defined key policy and CloudTrail auditability. Which option meets these requirements?",
               "options": [
                 "S3 server-side encryption with AWS managed keys",
                 "AWS managed KMS key with automatic rotation",
@@ -500,147 +483,139 @@
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A customer managed key provides a key policy the company writes, optional annual rotation, and CloudTrail records of every cryptographic operation on that key.",
+              "explanation": "A customer managed KMS key lets the company define the key policy, configure annual rotation, and use CloudTrail to audit KMS API activity for that key. AWS managed keys are controlled by AWS, while a passphrase in Parameter Store does not provide a governed KMS key or per-key audit trail.",
               "optionReasons": [
-                "Wrong: SSE-S3 hands key control entirely to AWS with no per-key permission model.",
-                "Wrong: AWS managed keys are AWS-controlled; the company cannot write the key policy.",
-                "Wrong: a passphrase stored in a parameter is a secret, not a governed key with usage logging.",
-                "Correct: the customer managed key is company-controlled with its own policy and audit trail."
-              ],
-              "source": "AWS docs - Customer managed keys"
+                "Wrong: S3 SSE with an AWS managed key lacks the required customer-defined policy and per-key control.",
+                "Wrong: An AWS managed KMS key is controlled by AWS, so the company cannot define its key policy or manage rotation as required.",
+                "Wrong: A passphrase in Parameter Store is a stored secret, not a customer-governed KMS key with rotation and usage auditing.",
+                "Correct: A customer managed KMS key supports a company-defined policy, annual rotation, and CloudTrail KMS usage records."
+              ]
             },
             {
-              "prompt": "Findings from GuardDuty, Inspector, and Config in 40 accounts must aggregate centrally for an audit team. Which design?",
+              "prompt": "An audit team must centralize findings from Amazon GuardDuty, Amazon Inspector, and AWS Config across 40 AWS accounts in its organization. The design needs organization-wide finding aggregation and delegated administration, not merely collection of raw activity. Which service arrangement is appropriate?",
               "options": [
-                "A read role per account trusting the audit account",
-                "Organization CloudTrail delivered to the audit account",
-                "AWS Config aggregators only across all accounts",
-                "Security Hub as delegated administrator across members"
+                "A read role in each member account trusting the audit account",
+                "Organization CloudTrail delivered to the central audit account",
+                "AWS Config aggregators spanning all organization accounts",
+                "Security Hub delegated administrator for member accounts"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "The Security Hub delegated administrator model subscribes member accounts automatically and aggregates their findings with standards and insights, matching the finding-aggregation requirement.",
+              "explanation": "AWS Security Hub as delegated administrator enables organization-wide aggregation of findings from GuardDuty, Inspector, and Config. A read role, Organization CloudTrail, and Config aggregators do not provide the same cross-service finding aggregation and central management model.",
               "optionReasons": [
-                "Wrong: a role per account reads raw data but does not aggregate findings or standards.",
-                "Wrong: CloudTrail centralizes API events, not normalized security findings.",
-                "Wrong: Config aggregators collect configuration state, not GuardDuty or Inspector findings.",
-                "Correct: delegated administration collects security findings org-wide by design."
-              ],
-              "source": "AWS docs - Security Hub delegated administrator"
+                "Wrong: A read role grants access to one account's data but does not aggregate findings or manage standards across the organization.",
+                "Wrong: Organization CloudTrail centralizes API activity, not normalized security findings from GuardDuty, Inspector, and Config.",
+                "Wrong: Config aggregators collect configuration data and conformance results, not security findings from the other services.",
+                "Correct: Security Hub delegated administration aggregates findings from member accounts and supports organization-wide controls and insights."
+              ]
             },
             {
-              "prompt": "Instances with no internet path must call S3 and KMS privately. Which endpoint design?",
+              "prompt": "Private-subnet instances have no route to the internet but must call Amazon S3 and AWS KMS without exposing traffic to a public network. The architect must choose private connectivity for both services while avoiding unnecessary endpoint charges where a gateway endpoint is supported. Which design is appropriate?",
               "options": [
-                "Gateway endpoint for S3 and interface for KMS",
-                "VPC peering to the AWS service networks",
-                "A NAT gateway with S3 endpoint routes omitted",
-                "Interface endpoints for both services plus NAT"
+                "S3 gateway endpoint and KMS interface endpoint",
+                "VPC peering connections to AWS service networks",
+                "NAT gateway route without an S3 endpoint",
+                "Interface endpoints for S3 and KMS plus NAT routing"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "S3 offers a free gateway endpoint reached by route tables; KMS has no gateway endpoint, so an interface endpoint in private subnets covers its API privately.",
+              "explanation": "S3 supports a gateway VPC endpoint reached through route-table routes, while KMS requires a VPC interface endpoint for private API access. Peering does not provide a private service path, and adding NAT or an S3 interface endpoint introduces unnecessary routing or cost.",
               "optionReasons": [
-                "Correct: gateway for S3, interface for KMS - both private, no internet path.",
-                "Wrong: there is no VPC peering path to AWS service networks.",
-                "Wrong: a NAT gateway reintroduces the internet path the requirement forbids.",
-                "Wrong: a KMS interface endpoint works, but an S3 interface endpoint adds hourly and data costs with no benefit here."
-              ],
-              "source": "AWS docs - VPC endpoints for AWS services"
+                "Correct: An S3 gateway endpoint and a KMS interface endpoint provide private service access without requiring a NAT route.",
+                "Wrong: VPC peering connects VPCs, but it does not provide private API access to S3 or KMS through service endpoints.",
+                "Wrong: A NAT gateway sends traffic through an internet path, contrary to the requirement and without removing the S3 endpoint.",
+                "Wrong: Interface endpoints can reach both services privately, but adding NAT is unnecessary and an S3 interface endpoint adds cost."
+              ]
             },
             {
-              "prompt": "Which service continuously records resource configuration changes and evaluates them against rules?",
+              "prompt": "A security team must monitor configuration drift across an AWS account and identify resources that fail internal compliance rules. The team wants a service that records changes over time and evaluates each recorded state. Which service should it use?",
               "options": [
-                "AWS Audit Manager",
-                "AWS Config",
-                "Amazon Detective",
-                "AWS CloudTrail"
+                "AWS Audit Manager evidence collection",
+                "AWS Config configuration history rules",
+                "Amazon Detective investigation findings",
+                "AWS CloudTrail API activity logs"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Config records the configuration of resources over time and evaluates them against managed or custom rules for compliance.",
+              "explanation": "AWS Config continuously captures resource configuration history and evaluates recorded configurations against managed or custom rules. Audit Manager focuses on audit evidence, Detective supports investigations, and CloudTrail records API activity rather than resource state.",
               "optionReasons": [
-                "Wrong: Audit Manager collects evidence for audits on a schedule.",
-                "Correct: Config is the configuration history and rules engine.",
-                "Wrong: Detective builds investigation graphs from findings, it does not record configurations.",
-                "Wrong: CloudTrail logs API activity, not resource state snapshots."
-              ],
-              "source": "AWS docs - AWS Config"
+                "Wrong: Audit Manager gathers and organizes audit evidence, but it does not track resource configuration changes over time.",
+                "Correct: AWS Config continuously records resource configurations and evaluates them against managed or custom rules.",
+                "Wrong: Amazon Detective helps investigate security findings and relationships, but it does not evaluate configuration compliance.",
+                "Wrong: AWS CloudTrail records API calls for audit review, while Config captures the resulting resource configuration state."
+              ]
             },
             {
-              "prompt": "Which service answers which external principals can actually use a specific S3 bucket based on its policies?",
+              "prompt": "During a security review of an S3 bucket, the team must determine which principals outside its account or organization can access it under the attached policies. Which service should the architect use to analyze this effective external access?",
               "options": [
-                "IAM Access Analyzer",
-                "AWS Security Hub insights",
-                "AWS Config managed rules",
-                "Amazon Detective graphs"
+                "IAM Access Analyzer policy analysis",
+                "Security Hub aggregated security findings",
+                "Config managed configuration rules",
+                "Amazon Detective investigation graphs"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Access Analyzer evaluates resource policies and emits findings identifying external access granted to any principal outside the zone of trust.",
+              "explanation": "IAM Access Analyzer evaluates resource policies, including S3 bucket policies, and produces findings about access granted outside the account or organization. Security Hub aggregates findings, Config checks configurations or policy contents, and Detective visualizes investigative relationships.",
               "optionReasons": [
-                "Correct: Access Analyzer is purpose-built for external-access findings on resources.",
-                "Wrong: Security Hub displays findings aggregated from services, it does not analyze bucket policies.",
-                "Wrong: Config rules can check policy contents but do not compute effective external access.",
-                "Wrong: Detective visualizes relationships between existing findings."
-              ],
-              "source": "AWS docs - IAM Access Analyzer"
+                "Correct: IAM Access Analyzer evaluates resource policies and reports external access granted outside the account or organization.",
+                "Wrong: Security Hub aggregates security findings from AWS services and dashboards, but it does not perform bucket policy analysis.",
+                "Wrong: Config can check policy configuration and compliance, but it does not calculate effective access for external principals.",
+                "Wrong: Detective organizes investigation data and relationships, but it does not analyze S3 policy access for external principals."
+              ]
             },
             {
-              "prompt": "With EBS default encryption enabled, what happens when new volumes and snapshots are created?",
+              "prompt": "After an organization enables default encryption for Amazon Elastic Block Store, the operations team must plan volume and snapshot creation under that setting. Which statement accurately describes the encryption behavior for newly created resources?",
               "options": [
-                "Encryption requires the instance type to support it",
-                "Existing volumes are encrypted on their first snapshot",
-                "Only snapshots are encrypted after enabling the setting",
-                "All new volumes and snapshots are encrypted by default"
+                "Encryption support depends on the EC2 instance type",
+                "Existing volumes become encrypted with their first snapshot",
+                "Encryption applies to newly created snapshots rather than new volumes",
+                "Default encryption covers new volumes and snapshots"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Turning on EBS default encryption makes every new volume and every new snapshot encrypted with the account default KMS key; volumes that already exist stay as they were.",
+              "explanation": "After default encryption is enabled, newly created EBS volumes and new snapshots of those volumes are encrypted using the default KMS key. Existing volumes keep their current encryption state, and default encryption does not depend on the EC2 instance type.",
               "optionReasons": [
-                "Wrong: encryption support is not gated by the instance type for EBS.",
-                "Wrong: pre-existing volumes are never retroactively encrypted; only their new snapshots are.",
-                "Wrong: volumes themselves are encrypted at creation, not only snapshots.",
-                "Correct: both new volumes and new snapshots are encrypted automatically."
-              ],
-              "source": "AWS docs - Encryption by default"
+                "Wrong: EBS encryption support is not determined by the EC2 instance type, and default encryption applies across supported volumes.",
+                "Wrong: Existing volumes retain their current encryption state; enabling the setting does not retroactively encrypt them.",
+                "Wrong: The setting encrypts newly created volumes as well as new snapshots, so its scope is broader than snapshots alone.",
+                "Correct: Default encryption protects each newly created EBS volume and new snapshots using the configured default KMS key."
+              ]
             },
             {
-              "prompt": "One WAF policy must protect 60 accounts and evolve centrally as attack patterns change. Which design?",
+              "prompt": "An organization with 60 AWS accounts needs one centrally managed web application firewall policy that can be updated as attack patterns evolve. The security architect must choose a design that applies consistent WAF protections across member accounts. Which approach is appropriate?",
               "options": [
-                "A WAF web ACL deployed separately in each account",
-                "Shield Advanced alone across all 60 accounts",
-                "GuardDuty findings with automatic security group updates",
-                "Firewall Manager organization-wide WAF policy"
+                "Deploy and maintain a separate WAF web ACL per account",
+                "Use Shield Advanced for layer-7 protection in each account",
+                "Apply GuardDuty findings through automatic security group updates",
+                "Manage a centralized WAF policy with AWS Firewall Manager"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Firewall Manager applies a single WAF policy across the Organization, provisioning and updating web ACLs in member accounts as the policy changes.",
+              "explanation": "AWS Firewall Manager can enforce WAF policies across an AWS Organization, applying and updating protections in member accounts. Separate web ACLs require decentralized maintenance, Shield Advanced addresses DDoS rather than WAF rules, and GuardDuty does not manage firewall policies.",
               "optionReasons": [
-                "Wrong: per-account web ACLs work but defeat central evolution and drift control.",
-                "Wrong: Shield Advanced is per-account DDoS protection with no layer-7 rule management.",
-                "Wrong: GuardDuty produces findings; it does not deploy firewall rules.",
-                "Correct: Firewall Manager is the org-wide policy engine for WAF, Shield, and firewall resources."
-              ],
-              "source": "AWS docs - AWS Firewall Manager"
+                "Wrong: Separate web ACLs can enforce WAF rules, but they require account-level management and can drift as rules change.",
+                "Wrong: Shield Advanced provides distributed denial-of-service protection, but it does not centrally manage WAF layer-7 rules.",
+                "Wrong: GuardDuty analyzes suspicious activity and findings, but it does not deploy WAF policies or firewall rules.",
+                "Correct: Firewall Manager centrally manages and updates WAF policies across member accounts in an AWS Organization."
+              ]
             },
             {
-              "prompt": "Only principals carrying a specific tag may decrypt with a given KMS key. Where is that condition enforced?",
+              "prompt": "A company requires decryption with a particular KMS key to be limited to principals carrying a specific tag. The security team must identify the policy condition that enforces this requirement at decryption time for protected application data. Where should it be configured?",
               "options": [
-                "Resource tags placed on each encrypted volume",
-                "A key policy condition on aws:PrincipalTag",
-                "An SCP denying kms:Decrypt for all users",
-                "An IAM policy on the key administrator role"
+                "Tag each encrypted EBS volume with the required principal tag",
+                "Add an aws:PrincipalTag condition to the KMS key policy",
+                "Apply an SCP that broadly denies kms:Decrypt requests",
+                "Modify the IAM policy of the KMS key administrator role"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "The key policy is the key's own gatekeeper: a condition on aws:PrincipalTag in the key policy limits which tagged principals the key will decrypt for.",
+              "explanation": "A KMS key policy can use aws:PrincipalTag to require a specified tag on the requesting principal. Volume resource tags are not checked during decryption, an SCP can add organization-wide controls, and an administrator role policy does not replace key policy rules.",
               "optionReasons": [
-                "Wrong: tags on volumes describe resources; they are not evaluated at decrypt time.",
-                "Correct: key policies evaluate principal tags before any cryptographic operation.",
-                "Wrong: a blanket deny on kms:Decrypt would block the tagged principals too.",
-                "Wrong: admin-role IAM policies govern administration, not who may decrypt with the key."
-              ],
-              "source": "AWS docs - Key policy conditions"
+                "Wrong: Resource tags on encrypted volumes identify those volumes, but KMS does not evaluate them when authorizing decryption.",
+                "Correct: A key policy condition on aws:PrincipalTag is evaluated for KMS requests and can restrict decryption to tagged principals.",
+                "Wrong: An SCP can restrict KMS actions organization-wide, but a broad deny would also block principals with the required tag.",
+                "Wrong: An IAM policy for the key administrator role can limit administration, but it does not replace key policy decryption rules."
+              ]
             }
           ],
           "source_key": "d1s2",
@@ -670,61 +645,58 @@
           "content": "## What this is\nA resilient AWS architecture continues working when components fail and can recover predictably after a serious disruption. The design must satisfy stated business targets, not simply add more resources.\n\nAvailability zones (AZs) help handle failures within an AWS Region. Multiple Regions provide broader geographic separation, but they also increase cost and operational complexity. This lesson explains how to match recovery strategies to recovery time objective (RTO), recovery point objective (RPO), availability, and cost.\n\nThink of two shops in separate towns. Multiple AZs resemble shops in different parts of one city. Multiple Regions resemble shops in different cities. The second arrangement can survive a citywide event, but coordinating inventory, staff, and data between towns is harder.\n\n## What you will be able to do\n- Translate business recovery requirements into architecture decisions.\n- Select a failure-handling strategy for an AWS workload.\n- Explain how load balancing, health checks, queues, and replication improve resilience.\n- Defend trade-offs among availability, recovery speed, complexity, and cost.\n\n## The key ideas\n**Start with measurable targets.** RTO is the maximum acceptable time before a service must be restored. RPO is the maximum acceptable interval of lost data. A service with a 30-minute RTO cannot depend on a recovery procedure that takes an hour. A near-zero RPO normally requires continuous or synchronous replication rather than infrequent snapshots.\n\n**Choose the failure boundary.** An AZ is an isolated location within a Region. Deploying across multiple AZs commonly handles an AZ failure without duplicating the entire environment across Regions. A Regional failure needs a strategy in another Region. Active-active keeps services running in two locations. Warm standby keeps a reduced environment ready. Pilot light retains only the minimum needed to restore service. Backup and restore reconstructs a service from retained data.\n\n**Control traffic and demand.** A load balancer distributes requests among healthy targets. Amazon Route 53 can use health checks and routing policies to send users toward available endpoints. Auto Scaling adds or removes capacity according to demand. A health check must test a meaningful dependency. A home page returning HTTP 200 may not prove that its database or payment service works.\n\n**Isolate components.** Amazon SQS decouples producers from consumers and absorbs traffic bursts. A dead-letter queue (DLQ) and a redrive policy move repeatedly failing messages aside so they do not block useful work. Standard queues do not guarantee strict message ordering. FIFO queues provide ordering and deduplication, but have different delivery and throughput behavior. Message handlers should be idempotent so processing the same logical request more than once does not create an incorrect result.\n\n**Fail gracefully.** Use timeouts so calls do not wait indefinitely. Exponential backoff with jitter spreads retries over time. A circuit breaker stops calls to a failing dependency. A retry cannot fix a permanent error, and unlimited retries can create a retry storm.\n\n**Protect the platform.** Apply least privilege through role-based access control (RBAC). AWS Identity and Access Management (IAM) policies define permitted actions on AWS resources. Security groups control permitted network traffic. AWS Key Management Service (KMS) manages encryption keys, while AWS Secrets Manager stores secrets. Workload identity federation lets an external workforce or workload obtain temporary AWS credentials without creating long-lived IAM users or access keys.\n\n**Organize ownership deliberately.** A subscription is an AWS billing and administrative container. A management group can contain multiple accounts and apply common controls and guardrails. A resource group groups related AWS resources. In a large organization, use these boundaries to separate workloads, environments, accounts, and administrative responsibilities. Under the shared responsibility model, AWS secures the infrastructure while the customer secures data, identities, configuration, and applications.\n\n## Key terms\n1. **least privilege** - A security principle that grants users, roles, and workloads only the permissions required to perform their tasks, reducing the risk of unauthorized actions.\n2. **load balancer** - A service that distributes incoming network traffic across multiple targets, such as EC2 instances, to improve availability and prevent any single target from being overloaded.\n3. **DNS (Domain Name System)** - A hierarchical naming system that translates human-readable domain names into IP addresses so clients can locate and connect to services.\n4. **workload identity federation** - A mechanism that lets external identities, such as IAM Identity Center users, access AWS accounts without storing long-term AWS access keys in the external application.\n5. **resource group** - An AWS Resource Groups grouping feature that organizes related AWS resources so they can be viewed, monitored, or managed together, with tag-based groups commonly used across services.\n6. **management group** - An AWS Organizations container that provides organization-wide policy and account-management controls for the accounts it contains, unlike a resource group, which organizes resources within accounts.\n7. **idempotent** - An operation that produces the same intended result when repeated, so retries do not create duplicate resources or cause additional side effects.\n8. **Role-based access control (RBAC)** - An AWS access-control approach that assigns permissions to job roles and grants users or groups those roles, making it easier to manage access according to organizational responsibilities while limiting users to the permissions required for their duties.\n## In practice\nA financial application requires a 30-minute RTO, a near-zero RPO, and controlled cost.\n\n1. In the AWS Management Console, open **EC2 > Auto Scaling groups**. Create the primary Auto Scaling group across multiple AZs. Register targets with an **Application Load Balancer** so no single EC2 instance is the only application path.\n2. Use **Amazon Aurora PostgreSQL** as the primary data store. Configure a database recovery design that can meet the near-zero RPO. Do not treat an asynchronous design as synchronous protection merely because it copies data between AZs; verify its actual recovery behavior against the requirement.\n3. In **Route 53 > Health checks**, create a health check for the primary endpoint. Configure DNS routing to use that check and direct traffic to the standby endpoint when the primary is unhealthy.\n4. In the standby Region, keep a reduced application environment warm enough to restore service within 30 minutes. Replicate required data with an AWS-supported database or storage replication mechanism and measure replication lag against the RPO.\n5. In **SQS > Queues**, configure a DLQ and redrive policy for any queue that isolates background work. Give consumers timeouts, bounded retries, exponential backoff with jitter, and idempotent processing.\n6. Use **AWS Fault Injection Service** and controlled failure scenarios to test endpoint failure, dependency failure, failover, data consistency, and recovery time. Record the measured result rather than assuming it meets the target.\n\nThis warm-standby design costs less than active-active while potentially meeting the stated target. It is valid only after testing proves that failover, DNS convergence, data consistency, and application recovery fit within the RTO.\n\n## Common mistakes\n- **Using multiple Regions for an AZ-failure requirement.** This adds geographic redundancy that the requirement may not need, increasing cost and operational complexity.\n- **Calling a daily snapshot a one-minute RPO.** The snapshot creates a much wider potential data-loss window unless more frequent recovery points exist.\n- **Choosing pilot light without checking recovery duration.** Starting a tiny environment and scaling it may exceed the RTO.\n- **Treating HTTP 200 as a complete health check.** A shallow check can pass while a required database or downstream service is broken.\n- **Using retries without limits.** A failing dependency can receive a retry storm, increasing load and delaying recovery.\n\n## Where to read more\n- AWS Well-Architected Framework, **Reliability pillar of the AWS Well-Architected Framework**\n- AWS Well-Architected Framework, **Disaster recovery in the cloud**\n- Amazon Route 53, **How Amazon Route 53 determines the health status of a resource**\n- Amazon SQS, **How Amazon SQS queues work**\n- AWS Architecture Center, **Multi-Region disaster recovery on AWS**\n- AWS Prescriptive Guidance, **Disaster recovery on AWS**",
           "questions": [
             {
-              "prompt": "What is the minimum architectural building block to survive the loss of one data center?",
+              "prompt": "An application team needs to keep its service available after one AWS data center fails. The design may remain within one Region, but the architect needs to select independent failure domains that absorb the loss without duplicating the entire service across Regions.",
               "options": [
-                "Multiple AWS Regions",
-                "Multiple Availability Zones",
+                "Multiple AWS Regions with cross-Region failover",
+                "Two or more Availability Zones in one Region",
                 "Elastic IP address reassignment",
                 "Redundancy within one subnet"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Each AZ is a physically separate failure domain; deploying across two or more AZs is the baseline that survives a single data-center loss.",
+              "explanation": "Availability Zones are isolated failure domains within a Region. Deploying required components across at least two AZs provides the baseline for surviving one data-center loss. Regions address broader regional events; EIP reassignment and one-subnet redundancy do not restore lost capacity.",
               "optionReasons": [
-                "Wrong: Regions are needed for regional disasters, far beyond one data center.",
-                "Correct: AZs are the independent failure domains inside a Region.",
-                "Wrong: reassigning addresses restores reachability, not lost capacity.",
-                "Wrong: instances in one subnet share that subnet's fate."
-              ],
-              "source": "AWS docs - Regions and Availability Zones"
+                "Wrong: Multiple AWS Regions address broader regional events and add complexity beyond the stated single data-center failure.",
+                "Correct: Two or more Availability Zones isolate the application from the loss of one AWS data center and its infrastructure.",
+                "Wrong: Elastic IP address reassignment restores endpoint reachability but does not replace failed compute, storage, or networking.",
+                "Wrong: Redundancy within one subnet retains a shared failure domain, so an outage can still affect all instances."
+              ]
             },
             {
-              "prompt": "A database needs RTO 15 minutes and RPO 1 minute. Which deployment meets both?",
+              "prompt": "A database workload requires recovery within 15 minutes and no more than one minute of data loss after a disruptive event. The architect can use an existing AWS managed database service but needs to avoid relying on manually restored backups.",
               "options": [
-                "A read replica in another Region",
-                "Single-AZ RDS with daily snapshots",
-                "Amazon RDS Multi-AZ deployment",
+                "A read replica in another Region with asynchronous replication",
+                "Single-AZ Amazon RDS with daily snapshots",
+                "Amazon RDS Multi-AZ deployment with automatic failover",
                 "EBS snapshots copied every night"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Multi-AZ keeps a synchronous standby whose failover completes in tens of seconds, keeping data loss at the synchronous zero-bound and recovery far inside 15 minutes.",
+              "explanation": "Amazon RDS Multi-AZ maintains a synchronous standby in another Availability Zone with automatic failover, typically within 60 seconds. This supports the 15-minute RTO and near-zero RPO; asynchronous replicas and periodic snapshots can exceed both limits.",
               "optionReasons": [
-                "Wrong: read replicas lag asynchronously, so the RPO depends on replication delay.",
-                "Wrong: daily snapshots mean up to 24 hours of data loss and manual restore.",
-                "Correct: synchronous standby and automatic failover meet both numbers.",
-                "Wrong: nightly snapshot copies satisfy neither the recovery time nor the loss budget."
-              ],
-              "source": "AWS docs - Multi-AZ deployments for RDS"
+                "Wrong: A cross-Region read replica uses asynchronous replication, so its RPO depends on replication lag and may exceed one minute.",
+                "Wrong: Single-AZ RDS with daily snapshots can lose up to a day of data and requires a longer manual restoration process.",
+                "Correct: RDS Multi-AZ provides a synchronous standby and automatic failover for the stated RTO and RPO.",
+                "Wrong: Nightly EBS snapshots do not meet the one-minute RPO and generally require a restore that exceeds the 15-minute RTO."
+              ]
             },
             {
-              "prompt": "Static content must be served even if the primary Region fails, with recovery in minutes. Which design?",
+              "prompt": "A media company serves static assets from a primary Region and requires the site to recover in minutes if that Region becomes unavailable. Assets are already replicated to a secondary Region, and the team wants DNS to steer requests without a manual operator action.",
               "options": [
                 "Route 53 failover routing with health checks",
-                "Lambda@Edge redeploying the app on failure",
-                "A shorter TTL on the existing alias record only",
-                "Cross-Region replication with a manual DNS update"
+                "Route 53 failover routing with health checks for the secondary endpoint",
+                "A shorter TTL on the existing alias record",
+                "Cross-Region replication with manual DNS updates"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Failover routing tied to Route 53 health checks switches answers automatically when the primary endpoint fails, without waiting for humans or DNS propagation from a manual change.",
+              "explanation": "Route 53 failover records use health checks to send traffic from an unhealthy primary to a healthy secondary endpoint. This automates recovery within the TTL. A shorter TTL does not select another endpoint, and manual DNS edits or edge code lack this behavior.",
               "optionReasons": [
-                "Correct: health-checked failover records automate the switch within TTL bounds.",
-                "Wrong: edge code cannot rebuild a failed Region's infrastructure.",
-                "Wrong: a short TTL only speeds propagation; nothing changes the answer on failure.",
-                "Wrong: replication keeps data ready, but a manual DNS edit stalls the recovery time."
-              ],
-              "source": "AWS docs - Route 53 failover routing"
+                "Correct: Route 53 health-checked failover records direct clients from an unhealthy primary to a healthy secondary endpoint.",
+                "Wrong: Lambda@Edge runs logic near users, but it does not recreate a failed Region's infrastructure or provide DNS failover.",
+                "Wrong: Reducing an alias TTL shortens DNS caching, but the record still points to the failed primary without failover configuration.",
+                "Wrong: Cross-Region replication keeps assets available, but manual DNS updates add operator delay beyond a minutes-scale recovery target."
+              ]
             },
             {
               "prompt": "RTO 30 minutes, RPO near zero, but the budget rules out active-active. Which strategy?",
@@ -746,213 +718,202 @@
               "source": "AWS docs - Disaster recovery strategies"
             },
             {
-              "prompt": "An order pipeline must not lose orders during a downstream outage while consumers stay unchanged. Which design?",
+              "prompt": "Order processing needs to preserve submitted orders while its downstream payment dependency is unavailable, and existing consumers need to keep the same interface. The architect needs a durable intermediary that absorbs the backlog and isolates repeatedly failing messages.",
               "options": [
-                "Auto Scaling the consumer service to absorb backlog",
+                "Auto Scaling the consumer service to absorb the backlog",
                 "A higher ALB idle timeout on the targets",
-                "An SQS buffer with a dead-letter queue",
-                "SNS fan-out with retry straight to the backend"
+                "An Amazon SQS message buffer with a dead-letter queue",
+                "SNS fan-out with direct retries to the backend"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Producers write orders to SQS and continue; consumers resume when the dependency recovers, and messages that repeatedly fail land in the dead-letter queue for inspection.",
+              "explanation": "Amazon SQS buffers orders while the downstream service recovers. Consumers process the backlog afterward, and a dead-letter queue isolates repeatedly failing messages. Scaling consumers or changing ALB timeouts does not provide this durable intermediary.",
               "optionReasons": [
-                "Wrong: scaling consumers cannot outrun an external outage and abandons messages in flight.",
-                "Wrong: an idle timeout changes connection timing, not message durability.",
-                "Correct: the queue holds the backlog and the DLQ isolates poison messages.",
-                "Wrong: retrying straight into the failed backend still drops orders when retries exhaust."
-              ],
-              "source": "AWS docs - Amazon SQS dead-letter queues"
+                "Wrong: Auto Scaling increases processing capacity, but it does not retain messages when the external downstream dependency remains unavailable.",
+                "Wrong: A higher ALB idle timeout affects connection handling at the load balancer, not message retention or failed-message isolation.",
+                "Correct: SQS buffers the backlog, and a dead-letter queue separates repeatedly failing messages for later investigation.",
+                "Wrong: SNS fan-out with direct retries lacks a durable buffer, so messages can be dropped when retries end."
+              ]
             },
             {
-              "prompt": "What does queue-based decoupling provide when a traffic burst hits a slow backend?",
+              "prompt": "A workload receives sudden traffic bursts, but its backend processes requests slowly. Which benefit does placing a queue between the producer and consumer provide during the burst?",
               "options": [
-                "Automatic multi-Region failover of the backend",
-                "Guaranteed in-order processing of all messages",
-                "Elimination of retries inside consumers",
+                "Automatic multi-Region failover of the backend service",
+                "Guaranteed in-order processing for every queued message",
+                "Removal of retry handling from the consumer",
                 "Independent scaling of producers and consumers"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "The queue separates the two sides so producers finish instantly while consumers scale on their own schedule; nothing about queues orders messages or fails over Regions.",
+              "explanation": "A queue buffers incoming work so producers can continue while consumers process it at their own pace. Producers and consumers can scale separately; queues do not guarantee ordering or provide Region failover.",
               "optionReasons": [
-                "Wrong: queues are Regional; they provide no automatic cross-Region failover.",
-                "Wrong: ordering across consumers requires FIFO queues plus careful design.",
-                "Wrong: consumers still need retries; the queue only changes where work waits.",
-                "Correct: buffering lets each side scale according to its own throughput."
-              ],
-              "source": "AWS docs - Decoupling with Amazon SQS"
+                "Wrong: Standard queues operate within a Region and do not provide automatic cross-Region backend failover.",
+                "Wrong: FIFO queues can support ordered processing, but ordinary queues do not guarantee message order.",
+                "Wrong: Consumers still need retry logic; a queue changes where pending work is stored, not retry behavior.",
+                "Correct: Queue buffering lets producers and consumers scale independently according to their workloads."
+              ]
             },
             {
-              "prompt": "Which backup approach supports point-in-time restore within the last five minutes for a database?",
+              "prompt": "A database must support recovery to a precise time near the latest transaction, with a five-minute recovery point objective. Which backup design provides the required restore granularity?",
               "options": [
-                "A golden AMI rebuilt from the last snapshot",
-                "Automated backups with transaction logs",
-                "Daily snapshots copied to another Region",
-                "A full snapshot every five minutes"
+                "A golden AMI rebuilt from the most recent snapshot",
+                "Automated backups combined with transaction logs",
+                "Daily database snapshots replicated to another Region",
+                "A complete database snapshot created every five minutes"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Automated backups combine periodic full backups with transaction logs, so restore can land at any second inside the retention window - the definition of fine-grained RPO.",
+              "explanation": "Automated backups that retain transaction logs support point-in-time recovery by restoring a base backup and replaying logged changes. Daily copies improve durability, while periodic full snapshots leave recovery gaps.",
               "optionReasons": [
-                "Wrong: an AMI is machine imaging, not database point-in-time recovery.",
-                "Correct: transaction-log replay enables second-level point-in-time restore.",
-                "Wrong: copies add durability but do not change restore granularity.",
-                "Wrong: five-minute full snapshots still leave gaps and massive restore time."
-              ],
-              "source": "AWS docs - RDS automated backups and point-in-time recovery"
+                "Wrong: A golden AMI captures an instance image and does not provide transaction-level database recovery points.",
+                "Correct: Automated backups with transaction logs support point-in-time restore within the configured window.",
+                "Wrong: Replicating daily snapshots adds geographic durability but does not reduce the recovery point interval.",
+                "Wrong: Five-minute full snapshots still leave gaps between captures and create repeated restore overhead."
+              ]
             },
             {
-              "prompt": "An ALB target returns HTTP 200 on the home page while the app serves errors downstream. What should the health check test?",
+              "prompt": "An Application Load Balancer target returns HTTP 200 from its home page, but requests to a downstream dependency fail. Which health check configuration should the architect use?",
               "options": [
                 "An endpoint that verifies critical dependencies",
                 "TCP reachability of the listener port",
                 "An HTTP 200 response from the application home page",
-                "CPU utilization of the instance"
+                "Target CPU utilization on the instance"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A purpose-built health endpoint that checks database and cache reachability fails when the application cannot serve, removing the instance from rotation before users see errors.",
+              "explanation": "A dependency-aware health endpoint can verify that critical services are reachable, so the target is removed from service when it cannot fulfill requests. A home-page check in this scenario can return a misleading success.",
               "optionReasons": [
-                "Correct: dependency-aware checks detect real inability to serve.",
-                "Wrong: TCP success proves only that the port is open.",
-                "Wrong: the home page returning 200 is exactly the false positive in the scenario.",
-                "Wrong: CPU says nothing about whether requests complete."
-              ],
-              "source": "AWS docs - Health checks for your load balancers"
+                "Correct: A dependency-aware endpoint detects whether the target can perform its required application work.",
+                "Wrong: A successful TCP connection confirms port reachability but not downstream application health.",
+                "Wrong: The home page already returns HTTP 200 despite downstream failures, so it produces a false healthy result.",
+                "Wrong: CPU utilization may indicate load, but it does not directly verify that application requests can complete."
+              ]
             },
             {
-              "prompt": "A DynamoDB app needs local writes in EU and US plus second-level loss tolerance and automatic failover. Which combination?",
+              "prompt": "A DynamoDB application accepts writes in the EU and US, tolerates loss of one Region, and requires automatic multi-Region failover. Which architecture best meets these needs?",
               "options": [
                 "Aurora Global Database as the write target",
-                "S3 replication as the secondary data store",
-                "Global Tables with latency-based routing",
-                "DynamoDB Streams replayed to a second Region manually"
+                "Amazon S3 replication as the secondary data store",
+                "DynamoDB Global Tables with latency-based routing",
+                "DynamoDB Streams replayed manually to a second Region"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Global Tables replicate writes across Regions in seconds with multi-Region write endpoints, and latency-based routing with health checks moves users without manual steps.",
+              "explanation": "DynamoDB Global Tables maintain replicated tables in multiple Regions and support multi-Region write endpoints. Latency-based routing, using health checks, can direct application traffic without a manual failover process.",
               "optionReasons": [
-                "Wrong: swapping to a different database family breaks the application contract.",
-                "Wrong: S3 is an object store and is not a DynamoDB-compatible fallback.",
-                "Correct: global tables give multi-Region writes; routing handles the users.",
-                "Wrong: manual replay and cutover add operator delay the requirement forbids."
-              ],
-              "source": "AWS docs - DynamoDB global tables"
+                "Wrong: Aurora Global Database belongs to a different database service and does not meet the DynamoDB application contract.",
+                "Wrong: Amazon S3 replication provides object storage, not a DynamoDB-compatible replica for application tables.",
+                "Correct: Global Tables provide replicated multi-Region tables, and latency-based routing supports automated user redirection.",
+                "Wrong: Manual stream replay and cutover introduce operator action and delay, conflicting with the failover requirement."
+              ]
             },
             {
-              "prompt": "A misbehaving microservice must not cascade failures to peers in the same VPC. Which set of controls?",
+              "prompt": "One microservice in a VPC begins failing and consuming excessive response time from peer services. Which controls should be combined to limit failure propagation across service boundaries?",
               "options": [
-                "Larger instances and more auto scaling groups",
+                "Larger instances and additional Auto Scaling groups",
                 "Timeouts, circuit breakers, and buffering",
-                "Cross-AZ replication of the cache tier",
+                "Cross-Availability Zone replication for the cache tier",
                 "Additional read replicas on every database"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Bounding call time, cutting off a failing dependency after a threshold, and buffering work are the classic blast-radius controls; capacity increases only postpone collapse.",
+              "explanation": "Timeouts bound waiting, circuit breakers can stop calls to an unhealthy dependency, and buffering isolates variable demand. Together they constrain the blast radius, whereas added capacity does not isolate the failing call path.",
               "optionReasons": [
-                "Wrong: bigger instances add headroom but no isolation from the failing dependency.",
-                "Correct: these controls stop failure propagation at the call boundary.",
-                "Wrong: cache replication addresses cache loss, not cascading calls.",
-                "Wrong: read replicas relieve databases, not fan-out failures between services."
-              ],
-              "source": "AWS docs - Building resilient architectures"
+                "Wrong: Larger instances and Auto Scaling add capacity, but they do not stop failures from propagating through service calls.",
+                "Correct: Circuit breakers isolate unhealthy dependencies, while timeouts and buffering bound workload impact.",
+                "Wrong: Cross-Availability Zone cache replication improves cache availability but does not control cascading calls.",
+                "Wrong: Database read replicas reduce database load, but they do not isolate failures between networked services."
+              ]
             },
             {
-              "prompt": "Which component automatically replaces an EC2 instance that fails its load balancer health check?",
+              "prompt": "A production web tier sits behind an Elastic Load Balancing target group. When one EC2 instance repeatedly fails its health checks, which component automatically maintains capacity by launching a replacement instance?",
               "options": [
-                "A CloudWatch alarm action alone",
-                "An auto scaling group health check",
-                "Route 53 weighted record adjustment",
-                "Elastic IP reassignment to the instance"
+                "A CloudWatch alarm configured without a recovery action",
+                "An auto scaling group using health-check replacement",
+                "A Route 53 weighted record adjusted by an operator",
+                "An Elastic IP reassigned directly to the failed instance"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Auto scaling groups treat ELB health-check failure as unhealthy and launch a replacement, preserving capacity without human action.",
+              "explanation": "An auto scaling group uses the load balancer’s health status to replace unhealthy instances and restore the target group’s desired capacity. A CloudWatch alarm can trigger automation, but the alarm alone does not replace the instance.",
               "optionReasons": [
-                "Wrong: an alarm can notify or run an action but performs no replacement by itself.",
-                "Correct: the group replaces instances the load balancer marks unhealthy.",
-                "Wrong: weighted records steer DNS traffic, they do not replace instances.",
-                "Wrong: an Elastic IP keeps an address but does not restore failed capacity."
-              ],
-              "source": "AWS docs - Health checks for Auto Scaling"
+                "Wrong: A CloudWatch alarm can notify operators or trigger automation, but it does not replace the failed instance by itself.",
+                "Correct: An auto scaling group replaces instances that the load balancer identifies as unhealthy.",
+                "Wrong: A Route 53 weighted record changes DNS-based traffic distribution but does not launch a replacement instance.",
+                "Wrong: Reassigning an Elastic IP preserves address reachability but does not restore the failed instance’s capacity."
+              ]
             },
             {
-              "prompt": "During database failover, connections from a pooled application drop. What must the application do?",
+              "prompt": "An application uses a pooled database connection during an RDS failover. Existing connections are interrupted, and many application instances reconnect concurrently. Which recovery approach best limits database load while restoring connections?",
               "options": [
-                "Disable connection pooling entirely",
-                "Increase the RDS instance class to shorten failover",
-                "Rely on the ALB to retry database calls",
+                "Disable the connection pool until the database stabilizes",
+                "Increase the RDS instance class during every failover",
+                "Rely on the application load balancer to retry database operations",
                 "Reconnect with exponential backoff and jitter"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Failover always interrupts in-flight connections; retrying reconnects with jittered backoff spreads the reconnect storm and rides out the tens-of-seconds failover window.",
+              "explanation": "Failover can interrupt in-flight database connections. Reconnecting with exponential backoff and jitter spaces out retry attempts, reduces a reconnect surge, and allows the application to resume after the new database endpoint becomes available.",
               "optionReasons": [
-                "Wrong: removing pooling hurts throughput and still needs reconnection logic.",
-                "Wrong: a larger instance shortens nothing about connection recovery logic.",
-                "Wrong: load balancers route client traffic, they do not proxy database retries.",
-                "Correct: jittered backoff is the standard recovery from transient connection loss."
-              ],
-              "source": "AWS docs - Error handling and retry strategies"
+                "Wrong: Disabling pooling can reduce connection efficiency and still leaves the application without a controlled reconnection strategy.",
+                "Wrong: Increasing the instance class changes compute capacity but does not provide connection recovery behavior after failover.",
+                "Wrong: An application load balancer routes client requests and does not proxy or retry database operations for the application.",
+                "Correct: Reconnecting with exponential backoff and jitter reduces synchronized retries and handles transient connection loss."
+              ]
             },
             {
-              "prompt": "Static assets must survive an Availability Zone loss with no application caching logic. Where should they live?",
+              "prompt": "A web application serves static images and downloadable files, and its architecture team wants the assets to remain accessible through an Availability Zone disruption. The application will not implement its own caching layer. Which storage and delivery design best meets these requirements?",
               "options": [
-                "A shared EBS volume across AZs",
-                "Instance store on the web servers",
-                "S3 origin behind CloudFront",
-                "An EFS mount from a single AZ"
+                "A shared EBS volume mounted by application instances",
+                "Instance store volumes attached to the web servers",
+                "An S3 origin delivered through CloudFront",
+                "An EFS file system configured within one Availability Zone"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "S3 stores objects durably across AZs and CloudFront serves them from edge caches, so neither an AZ loss nor instance replacement changes availability.",
+              "explanation": "S3 stores objects durably across Availability Zones, while CloudFront can cache them at edge locations. This removes a dependency on a single compute instance or Availability Zone without requiring application-level caching logic.",
               "optionReasons": [
-                "Wrong: EBS volumes attach within one AZ; they cannot be shared across AZs.",
-                "Wrong: instance store dies with the instance in whichever AZ it sits.",
-                "Correct: S3 durability plus edge caching removes the AZ dependency entirely.",
-                "Wrong: a mount anchored in one AZ fails with that AZ."
-              ],
-              "source": "AWS docs - Serving static content with CloudFront and S3"
+                "Wrong: EBS volumes are scoped to an Availability Zone and are not designed for shared multi-instance access across zones.",
+                "Wrong: Instance store data is tied to the host and is lost when that instance or its Availability Zone becomes unavailable.",
+                "Correct: An S3 origin behind CloudFront provides durable object storage and edge delivery without application caching code.",
+                "Wrong: An EFS file system can be multi-AZ, but this option explicitly anchors the design to a single Availability Zone."
+              ]
             },
             {
-              "prompt": "A product page depends on a flaky recommendation service but must always render. Best design?",
+              "prompt": "A product page calls a recommendation service that has intermittent latency and occasional errors. The page must remain responsive and useful during dependency degradation. Which design best protects the primary user experience without concealing a persistent failure?",
               "options": [
-                "Block rendering until the service recovers",
-                "Add instances to the recommendation service",
-                "A short timeout with a static fallback response",
-                "Retry the recommendation call until it succeeds"
+                "Block page rendering until the recommendation service responds",
+                "Add more instances to the recommendation service deployment",
+                "Use a short timeout and return a static fallback response",
+                "Retry the recommendation request repeatedly until it succeeds"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Bounded time plus a canned fallback keeps the primary experience intact while the dependency is down - graceful degradation rather than head-of-line blocking.",
+              "explanation": "A short timeout bounds the page’s wait, and a static fallback lets the product page remain useful during service degradation. This is graceful degradation: it limits impact while avoiding extended blocking and uncontrolled retry behavior.",
               "optionReasons": [
-                "Wrong: blocking on recovery guarantees timeouts for every user.",
-                "Wrong: capacity does not fix a dependency failing intermittently for other reasons.",
-                "Correct: the timeout bounds the wait and the fallback keeps the page usable.",
-                "Wrong: unbounded retries convert one failure into a page-wide stall."
-              ],
-              "source": "AWS docs - Graceful degradation patterns"
+                "Wrong: Blocking rendering on recovery increases user wait time and turns a dependency problem into a page-wide availability issue.",
+                "Wrong: Adding instances can improve capacity, but it does not resolve the underlying intermittent errors or latency.",
+                "Correct: A short timeout bounds the delay, while a static fallback preserves a useful product page response.",
+                "Wrong: Repeated retries without a bound can amplify load and extend the stall while the dependency remains unhealthy."
+              ]
             },
             {
-              "prompt": "Session state must survive instance loss for an application that cannot use a database. Which design?",
+              "prompt": "An application stores each user’s session in memory on an EC2 instance. The team needs session continuity after instance replacement, but it cannot place session data in a relational database. Which design best provides shared, recoverable session storage with failover?",
               "options": [
                 "ElastiCache Multi-AZ session storage",
-                "A second load balancer in one AZ",
-                "An EBS volume shared between instances",
-                "Sticky sessions with local memory state"
+                "A second application load balancer within one Availability Zone",
+                "An EBS volume shared between application instances",
+                "Sticky sessions backed by local instance memory"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Externalizing sessions to a replicated in-memory store with failover keeps state after any instance loss; stickiness merely hopes the same instance returns.",
+              "explanation": "ElastiCache Multi-AZ with replication and failover provides a shared in-memory session store that remains available when an application instance is replaced. Sticky sessions retain local state only while the designated instance remains available.",
               "optionReasons": [
-                "Correct: a replicated cache with failover removes the instance from the state equation.",
-                "Wrong: another load balancer does nothing for state durability.",
-                "Wrong: EBS volumes are AZ-scoped and do not solve multi-instance session sharing safely.",
-                "Wrong: sticky sessions lose state when the pinned instance dies."
-              ],
-              "source": "AWS docs - Amazon ElastiCache for session management"
+                "Correct: ElastiCache Multi-AZ session storage provides a replicated, shared store with an automatic failover path.",
+                "Wrong: A second application load balancer can distribute requests but does not preserve state held inside failed instances.",
+                "Wrong: An EBS volume is Availability Zone-scoped and does not provide safe shared session storage across instances.",
+                "Wrong: Sticky sessions depend on the selected instance, so its loss or replacement can remove the user’s session."
+              ]
             }
           ],
           "source_key": "d1s3",

@@ -76,6 +76,9 @@ function queueState() {
   const all = q.queue.concat(q._held || []);
   const unbuilt = [];
   for (const e of all) {
+    // An entry marked sharedWith is covered by another course, and a retired
+    // exam is never built.
+    if (e.sharedWith || e.retired) continue;
     const n = questionCount(e.slug);
     if (n < 150) unbuilt.push(`${e.code}(${n})`);
   }
