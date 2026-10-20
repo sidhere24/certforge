@@ -222,6 +222,14 @@ export function registerLearnRoutes(router) {
     // FIX 7: Next lesson preview
     const nextPreview = nav.next ? nextLessonCard({ ...nav.next, module_title: lesson.module_title }) : '';
 
+    // The study notes: the exam-facing facts, in one place, for revision.
+    const notesPanel = lesson.notes && String(lesson.notes).trim() ? `
+      <section class="panel study-notes">
+        <h2>Study notes</h2>
+        <p class="muted small">The facts this lesson is responsible for - the ones the exam will ask about.</p>
+        <ul>${String(lesson.notes).split('\n').filter((l) => l.trim()).map((l) => `<li>${renderText(l.replace(/^\s*[-*]\s*/, ''))}</li>`).join('\n')}</ul>
+      </section>` : '';
+
     const content = `
       <div class="breadcrumb">
         <a href="/courses/${encodeURIComponent(lesson.course_slug)}">${escapeHtml(lesson.course_title)}</a>
@@ -242,6 +250,7 @@ export function registerLearnRoutes(router) {
           ${lesson.content ? `<section class="prose" id="content">${renderText(lesson.content)}</section>` : ''}
           ${quizPanel}
           ${taskList}
+          ${notesPanel}
           ${labHtml}
           ${interviewPanel}
           ${library}

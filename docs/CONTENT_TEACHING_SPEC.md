@@ -73,6 +73,22 @@ The vendor's own page, with a one-line note on what it adds.
 Sections may be merged when a lesson is small, but **"Key terms" and "In
 practice" are never dropped**.
 
+### Study notes
+
+Every lesson ends with a **"## Study notes"** section: five to twelve
+bullets, one fact each, written to be revised from. It is not a summary of
+the lesson - the lesson teaches, the notes are what the exam will ask. A
+reviewer of the live page asked for exactly this: the lesson covers
+everything, but a learner who wants the exam-facing facts should not have to
+wade through the teaching to find them.
+
+Rules for the notes:
+
+- one fact per line, one line per fact;
+- no questions, no answers, nothing that gives away a live question;
+- no filler, no "remember to...";
+- the facts are already in the lesson - the notes never introduce anything new.
+
 ### Length
 
 | | Characters | Reading time |

@@ -400,11 +400,13 @@ function rebuildCourse(def, slug) {
         run(
           `UPDATE lessons SET position = ?, overview = ?, content = ?, video_url = COALESCE(?, video_url),
              video_title = COALESCE(?, video_title), video_channel = COALESCE(?, video_channel), video_duration = COALESCE(?, video_duration),
+             notes = COALESCE(?, notes),
              doc_url = ?, doc_label = ?, est_minutes = ?, interview = ?, source_key = ? WHERE id = ?`,
           li, lesson.overview || '', lesson.content || '', videoUrl,
           (lesson.video && lesson.video.title) || null,
           (lesson.video && lesson.video.channel) || null,
           (lesson.video && lesson.video.duration) || null,
+          lesson.notes || null,
           lesson.doc_url || null, lesson.doc_label || null, lesson.est_minutes ?? null,
           JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
           lesson.source_key || null, lessonId,

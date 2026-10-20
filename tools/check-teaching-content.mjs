@@ -145,6 +145,18 @@ export function checkLesson(lesson, opts = {}) {
   if (overview.length < 40) problems.push('the summary line is too short to be useful');
   if (/\[object Object\]/.test(overview)) problems.push('the summary line is "[object Object]"');
 
+  // The summary must not be repeated at the top of the content. The page
+  // shows the summary, so a reader who sees the same sentence again has read
+  // it twice for nothing.
+  if (overview.length > 60 && content.length > 60) {
+    const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const first = (s) => norm(s).split(/(?<=[.!?])\s/)[0];
+    const head = content.replace(/^##\s*[^\n]*\n+/, '').trim();
+    if (head && first(head) === first(overview)) {
+      problems.push('the content repeats the summary line at the top');
+    }
+  }
+
   return problems;
 }
 

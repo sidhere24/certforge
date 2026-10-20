@@ -393,6 +393,9 @@ function migrate(database) {
   addColumnIfMissing(database, 'lessons', 'video_channel', 'video_channel TEXT');
   addColumnIfMissing(database, 'lessons', 'video_duration', 'video_duration INTEGER');
   addColumnIfMissing(database, 'lessons', 'source_key', 'source_key TEXT');
+  // The exam-facing study notes for the lesson: the facts it is responsible
+  // for, one per line, for revision.
+  addColumnIfMissing(database, 'lessons', 'notes', 'notes TEXT');
   // What kind of activity a row is. 'activity' is ordinary study time; the
   // other kinds are the streak freeze and the freeze that was earned, which
   // are not study time and must not count as such.

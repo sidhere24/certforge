@@ -305,7 +305,8 @@
             "duration": 215,
             "url": "https://www.youtube.com/watch?v=bDkIX0MA8TU",
             "topic": "Role-Based Access Control (RBAC)"
-          }
+          },
+          "notes": "- Kubernetes RBAC uses the rbac.authorization.k8s.io API group and is enabled with --authorization-mode=RBAC on the API server.\n- A Role grants permissions within one namespace, while a ClusterRole defines cluster-scoped permissions that can be granted in selected namespaces.\n- A RoleBinding grants a referenced role within its own namespace; a ClusterRoleBinding grants a ClusterRole across the cluster.\n- A RoleBinding may reference a ClusterRole, but the granted permissions remain limited to the RoleBinding's namespace.\n- RBAC permissions are additive and cannot express deny rules.\n- RBAC rules define apiGroups, resources, and verbs, with subresources identified using a slash such as pods/log.\n- The resourceNames field limits a rule to actions on specifically named resource instances.\n- Wildcards (*) can match all values in apiGroups, resources, and verbs.\n- A binding's roleRef is immutable, so changing it requires deleting and recreating the binding.\n- An aggregated ClusterRole uses aggregationRule and a label selector to combine permissions from other ClusterRoles.\n- The escalate verb permits creating roles with permissions the user lacks; the bind verb permits binding roles to other subjects.\n- Service account groups include system:serviceaccounts for all namespaces and system:serviceaccounts:<namespace> for one namespace."
         },
         {
           "title": "1.2 Install and Manage Kubernetes Clusters with kubeadm",
@@ -1175,7 +1176,8 @@
               ],
               "source": "Kubernetes Docs: Deployments"
             }
-          ]
+          ],
+          "notes": "- A Deployment creates and owns a ReplicaSet, which creates and owns the Deployment's Pods.\n- Changing `.spec.template` triggers a rollout and creates a new revision; changing `.spec.replicas` only scales the Deployment.\n- RollingUpdate is the default strategy, with default maxSurge and maxUnavailable values of 25%.\n- Recreate removes all old Pods before creating new Pods, preventing two versions from running simultaneously.\n- Revision history is stored in the `deployment.kubernetes.io/revision` annotation and viewed with `kubectl rollout history`.\n- The CHANGE-CAUSE column displays the `kubernetes.io/change-cause` annotation.\n- `kubectl rollout undo` restores the previous Pod template; `--to-revision` selects a specific revision.\n- `kubectl rollout pause` suspends progress, while `kubectl rollout resume` lets the controller process accumulated template changes.\n- `kubectl rollout restart` re-triggers a rollout using the current Pod template.\n- `progressDeadlineSeconds` defaults to 600 seconds; `minReadySeconds` determines how long a Pod must remain ready to count as available.\n- A Deployment's selector is immutable; `--cascade=orphan` can preserve Pods while the Deployment is deleted and recreated.\n- A failed rollout sets the `Progressing` condition to `False` with reason `ProgressDeadlineExceeded`."
         },
         {
           "title": "2.2 ConfigMaps and Secrets for Application Configuration",
@@ -1445,7 +1447,8 @@
               ],
               "source": "Kubernetes Docs: Downward API"
             }
-          ]
+          ],
+          "notes": "- ConfigMaps store non-confidential configuration and are created with kubectl create configmap using --from-literal, --from-file, or both.\n- Secrets store sensitive data such as passwords, tokens, and certificates; their manifest values are base64 encoded, not encrypted.\n- ConfigMaps and Secrets belong to the core API group and can be consumed as environment variables or mounted as files.\n- env.valueFrom.configMapKeyRef or env.valueFrom.secretKeyRef injects one specific key into a container as an environment variable.\n- envFrom imports all keys from a ConfigMap or Secret into container environment variables.\n- A mounted ConfigMap or Secret appears in the container as a directory of files, with each key represented by a file.\n- Volume defaultMode controls mounted file permissions and defaults to 0644; restrictive permissions such as 0400 must be requested explicitly.\n- The data field in both ConfigMaps and Secrets is limited to 1 MiB, so large artifacts should be stored in object storage and referenced by configuration.\n- Setting immutable to true prevents the API server from accepting updates to a ConfigMap or Secret.\n- A kubernetes.io/tls Secret requires tls.crt and tls.key, while a kubernetes.io/dockerconfigjson Secret contains registry credentials for imagePullSecrets.\n- Secret values injected as environment variables are written into the Pod specification, making mounted Secret files safer for values that must remain hidden.\n- EncryptionConfiguration with a key provider encrypts Secrets at rest in etcd, and kubectl create token issues short-lived service account tokens since v1.24."
         },
         {
           "title": "2.3 Self-Healing Workload Primitives and Probes",
@@ -1715,7 +1718,8 @@
               ],
               "source": "Kubernetes Docs: DaemonSet"
             }
-          ]
+          ],
+          "notes": "- Probe types are exec, httpGet, tcpSocket and grpc; defaults are periodSeconds 10, timeoutSeconds 1, failureThreshold 3 and initialDelaySeconds 0.\n- A failed liveness probe causes the kubelet to kill and restart the container.\n- A failed readiness probe removes the Pod from Service endpoints without restarting the container.\n- A startup probe gates liveness and readiness probes until the application has started.\n- Container states are Waiting, Running and Terminated; Waiting reasons include ContainerCreating, ImagePullBackOff and CrashLoopBackOff.\n- Pod restartPolicy values are Always, OnFailure and Never; a Pod using Never enters the Failed phase after a container error.\n- The kubelet restarts crashed containers with exponential backoff starting at 10 seconds and capped at 5 minutes.\n- Pod conditions are PodScheduled, Initialized, ContainersReady and Ready; Pod phases are Pending, Running, Succeeded, Failed and Unknown.\n- Deployments maintain replica counts, ReplicaSets maintain identical Pods, DaemonSets run one Pod per node, and StatefulSets provide stable identities and ordered updates.\n- Jobs run Pods until completions are reached; parallelism limits concurrent Pods and backoffLimit limits retries.\n- CronJobs schedule Jobs, and their concurrencyPolicy controls behavior when scheduled runs overlap.\n- PodDisruptionBudgets constrain voluntary disruptions such as node drains but do not cover involuntary failures."
         },
         {
           "title": "2.4 Autoscaling Workloads",
@@ -1985,7 +1989,8 @@
               ],
               "source": "Kubernetes Docs: Horizontal Pod Autoscaling"
             }
-          ]
+          ],
+          "notes": "- A HorizontalPodAutoscaler periodically adjusts the replica count of a Deployment, StatefulSet, or other scale target.\n- Resource utilization metrics are calculated from container resource requests, so requests must be defined for these metrics to be available.\n- Metrics Server normally provides metrics.k8s.io; custom.metrics.k8s.io and external.metrics.k8s.io require additional metric providers.\n- The API aggregation layer must be enabled to serve resource, custom, and external metrics.\n- An HPA skips scaling when the current-to-desired ratio is within its tolerance, which defaults to 0.1.\n- Scale-down stabilization defaults to 300 seconds and uses the highest desired replica count seen during the window.\n- Default scale-up policies allow adding 100% or 4 pods every 15 seconds; the default scale-down policy allows removing 100% every 15 seconds.\n- The behavior block configures scaling policies, stabilization windows, and tolerance, including per-direction settings.\n- When multiple HPA metrics are defined, the controller selects the largest resulting replica count, and an unreadable metric prevents scale-down.\n- An HPA must have a valid DNS subdomain name and must exist in the same namespace as its target workload.\n- An HPA maintains at least one replica; scaling to zero requires an external scaler to reactivate the workload.\n- A VerticalPodAutoscaler uses a recommender and admission controller to set container requests and limits, but it does not support DaemonSets."
         },
         {
           "title": "2.5 Pod Admission, Resources, and Scheduling",
@@ -2274,7 +2279,8 @@
               ],
               "source": "Kubernetes Docs: Configuring Multiple Schedulers"
             }
-          ]
+          ],
+          "notes": "- Container requests are summed for scheduling, while container limits cap runtime resource usage.\n- Exceeding a memory limit kills the container with OOMKilled, while exceeding a CPU limit throttles it through CFS quota.\n- Autoscaling utilisation is calculated from resource requests, and RuntimeClass overhead is added to those requests for scheduling.\n- QoS is Guaranteed when CPU and memory requests equal limits for every container, Burstable when only some are set, and BestEffort when none are set.\n- A LimitRange supplies default requests and limits and enforces per-container minimum and maximum values in a namespace.\n- A ResourceQuota rejects Pods that would exceed aggregate namespace limits for resources, object counts, or related quotas.\n- Pod Security Admission enforces Pod Security Standards, and the pod-security.kubernetes.io/enforce=restricted label applies the restricted profile to a namespace.\n- A node taint repels Pods without a matching toleration, and the NoExecute effect also evicts running Pods.\n- Required node affinity must be satisfied for placement, while preferred node affinity only affects candidate-node ranking.\n- Required pod anti-affinity can keep replicas on different nodes, and topology spread constraints cap skew across topology domains.\n- A higher-priority Pod can preempt lower-priority Pods unless its PriorityClass disables preemption.\n- A cordoned node is marked unschedulable, and a pending Pod commonly reports a FailedScheduling event explaining the placement failure."
         }
       ]
     },
@@ -2550,7 +2556,8 @@
               "source": "Kubernetes Docs: DNS for Services and Pods"
             }
           ],
-          "source_key": "d2s1"
+          "source_key": "d2s1",
+          "notes": "- ClusterIP is the default Kubernetes Service type and exposes Pods on a cluster-internal IP.\n- NodePort exposes a Service on every node IP at a port in the 30000–32767 range.\n- LoadBalancer Services use a cloud provider to provision external load balancing.\n- ExternalName Services map to an external DNS hostname through a CNAME record.\n- Headless Services use `clusterIP: None` and return individual Pod IP addresses through DNS.\n- A Service without selectors requires manually managed EndpointSlices labeled `kubernetes.io/service-name`.\n- `trafficDistribution` can prefer same-zone or same-node routing for Service traffic.\n- `sessionAffinity: ClientIP` pins a client's connections to a specific Pod.\n- `allocateLoadBalancerNodePorts: false` prevents node port allocation for LoadBalancer Services.\n- EndpointSlices replace the deprecated Endpoints API and default to at most 100 endpoints per slice.\n- Service names must be valid RFC 1123 labels, and Service port names must contain only lowercase letters, digits, and dashes.\n- The `kubernetes` Service in the `default` namespace provides access to the Kubernetes API server."
         },
         {
           "title": "3.2 Network Policies",
@@ -2820,7 +2827,8 @@
               "source": "Kubernetes Docs: Network Policies"
             }
           ],
-          "source_key": "d2s2"
+          "source_key": "d2s2",
+          "notes": "- NetworkPolicy enforcement requires a CNI plugin that supports NetworkPolicy; a policy has no effect without an enforcing controller.\n- Pods are non-isolated for ingress and egress by default.\n- A podSelector selects Pods by label, and an empty podSelector selects all Pods in its namespace.\n- policyTypes defaults to Ingress when it is omitted.\n- ingress.from and egress.to support podSelector, namespaceSelector, and ipBlock peers.\n- A default-deny policy uses an empty podSelector, includes Ingress or Egress in policyTypes, and has no rules.\n- An allow-all policy uses an empty podSelector and an empty rule such as ingress: [{}] or egress: [{}].\n- endPort defines the end of a numeric port range, and both port and endPort must be numeric.\n- A namespaceSelector selects namespaces by label, including kubernetes.io/metadata.name for a specific namespace.\n- NetworkPolicies are additive, so the union of all applicable policies determines allowed traffic.\n- A connection must be allowed by egress on the source and ingress on the destination."
         },
         {
           "title": "3.3 Ingress, Gateway API, and CoreDNS",
@@ -3090,7 +3098,8 @@
               "source": "Kubernetes Docs: Gateway API"
             }
           ],
-          "source_key": "d2s3"
+          "source_key": "d2s3",
+          "notes": "- Ingress exposes HTTP and HTTPS routes to Services from outside the cluster and requires an Ingress controller.\n- Ingress rules match requests by host and path, with pathType set to Prefix, Exact, or ImplementationSpecific.\n- IngressClass selects the controller for an Ingress, and the ingressclass.kubernetes.io/is-default-class annotation marks the default class.\n- An Ingress TLS Secret uses type kubernetes.io/tls and contains the tls.crt and tls.key fields.\n- An Ingress supports a single TLS listener on port 443.\n- Gateway API uses GatewayClass for the controller, Gateway for traffic infrastructure, and HTTPRoute for HTTP routing.\n- Gateway API separates responsibilities among Infrastructure Provider, Cluster Operator, and Application Developer roles.\n- A Gateway accepts Routes from its own namespace by default, while allowedRoutes.namespaces.from can permit other namespaces.\n- CoreDNS is the default cluster DNS server, and its configuration is stored in the coredns ConfigMap in the kube-system namespace.\n- CoreDNS watches Services through the Kubernetes API and publishes DNS records for service discovery.\n- Pods resolve Services by DNS names, typically using the Service name and the namespace DNS suffix.\n- Gateway API is the recommended successor to Ingress, but Ingress remains stable and supported."
         }
       ]
     },
@@ -3366,7 +3375,8 @@
               "source": "Kubernetes Docs: Persistent Volumes"
             }
           ],
-          "source_key": "d3s1"
+          "source_key": "d3s1",
+          "notes": "- A StorageClass defines the provisioner, parameters, reclaimPolicy, volumeBindingMode, and allowVolumeExpansion.\n- The default StorageClass has the annotation storageclass.kubernetes.io/is-default-class: true.\n- reclaimPolicy defaults to Delete; Retain preserves the PersistentVolume when the PersistentVolumeClaim is deleted.\n- volumeBindingMode Immediate binds the PersistentVolume when the PersistentVolumeClaim is created.\n- volumeBindingMode WaitForFirstConsumer delays binding until a Pod is scheduled.\n- allowVolumeExpansion: true enables PersistentVolumeClaim expansion, but volume shrinking is not supported.\n- allowedTopologies limits dynamically provisioned volume placement to specified topology zones.\n- StorageClass parameters are provisioner-specific, with at most 512 parameters totaling no more than 256 KiB.\n- CSI drivers are the recommended provisioners, while in-tree provisioners are deprecated.\n- Local volumes use the kubernetes.io/no-provisioner provisioner with WaitForFirstConsumer binding.\n- Setting storageClassName: \"\" in a PersistentVolumeClaim disables dynamic provisioning."
         },
         {
           "title": "4.2 Persistent Volumes, Claims, Access Modes, and Reclaim Policies",
@@ -3931,7 +3941,8 @@
               "source": "Kubernetes Docs: Debugging Kubernetes Nodes With Kubectl"
             }
           ],
-          "source_key": "d4s1"
+          "source_key": "d4s1",
+          "notes": "- `kubectl get nodes` shows the status of cluster nodes.\n- `kubectl describe node` shows node conditions, taints, and events.\n- The standard node conditions are Ready, MemoryPressure, DiskPressure, PIDPressure, and NetworkUnavailable.\n- The node controller waits 5 minutes before evicting Pods from an unreachable node.\n- `kubectl cordon` marks a node unschedulable, and `kubectl uncordon` makes it schedulable again.\n- `kubectl drain` evicts Pods from a node.\n- `kubectl drain --ignore-daemonsets` skips DaemonSet Pods during the drain.\n- Node heartbeats are reported through node status updates and Lease objects in the `kube-node-lease` namespace.\n- The `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` taints have the `NoExecute` effect.\n- The node controller adds taints for node problems such as not-ready and unreachable states.\n- `kubectl cluster-info dump` captures the complete cluster state for troubleshooting.\n- On systemd systems, `journalctl` is used to inspect component logs."
         },
         {
           "title": "5.2 Troubleshoot Cluster Components and Monitor Resource Usage",
@@ -4239,7 +4250,8 @@
               "source": "Kubernetes Docs: Debug cluster"
             }
           ],
-          "source_key": "d4s2"
+          "source_key": "d4s2",
+          "notes": "- kube-apiserver, kube-scheduler, and kube-controller-manager run on Kubernetes control-plane nodes.\n- On systemd-managed clusters, component logs are accessible with `journalctl -u <service>`.\n- `etcdctl member list` checks the membership status of an etcd cluster.\n- `etcdctl snapshot save` creates an etcd backup, while `etcdutl snapshot status` verifies snapshot integrity.\n- metrics-server provides the resource metrics pipeline through the `metrics.k8s.io` API.\n- `kubectl top pods` and `kubectl top nodes` display current CPU and memory usage.\n- The full metrics pipeline uses `custom.metrics.k8s.io` or `external.metrics.k8s.io` for non-resource metrics.\n- kube-state-metrics exposes metrics derived from the state of Kubernetes objects.\n- metrics-server collects resource metrics from kubelets running on cluster nodes.\n- `kubectl cluster-info dump` captures comprehensive cluster state for troubleshooting and support.\n- `kubectl get componentstatuses` or component `/healthz` endpoints can be used to check control-plane component health."
         },
         {
           "title": "5.3 Manage Container Output Streams and Troubleshoot Services and Networking",
@@ -4547,7 +4559,8 @@
               "source": "Kubernetes Docs: Determine the Reason for Pod Failure"
             }
           ],
-          "source_key": "d4s3"
+          "source_key": "d4s3",
+          "notes": "- `kubectl logs` retrieves container logs, while `kubectl logs --previous` retrieves logs from a previous container instance.\n- `kubectl exec -it` opens an interactive shell in a container.\n- `kubectl attach` connects to the main process of a running container.\n- `kubectl describe pod` displays events such as image pull errors and container termination reasons.\n- `kubectl exec` with `nslookup` or `dig` tests DNS resolution for Kubernetes Services from inside a Pod.\n- `kubectl get endpoints` shows a Service's backend endpoints and their readiness.\n- `kubectl describe networkpolicy` shows NetworkPolicy rules and the Pods affected by them.\n- `kubectl get service` shows a Service's external IP and load balancer status.\n- `ImagePullBackOff` is investigated by checking Pod events with `kubectl describe pod`.\n- `CrashLoopBackOff` is investigated with `kubectl logs` and `kubectl logs --previous`.\n- `kubectl port-forward` forwards a local port to a Pod for debugging.\n- A load balancer distributes incoming network traffic across workload instances through a single access point."
         }
       ]
     }
