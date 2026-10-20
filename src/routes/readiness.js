@@ -275,7 +275,7 @@ export function registerReadinessRoutes(router) {
         <h2>What to do next</h2>
         <ul class="verdict-actions">
           ${verdict.level === 'ready'
-    ? `<li>Your score is at or above the pass mark, and ${verdict.weak.length ? `${verdict.weak.length} domain(s) are still below it` : 'every domain is at or above it'}. Book the exam while the preparation is warm.</li>`
+    ? `<li>Your score is at or above the pass mark, and ${verdict.weak.length ? `${verdict.weak.length} ${verdict.weak.length === 1 ? 'domain is' : 'domains are'} still below it` : 'every domain is at or above it'}. Book the exam while the preparation is warm.</li>`
     : `<li>${escapeHtml(verdict.action)}${verdict.weak[0] ? `: <strong>${escapeHtml(verdict.weak[0].label)}</strong> is your weakest domain at ${verdict.weak[0].pct}%.` : '.'}</li>`}
           ${verdict.weak.slice(0, 3).map((d) => `<li>${escapeHtml(d.label)}: ${d.correct} of ${d.total} right.</li>`).join('\n          ')}
         </ul>
