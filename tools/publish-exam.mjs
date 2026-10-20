@@ -567,7 +567,9 @@ function rebuildCourse(def, slug) {
           (lesson.video && lesson.video.title) || null,
           (lesson.video && lesson.video.channel) || null,
           (lesson.video && lesson.video.duration) || null,
-          lesson.notes || null,
+          // The notes are text in the seed format; a builder may hand over an array of
+          // lines, and the column wants one string.
+          (Array.isArray(lesson.notes) ? lesson.notes.map((n) => String(n).trim()).filter(Boolean).join('\n') : lesson.notes) || null,
           lesson.doc_url || null, lesson.doc_label || null, lesson.est_minutes ?? null,
           JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
           lesson.source_key || null, lessonId,

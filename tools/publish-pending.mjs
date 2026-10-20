@@ -42,6 +42,14 @@ for (const r of all(`SELECT c.slug, c.exam_id, COUNT(q.id) n,
     LEFT JOIN questions q ON q.lesson_id = l.id
     GROUP BY c.slug`)) live.set(r.slug, r);
 
+// The live fingerprints: a hash of the prompts the site is serving, per slug.
+const livePrints = new Map();
+for (const r of all(`SELECT c.slug, q.prompt FROM courses c JOIN modules m ON m.course_id = c.id
+    JOIN lessons l ON l.module_id = m.id JOIN questions q ON q.lesson_id = l.id`)) {
+  if (!livePrints.has(r.slug)) livePrints.set(r.slug, []);
+  livePrints.get(r.slug).push(r.prompt);
+}
+
 // The live domain rows: the labels the learner sees and the lessons each one
 // covers. A bank whose modules or lessons changed has to be republished even
 // when the number of questions did not.
@@ -58,6 +66,19 @@ function shapeOf(def) {
     label: m.title,
     sections: (m.lessons || []).map((l) => l.source_key).filter(Boolean).sort(),
   }));
+}
+
+// A fingerprint of a bank's questions, so a bank that was rewritten is
+// recognised as different from the one the site is serving even when the
+// number of questions has not moved.
+function fingerprint(prompts) {
+  const sorted = [...prompts].sort();
+  let h = 5381;
+  for (const p of sorted) {
+    const s = String(p);
+    for (let i = 0; i < s.length; i += 1) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  }
+  return `${sorted.length}:${h.toString(16)}`;
 }
 
 function sameShape(a, b) {
@@ -81,7 +102,8 @@ for (const name of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json'))) {
   if (!row) { console.log(`  ${name}: ${def.exam || def.slug} is not live yet`); continue; }
   const sameSize = Number(row.n) === questions.length && Number(row.multi) === multi;
   const sameDomains = sameShape(shapeOf(def), liveDomains.get(def.slug));
-  if (sameSize && sameDomains) continue;
+  const sameContent = fingerprint(questions.map((q) => q.prompt)) === fingerprint(livePrints.get(def.slug) || []);
+  if (sameSize && sameDomains && sameContent) continue;
   pending.push({ name, slug: def.slug, exam: def.exam, onDisk: questions.length, live: Number(row.n), multiOnDisk: multi, multiLive: Number(row.multi) });
 }
 
