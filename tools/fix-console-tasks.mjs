@@ -30,10 +30,15 @@ const BUCKET = arg('bucket');
 const DRY = process.argv.includes('--dry-run');
 
 // A task that walks the learner into a product they may not have.
+//
+// The same list the audit uses (tools/audit-console-tasks.mjs), so the number
+// the audit reports and the number this tool repairs mean the same thing.
+// "Open the <product> console" counts; "open the exam guide page" does not -
+// reading a documentation page is a task the learner can do.
 const CONSOLE = [
-  /\b(admin center|admin console|management console|azure portal|aws console|google cloud console|cockpit|service now instance)\b/i,
-  /\b(identity|users|groups|storage|networking|compute|security|subscriptions?|resource|settings|console|vault|key vault|admin)\s*>\s*\w/i,
-  /\b(open|go to|navigate to|click|select|choose|press)\b[^.]{0,40}\b(panel|page|screen|blade|tab)\b/i,
+  /\b(admin center|admin console|management console|azure portal|aws console|google cloud console|google admin console|servicenow instance|cockpit)\b/i,
+  /\b(identity|users|groups|storage|networking|compute|security|subscriptions?|resource|settings|console|vault|key vault|admin|tenant|organization)\s*>\s*\w/i,
+  /\b(open|go to|navigate to|click|select|choose|press)\b[^.]{0,40}\b(panel|screen|blade|dashboard)\b/i,
   /\b(create|add|configure|set up|define|enable|disable|assign|deploy|upload|install|register|import|export)\b[^.]{0,60}\b(in|from|on)\b[^.]{0,30}\b(portal|console|admin|panel|dashboard|tenant)\b/i,
 ];
 const needsConsole = (t) => CONSOLE.some((re) => re.test(String(t)));
