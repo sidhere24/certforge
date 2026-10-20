@@ -119,7 +119,7 @@ function seoHead(title, meta) {
   return tags.filter(Boolean).join('\n');
 }
 
-export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {}, rail = false }) {
+export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {}, rail = false, contentsMenu = '' }) {
   const theme = normalizeTheme(user?.theme);
   const accent = normalizeAccent(user?.accent);
   // The design direction the user chose on their profile. It layers over the
@@ -208,6 +208,7 @@ ${designSheet(design)}
         <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
       </a>
       ${breadcrumbs}
+      ${contentsMenu}
       ${account}
     </header>
     ${flash}

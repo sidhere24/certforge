@@ -206,7 +206,9 @@ function setupVideoDock() {
     const r = side.getBoundingClientRect();
     const gap = Math.max(12, Math.round(window.innerWidth - r.right));
     document.documentElement.style.setProperty('--dock-right', `${gap}px`);
-    const width = Math.max(240, Math.min(320, Math.round(r.width)));
+    // The docked video is a little wider than the sidebar, so it is worth
+    // looking at while the reader works through the text.
+    const width = Math.max(300, Math.min(400, Math.round(r.width * 1.28)));
     document.documentElement.style.setProperty('--dock-width', `${width}px`);
     // The sidebar's own panels move down so the pinned video does not cover
     // them.

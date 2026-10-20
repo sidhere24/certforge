@@ -257,19 +257,21 @@ export function registerLearnRoutes(router) {
         <ul>${String(lesson.notes).split('\n').filter((l) => l.trim()).map((l) => `<li>${renderText(l.replace(/^\s*[-*]\s*/, ''))}</li>`).join('\n')}</ul>
       </section>` : '';
 
-    // The course contents: every module and lesson of this course, so the
-    // reader can jump to a topic without going back to the course page.
+    // The course contents, as a menu in the top bar. It lives there rather
+    // than in the sidebar because the sidebar scrolls with the lesson: a
+    // reader who was halfway down the text had to scroll back up to find it.
     const tree = courseTree(lesson.course_id, user.id);
-    const contents = tree.length ? `
-      <details class="panel contents-menu"${nav.index > 1 ? ' open' : ''}>
-        <summary>Course contents</summary>
-        <ul class="contents-tree">
+    const contentsMenu = tree.length ? `
+      <details class="topbar-contents">
+        <summary class="topbar-contents-btn" aria-label="Course contents">Contents</summary>
+        <div class="topbar-contents-panel">
+          <div class="topbar-contents-title">${escapeHtml(lesson.course_title)}</div>
           ${tree.map((m) => `
-            <li class="contents-module">
+            <div class="contents-module">
               <div class="contents-module-title">${escapeHtml(m.title)}</div>
-              ${(m.lessons || []).map((l) => `<a class="contents-lesson${l.id === lesson.id ? ' is-current' : ''}" href="/lessons/${l.id}">${escapeHtml(l.title)}</a>`).join('\n')}
-            </li>`).join('\n')}
-        </ul>
+              ${(m.lessons || []).map((l) => `<a class="contents-lesson${l.id === lesson.id ? ' is-current' : ''}${l.completed ? ' is-done' : ''}" href="/lessons/${l.id}">${escapeHtml(l.title)}</a>`).join('\n')}
+            </div>`).join('\n')}
+        </div>
       </details>` : '';
 
     const content = `
@@ -306,7 +308,6 @@ export function registerLearnRoutes(router) {
         </article>
         <aside class="lesson-side is-sticky">
           <div class="video-dock" id="videoDock"></div>
-          ${contents}
           ${outline}
           <div class="panel">
             <h2>Focus block</h2>
@@ -340,7 +341,21 @@ export function registerLearnRoutes(router) {
       </div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-    sendHtml(res, layout({ title: lesson.title, user, active: 'library', content, rail: true }));
+    sendHtml(res, layout({
+      title: lesson.title,
+      user,
+      active: 'library',
+      content,
+      rail: true,
+      contentsMenu,
+      // The top bar needs a title on this page: without one it is a blank
+      // space where the brand used to be.
+      breadcrumbs: `<nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="/courses/${encodeURIComponent(lesson.course_slug)}">${escapeHtml(lesson.course_title)}</a>
+        <span aria-hidden="true">/</span>
+        <span>${escapeHtml(lesson.module_title)}</span>
+      </nav>`,
+    }));
   });
 
   router.post('/tasks/:id/toggle', (req, res, { params, body }) => {
