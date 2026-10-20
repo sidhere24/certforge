@@ -122,6 +122,85 @@ function learnerProgress(courseId) {
     + count(`SELECT COUNT(*) AS n FROM question_seen WHERE question_id IN (SELECT id FROM questions WHERE lesson_id IN (${ph}))`);
 }
 
+// ===========================================================================
+//  The copied-bank guard.
+//
+//  A bank that has been copied out of another one is the worst mistake this
+//  tool can make, and it is invisible until a learner reads it: the questions
+//  are real questions, they just belong to a different exam. It has happened
+//  once already (the Cisco Security file held the AWS Machine Learning
+//  content), and the only thing that caught it was the whole-library
+//  validator.
+//
+//  So the publisher checks for itself. Before it writes anything, it compares
+//  this file's questions with every other bank on disk. If a large share of
+//  them already exist somewhere else, this is a copy, and a copy is not
+//  published - it is a file that has to be rebuilt from the vendor's own
+//  material.
+//
+//  A share, not a count: two banks about the same technology will naturally
+//  share a few questions, and that is fine. A bank that is mostly somebody
+//  else's is not.
+// ===========================================================================
+
+const COPY_SHARE_LIMIT = 0.25;   // a quarter of the bank is too much
+const COPY_MIN_QUESTIONS = 10;   // below this, a bank is too small to judge
+
+let promptIndex = null;
+
+function buildPromptIndex() {
+  if (promptIndex) return promptIndex;
+  promptIndex = new Map(); // prompt -> the file that has it
+  for (const name of fs.readdirSync(COURSES)) {
+    if (!name.endsWith('.json')) continue;
+    let def;
+    try {
+      def = JSON.parse(fs.readFileSync(path.join(COURSES, name), 'utf8'));
+    } catch {
+      continue; // a file being written right now is not a reason to stop
+    }
+    for (const m of def.modules || []) {
+      for (const l of m.lessons || []) {
+        for (const q of l.questions || []) {
+          const prompt = typeof q?.prompt === 'string' ? q.prompt.trim() : '';
+          if (!prompt || promptIndex.has(prompt)) continue;
+          promptIndex.set(prompt, def.slug || name.replace(/\.json$/, ''));
+        }
+      }
+    }
+  }
+  return promptIndex;
+}
+
+// Returns null when the file looks like its own bank, or a description of the
+// copy when it does not.
+function duplicatedPrompts(def, slug) {
+  const mine = [];
+  for (const m of def.modules || []) {
+    for (const l of m.lessons || []) {
+      for (const q of l.questions || []) {
+        const prompt = typeof q?.prompt === 'string' ? q.prompt.trim() : '';
+        if (prompt) mine.push(prompt);
+      }
+    }
+  }
+  if (mine.length < COPY_MIN_QUESTIONS) return null;
+
+  const index = buildPromptIndex();
+  const counts = new Map();
+  for (const prompt of mine) {
+    const other = index.get(prompt);
+    if (!other || other === slug) continue;
+    counts.set(other, (counts.get(other) || 0) + 1);
+  }
+  if (!counts.size) return null;
+
+  const [other, shared] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const share = shared / mine.length;
+  if (share < COPY_SHARE_LIMIT) return null;
+  return { other, shared, share, total: mine.length };
+}
+
 function publishFile(file, { replace = false, sync = false } = {}) {
   const def = JSON.parse(fs.readFileSync(file, 'utf8'));
   const slug = def.slug || path.basename(file, '.json');
@@ -129,6 +208,16 @@ function publishFile(file, { replace = false, sync = false } = {}) {
   if (onDisk < MIN_QUESTIONS) {
     console.log(`  skip ${slug}: only ${onDisk} question(s) on disk`);
     return { slug, skipped: true, onDisk };
+  }
+
+  // A bank copied from another one is the worst mistake this tool can make,
+  // and it is invisible until a learner reads it. If most of this file's
+  // questions already exist somewhere else, stop.
+  const copied = duplicatedPrompts(def, slug);
+  if (copied) {
+    console.log(`  ! ${slug}: ${copied.shared} of its questions are already in ${copied.other} - refusing to publish`);
+    console.log('    (this is a copied bank; rebuild it from the vendor\'s own material)');
+    return { slug, refused: true, onDisk };
   }
 
   const examId = ensureExam(def.exam);

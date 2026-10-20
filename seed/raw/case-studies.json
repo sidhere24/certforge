@@ -1,0 +1,857 @@
+[
+  {
+    "exam_id": "AI-103",
+    "title": "Case Study 10 (AI-103): Harbourline Insurance - Grounded Claims Agent in Microsoft Foundry",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Harbourline Insurance is a UK-based property and casualty insurer with 4,200 employees and 2.1 million policyholders. Claims are handled by 620 adjusters in Belfast, Leeds and Warsaw, supported by 180 contact-centre staff in a shared services centre.<br><br><strong>Why they are calling:</strong> Harbourline is replacing a rules-based intranet assistant with a Microsoft Foundry agent, so that adjusters can ask questions about policy wording and get an answer that cites the clause it came from. The pilot has to be ready for all adjusters in six weeks.",
+      "environment": "<strong>Tenant and platform:</strong> One Microsoft Entra ID tenant, <code>harbourline.co.uk</code>, synchronised from an on-premises Active Directory forest holding 14,000 accounts. Microsoft 365 E5 and Microsoft Purview are already in place.<br><strong>Foundry:</strong> One Foundry resource, <code>harbourline-foundry</code>, in East US 2, containing a project called <code>claims-copilot</code>. Two gpt-5 deployments exist, both on a Standard deployment type. A third team is still trialling a Developer deployment for a fine-tune and reports that it expires after a day.<br><strong>Knowledge:</strong> 18,000 policy and endorsement documents are indexed in an Azure AI Search service, <code>harbourline-search</code>, with a vector field of 1,536 dimensions. Azure AI Search is used for the retrieval step only.<br><strong>Telemetry:</strong> Foundry tracing and evaluation results are written to an Application Insights resource named <code>harbourline-ai-insights</code>.",
+      "requirements": "<strong>Requirement 1 - Grounding:</strong> The agent must answer only from the indexed policy documents and must cite the clause it used. Staff have already complained that the old assistant answered from its own memory.<br><strong>Requirement 2 - Identity:</strong> A booking tool writes to the claims system of record. The business requires that the write is attributed to the signed-in adjuster, not to a shared agent identity.<br><strong>Requirement 3 - Image safety:</strong> Customers upload photographs of damaged property through the claims app. Those images must be screened before any adjuster opens them.<br><strong>Requirement 4 - Quality reporting:</strong> The risk committee wants a weekly report on answer quality: was the answer grounded in the policy text, and did it answer the question that was actually asked?",
+      "security": "<strong>Guardrails and approvals:</strong> The team has read about Foundry guardrails but has not assigned one yet, so the models carry the Microsoft.DefaultV2 guardrail. The risk committee has asked for a human approval step before any agent action that changes a claim record.<br><strong>Adjuster workforce:</strong> Around 40 per cent of adjusters are fixed-term contractors. They are entitled to a Microsoft 365 E3 licence and are not all enrolled in multifactor authentication.<br><strong>Volume:</strong> The claims app receives roughly 6,000 customer photographs a day."
+    },
+    "questions": [
+      {
+        "q": "Harbourline's claims agent must be available in every region where adjusters work, at the lowest possible price, and the team has not yet forecast steady traffic. Which deployment type should they choose for the gpt-5 model?",
+        "options": [
+          "Global Standard, the deployment type Microsoft recommends as the starting point for new Foundry workloads",
+          "Regional Provisioned, which reserves provisioned throughput units so latency and throughput stay predictable",
+          "Developer, which is pay-per-token with a 24-hour lifetime and no SLA or data residency guarantee",
+          "Global Batch, which gives a 50 per cent discount with a 24-hour turnaround for large asynchronous jobs"
+        ],
+        "correct": 0,
+        "explanation": "Global Standard is the documented starting point: it carries the lowest price, the broadest region coverage and the highest default quota. Provisioned reserves capacity at higher cost, Developer deployments are evaluation-only, and Batch suits async runs.",
+        "optionReasons": [
+          "Correct: Global Standard is Microsoft's recommended starting point, with the lowest price and the highest default quota.",
+          "Wrong: Provisioned reserves capacity at higher cost, and Harbourline has not forecast steady demand to justify it.",
+          "Wrong: Developer deployments exist only for fine-tuned model evaluation and expire after 24 hours with no SLA attached.",
+          "Wrong: Global Batch discounts asynchronous jobs but its 24-hour turnaround cannot serve adjusters interactively."
+        ]
+      },
+      {
+        "q": "Harbourline's agent must answer only from the 18,000 indexed policy documents and must cite the clause it used. Which retrieval approach should the team build in the harbourline-search Azure AI Search service?",
+        "options": [
+          "A hybrid query that runs full-text and vector searches in parallel and merges them with reciprocal rank fusion",
+          "A vector-only query that takes the closest embedding from VectorDistance and skips the semantic ranker entirely",
+          "A full-text query with BM25 ranking over the inverted index, because policy wording is always distinctive",
+          "An agentic retrieval knowledge base that queries a live remote source on every request, so no index is needed"
+        ],
+        "correct": 0,
+        "explanation": "Hybrid search runs the full-text and vector queries in parallel in one request and merges results with reciprocal rank fusion, and the semantic ranker then improves relevance. Vector-only search drops exact wording matches, and BM25 alone misses paraphrases.",
+        "optionReasons": [
+          "Correct: Hybrid search merges full-text and vector results with reciprocal rank fusion in a single request.",
+          "Wrong: A vector-only query ranks on closeness of meaning and can drop the exact clause wording the adjuster needs.",
+          "Wrong: BM25 alone misses paraphrased questions because it ranks on keyword overlap rather than meaning.",
+          "Wrong: Remote knowledge sources are queried live for freshness, so they trade away predictable low-latency retrieval."
+        ]
+      },
+      {
+        "q": "Harbourline's agent calls an internal tool that books a repair on a claim. The business insists the write is attributed to the signed-in adjuster in the claims audit trail. Which approach should the team take?",
+        "options": [
+          "Give the hosted agent a dedicated Entra identity and use OAuth On-Behalf-Of passthrough for the downstream tool call",
+          "Give the hosted agent a dedicated Entra identity holding Contributor on the claims subscription and log every call",
+          "Store each adjuster's password in the agent configuration so the agent can sign in to the claims system for them",
+          "Create one shared service principal for all adjusters and write the adjuster's name into a free-text field on the claim"
+        ],
+        "correct": 0,
+        "explanation": "On-Behalf-Of passthrough forwards the signed-in user's identity to the tool, so the claims system records the adjuster. A shared agent identity loses attribution, storing passwords is bad credential handling, and a free-text field is not an identity.",
+        "optionReasons": [
+          "Correct: On-Behalf-Of passthrough forwards the signed-in adjuster's identity, so the downstream tool records that user.",
+          "Wrong: A shared agent identity attributes every booking to the agent, so the claims audit trail loses the adjuster.",
+          "Wrong: Storing adjuster passwords in configuration creates a credential store that leaks and cannot be audited safely.",
+          "Wrong: A free-text name field is not an authenticated identity, so it proves nothing about who made the booking."
+        ]
+      },
+      {
+        "q": "Customers upload about 6,000 photographs of damaged property a day through the Harbourline claims app. Which combination should the team configure to screen those images before an adjuster opens them?",
+        "options": [
+          "Azure AI Content Safety for image moderation, plus a Foundry guardrail covering the indirect attack risk category",
+          "Azure AI Language for entity extraction and sentiment analysis on the image captions, reviewed in a queue",
+          "Azure AI Translator to detect the language of any text in the image and Azure AI Speech to transcribe recordings",
+          "A Foundry groundedness evaluator that scores each uploaded image before the adjuster is allowed to open it"
+        ],
+        "correct": 0,
+        "explanation": "Content Safety classifies harmful image content across categories such as hate, self-harm and violence, and Foundry guardrails cover indirect attacks, where instructions hide inside an image. Language and Translator analyse text; groundedness scores answers.",
+        "optionReasons": [
+          "Correct: Content Safety moderates harmful image content, and guardrails catch instructions hidden in the picture.",
+          "Wrong: Language and Translator work on text and captions, so neither one screens the visual content of a photograph.",
+          "Wrong: Groundedness scores a generated answer against retrieved passages, so it is not a control on uploaded images.",
+          "Wrong: Azure AI Speech transcribes recorded audio, and nothing in it inspects the image the customer uploaded."
+        ]
+      },
+      {
+        "q": "The Harbourline risk committee wants a weekly report showing whether the agent's answers are grounded in the policy text and whether they answered the question that was asked. Which evaluators should the report use?",
+        "options": [
+          "Retrieval, Groundedness and Relevance for the RAG path, with a Content Safety evaluator added for the safety signal",
+          "Token analytics and time-to-first-token percentiles, so the committee can see the cost and the latency of the answers",
+          "The tool call accuracy and intent resolution agent evaluators, which score how well the agent chose its tools",
+          "The fluency, coherence and task adherence evaluators, which score the writing quality of each completion"
+        ],
+        "correct": 0,
+        "explanation": "For a RAG application the documented combination is Retrieval, Groundedness, Relevance and Content Safety, covering whether the right passages were found and whether the answer is supported. Token metrics and fluency measures answer different questions.",
+        "optionReasons": [
+          "Correct: Retrieval, Groundedness, Relevance and Content Safety are the documented evaluators for a RAG application.",
+          "Wrong: Token analytics and latency percentiles describe cost and speed, not whether an answer is correct or supported.",
+          "Wrong: Tool call accuracy and intent resolution score tool use and intent handling, not grounding in policy text.",
+          "Wrong: Fluency, coherence and task adherence rate the writing style of a completion rather than its factual support."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "AI-200",
+    "title": "Case Study 11 (AI-200): Kestrel Robotics - Containerised Inspection AI Platform",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Kestrel Robotics designs and builds vision inspection robots for food manufacturing plants. It has 1,900 employees across three sites in Tampere, Ohio and Monterrey, and every robot streams inspection telemetry back to the company.<br><br><strong>Why they are calling:</strong> Kestrel has built a working prototype of an AI inspection service and needs it to run as a product. The platform team has eight engineers and no appetite for running Kubernetes, so the service, its cache, its databases and its messaging all have to be built on managed Azure services.",
+      "environment": "<strong>Azure estate:</strong> One production subscription, <code>kr-prod</code>, inside a virtual network <code>kr-vnet</code> with an <code>apps</code> subnet and a <code>private-endpoints</code> subnet.<br><strong>Containers:</strong> Images are pushed to an Azure Container Registry named <code>krregistry</code> on the Premium tier. The training pipeline still runs on an Azure Kubernetes Service cluster in Standard tier.<br><strong>Data:</strong> Azure Managed Redis <code>kr-vector-cache</code> on the Balanced tier holds product-manual embeddings in JSON documents with an HNSW vector index. Azure Database for PostgreSQL Flexible Server <code>kr-manuals</code> holds the manuals themselves. Azure Cosmos DB for NoSQL <code>kr-telemetry</code> holds robot telemetry.<br><strong>Messaging and integration:</strong> An Azure Service Bus namespace <code>kr-events</code> carries a queue named <code>battery-health</code>. A Node.js webhook service runs on the Flex Consumption plan of Azure Functions. Azure App Configuration holds feature flags and Azure Key Vault holds secrets.<br><strong>Monitoring:</strong> An Application Insights resource named <code>kr-appinsights</code> is available but the Node.js service is not yet instrumented.",
+      "requirements": "<strong>Requirement 1 - Elasticity:</strong> The inference service must scale to zero overnight between customer batches and must scale out when the battery-health queue builds up.<br><strong>Requirement 2 - Isolation:</strong> The vector cache must not be reachable from the public internet, and the team must not store a shared secret in application configuration.<br><strong>Requirement 3 - Grounded retrieval:</strong> Retrieval must return manual sections by meaning and must be filtered by model number and revision so an engineer never reads a superseded instruction.<br><strong>Requirement 4 - Durable processing:</strong> Battery-health events must survive a downstream outage, must not be applied twice by the same device, and failed messages must remain inspectable.<br><strong>Requirement 5 - Diagnosability:</strong> The webhook service must be instrumented so the team can find out why a request that looks successful at the edge still fails further down.",
+      "security": "<strong>Network:</strong> The Azure Monitor agent is deployed on the AKS node pools only. The web application firewall on the public application gateway routes all inbound traffic to the inference service.<br><strong>Identity:</strong> The Node.js Functions app has a system-assigned managed identity, and the team has been told it can be extended with Entra permissions where a service supports it.<br><strong>Costs:</strong> The service-level agreement for the inspection platform is 99.9 per cent for the API only; the overnight idle cost is reviewed monthly by finance."
+    },
+    "questions": [
+      {
+        "q": "The Kestrel inference service must scale to zero overnight between customer batches and then scale out when the battery-health queue builds up. The platform team does not want to run Kubernetes. Which service and scaling rule should they choose?",
+        "options": [
+          "Azure Container Apps with a KEDA scaler on the battery-health queue length, because queue-driven apps can scale to zero",
+          "Azure Container Instances running one container per batch, because each managed instance handles one request at a time",
+          "The existing AKS cluster in Standard tier, adding a KEDA custom resource and leaving the node pools in place",
+          "Azure App Service on a Free tier plan, so the app scales out automatically when the queue grows"
+        ],
+        "correct": 0,
+        "explanation": "Container Apps integrates KEDA scalers directly into its scaling configuration, and most apps can scale to zero. Container Instances has no scaling, AKS Standard leaves scaling opt-in, and Free and Shared tiers cannot scale out.",
+        "optionReasons": [
+          "Correct: Container Apps integrates KEDA scalers directly, and most apps can scale to zero on queue depth.",
+          "Wrong: Container Instances is a single managed container instance with no scaling, so it cannot absorb a burst.",
+          "Wrong: AKS Standard leaves security, monitoring and scaling as opt-in features that the team would have to build.",
+          "Wrong: Free and Shared tiers run on shared compute and cannot scale out, so the app would be stuck at one instance."
+        ]
+      },
+      {
+        "q": "Kestrel stores 40,000 manual sections in the kr-manuals PostgreSQL server and must retrieve them by meaning, filtered by model number and revision. What should the team add to that database to make it work?",
+        "options": [
+          "The pgvector extension, vectors held in vector(n) columns, and an HNSW index, with metadata filters applied in the query",
+          "A Cosmos DB container with a vector index, plus a change feed processor that copies every manual row into it",
+          "A registered index in Azure AI Search with integrated vectorization, queried directly by the application",
+          "A JSON search index in Azure Managed Redis, with the manual rows replicated across as JSON documents"
+        ],
+        "correct": 0,
+        "explanation": "pgvector adds vector similarity search to PostgreSQL, stores vectors in vector(n) columns and offers HNSW and IVFFlat indexes to cut search latency. A Cosmos container vector policy is immutable once created, and Search and Redis would be separate stores.",
+        "optionReasons": [
+          "Correct: pgvector adds vector similarity search to PostgreSQL, and its HNSW and IVFFlat indexes cut search latency.",
+          "Wrong: A Cosmos container vector policy and vector index are fixed at creation and cannot be changed afterwards.",
+          "Wrong: Azure AI Search would be a second index of the same data, duplicating the manual store the team already owns.",
+          "Wrong: Redis is the low-latency lookup layer in this design, not the system of record that holds the manuals."
+        ]
+      },
+      {
+        "q": "The kr-vector-cache instance currently has public network access enabled, and the application reaches it with an access key held in appsettings.json. What should the team change before the security review?",
+        "options": [
+          "Place the cache in kr-vnet behind a private endpoint, disable public access, and authenticate the app with its managed identity",
+          "Add the application service tag to the cache firewall rules and keep the access key in the application configuration",
+          "Rotate the access key every ninety days and store the replacement key in Azure App Configuration instead",
+          "Move the cache to a larger Memory Optimized tier and leave the network and credential model exactly as they are"
+        ],
+        "correct": 0,
+        "explanation": "A private endpoint gives the cache a private IP address inside the virtual network and disabling public access removes the internet route, while a managed identity removes the shared secret. Firewall rules and key rotation both leave a credential in place.",
+        "optionReasons": [
+          "Correct: A private endpoint and disabled public access close the internet route, and a managed identity removes the key.",
+          "Wrong: A firewall rule narrows who can reach the cache but leaves a shared key sitting in the application configuration.",
+          "Wrong: Key rotation limits how long a leaked key works, but it stays in configuration and the cache stays public.",
+          "Wrong: Changing the tier changes price and capacity, not whether the cache is exposed or how the app authenticates."
+        ]
+      },
+      {
+        "q": "Kestrel's robot fleet publishes battery-health events that must survive a downstream outage, must not be applied twice by the same device, and must stay inspectable when a consumer fails. Which messaging design should the team implement?",
+        "options": [
+          "An Azure Service Bus queue with duplicate detection and a dead-letter queue, consumed by a Flex Consumption Functions app",
+          "An Azure Event Grid topic with push delivery and advanced filtering, with the Functions app reading from a subscription",
+          "A Redis list that each worker polls, with a retry counter stored against every entry and a periodic trim of old items",
+          "A Cosmos DB container written by the fleet and polled by the Functions app using a change feed processor"
+        ],
+        "correct": 0,
+        "explanation": "Service Bus stores messages durably until a consumer is free, supports duplicate detection to discard resends, and every queue carries a dead-letter queue for unprocessable messages. Event Grid distributes events; Redis and change feeds lack these controls.",
+        "optionReasons": [
+          "Correct: Service Bus gives durable storage, duplicate detection and a dead-letter queue, which is what is needed.",
+          "Wrong: Event Grid distributes events to subscribers but is not a durable queue with dead-lettering.",
+          "Wrong: A polled Redis list has no dead-letter queue and no duplicate detection, so failed messages are lost silently.",
+          "Wrong: A change feed processor suits replication, but it gives no per-message duplicate detection or dead-lettering."
+        ]
+      },
+      {
+        "q": "The Kestrel webhook service runs on Node.js, and the team must find out why a request that appears successful at the edge still fails further down the call path. What should the team do first to diagnose it?",
+        "options": [
+          "Instrument the service with the Azure Monitor OpenTelemetry Distro for Node.js, then follow the operation ID and trace ID",
+          "Query only the requests table in Application Insights and read the success column for the operation that failed",
+          "Install the Azure Monitor OpenTelemetry Distro for .NET, because that package carries the Azure Monitor configuration",
+          "Copy the Application Insights connection string into the source repository so every developer can query the same workspace"
+        ],
+        "correct": 0,
+        "explanation": "The Distro packages are matched to the runtime, and Node.js has its own. A request can look successful while a downstream call fails, so the operation ID and trace ID follow the whole path. Reading only the requests table hides the failure.",
+        "optionReasons": [
+          "Correct: The Node.js Distro is the right package for that runtime, and the operation ID links the records together.",
+          "Wrong: The incoming request can succeed while a downstream call fails, so the requests table alone hides the real error.",
+          "Wrong: The Distro packages are not interchangeable, and the .NET package does not instrument a Node.js application.",
+          "Wrong: The connection string identifies the telemetry destination, so it belongs in protected configuration."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "AZ-104",
+    "title": "Case Study 12 (AZ-104): Everline Logistics - Identity, Storage and Networking Consolidation",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Everline Logistics moves freight for retail and food manufacturers. It has 3,600 employees, 42 depots across 14 countries and a fleet of 1,900 vehicles. The head office is in Rotterdam.<br><br><strong>Why they are calling:</strong> Everline is part way through moving the depot file servers and the core order system to Azure. The migration has to be finished in eight weeks and the platform team is two people, so the design has to stay simple enough to operate and to audit.",
+      "environment": "<strong>Identity:</strong> One Microsoft Entra ID tenant, <code>everline.eu</code>, synchronised by Microsoft Entra Connect Sync from a single on-premises Active Directory forest holding 25,000 accounts. Microsoft 365 E3 is assigned to all staff. Depot supervisors are members of the Entra group <code>SG-Depot-Supervisors</code>, and the external audit firm sits in <code>SG-External-Auditors</code>.<br><strong>Governance:</strong> Three Azure subscriptions - <code>sub-everline-prod</code> on Pay-As-You-Go, <code>sub-everline-dev</code> on Enterprise Agreement and <code>sub-everline-shared</code> - sit under the management group <code>Everline Global</code>. Resource groups follow the pattern <code>rg-&lt;service&gt;-&lt;env&gt;</code>.<br><strong>Storage:</strong> A storage account <code>evstore</code> on the Standard GPv2 tier, locally redundant, hot access tier, with public network access enabled. Two Azure Files shares are mounted on six Windows Server file servers.<br><strong>Compute and network:</strong> Windows virtual machines run the order system; the public booking site runs on an Azure App Service plan. A hub-and-spoke virtual network has an <code>AzureBastionSubnet</code> in the hub and Azure Bastion is deployed there. A Log Analytics workspace <code>ev-law</code> collects Azure Monitor data.",
+      "requirements": "<strong>Requirement 1 - Auditors:</strong> 200 external auditors must be able to read production inventory reports for three months and then lose that access automatically. Today the audit group holds Reader on the whole production subscription and Contributor on <code>rg-evops-prod</code>.<br><strong>Requirement 2 - Change safety:</strong> Nothing in <code>rg-evops-prod</code> may be deleted, including by the platform team, but engineers must still be able to change configuration on those resources. Management also wants spend attributed to a cost centre.<br><strong>Requirement 3 - Shared drives:</strong> The six file servers must reach the shared drives with Microsoft Entra identities. Everline will not keep account keys on any server.<br><strong>Requirement 4 - Secrets:</strong> The team must be able to prove who read a secret from the key vault when an auditor asks.<br><strong>Requirement 5 - Releases:</strong> The booking site must be testable against production data before a release goes live, and a bad release must be recoverable in minutes."
+    },
+    "questions": [
+      {
+        "q": "Everline's external audit group holds Reader on sub-everline-prod and Contributor on rg-evops-prod. The business wants the auditors to keep read access but lose the ability to change anything. What must the platform team do?",
+        "options": [
+          "Remove the Contributor role assignment on rg-evops-prod, because Azure RBAC permissions are additive and cannot be narrowed",
+          "Add a deny assignment for the audit group on rg-evops-prod, so the Contributor grant is blocked when it is evaluated",
+          "Create a custom role with no actions at all and assign it to the audit group at the resource group scope",
+          "Move the Contributor role assignment up to the Everline Global management group so that it is inherited everywhere"
+        ],
+        "correct": 0,
+        "explanation": "Azure RBAC permissions are additive, so a Reader assignment next to Contributor restricts nothing and the broad assignment must be removed. Deny assignments are created by Microsoft and read-only for admins, and moving the role up widens it.",
+        "optionReasons": [
+          "Correct: Permissions are additive, so a narrower role cannot subtract anything and the broad grant must be removed.",
+          "Wrong: Deny assignments are created by Microsoft and are read-only for administrators, so the team cannot add one.",
+          "Wrong: A custom role with no actions adds nothing, and the Contributor assignment it would sit next to is untouched.",
+          "Wrong: Moving the assignment to the management group widens the grant to every subscription underneath it."
+        ]
+      },
+      {
+        "q": "Everline must make sure that nobody, including the two-person platform team, can delete resources in rg-evops-prod, while engineers keep the ability to change configuration on those resources. What should the platform team apply?",
+        "options": [
+          "A CanNotDelete lock at the resource group scope, which blocks deletion but still allows configuration changes",
+          "A ReadOnly lock at the resource group scope, so that nothing inside the group can be changed at all",
+          "An Azure Policy assignment with the audit effect, so that every delete attempt is recorded for review",
+          "A cost centre tag applied to every resource in the group, so that the ownership shows up in the cost report"
+        ],
+        "correct": 0,
+        "explanation": "A CanNotDelete lock stops delete operations on the scope while leaving other control-plane changes open. A ReadOnly lock would also block configuration changes, an audit effect records non-compliance without blocking it, and a tag carries no protection.",
+        "optionReasons": [
+          "Correct: CanNotDelete blocks deletion on the scope while still allowing configuration changes to be made.",
+          "Wrong: ReadOnly also blocks the configuration changes that Requirement 2 says engineers still need to make.",
+          "Wrong: An audit effect records the non-compliant request but still allows it, so deletion would go ahead.",
+          "Wrong: A tag carries no protective effect at all; it only labels the resource for cost and reporting purposes."
+        ]
+      },
+      {
+        "q": "Everline is moving its shared drives onto Azure Files and the six file servers must reach them with Microsoft Entra identities rather than stored account keys. What should the administrator configure?",
+        "options": [
+          "Identity-based access on the share, the Storage File Data SMB Share roles for the file servers, and shared key off",
+          "A service SAS signed with the account key, stored on each file server and rotated every ninety days",
+          "A user delegation SAS held as a connection string in the file server configuration, with the shared key left on",
+          "A stored access policy on the backing container, referenced by a delegation that each file server follows"
+        ],
+        "correct": 0,
+        "explanation": "Identity-based access removes the shared secret: the data-plane role authorises the file server and the share access control list decides what it may do. A service SAS is signed with the account key, and stored access policies apply only to that SAS.",
+        "optionReasons": [
+          "Correct: Identity-based access authorises the server with Entra roles and the share ACL, so no key is stored anywhere.",
+          "Wrong: A service SAS is signed with the account key, so the server still ends up holding a shared secret.",
+          "Wrong: A user delegation SAS needs no account key, but the token itself is still stored on every file server.",
+          "Wrong: Stored access policies are supported for the service SAS only, so they cannot carry a delegation here."
+        ]
+      },
+      {
+        "q": "Everline's public booking site runs on an Azure App Service plan and must be tested against production data before a release goes live, with a rollback available in minutes. What should the team configure?",
+        "options": [
+          "A deployment slot on the same plan, with the new configuration applied to the slot before the swap",
+          "A second App Service plan in a separate resource group, publishing the new build there and moving DNS",
+          "A second web app in the same plan, deploying the new build to it and copying the connection strings",
+          "An autoscale rule on the existing plan that adds capacity whenever a new release is deployed"
+        ],
+        "correct": 0,
+        "explanation": "A slot runs on the same plan instances, so the new build can be warmed and then swapped in, with the previous one kept for rollback. A separate plan or app is a second deployment, and the swap carries configuration.",
+        "optionReasons": [
+          "Correct: A slot shares the plan instances, so a warmed build can be swapped in and the old one kept for rollback.",
+          "Wrong: A separate plan is a different deployment with its own capacity, and moving DNS is not how slots work.",
+          "Wrong: A second web app is not a slot, so there is no swap and no single-step rollback to the previous build.",
+          "Wrong: Autoscale adds capacity for load; it gives no warm target to test and no way to roll back a bad build."
+        ]
+      },
+      {
+        "q": "Everline has put a private endpoint on the evstore storage account and turned public network access off, but the order service can no longer resolve the storage hostname it uses. What is missing from the configuration?",
+        "options": [
+          "A private DNS zone for the storage service, with A records resolving the storage name to the private endpoint",
+          "A service endpoint on the application subnet and a virtual network rule on the storage account",
+          "A NAT gateway in the application subnet, so the service has a route out for the storage calls",
+          "A public IP address on the application service, so the hostname resolves back to the public address"
+        ],
+        "correct": 0,
+        "explanation": "A private endpoint gives the resource a private IP address, and a matching private DNS zone makes the name resolve to that address. A service endpoint leaves the service public address in place, and a public IP undoes the work.",
+        "optionReasons": [
+          "Correct: The private DNS zone makes the storage name resolve to the private endpoint IP, not the public address.",
+          "Wrong: A service endpoint does not remove the public address of the service, so it does not replace a private endpoint.",
+          "Wrong: A NAT gateway controls outbound connections from the subnet and cannot fix inbound name resolution.",
+          "Wrong: Giving the application a public IP returns the traffic to the public path that was deliberately closed."
+        ]
+      },
+      {
+        "q": "The security team needs to prove who read a secret from Everline's key vault, but the Log Analytics workspace shows only platform metrics and activity log entries. What should the platform team configure?",
+        "options": [
+          "A diagnostic setting on the key vault that sends the Audit category logs to the Log Analytics workspace",
+          "A metric alert on the key vault that fires when a secret is read, with an action group emailing the platform team",
+          "The Azure Monitor agent on the key vault, so the secret read is collected as guest operating system telemetry",
+          "A retention change on the Log Analytics workspace, extending interactive retention from 30 days to 90 days"
+        ],
+        "correct": 0,
+        "explanation": "Resource logs are the data plane and are not collected by default, so a diagnostic setting has to send them to the workspace; the activity log covers control-plane operations only. A metric alert reports a condition, not the requester.",
+        "optionReasons": [
+          "Correct: Resource logs need a diagnostic setting, because the activity log records only control-plane operations.",
+          "Wrong: A metric alert tells the team that something happened but not which user read the secret or when.",
+          "Wrong: The Azure Monitor agent collects guest operating system telemetry, and a key vault has no guest to monitor.",
+          "Wrong: Retention changes how long existing data is kept, but the data was never collected in the first place."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "AZ-305",
+    "title": "Case Study 13 (AZ-305): Orpheus Media - Streaming Platform Migration and Resilience Design",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Orpheus Media runs a subscription video streaming service with 11.4 million subscribers in 38 countries. It employs 940 people across offices in Dublin, Toronto and Singapore, and every piece of infrastructure sits in three company-owned datacentres today.<br><br><strong>Why they are calling:</strong> The board has approved an 18-month migration of the whole platform to Azure. The first wave is the catalogue and subscriber service, which has to be live in Azure before the end of the year.",
+      "environment": "<strong>On-premises estate:</strong> VMware vSphere across the three datacentres running 620 virtual machines. A NetApp filer holds 420 TB of mastered video and artwork. A three-node SQL Server 2019 Always On cluster holds 60 TB of catalogue, billing and subscriber data, and the application depends on SQL Server Agent jobs, cross-database queries and linked servers to the customer database. An on-premises Active Directory forest holds 12,000 employee accounts and 40,000 service accounts. An Akamai CDN sits in front of the current platform.<br><strong>Target platform:</strong> A landing zone with two Azure subscriptions, <code>orp-core</code> and <code>orp-media</code>, under the management group <code>Orpheus Group</code>. No workload has been migrated yet. The architects have read about ExpressRoute, Virtual WAN, Front Door and Traffic Manager but have not chosen a pattern.<br><strong>Operations:</strong> The service desk covers 24 hours and has to answer questions about who changed what, and when.",
+      "requirements": "<strong>Requirement 1 - Delivery:</strong> Viewers in 38 countries must reach the catalogue page with low latency, and the edge should cache popular assets so origin traffic is not the constraint.<br><strong>Requirement 2 - Availability:</strong> The catalogue service has a signed-off recovery time objective of 4 hours and a recovery point objective of 15 minutes.<br><strong>Requirement 3 - Transcoding:</strong> Every evening at 21:00 the platform receives a batch of roughly 40,000 master files to transcode into the streaming ladder. The batch finishes by 03:00 and the compute is idle for the rest of the day.<br><strong>Requirement 4 - Database:</strong> The catalogue database must keep the instance-scoped features the application already uses, and the business wants to stay on the SQL engine.<br><strong>Requirement 5 - Evidence and cost:</strong> The platform team must be able to show that a key vault secret was read by a named principal, and must keep the cost of telemetry under control as the estate grows."
+    },
+    "questions": [
+      {
+        "q": "Orpheus viewers in 38 countries must reach the catalogue page quickly, and the edge should cache popular assets so origin traffic is not the constraint. Which Azure service should the architects use for the global entry point?",
+        "options": [
+          "Azure Front Door, the global layer 7 service that routes web traffic and caches content at the edge",
+          "Traffic Manager, which resolves the public endpoint to the healthy regional endpoint using DNS",
+          "Application Gateway, which terminates TLS, runs the web application firewall and autoscales",
+          "Standard Load Balancer, the layer 4 service that distributes TCP and UDP across virtual machines"
+        ],
+        "correct": 0,
+        "explanation": "Front Door is the global layer 7 edge service and caches at the edge, which is what the requirement asks for. Traffic Manager is DNS-based global routing with no TLS termination or caching, and Application Gateway operates inside one region.",
+        "optionReasons": [
+          "Correct: Front Door is the global layer 7 edge service, and its edge caching removes the origin traffic constraint.",
+          "Wrong: Traffic Manager answers the DNS query with an endpoint, so it neither terminates TLS nor caches content.",
+          "Wrong: Application Gateway is layer 7 but operates inside a single region rather than at the global edge.",
+          "Wrong: Standard Load Balancer is layer 4, so it distributes TCP and UDP traffic and cannot cache web content."
+        ]
+      },
+      {
+        "q": "Orpheus transcodes about 40,000 master files every evening at 21:00 and finishes by 03:00, leaving the compute idle for the rest of the day. Which Azure compute design should the architects recommend?",
+        "options": [
+          "Azure Batch with a pool of compute nodes, so the pool scales for the overnight batch and is released afterwards",
+          "Azure Kubernetes Service in Automatic tier, with node auto-provisioning added to cover the evening peak",
+          "An App Service plan with an autoscale rule configured to grow for the nightly batch window and shrink after",
+          "Azure Functions on the Flex Consumption plan, with one function per master file to process the batch"
+        ],
+        "correct": 0,
+        "explanation": "Azure Batch runs large parallel compute jobs over a pool of compute nodes, and the pool is where the scale comes from. AKS Automatic manages nodes continuously, an App Service plan runs fixed instances, and Functions scale per function.",
+        "optionReasons": [
+          "Correct: Azure Batch is built for large parallel jobs, and the pool carries the scale for the overnight run.",
+          "Wrong: AKS Automatic handles node management and upgrades, but it is a running platform rather than a batch pool.",
+          "Wrong: An App Service plan runs a fixed set of instances that autoscale reacts to load rather than to a job queue.",
+          "Wrong: Functions scale per function, so a burst of 40,000 independent jobs does not map onto that scaling model."
+        ]
+      },
+      {
+        "q": "The Orpheus catalogue service has a signed-off recovery time objective of 4 hours and a recovery point objective of 15 minutes, and the workload is a SQL Server on a virtual machine. Which combination should the architects recommend?",
+        "options": [
+          "Azure Site Recovery to replicate the virtual machine to a secondary region, with Azure Backup supplying the recovery points",
+          "Azure Backup alone into a Recovery Services vault in the primary region, with manual restore steps in the runbook",
+          "Traffic Manager routing to a standby virtual machine in a second region, kept in step by a scheduled script",
+          "Zone-redundant storage in the primary region, so the three copies of the data survive the loss of an availability zone"
+        ],
+        "correct": 0,
+        "explanation": "Backup answers how the data comes back and Site Recovery answers how the service comes back: Site Recovery replicates the virtual machine and orchestrates failover, while Backup holds the recovery points. Traffic Manager only routes.",
+        "optionReasons": [
+          "Correct: Site Recovery orchestrates the failover and Backup supplies the recovery points that meet the objectives.",
+          "Wrong: Azure Backup protects the data but offers no failover, so the service itself would not come back on its own.",
+          "Wrong: Traffic Manager resolves and routes to a healthy endpoint, so it cannot replace replication to the secondary.",
+          "Wrong: Zone-redundant storage survives the loss of an availability zone, but it does nothing for a lost region."
+        ]
+      },
+      {
+        "q": "The Orpheus catalogue application depends on SQL Server Agent jobs, cross-database queries and linked servers, and the business wants to stay on the SQL engine. Which target should the architects recommend?",
+        "options": [
+          "Azure SQL Managed Instance, because it keeps the instance-scoped features the application already uses",
+          "Azure SQL Database, replacing SQL Server Agent with elastic jobs and cross-database queries with elastic queries",
+          "SQL Server installed on an Azure virtual machine, so that every existing feature stays exactly as it is today",
+          "Azure Database for PostgreSQL Flexible Server, so that the catalogue data moves to a managed open source engine"
+        ],
+        "correct": 0,
+        "explanation": "Managed Instance keeps SQL Server Agent, cross-database queries, linked servers and database mail, which Azure SQL Database does not have. Azure SQL Database substitutes elastic jobs and elastic queries, a virtual machine returns the OS to the customer.",
+        "optionReasons": [
+          "Correct: Managed Instance keeps SQL Server Agent, cross-database queries and linked servers that the app depends on.",
+          "Wrong: Azure SQL Database has none of those features, so the application would need rewriting, not just repointing.",
+          "Wrong: A virtual machine keeps every feature but hands the operating system and the patching back to the customer.",
+          "Wrong: PostgreSQL is a different engine, so moving to it is a re-platform rather than a managed SQL service."
+        ]
+      },
+      {
+        "q": "Orpheus is moving 600 virtual machines into Azure and must collect platform metrics, control-plane activity and resource logs from its key vaults and databases, while keeping telemetry ingestion affordable. Which design should the architects recommend?",
+        "options": [
+          "Diagnostic settings that send resource logs to Log Analytics, with data collection rules transforming records before ingestion",
+          "Rely on the Azure Activity log, because it already records every operation performed on every resource",
+          "Enable every log category on every resource and export to a storage account, with no transformation configured",
+          "Use the Log Analytics agent to export platform metrics, so that no diagnostic setting has to be created at all"
+        ],
+        "correct": 0,
+        "explanation": "Resource logs are the data plane and are not collected by default, so a diagnostic setting has to send them somewhere. Data collection rules hold the KQL transformations that filter records before ingestion, the main lever on cost.",
+        "optionReasons": [
+          "Correct: Diagnostic settings collect the resource logs, and data collection rule transformations cut ingestion cost.",
+          "Wrong: The activity log records control-plane operations such as creating a virtual machine, not data-plane reads.",
+          "Wrong: Enabling every category without transformations collects far more than is needed, so it costs more.",
+          "Wrong: Metric export has been replaced by data collection rules, and metrics alone do not carry the resource logs."
+        ]
+      },
+      {
+        "q": "The Orpheus web tier reads from Blob Storage and writes to Azure SQL, and the architects refuse to keep any credential in source code or in application configuration. What should they use instead to authenticate to those two services?",
+        "options": [
+          "A user-assigned managed identity, with Azure RBAC role assignments for each data service the application needs",
+          "An application registration with a client secret held in Key Vault and fetched at runtime by the application",
+          "The storage account access key, passed to the application through a pipeline variable and rotated once a year",
+          "A shared access signature created for the container and embedded in the application configuration file"
+        ],
+        "correct": 0,
+        "explanation": "A managed identity lets the application authenticate to Azure services with no stored credential, and the user-assigned type has its own lifecycle and can be shared. A client secret, an access key and a signature are all stored credentials.",
+        "optionReasons": [
+          "Correct: A managed identity removes the stored credential entirely, and role assignments scope what it may reach.",
+          "Wrong: A client secret is still a credential that must be stored, protected and rotated, which is what the team refuses.",
+          "Wrong: The storage account access key grants broad account access and still has to be handed to the application somehow.",
+          "Wrong: A shared access signature embedded in configuration is a stored bearer credential with its own expiry to manage."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "MS-721",
+    "title": "Case Study 14 (MS-721): Ironwood Manufacturing - Teams Phone, Emergency Calling and Rooms",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Ironwood Manufacturing makes industrial pumps and heat exchangers. It has 6,200 employees across 14 plants in the United States, Canada and Mexico, plus a European service office. The company has run its own telephony estate since 1998.<br><br><strong>Why they are calling:</strong> Ironwood is replacing its ageing on-premises phone system with Microsoft Teams Phone. The board has approved the change, but the contract runs to 2029 and the plant network cannot be re-tendered before then.",
+      "environment": "<strong>Tenant:</strong> One Microsoft 365 E5 tenant, <code>ironwoodmfg.com</code>. Teams Phone is in production at the Dublin head office only, with the other 13 plants still on the legacy system.<br><strong>On-premises telephony:</strong> An Avaya CS 1000 at the Dublin data centre, with SIP trunks to two carriers under contracts running to 2029. A supported, customer-provided session border controller (SBC) sits between the Avaya estate and the Microsoft cloud. Two smaller plants in Nevada and Alberta have unreliable internet links. Each plant has a dial plan, and outbound calls to the United Kingdom are normalised from +44 20 7946 0958 to +442079460958 and then routed to the London gateway on the SBC.<br><strong>Voice applications:</strong> A parts department number is answered by a greeting with a menu, and option 2 places the caller into a queue of 14 agents. The company is licensed to provide 911 and 112 emergency calling at all North American sites.<br><strong>Rooms and devices:</strong> 42 Teams Rooms across 11 sites, all on Windows. Devices are currently managed one at a time from the Teams admin center, and the estate is growing.",
+      "requirements": "<strong>Requirement 1 - Keep the carriers:</strong> Ironwood wants to keep its existing carrier contracts and trunk numbers rather than hand the PSTN relationship to a new provider, and it wants to control the voice boundary itself.<br><strong>Requirement 2 - Branch continuity:</strong> The Nevada and Alberta plants must still be able to make and receive PSTN calls during an internet outage at the plant.<br><strong>Requirement 3 - Emergency calling:</strong> A regulator has confirmed that emergency calls from any plant must reach the correct Public Safety Answering Point, based on where the caller is when they call.<br><strong>Requirement 4 - Events:</strong> Ironwood wants to run a customer training series with registration and an all-employee broadcast on the new plant programme. It wants to know which event type suits each, and which licence the organisers need.<br><strong>Requirement 5 - Rooms at scale:</strong> The room estate must grow without a technician visiting every site, and rooms need intelligent audio and video, front row, dual-screen support and Conditional Access."
+    },
+    "questions": [
+      {
+        "q": "Ironwood's Dublin data centre runs an Avaya CS 1000 with SIP trunks to two carriers under contracts that run to 2029. The board wants Teams Phone but will not hand the carrier relationships to a different provider. Which PSTN connectivity option should Ironwood choose?",
+        "options": [
+          "Direct Routing, because it connects Ironwood's own telephony infrastructure to Teams Phone through a customer-provided SBC",
+          "Calling Plans, because Microsoft provides the phone numbers and the PSTN connectivity and it is the simplest option",
+          "Operator Connect, because a Microsoft-certified operator manages the PSTN infrastructure on Ironwood's behalf",
+          "Teams Phone Mobile, because the user's own mobile operator provides the connection and no infrastructure is needed"
+        ],
+        "correct": 0,
+        "explanation": "Direct Routing lets an organisation keep its existing PSTN carriers and control of its voice infrastructure, with a customer-provided SBC as the boundary. Calling Plans replaces that estate, and Operator Connect hands the PSTN to a certified operator.",
+        "optionReasons": [
+          "Correct: Direct Routing reuses the existing carrier trunks and keeps the customer-provided SBC as the voice boundary.",
+          "Wrong: Calling Plans supplies Microsoft's own numbers and connectivity, so the carrier contracts and trunks go.",
+          "Wrong: Operator Connect moves PSTN management to a certified operator, which is exactly what the board has ruled out.",
+          "Wrong: Teams Phone Mobile uses the user's mobile operator for their number and does not cover the plant phone estate."
+        ]
+      },
+      {
+        "q": "The Nevada and Alberta plants have unreliable internet links. When the link drops, plant staff lose the ability to make and receive PSTN calls even though the branch network itself is still working. What should Ironwood deploy to cover this gap?",
+        "options": [
+          "A Survivable Branch Appliance that runs on the session border controller at the branch, so basic calling continues",
+          "A second Direct Routing SBC hosted in Azure, which keeps calls flowing through the Microsoft cloud during the outage",
+          "A Microsoft Calling Plan for every user at the two plants, so calls are carried over the internet independently",
+          "An auto attendant on the main number that rings the branch extension and then diverts to a mobile phone"
+        ],
+        "correct": 0,
+        "explanation": "A Survivable Branch Appliance is a distributable component that runs on the SBC and keeps basic making and receiving of PSTN calls working while the branch is offline from Microsoft 365. An SBC in Azure is unreachable in the same outage.",
+        "optionReasons": [
+          "Correct: The SBA runs on the SBC and keeps basic PSTN calling working while the branch is offline from Microsoft 365.",
+          "Wrong: An SBC in Azure needs the same internet path that has just failed, so it cannot cover the branch outage.",
+          "Wrong: A Calling Plan still routes over the internet, so it does not restore calling when the branch link is down.",
+          "Wrong: An auto attendant needs the cloud to answer, and diverting to a mobile is a workaround rather than continuity."
+        ]
+      },
+      {
+        "q": "Ironwood's parts department number is answered by a greeting with a menu, where option 1 reaches sales and option 2 reaches a queue of fourteen agents. What should the administrator build, and what does each building block need?",
+        "options": [
+          "An auto attendant with greetings and menu options, and a call queue, each with its own licensed resource account",
+          "An auto attendant and a call queue that share a single licensed resource account between them, so one licence covers both",
+          "A shared channel for the agents with a shared mailbox, and an auto attendant that transfers calls into that channel",
+          "One auto attendant with two menu options that transfers both of them to the same group of fourteen agents"
+        ],
+        "correct": 0,
+        "explanation": "An auto attendant answers with a greeting and menu and routes onward, while a call queue distributes to the next available agent using a routing method with overflow and timeout handling. Each needs its own licensed resource account.",
+        "optionReasons": [
+          "Correct: Auto attendants and call queues are separate building blocks, and each needs its own licensed resource account.",
+          "Wrong: Both building blocks need a licensed resource account, and a call queue cannot reuse the attendant's account.",
+          "Wrong: A shared channel with a shared mailbox is a messaging feature and has no call queue routing or overflow handling.",
+          "Wrong: Routing both menu options to one group defeats the purpose of the menu and removes the queue behaviour entirely."
+        ]
+      },
+      {
+        "q": "A regulator has confirmed that emergency calls from any Ironwood plant must reach the correct Public Safety Answering Point based on where the caller is when they call. How should the administrator design emergency calling?",
+        "options": [
+          "Use dynamic emergency calling, with emergency locations, an emergency call routing policy and network topology for each site",
+          "Store the Dublin head office address on every user profile, and let Teams route each emergency call from that address",
+          "Publish one emergency number in the tenant directory and route every emergency call to the head office switchboard",
+          "Configure an auto attendant with a spoken emergency option, asking the caller to dial 911 or 112 for themselves"
+        ],
+        "correct": 0,
+        "explanation": "Dynamic emergency calling determines the caller's current location at the time of the call and routes to the correct PSAP, using emergency locations, an emergency call routing policy and network topology such as trusted IP addresses.",
+        "optionReasons": [
+          "Correct: Dynamic emergency calling routes on the caller's current location, not on an address held in a profile.",
+          "Wrong: A stored head office address is not where the caller is, so every emergency call would reach the wrong centre.",
+          "Wrong: A switchboard is not a Public Safety Answering Point, and the regulation requires correct local routing.",
+          "Wrong: Asking the caller to dial out again removes the emergency path altogether and will not work under stress."
+        ]
+      },
+      {
+        "q": "Ironwood wants a customer training series with registration and an all-employee broadcast on the new plant programme. Which pair of meeting types should the administrator configure for these two events?",
+        "options": [
+          "A webinar for the training series, since it supports registration and presenter roles up to 1,000 attendees, and a town hall",
+          "Two webinars, because webinars are the only event type that supports both registration and very large audiences",
+          "A town hall for the training series and a webinar for the broadcast, because a town hall is the interactive event type",
+          "Two meetings with registration, because meetings with registration still support both audience sizes and licences"
+        ],
+        "correct": 0,
+        "explanation": "A webinar is a managed event with registration and structured presenter and attendee roles, up to 1,000 attendees. A town hall is a one-to-many broadcast where presenters are distinct from attendees. Meetings with registration are no longer supported.",
+        "optionReasons": [
+          "Correct: Webinars give registration and engagement for up to 1,000 attendees, and a town hall carries the broadcast.",
+          "Wrong: Webinars are capped at 1,000 attendees, so they cannot carry an all-employee broadcast on their own.",
+          "Wrong: A town hall is a one-to-many broadcast, not the interactive registered event that a training series needs.",
+          "Wrong: Meetings with registration are no longer supported for new scheduling, so neither event can be created that way."
+        ]
+      },
+      {
+        "q": "Ironwood has 42 Teams Rooms on Windows that must keep growing without a technician visiting every site, and the rooms need intelligent audio and video, front row, dual-screen support and Conditional Access. What should the admin specify?",
+        "options": [
+          "Teams Rooms Pro on Windows, with the devices managed in Teams Rooms Pro Management and provisioned with a sign-in code",
+          "Teams Rooms Basic on Windows, because Basic already includes intelligent audio and video and detailed device analytics",
+          "Teams Rooms Pro on macOS, since a Pro licence can be applied to whichever operating system the room happens to run",
+          "Bring Your Own Device rooms that use the existing laptop and the room peripherals, because no full system is warranted"
+        ],
+        "correct": 0,
+        "explanation": "Teams Rooms Pro delivers intelligent audio and video, front row and large galleries, dual-screen support, remote device management, Conditional Access and device analytics. The supported platforms are Windows and Android.",
+        "optionReasons": [
+          "Correct: Pro carries the advanced features and management, and a sign-in code provisions a device remotely.",
+          "Wrong: Basic provides the core experience of scheduling and joining, not intelligent media, dual screens or analytics.",
+          "Wrong: The Teams Rooms platforms to recommend are Windows and Android, so macOS is not a supported room platform.",
+          "Wrong: Bring Your Own Device suits rooms where a full Teams Rooms system is not warranted, which is not the case here."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "PL-300",
+    "title": "Case Study 15 (PL-300): Copperfield Retail - Sales Model Quality, Measures and Row-Level Security",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Copperfield Retail is a national home goods retailer with 480 stores, 9,200 employees and about 60,000 active products. Trading is strongly seasonal: 41 per cent of annual revenue falls in the eight weeks to Christmas. The board reads numbers every week.<br><br><strong>Why they are calling:</strong> The merchandising and commercial teams have started building their own reports and found that the corporate sales model does not agree with the finance system. The Power BI administrator needs to fix the model rather than add more reports.",
+      "environment": "<strong>Sources:</strong> An on-premises SQL Server 2019 holds point-of-sale and stock data of roughly 900 GB and is the source for the sales model. Merchandising keeps product reference data in a SharePoint list, and the buying team sends a monthly Excel workbook of product costs. A standard on-premises data gateway is installed in the head office for two other models, and one analyst also runs a personal-mode gateway on a laptop.<br><strong>Service:</strong> Power BI Service. 140 analysts hold Power BI Pro licences and the corporate model runs on a Premium capacity. The semantic model <code>CopperfieldSales</code> lives in the <code>Sales Analytics</code> workspace, which has 62 members.<br><strong>Model:</strong> A star schema with Sales as the fact table and Product, Store, Date and Segment as dimensions. The Date dimension carries Order Date, Ship Date and Due Date columns, and two relationships from Date to Sales are both marked as active. Every workspace member is currently a Member or a Contributor, and the model refreshes hourly.",
+      "requirements": "<strong>Requirement 1 - Data quality:</strong> The product master shows the same product twice because descriptions carry trailing spaces and different casing, and some rows hold an empty string where a blank should be. The buying team must keep every product, so rows cannot be dropped.<br><strong>Requirement 2 - One product table:</strong> The SharePoint list and the monthly workbook both carry product code, description and category, and analysts need one combined product table that keeps refreshing itself.<br><strong>Requirement 3 - Agreed numbers:</strong> Revenue by ship date and revenue by order date must each be reportable from the same model and must match the finance system.<br><strong>Requirement 4 - Robust measures:</strong> The gross margin percentage measure returns an error on the rows where there is no discount, and those rows must show a number rather than an error.<br><strong>Requirement 5 - Presentation:</strong> The commercial director wants to see how the product segments contributed to the year-on-year change in revenue.<br><strong>Requirement 6 - Regional isolation:</strong> Regional managers must see only the rows for their own region, and today they are workspace Members and Contributors who can see every row."
+    },
+    "questions": [
+      {
+        "q": "Copperfield's product master shows the same product twice because descriptions carry trailing spaces and different casing, and some rows hold an empty string where a blank should be. What should the analyst change in Power Query?",
+        "options": [
+          "Trim and Clean the description column, then use Replace Values to turn the empty strings into true nulls",
+          "Use Remove Errors on the description column, so that rows with an empty description drop out of the master",
+          "Add a calculated column in the model that applies TRIM, and group the report by that calculated column",
+          "Enable Remove Duplicates on the description column, so that repeated values collapse into a single product row"
+        ],
+        "correct": 0,
+        "explanation": "Trim removes leading and trailing spaces, Clean removes non-printable characters, and Replace Values can turn an empty string into a true null, because null and an empty string behave differently in filters and DAX. Remove Errors hides rows.",
+        "optionReasons": [
+          "Correct: Trim, Clean and Replace Values normalise the column in the query, so null and empty string behave alike.",
+          "Wrong: Remove Errors discards rows with problems, which hides the data quality issue and loses products.",
+          "Wrong: A calculated column is stored per row at refresh, so it makes the model larger and the refresh slower.",
+          "Wrong: Remove Duplicates would delete legitimate products that happen to share a description value."
+        ]
+      },
+      {
+        "q": "Two teams publish product reference data: merchandising keeps a SharePoint list and the buying team sends a monthly Excel workbook. Both carry product code, description and category, and the analyst needs one combined product table. What should the analyst do?",
+        "options": [
+          "Append the two queries vertically after renaming the columns so their names match, because append stacks rows",
+          "Merge the two queries on product code, because merge joins the two tables horizontally on a matching key",
+          "Reference the SharePoint query from the workbook query, because a reference reads the source once and combines them",
+          "Create a new table with a manual list of every product code, so that the combined table never has to refresh"
+        ],
+        "correct": 0,
+        "explanation": "Append Queries stacks rows vertically and aligns columns by name, so renaming the mismatched headers first is what makes it work. Merge Queries joins horizontally on a key and would multiply rows. A reference points at the original query and combines nothing.",
+        "optionReasons": [
+          "Correct: Append stacks rows vertically and aligns the columns by name, so the headers must match first.",
+          "Wrong: Merge joins horizontally on a key and would duplicate rows rather than combine the two lists.",
+          "Wrong: A reference creates a second query pointing at the original, so it reads the source once and joins nothing.",
+          "Wrong: A hand-maintained product list stops matching the source the moment merchandising updates the list."
+        ]
+      },
+      {
+        "q": "Revenue by ship date and revenue by order date report different totals, because the semantic model has both relationships between the Date table and the Sales table marked as active. How should the analyst fix the model?",
+        "options": [
+          "Keep one relationship active and activate the other inside the measure with USERELATIONSHIP, or model a second date table",
+          "Change the cross-filter direction on both relationships to Both, so that each date table filters the sales table both ways",
+          "Add a calculated column that copies the ship date into a new order date column, so one relationship can drive both",
+          "Mark the date table as a date table and set the default summarization of the year key to Do not summarize"
+        ],
+        "correct": 0,
+        "explanation": "Only one relationship between two tables can be active; the others stay inactive and are activated inside a measure with USERELATIONSHIP, or a second date table models the second role. Bidirectional filtering adds ambiguity and cost, not correctness.",
+        "optionReasons": [
+          "Correct: One relationship stays active, and USERELATIONSHIP switches to the other one inside the measure that needs it.",
+          "Wrong: Bidirectional filtering adds ambiguity and extra query work, and it does not fix a duplicate active relationship.",
+          "Wrong: A calculated column stores a row-level copy of the date and grows the model rather than modelling the role.",
+          "Wrong: Marking as a date table only builds hierarchies and time intelligence, so the two active relationships remain."
+        ]
+      },
+      {
+        "q": "Copperfield's gross margin percentage measure divides revenue by discounts and returns an error on the rows where there is no discount. Those rows must show a number. What should the analyst change in the measure?",
+        "options": [
+          "Use DIVIDE with an alternate result, so that a zero denominator returns the fallback value instead of an error",
+          "Wrap the division in an IF that tests whether the denominator is blank, and return the numerator when it is",
+          "Multiply the numerator by 100 before dividing, so that the percentage is scaled and the zero case disappears",
+          "Add ALLSELECTED to the denominator, so that the total discount is used in every filter context instead"
+        ],
+        "correct": 0,
+        "explanation": "DIVIDE is preferred for a ratio because it handles division by zero safely and can return an alternate result, so the measure still returns a number. A blank check does not catch zero, and ALLSELECTED changes the filter context instead of the error.",
+        "optionReasons": [
+          "Correct: DIVIDE handles a zero denominator safely and can return a fallback value, so the measure never errors.",
+          "Wrong: A blank is not a zero, so a blank test leaves the divide-by-zero rows still returning an error.",
+          "Wrong: Scaling the numerator by 100 does not change the denominator, so the zero still causes an error.",
+          "Wrong: ALLSELECTED changes which filters apply, so it changes the number rather than the way zero is handled."
+        ]
+      },
+      {
+        "q": "The analyst must explain to the commercial director how the product segments contributed to the year-on-year change in revenue, and which segments added revenue and which removed it. Which visual should the analyst build?",
+        "options": [
+          "A waterfall chart, because it shows how an initial value moves to a final value through additions and subtractions",
+          "A decomposition tree, because it splits a metric by successive dimensions and names the driver at each level",
+          "A stacked column chart by segment, because it compares the contribution of each segment across the two years",
+          "A treemap of revenue by segment and category, because nested rectangles show the part-to-whole structure"
+        ],
+        "correct": 0,
+        "explanation": "A waterfall chart is the visual for a bridge from one value to another, with additions and subtractions for each contributing segment. A decomposition tree drills into a metric by dimension, and a stacked column shows no bridge between two periods.",
+        "optionReasons": [
+          "Correct: A waterfall chart bridges one value to another, showing each segment as an addition or a subtraction.",
+          "Wrong: A decomposition tree lets a viewer drill into a metric by dimension, but it does not bridge two periods.",
+          "Wrong: A stacked column compares segments across two periods but does not show how the total moves between them.",
+          "Wrong: A treemap shows nested part-to-whole rectangles, so it cannot show a signed change between two years."
+        ]
+      },
+      {
+        "q": "Regional managers must see only the rows for their own region, but every member of the Sales Analytics workspace is a Member or a Contributor and can therefore see all rows. What should the Power BI administrator do?",
+        "options": [
+          "Define a row-level security role that filters on the region, and assign the managers to it as Viewers of the workspace",
+          "Use object-level security in Tabular Editor to hide the Region column, so managers cannot see or filter other regions",
+          "Apply a Microsoft Purview sensitivity label to the semantic model, so that the data is classified and protected",
+          "Publish a separate model in each region's workspace, so that the rows are separated by the workspace boundary"
+        ],
+        "correct": 0,
+        "explanation": "Row-level security filters rows for viewers, so the role must be defined and the managers assigned to it as Viewers; Admin, Member and Contributor see all data because they hold edit permissions. Object-level security hides objects rather than rows.",
+        "optionReasons": [
+          "Correct: Row-level security filters rows for Viewers, and Viewer is the role that makes the filter apply.",
+          "Wrong: Object-level security hides tables and columns from the model, so it does not filter the rows a manager sees.",
+          "Wrong: A sensitivity label classifies and protects the data, but it does not restrict which rows each viewer receives.",
+          "Wrong: One model per region multiplies refreshes and copies, and it still does not filter rows inside any single model."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "SC-401",
+    "title": "Case Study 16 (SC-401): Ardent Biosciences - Purview Classification, DLP and Retention",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Ardent Biosciences is a clinical-stage biotechnology company developing a gene therapy for inherited blood disorders. It employs 2,800 people across six sites in Boston, Basel, Leiden and Singapore. Its records are governed by FDA 21 CFR Part 11, EU GDPR and sponsor obligations.<br><br><strong>Why they are calling:</strong> A sponsor audit is scheduled in four months. Ardent must show that clinical documents are classified, that patient data cannot be exfiltrated, and that regulated records are retained for the full period and can be recovered if a user deletes them.",
+      "environment": "<strong>Tenant:</strong> One Microsoft 365 E5 tenant, <code>ardentbio.com</code>, with Microsoft Purview deployed and Microsoft 365 Copilot licensed for 900 staff. Purview is configured in test mode only.<br><strong>Classification:</strong> A sensitivity label named <code>Ardent Clinical - Confidential</code> has been created in the Purview portal by the compliance team, but no label policy has published it. No Purview Information Protection client is installed on any endpoint. The team has also built one custom sensitive information type for sponsor agreement numbers.<br><strong>Devices:</strong> 40 lab workstations run Windows 10 or 11 and 60 lab laptops run macOS. Endpoint DLP has never been onboarded.<br><strong>Insider risk:</strong> Microsoft Purview Insider Risk Management is enabled, but no policy has been created and the HR connector has not been configured, so termination dates do not reach the service.",
+      "requirements": "<strong>Requirement 1 - Classification:</strong> Clinical documents must carry a published label, applied automatically where content matches, and the label must be visible to staff without anyone being made a Global Administrator for it.<br><strong>Requirement 2 - Discovery:</strong> Ardent must find clinical narrative notes across the tenant. Those notes are free text and contain no national identifier, passport number or credit card pattern.<br><strong>Requirement 3 - Prevention:</strong> Patient records must not reach personal cloud storage or removable media, but the corporate SharePoint and the study databases must keep working. Every attempt must be auditable.<br><strong>Requirement 4 - Retention:</strong> Trial master files and site agreements must be retained for seven years, and nothing may be deleted early. The outcome of a conflict between retention settings must be predictable.<br><strong>Requirement 5 - Departing staff:</strong> A senior researcher leaves in three weeks and the team wants to know whether she is downloading more clinical documents than her usual volume."
+    },
+    "questions": [
+      {
+        "q": "The Ardent Clinical - Confidential label exists in the Purview portal, but staff cannot find it in Outlook or Word, and nothing is labelled automatically. What should the compliance team do to fix this?",
+        "options": [
+          "Publish the label in a label policy for the clinical staff, and run any auto-labeling in simulation mode before enforcing it",
+          "Grant the Global Administrator role to the labelling team, because administering sensitivity labels always needs it",
+          "Apply an Azure Policy assignment at the subscription scope, so that the label is enforced on every file created",
+          "Delete the label and create it again in the Purview portal, because an unpublished label cannot be reused"
+        ],
+        "correct": 0,
+        "explanation": "Creating a label does not make it available; it must also be published in a label policy, and auto-labeling should run in simulation mode first. Global Administrator is not needed, and a Copilot response inherits the label of its source.",
+        "optionReasons": [
+          "Correct: A label must be published in a label policy before users can apply it, and auto-labeling starts in simulation.",
+          "Wrong: Information Protection Admin or Compliance Admin is enough, so a Global Administrator grants too much.",
+          "Wrong: Azure Policy evaluates Azure resources for compliance and has nothing to do with labelling files and emails.",
+          "Wrong: The label can be published as it stands, so deleting and recreating it solves nothing and loses the work done."
+        ]
+      },
+      {
+        "q": "Ardent must find every clinical narrative note across the tenant. The notes are free text and contain no national identifier, passport number or credit card pattern, so no pattern will match them. What should the compliance team build?",
+        "options": [
+          "A trainable classifier, trained on positive and negative examples, with the matches reviewed in Data Explorer",
+          "A custom sensitive information type whose regular expression matches the words clinical narrative in the document",
+          "An Exact Data Match set built from a CSV of known patient identifiers, so that the notes can be found by the IDs",
+          "A document fingerprint generated from the narrative template, so that every document derived from it is matched"
+        ],
+        "correct": 0,
+        "explanation": "A trainable classifier uses machine learning to recognise a category of content from positive and negative training samples, which is what variable free-form content needs. A custom sensitive information type matches patterns instead.",
+        "optionReasons": [
+          "Correct: Trainable classifiers identify categories of content from labelled examples, which fits clinical notes.",
+          "Wrong: A custom sensitive information type matches a pattern, so it would flag the words rather than the document type.",
+          "Wrong: Exact Data Match finds exact hashed values from a data table, and the notes hold no such identifiers.",
+          "Wrong: Document fingerprinting matches documents derived from a reference template, not a varied free-text category."
+        ]
+      },
+      {
+        "q": "Ardent's data loss prevention policy has rule 1, which blocks a patient record being uploaded to a personal OneDrive account, and rule 3, which warns and allows an override. A user uploads a patient record to personal OneDrive and both rules match. What happens?",
+        "options": [
+          "Rule 1 applies, because the rule with the highest priority is the one with the lowest number and the most restrictive action wins",
+          "Rule 3 applies, because a rule that allows an override with a business justification takes precedence over one that blocks",
+          "Both actions apply together, so the user is warned about the record and the upload is blocked in the same operation",
+          "Rule 1 applies only when the user supplies no justification, and otherwise rule 3 is used instead of the block"
+        ],
+        "correct": 0,
+        "explanation": "Precedence resolves a conflict between rules: the rule with the highest priority, which is the lowest number, applies, and the most restrictive action within it wins. An override is an action inside a rule, not a way for a later rule to take over.",
+        "optionReasons": [
+          "Correct: The lowest number is the highest priority, and the most restrictive action within the winning rule applies.",
+          "Wrong: Allowing an override is an action configured inside a rule, not a mechanism that outranks a blocking rule.",
+          "Wrong: Only one rule wins the conflict, so the warn action and the block action never both apply to one upload.",
+          "Wrong: A business justification is part of the override action itself, not a condition that selects a different rule."
+        ]
+      },
+      {
+        "q": "Ardent must stop lab staff copying patient records to removable media or uploading them to personal cloud storage, while uploads to the corporate SharePoint keep working, and every attempt must be auditable. What should the administrator configure?",
+        "options": [
+          "Onboard the endpoints to Purview, add an advanced rule that blocks personal cloud domains but allows SharePoint, and review Activity Explorer",
+          "Extend the existing policy locations to include devices, so the SharePoint and Exchange locations carry the whole endpoint control",
+          "Use Conditional Access to block personal cloud storage for every lab user, while the endpoint policy is written and tested",
+          "Install the Purview Information Protection client on every workstation, so that files are labelled and the labels do the blocking"
+        ],
+        "correct": 0,
+        "explanation": "Endpoint DLP evaluates rules on the device, so the action is immediate, and an advanced rule can block uploads to a personal cloud domain while allowing the corporate SharePoint. Onboarding installs the client, the extensions and the on-device service.",
+        "optionReasons": [
+          "Correct: Endpoint DLP evaluates the rule on the device and Activity Explorer records the user, device, file and action.",
+          "Wrong: A policy scoped to Exchange and SharePoint locations does not evaluate file operations happening on the endpoint.",
+          "Wrong: Conditional Access controls access to a resource, while data loss prevention controls matching content.",
+          "Wrong: Labelling a file does not stop it being copied, and the client is not what intercepts the file operation."
+        ]
+      },
+      {
+        "q": "Ardent's trial master files must be kept for seven years. A retention label on the files says retain for five years and then delete, and a retention policy covering the whole SharePoint site says delete after three years. What is the outcome for those files?",
+        "options": [
+          "They are retained for seven years, because the longest retention period wins and a delete action never overrides a retain action",
+          "They are deleted after three years, because a retention policy applies to a location and beats an item-level label",
+          "They are deleted after five years, because a label on the individual item overrides the site-wide retention policy",
+          "They are deleted after three years, unless an administrator first applies a preservation lock to the whole site"
+        ],
+        "correct": 0,
+        "explanation": "When several retention settings apply to the same content, precedence decides the outcome: the longest period wins and a delete never overrides a retain. A policy applies to a location and a label to an item, so neither is automatically stronger.",
+        "optionReasons": [
+          "Correct: The longest period wins and a delete never overrides a retain, so seven years is what takes effect.",
+          "Wrong: Neither a policy nor a label outranks the other; precedence is decided by length and by retain over delete.",
+          "Wrong: The shorter delete periods do not win, because the longest retention period is the one that is applied.",
+          "Wrong: A preservation lock prevents the period being reduced; it is not what makes seven years apply."
+        ]
+      },
+      {
+        "q": "A senior researcher at Ardent resigns and leaves in three weeks. Her manager wants to know whether she is downloading more clinical documents than her usual volume. Which design should the compliance team use?",
+        "options": [
+          "Insider Risk Management, with the Data theft by departing user template, HR connector data for the leaving date, and separated Admin and Analyst roles",
+          "Microsoft Defender for Endpoint alone, with a detection rule that fires whenever more than a hundred files are downloaded in a day",
+          "A data loss prevention policy in audit mode, with the resulting alerts read in the Activity Explorer log by the compliance team",
+          "Microsoft Entra ID Protection, with a user risk policy that raises the risk score when the account is used from a new country"
+        ],
+        "correct": 0,
+        "explanation": "Insider Risk Management separates the Admin who configures policies from the Analyst who triages alerts, and its templates pre-select indicators and thresholds. Connectors bring in HR data such as the leaving date.",
+        "optionReasons": [
+          "Correct: The policy template pre-selects indicators and thresholds, and the Admin and Analyst roles stay separate.",
+          "Wrong: Defender for Endpoint sees device activity, but it has no departing-user policy and no case workflow.",
+          "Wrong: A DLP audit mode records content matches, but it does not score risk or build a case for anyone.",
+          "Wrong: Entra ID Protection evaluates identity risk on sign-in, so it will not see a high volume of document downloads."
+        ]
+      }
+    ]
+  },
+  {
+    "exam_id": "SC-900",
+    "title": "Case Study 17 (SC-900): Fairhaven Credit Union - Identity, Defender and Purview Fundamentals",
+    "tabs": {
+      "overview": "<strong>Company Overview:</strong> Fairhaven Credit Union is a member-owned financial cooperative with 380,000 members, 1,150 staff and 22 branches across the Pacific Northwest. It is overseen by a state regulator and a board audit committee, and it is preparing to list its shares.<br><br><strong>Why they are calling:</strong> A phishing campaign in the spring compromised three staff mailboxes. The board has asked for a security posture review, and the audit committee wants to know which Microsoft services are in use and what assurance exists for them.",
+      "environment": "<strong>Tenant and identity:</strong> One Microsoft Entra ID tenant, <code>fairhavencu.org</code>, synchronised from a single on-premises Active Directory forest with 22,000 accounts across six domain controllers. Microsoft 365 E5 for all staff. Conditional Access policies already exist for headquarters staff, and Security Defaults is turned off because of them.<br><strong>Security:</strong> Defender for Endpoint, Defender for Office 365, Defender for Identity and Defender for Cloud Apps are all licensed. Defender for Cloud covers the Azure landing zone. Microsoft Sentinel is connected with three data connectors: Azure Activity, Entra ID sign-in logs and Defender XDR. The security operations team still works from each product's own alert queue.<br><strong>Compliance:</strong> Microsoft Purview is deployed with a published <code>Client Data</code> sensitivity label, data loss prevention policies and a compliance score of 78 per cent. No Audit (Premium) licences have been bought. The Defender for Cloud secure score for the landing zone is 71.",
+      "requirements": "<strong>Requirement 1 - Shared responsibility:</strong> The board has asked which duties remain with Fairhaven now that branch document storage runs in Azure Storage.<br><strong>Requirement 2 - Branch devices:</strong> Staff in the branches must be unable to sign in to Microsoft 365 from a personal laptop, while the managed branch laptops keep working.<br><strong>Requirement 3 - Secrets:</strong> The release pipeline runs on GitHub Actions and calls an Azure management API. Engineering refuses to keep a client secret in the repository or in the pipeline.<br><strong>Requirement 4 - One incident view:</strong> After the phishing wave, the security operations team wants the sign-in alert and the endpoint alert for the same user to appear together as a single incident.<br><strong>Requirement 5 - Classification:</strong> The compliance officer must find every client agreement in the tenant, including the ones that carry no client number, account reference or other identifier."
+    },
+    "questions": [
+      {
+        "q": "Fairhaven has moved branch document storage to Azure Storage and the board asks which duties stay with the credit union under the shared responsibility model. Which set of responsibilities remains the customer's?",
+        "options": [
+          "Classifying its own data, deciding who may access it, retaining and backing it up, and responding to incidents involving it",
+          "Patching the physical hosts, the virtualisation layer and the storage hardware that run the storage account",
+          "Managing the availability and durability of the underlying storage platform, including replication between datacentres",
+          "Securing the identity provider, the directory and the encryption keys used across the platform for every member"
+        ],
+        "correct": 0,
+        "explanation": "The provider secures the cloud infrastructure, and the customer remains responsible for identities, permissions, data, configuration, classification, retention, backups and incident response. Physical patching and platform availability sit with the provider.",
+        "optionReasons": [
+          "Correct: Classification, access, retention, backup and incident response stay customer duties in any service model.",
+          "Wrong: Physical hosts, the virtualisation layer and the storage hardware are patched and run by the cloud provider.",
+          "Wrong: Availability and durability of the underlying platform are the provider's responsibility, not the customer's.",
+          "Wrong: The identity provider and directory are operated by the vendor, who secures that layer of the service."
+        ]
+      },
+      {
+        "q": "Fairhaven wants branch staff to be unable to sign in to Microsoft 365 from a personal laptop, while the managed branch laptops keep working. Which control should the identity team configure to achieve this?",
+        "options": [
+          "A Conditional Access policy that requires a compliant device for branch staff, tested in report-only mode and then enforced",
+          "A role assignment of Conditional Access Administrator to every branch manager, so each manager reviews their own sign-ins",
+          "Security Defaults in the tenant, turned on so that multifactor authentication is required for every new sign-in",
+          "An Azure role assignment on the branch resource group, so that unmanaged laptops are refused the access they lack"
+        ],
+        "correct": 0,
+        "explanation": "Conditional Access is the policy engine that decides whether a sign-in is allowed once the user has authenticated, and its device compliance requirement blocks an unmanaged laptop. Security Defaults does not evaluate device state.",
+        "optionReasons": [
+          "Correct: Conditional Access evaluates device state at sign-in and can require a compliant device for branch staff.",
+          "Wrong: Giving managers the Conditional Access Administrator role lets them change policies, not restrict laptops.",
+          "Wrong: Security Defaults requires multifactor authentication, so it does not check whether the device is managed.",
+          "Wrong: Azure role assignments govern access to Azure resources, not whether a user may sign in to Microsoft 365."
+        ]
+      },
+      {
+        "q": "Fairhaven's release pipeline runs on GitHub Actions and calls an Azure management API, and engineering refuses to keep a client secret in the repository or in the pipeline. What should they configure instead?",
+        "options": [
+          "A federated identity credential on the Entra application, so the pipeline exchanges its GitHub token for an Entra token",
+          "A managed identity assigned to the virtual machine that runs the pipeline, since the workload already runs in Azure",
+          "A client secret stored in Azure Key Vault and fetched by the pipeline at run time, so it never sits in the repository",
+          "A storage account access key passed to the pipeline as a masked environment variable in the workflow definition"
+        ],
+        "correct": 0,
+        "explanation": "Workload identity federation lets a workload outside Azure exchange a token for a Microsoft Entra ID application token, so no client secret is stored anywhere. A managed identity needs an Azure resource to attach to it.",
+        "optionReasons": [
+          "Correct: Workload identity federation removes the stored secret by exchanging the pipeline token for an Entra token.",
+          "Wrong: A managed identity attaches to an Azure resource, and the GitHub Actions pipeline is not one of them.",
+          "Wrong: A Key Vault secret is still a credential that has to be stored, protected and rotated by the team.",
+          "Wrong: A storage access key is a shared secret for a different audience and cannot call the management API."
+        ]
+      },
+      {
+        "q": "After the phishing wave, Fairhaven's security operations team wants the Entra sign-in alert and the Defender for Endpoint alert for the same user to appear together as a single incident. Which Microsoft solution provides that?",
+        "options": [
+          "Microsoft Defender XDR, whose Defender portal correlates alerts from across the Defender product family into one queue",
+          "Microsoft Sentinel, where each connector writes to its own table and the analyst joins the records by hand",
+          "Microsoft Defender for Cloud, whose secure score and posture view aggregate the alerts from every Microsoft service",
+          "Microsoft Purview, whose compliance score summarises the assessed controls for the tenant administrators"
+        ],
+        "correct": 0,
+        "explanation": "Defender XDR integrates the capabilities of the Defender product family, so an identity alert and an endpoint alert for the same user appear together in the unified incident queue. Sentinel provides broad log ingestion, custom detections and automation.",
+        "optionReasons": [
+          "Correct: Defender XDR integrates the Defender product family, so related alerts surface together as one incident.",
+          "Wrong: Sentinel ingests broadly and supports custom detections, but on its own it does not correlate the product family.",
+          "Wrong: The Defender for Cloud secure score is a posture indicator, so it summarises recommendations rather than alerts.",
+          "Wrong: The compliance score summarises assessed controls against requirements, so it says nothing about incidents."
+        ]
+      },
+      {
+        "q": "Fairhaven's compliance officer must find every client agreement in the tenant, including the ones that carry no client number, account reference or other identifier at all. Which Purview capability should be built?",
+        "options": [
+          "A trainable classifier trained on client agreements, with the matches reviewed in Data Explorer and previewed in Content Explorer",
+          "A custom sensitive information type that matches the words client agreement wherever they appear in the document body",
+          "An Exact Data Match set built from a CSV of known client numbers, so that agreements carrying a client number are found",
+          "A sensitivity label policy that labels every document in the legal SharePoint site, so that the agreements are covered"
+        ],
+        "correct": 0,
+        "explanation": "A trainable classifier recognises a category of content from positive and negative examples, which is what an agreement without any identifier needs. Data Explorer lists the items that matched and Content Explorer previews the content.",
+        "optionReasons": [
+          "Correct: A trainable classifier recognises the document category, and the two explorers confirm each match.",
+          "Wrong: A custom sensitive information type matches a pattern, so it would flag the words rather than the agreement type.",
+          "Wrong: Exact Data Match finds exact hashed values from a data table, and these agreements hold no such identifiers.",
+          "Wrong: A label policy applies a label to content, it does not search the tenant for documents of a given category."
+        ]
+      }
+    ]
+  }
+]
