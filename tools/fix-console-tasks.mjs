@@ -108,6 +108,7 @@ for (const f of files) {
     }
   }
   if (!batch.length) continue;
+  let changed = false;
 
   for (let i = 0; i < batch.length; i += 6) {
     const chunk = batch.slice(i, i + 6).map((b, n) => ({ ...b, id: `L${n + 1}` }));
@@ -135,7 +136,7 @@ for (const f of files) {
     }
   }
   if (changed) console.log(`  ${f}: checklist rewritten`);
-}}
+}
 
 console.log(`\nitems rewritten: ${rewritten} across ${lessons} lesson(s) | calls: ${calls} | errors: ${errors.length}`);
 for (const e of errors.slice(0, 4)) console.log('  ' + e);
