@@ -19,8 +19,18 @@ const CATALOG = 'seed/raw/MICROSOFT_EXAM_CATALOG.json';
 const catalog = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
 const db = new DatabaseSync('data/lms.db');
 
+// The exams whose vendor publishes no domain weights at all. A weight in a
+// module title for one of these is a leftover from an older blueprint, not a
+// vendor number, and copying it into the catalogue would publish a number
+// nobody published.
+const contracts = JSON.parse(fs.readFileSync('seed/raw/EXAM_CONTRACTS.json', 'utf8'));
+const noPublishedWeights = new Set(Object.entries(contracts)
+  .filter(([, c]) => Array.isArray(c.domains) && c.domains.length && c.domains.every((d) => d.weight == null))
+  .map(([id]) => id));
+
 let changed = 0;
 for (const entry of catalog) {
+  if (noPublishedWeights.has(entry.id)) continue;
   const rows = db.prepare(`SELECT m.title FROM modules m JOIN courses c ON c.id = m.course_id
                              WHERE c.exam_id = ? AND c.published = 1 ORDER BY m.position, m.id`).all(entry.id);
   if (!rows.length) continue;
