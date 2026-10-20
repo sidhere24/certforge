@@ -186,7 +186,7 @@ export function registerPricingRoutes(router) {
   });
 
   // ---- the order -----------------------------------------------------------
-  router.get('/pricing/order', (req, res) => {
+  router.get('/pricing/order', async (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;
     const url = new URL(req.url, 'http://localhost');

@@ -3,7 +3,7 @@
 import { countUsers, currentUser } from '../auth.js';
 import { all, get } from '../db.js';
 import {
-  activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges,
+  activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix, lastPositionedLesson,
   lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
   weakestDomains,
@@ -194,6 +194,24 @@ function renderLanding(req, res) {
     </a>`;
   }).join('');
 
+  // The verdict, shown on the landing page as what it is: the thing the site
+  // is for. The numbers are real - the exam's own domains, the vendor's own
+  // pass mark - and the example score is labelled as an example.
+  const exampleExam = listExams().find((e) => e.id === 'SC-300') || listExams()[0];
+  const exampleDomains = exampleExam
+    ? examDomains(exampleExam.id).slice(0, 4).map((d, i) => {
+      const scores = [72, 91, 58, 84];
+      const pct = scores[i % scores.length];
+      const pass = exampleExam.passing_score ? Math.round((exampleExam.passing_score / (exampleExam.vendor === 'Microsoft' ? 10 : 1)) / 5) * 5 : 70;
+      const gap = Math.round(((pct - pass) / 5)) * 5;
+      return `<tr>
+        <td>${escapeHtml(d.label)}</td>
+        <td class="mono">${pct}%</td>
+        <td class="mono ${gap < 0 ? 'is-short' : 'is-ok'}">${gap > 0 ? '+' : ''}${gap}</td>
+      </tr>`;
+    }).join('')
+    : '';
+
   const content = `
     <section class="hero">
       <h1>Learn the exam, not the wording</h1>
@@ -206,6 +224,44 @@ function renderLanding(req, res) {
       </div>
       <div class="vendor-pills">${vendorRows}</div>
     </section>
+
+    <section class="panel landing-offer">
+      <div class="landing-offer-grid">
+        <div>
+          <h2>The study material is free</h2>
+          <p class="muted">Every lesson, the whole question bank for every exam, the practice draws weighted to each exam's own domains, the Recall deck and the exam simulator. No account needed to read a lesson, and nothing is held back for a price.</p>
+          <ul class="price-includes">
+            <li>Lessons written for somebody who does not know the subject yet</li>
+            <li>Every wrong option explained, not just the right one</li>
+            <li>${totalQuestions.toLocaleString('en-US')} questions across ${totalCourses} tracks</li>
+          </ul>
+        </div>
+        <div>
+          <h2>What you pay for is the verdict</h2>
+          <p class="muted">A timed mock in the shape of the real exam, scored against the vendor's own pass mark, with every domain broken down so the next hour of study goes where it will help. One free mock per exam, so you can see it before you buy it.</p>
+          <ul class="price-includes">
+            <li>40 questions, weighted to the exam's own domains, on the clock</li>
+            <li>Your score measured against the vendor's pass mark</li>
+            <li>Every domain with the gap to the mark, and what to do next</li>
+            <li>A printable readiness certificate when you reach it</li>
+          </ul>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/pricing">See the plans - $29 for one exam</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    ${exampleDomains ? `<section class="panel landing-verdict">
+      <h2>What the verdict looks like</h2>
+      <p class="muted small">An example, from ${escapeHtml(exampleExam.short_code || exampleExam.id)}: the score against the pass mark, and where it came from. The page shows this for your own mock, with your own numbers.</p>
+      <table class="verdict-table">
+        <thead><tr><th>${escapeHtml(exampleExam.short_code || exampleExam.id)} domain</th><th>Your score</th><th>Gap to the mark</th></tr></thead>
+        <tbody>${exampleDomains}</tbody>
+      </table>
+      <p class="muted small">A negative gap is a domain below the mark: the one to fix first.</p>
+    </section>` : ''}
+
     <div class="grid-cards">${cards}</div>`;
   sendHtml(res, layout({
     title: 'Home', user: null, active: 'today', content,
