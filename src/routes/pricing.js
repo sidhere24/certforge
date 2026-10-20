@@ -19,7 +19,7 @@ import {
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
 import { pageMeta } from './seo.js';
-import { absoluteUrl, sendMail } from '../mail.js';
+import { absoluteUrl, publicBaseUrl, sendMail } from '../mail.js';
 
 function examName(examId) {
   if (!examId) return null;
@@ -45,9 +45,36 @@ function usableReferral(code, userId) {
   return row;
 }
 
+// The pricing as structured data, so a search result can show the price. Only
+// the numbers that are on the page are emitted.
+export function pricingJsonLd(req, band) {
+  const base = publicBaseUrl();
+  const currency = (BANDS[band] || BANDS.A).currency;
+  const offer = (plan) => {
+    const minor = priceFor(plan, band);
+    if (minor == null) return null;
+    return {
+      '@type': 'Offer',
+      name: PLANS[plan].name,
+      price: (minor / 100).toFixed(2),
+      priceCurrency: currency,
+      availability: 'https://schema.org/InStock',
+      url: `${base}/pricing`,
+    };
+  };
+  const offers = [offer('sprint'), offer('all')].filter(Boolean);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: 'CertForge readiness verdict',
+    description: "A timed mock in the shape of the real certification exam, scored against the vendor's own pass mark, with every domain broken down and a readiness certificate.",
+    brand: { '@type': 'Brand', name: 'CertForge' },
+    offers,
+  };
+}
+
 function planCard(plan, band, query) {
-  const p = PLANS[plan];
-  if (!p) return '';
+  const p = PLANS[plan];  if (!p) return '';
   const price = formatPrice(plan, band);
   const isLicence = plan === 'licence';
   const cta = isLicence
@@ -181,6 +208,7 @@ export function registerPricingRoutes(router) {
       meta: pageMeta(req, {
         path: '/pricing',
         description: 'Free certification exam preparation for Microsoft, AWS, Cisco, Google Cloud, CompTIA, Oracle, SAP, Salesforce, ServiceNow and Snowflake. The timed mock, the readiness verdict scored against the vendor\'s own pass mark, and the readiness certificate are $29 for one exam, or $79 a year for everything.',
+        jsonLd: pricingJsonLd(req, band),
       }),
     }));
   });
