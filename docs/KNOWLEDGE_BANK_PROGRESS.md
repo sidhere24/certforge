@@ -1284,3 +1284,58 @@ the page and the blueprint say the same words.
   menu) and ServiceNow's services page (a 404 - the programme moved to Now
   Learning). Twenty-four rows now point where the vendor actually books.
 
+
+
+### The defects found by checking the product rather than the content
+
+A pass over the money path and the pages that sell it turned up more than the
+blueprint work did:
+
+- **The certificate could be had without paying for it.** The button on the
+  verdict was hidden for a learner on the free tier, but the POST route that
+  creates the certificate did not check the entitlement. A hidden button is
+  not a gate. It is a gate now, and it sends the learner to the price in
+  their own currency - the page used to say "$29" to everyone, including the
+  learners it was quoting rupees to two paragraphs earlier.
+- **The referral discount never dropped to 5%.** "First purchase" was tested
+  against the discounts on *other* exams, so buying the same exam twice looked
+  like two first purchases and the 10% rate was paid out every time. It is
+  tested against every discount the learner has had now: the first purchase
+  with a code is 10%, and every one after that is 5%.
+- **Google Cloud's pass mark was the price of the exam.** Twelve Google Cloud
+  exams had `passing_score` of 99, 125 or 200 - the cost of the exam, standing
+  in for a pass mark that Google does not publish. The exam page told learners
+  that the passing score for the Professional Cloud Architect was 200. Google
+  publishes no pass mark for any of its exams, so the number is gone and the
+  page says "Not published by the vendor".
+- **The mock was not the shape it claimed.** The page says the mock is
+  weighted to the exam's own domains, and it was - except that the difficulty
+  mix was applied inside each domain, so a domain with too few hard questions
+  came up short and the shortfall was filled at random. An AWS Cloud
+  Practitioner mock came out 16/13/28/8 against published weights of 24/30/34/12.
+  The difficulty mix is a preference inside the slot now, not a quota, and the
+  same mock comes out 15/20/22/8.
+- **The Google Cloud DevOps Engineer exam was being taught the Cloud Database
+  Engineer's bank.** `GCP-PDO` is the DevOps Engineer in the registry, but its
+  course file was the database engineer's content - same modules, same
+  questions, a different exam. The contract has been corrected to Google's
+  own five areas, and the bank is being rebuilt.
+- **Three of the vendors' booking links were dead.** Cisco's certifications
+  page, CompTIA's testing page and ServiceNow's services page all 404. The
+  links now go where those vendors actually book: Cisco's Certification
+  Tracker in CertMetrics, the store under CompTIA's certifications menu, and
+  Now Learning for ServiceNow.
+- **The placeholder weights are out.** Several catalogue entries carried a
+  "20%" that was nobody's number. A candidate would plan their revision
+  around a percentage the vendor never published. The rule now is provenance:
+  an exam whose blueprint records no weights shows none.
+- **The contract audit was lying.** It looked for a NULL `correct_index` to
+  find the multiple-response items, which is never true, so it reported
+  "every question in the bank is single-select" for every bank that should
+  have had them - including the ones that did.
+- **A copied bank can no longer reach the site.** `tools/publish-exam.mjs`
+  compares a file's questions with every other bank on disk and refuses to
+  publish one that is mostly somebody else's. The Cisco Security file held a
+  copy of the AWS Machine Learning bank - 208 shared questions - and the
+  whole-library validator was the only thing that caught it.
+
