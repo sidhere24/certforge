@@ -41,12 +41,29 @@ for ever.
 **The pricing page shows one price, not three.** A row of prices for three
 regions is not a price: it is a question the visitor has to answer before
 they can read the page, and the answer is almost always the same one. So the
-band is worked out automatically - the country header the edge sends, or the
-choice the visitor made last time, or the default - and the page shows that
-one price, in that one currency. The other bands sit behind a small "Wrong
-region?" link, for the case where the automatic answer is wrong. A choice
-made there is remembered in a cookie and wins over the country header,
-because the visitor knows where they are.
+band is worked out automatically and the page shows that one price, in that
+one currency.
+
+There are three signals, in this order:
+
+1. **The visitor's own choice**, remembered in a cookie. It comes first
+   because they may be somewhere else, behind a proxy, or reading for
+   somebody in another country.
+2. **The country header the edge sends** (`CF-IPCountry` and its equivalents).
+   This is the one that is right, and it only exists once the site is behind
+   Cloudflare.
+3. **The browser's language preference.** A weak signal, treated as one: an
+   `en-IN` browser is read as India, an `en-US` browser as the rest of the
+   world. It is the only signal there is while the site is running locally.
+
+And the page says which of the three it used, because a page that says
+"priced from where you are" when it has only guessed is making a claim it
+cannot support. When it has no signal at all, it says so and points at the
+region switch.
+
+The order charges the band the page resolved, and the structured data on the
+page carries the same price, so what a search result shows is what someone
+pays.
 
 **Band C's discount engine is built.** The design is in
 `docs/HOSTING_AND_PAYMENTS.md`: a base price minus a discount worked out per
