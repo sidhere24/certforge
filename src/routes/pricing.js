@@ -18,7 +18,7 @@ import {
 } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
-import { pageMeta } from './seo.js';
+import { baseUrl, pageMeta } from './seo.js';
 import { absoluteUrl, publicBaseUrl, sendMail } from '../mail.js';
 
 function examName(examId) {
@@ -48,7 +48,9 @@ function usableReferral(code, userId) {
 // The pricing as structured data, so a search result can show the price. Only
 // the numbers that are on the page are emitted.
 export function pricingJsonLd(req, band) {
-  const base = publicBaseUrl();
+  // The request's own host, so the price in a search result links to the right
+  // site even before LMS_PUBLIC_URL is set.
+  const base = baseUrl(req);
   const currency = (BANDS[band] || BANDS.A).currency;
   const offer = (plan) => {
     const minor = priceFor(plan, band);
