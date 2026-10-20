@@ -1189,3 +1189,98 @@ now writes the set as well.
 The other place the same comparison was hiding was the per-domain breakdown in
 the verdict, which still asked "is the chosen index the right index" instead of
 "is the chosen set the right set". That one showed 0/13 on a perfect paper.
+
+
+## The campaign of 20-21 October 2026
+
+Everything below happened in one long session, with the site running locally
+and the content being built in parallel. It is written down because the next
+person to open this repository needs to know what is finished, what is
+half-finished, and which decisions were made and why.
+
+### The item types
+
+The banks now carry the item types the vendors publish, not just multiple
+choice:
+
+- **Multiple response** ("select TWO"): 292 items live across 29 exams - 15
+  per AWS exam, 12 per Google Cloud exam, 10 per Microsoft, Salesforce,
+  ServiceNow, HashiCorp and PeopleCert exam, 12 in Security+ V8. Four options,
+  exactly two correct, scored as an exact set match with no partial credit,
+  because that is what the vendors do.
+- **Case studies**: 17 live. Nine were already there; eight new ones for
+  AI-103, AI-200, AZ-104, AZ-305, MS-721, PL-300, SC-401 and SC-900, each
+  with a scenario in tabs and four to six questions hanging off it. The exam
+  page now shows the case studies that exam has, so a learner who is told
+  "this exam has case studies" can practise one.
+
+Three bugs hid the new item types, and all three are fixed:
+
+1. The publisher has two paths - it updates a lesson's questions in place when
+   the count has not changed (so a learner's "seen" history survives a
+   reworded bank) and it deletes and re-inserts when the count has changed.
+   The in-place path in `tools/publish-exam.mjs` was never taught about the
+   new column, so every item published that way silently lost its second
+   correct option.
+2. `seed/build-seed.js` has its own insert (the `--replace` path uses it), and
+   it had the same gap.
+3. The per-domain breakdown in the verdict asked "is the chosen index the
+   right index" instead of "is the chosen set the right set", so a perfect
+   paper could show 0/13.
+
+### The publisher refuses a copied bank
+
+`tools/publish-exam.mjs` now compares a file's questions with every other
+bank on disk, and refuses to publish when a quarter of them already exist
+somewhere else. It exists because the Cisco Security file held a copy of the
+AWS Machine Learning bank - 208 shared questions - and nothing caught it
+except the whole-library validator. The live site was never affected: the
+copied file was never published, and the live course still holds the real
+Cisco content.
+
+### The mock follows the blueprint
+
+The mock is drawn from the exam's own pool and weighted to the vendor's
+domains, and it says so on the page. That was not true: the difficulty mix
+was applied inside each domain, so a domain with too few hard questions came
+up short and the shortfall was filled at random. An AWS Cloud Practitioner
+mock was coming out 16/13/28/8 against published weights of 24/30/34/12. The
+difficulty mix is now a preference inside the slot rather than a quota, and
+the same mock comes out 15/20/22/8.
+
+### The blueprint work
+
+Four banks were on a blueprint the vendor has moved past:
+
+- **CCNP Security** - the live course still had the v1.1 "Content Security"
+  domain, which v2.0 deleted on 2026-08-27, and no Secure Service Edge.
+- **CCNP Enterprise and CCIE Enterprise** - the Automation domain was still
+  called Automation; ENCOR v1.2 renamed it Automation and Artificial
+  Intelligence.
+- **AWS DVA-C03 and SAP-C03** - both files were the C02 banks with the code
+  relabelled. DVA-C03's domains changed (Deployment became Testing and
+  Deployment, 24% became 22%); SAP-C03 has five domain names and no
+  published weights at all.
+- **Network+ N10-009 and RHCSA EX200 / RHCE EX294** - the banks' structures
+  did not match the objectives the vendors publish.
+
+SC-900's four modules were renamed to Microsoft's own objective wording, so
+the page and the blueprint say the same words.
+
+### The things that earn money
+
+- **Pricing** shows one price, worked out from the country header the edge
+  sends, then the browser's language, then the visitor's own choice - and the
+  page says which of the three it used. Kenya and Nigeria were missing from
+  the Band C country list, so Band C was not doing the job it exists for.
+- **The certificate is gated.** The button on the verdict was hidden for a
+  free learner, but a hidden button is not a gate: the POST route that
+  creates the certificate did not check the entitlement. It does now, and it
+  sends the learner to the price in their own currency rather than a
+  hard-coded $29.
+- **The booking links were checked.** Three of them were dead: Cisco's
+  certifications page (a 404 - Cisco's registrations happen in CertMetrics),
+  CompTIA's testing page (a 404 - the store moved under the certifications
+  menu) and ServiceNow's services page (a 404 - the programme moved to Now
+  Learning). Twenty-four rows now point where the vendor actually books.
+
