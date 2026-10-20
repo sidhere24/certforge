@@ -99,6 +99,44 @@ export function registerAdminRoutes(router) {
           : '<p class="muted">Nothing logged yet.</p>'}
       </section>`;
 
+    // The booking clicks. Every click on a "Book the exam" button is recorded,
+    // and this is where the operator sees which exams actually send a learner
+    // to a registration - and how many of those clicks carry an affiliate id.
+    const clickRows = all(
+      `SELECT exam_id, kind, via, COUNT(*) AS n, MAX(at) AS last_at
+         FROM exam_link_clicks GROUP BY exam_id, kind, via ORDER BY n DESC LIMIT 12`,
+    );
+    const clickTotals = get(
+      `SELECT COUNT(*) AS n, COUNT(DISTINCT exam_id) AS exams FROM exam_link_clicks`,
+    );
+    const affiliateRows = all(
+      `SELECT exam_id, network, affiliate_id FROM exam_links
+        WHERE affiliate_url IS NOT NULL ORDER BY exam_id`,
+    );
+    const bookingPanel = `
+      <section class="panel">
+        <div class="panel-row">
+          <h2>Exam bookings</h2>
+          <span class="muted small">${clickTotals?.n || 0} click${clickTotals?.n === 1 ? '' : 's'} across ${clickTotals?.exams || 0} exam${clickTotals?.exams === 1 ? '' : 's'}</span>
+        </div>
+        <p class="muted small">The clicks on the "Book the exam" button, per exam. A click is a learner who reached the exam provider's booking page - it is not a sale, and it is not a registration.</p>
+        ${clickRows.length
+      ? `<table class="table compact"><thead><tr><th>Exam</th><th>Button</th><th>Via</th><th>Clicks</th><th>Last</th></tr></thead><tbody>
+              ${clickRows.map((r) => `<tr>
+                <td class="small">${escapeHtml(r.exam_id || '—')}</td>
+                <td class="small">${escapeHtml(r.kind)}</td>
+                <td class="small">${escapeHtml(r.via)}</td>
+                <td class="mono">${r.n}</td>
+                <td class="muted small">${escapeHtml(String(r.last_at || '').slice(5, 16))}</td>
+              </tr>`).join('\n')}
+            </tbody></table>`
+      : '<p class="muted">No clicks yet.</p>'}
+        <p class="muted small" style="margin-top:.7rem">
+          Affiliate links set: ${affiliateRows.length ? affiliateRows.map((r) => `${escapeHtml(r.exam_id)} (${escapeHtml(r.network || 'network not named')})`).join(' · ') : 'none'}.
+          Until an affiliate relationship exists, every button goes to the vendor's own booking page and the disclosure on the page is true.
+        </p>
+      </section>`;
+
     const content = `
       ${pageHeader('Admin', 'Manage content and people.', '<a class="btn btn-primary" href="/admin/courses/new">New course</a>')}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
@@ -110,6 +148,7 @@ export function registerAdminRoutes(router) {
         <div class="stat"><div class="stat-value">${counts.users}</div><div class="stat-label">Users</div></div>
       </div>
       ${pendingPanel}
+      ${bookingPanel}
       <section class="panel">
         <h2>Registration</h2>
         <form method="post" action="/admin/settings/registration" class="inline-form">

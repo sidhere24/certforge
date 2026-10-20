@@ -25,6 +25,7 @@ import {
   questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
+import { hasEntitlement } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
@@ -51,9 +52,25 @@ function courseFor(examId) {
   );
 }
 
-// The certificate is only issued for a mock that reached the vendor's mark.
+// The certificate is part of the paid layer - the Sprint Pack or All-Access.
+// A verdict is free, so a learner can see what the verdict is worth before
+// they buy anything; the printed record of it is what they pay for.
 function certificateEligible(verdict) {
   return verdict?.level === 'ready';
+}
+
+// The free tier: one mock per exam per 30 days. Enough to see the verdict,
+// not enough to learn the questions by repeating them.
+const FREE_MOCK_WINDOW_DAYS = 30;
+
+function mocksInWindow(userId, examId) {
+  const row = get(
+    `SELECT COUNT(*) AS n FROM practice_attempts
+      WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
+        AND created_at > datetime('now', '-${FREE_MOCK_WINDOW_DAYS} days')`,
+    userId, examId,
+  );
+  return row?.n || 0;
 }
 
 export function registerReadinessRoutes(router) {
@@ -98,6 +115,25 @@ export function registerReadinessRoutes(router) {
 
     const minutes = Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
     const mark = passMark(exam);
+    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+    const used = mocksInWindow(user.id, exam.id);
+    // The free tier: one mock per exam per month. The learner who has used
+    // it gets the paywall, not a dead button.
+    const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
+    if (freeLeft === 0) {
+      return sendHtml(res, layout({
+        title: exam.short_code || exam.id, user, active: 'examsim',
+        content: `<section class="panel">
+          <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
+          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack ($29) unlocks unlimited mocks and the readiness certificate for this exam.</p>
+          <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
+          <div class="quiz-actions">
+            <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
+            <a class="btn btn-ghost" href="/readiness">All exams</a>
+          </div>
+        </section>`,
+      }));
+    }
 
     const content = `
       <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
@@ -177,6 +213,7 @@ export function registerReadinessRoutes(router) {
     const verdict = readinessVerdict({ pct, passPct: mark.pct, domains });
 
     const course = courseFor(exam.id);
+    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
     const domainRows = domains.map((d) => {
       const gap = Math.round((d.pct - mark.pct) * 10) / 10;
       const short = d.pct < mark.pct;
@@ -222,8 +259,14 @@ export function registerReadinessRoutes(router) {
     ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
-          ${certificateEligible(verdict) ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
+          ${certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
         </div>
+        ${certificateEligible(verdict) && !entitled ? `
+        <div class="notice" role="note" style="margin-top:.8rem">
+          <strong>The readiness certificate is part of the Sprint Pack ($29 for this exam).</strong>
+          The verdict above is free, and so is everything else on this site. The certificate is the printable record of it, with the score and every domain.
+          <a href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">See what it includes</a>.
+        </div>` : ''}
       </section>
 
       <section class="panel">
@@ -293,6 +336,7 @@ export function registerReadinessRoutes(router) {
     const card = ({ exam, pool, mark, best }) => {
       const verdict = best ? readinessVerdict({ pct: best.pct, passPct: mark.pct, domains: best.domains }) : null;
       const level = verdict ? verdict.level : 'none';
+      const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
       return `<div class="course-card readiness-card is-${level}">
         <div class="course-card-top">${badge(exam.short_code || exam.id, 'exam')}
           <span class="muted small">${pool} questions</span></div>
@@ -303,7 +347,7 @@ export function registerReadinessRoutes(router) {
     : `<p class="muted">No mock yet. A mock is ${Math.min(40, pool)} questions on the clock, weighted to the exam's own domains.</p>`}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
-          ${best && verdict && certificateEligible(verdict) ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
+          ${best && verdict && certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
         </div>
       </div>`;
     };
@@ -343,6 +387,19 @@ export function registerReadinessRoutes(router) {
           <h2>No certificate yet</h2>
           <p class="muted">A readiness certificate is issued when a timed mock reaches the ${mark.pct}% pass mark. This attempt scored ${Math.round(pct)}%.</p>
           <div class="quiz-actions"><a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Take another mock</a></div>
+        </section>`,
+      }));
+    }
+    if (!hasEntitlement(user.id, 'exam', exam.id) && !hasEntitlement(user.id, 'all', exam.id)) {
+      return sendHtml(res, layout({
+        title: 'The certificate is part of the Sprint Pack', user, active: 'examsim',
+        content: `<section class="panel">
+          <h2>The readiness certificate is part of the Sprint Pack</h2>
+          <p class="muted">You reached the ${mark.pct}% pass mark on a timed mock, so the verdict stands and it is free. The printable certificate - the score, every domain, and the date - is what the $29 Sprint Pack buys, together with unlimited mocks on this exam.</p>
+          <div class="quiz-actions">
+            <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
+            <a class="btn btn-ghost" href="/mock/review/${attempt.id}">Back to the verdict</a>
+          </div>
         </section>`,
       }));
     }

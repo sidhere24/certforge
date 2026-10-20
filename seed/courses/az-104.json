@@ -196,7 +196,7 @@
                 "At least the Groups Administrator or User Administrator role in the tenant"
               ],
               "correct": 3,
-              "difficulty": 2,
+              "difficulty": 1,
               "explanation": "Managing group membership settings requires the User Administrator or Groups Administrator role, and creating a group requires at least the Groups Administrator or the User Administrator role. A licence held by the requester is not the role requirement.",
               "optionReasons": [
                 "Wrong: An Azure resource group role assignment is a different scope and does not grant directory group creation.",
@@ -991,7 +991,7 @@
                 "The parent lock wins, because only the lock on the outermost scope is evaluated for a resource"
               ],
               "correct": 0,
-              "difficulty": 4,
+              "difficulty": 3,
               "explanation": "A lock applied at a parent scope is inherited by everything inside it, and where more than one lock applies the most restrictive entry in the chain takes precedence. Here ReadOnly is more restrictive than CanNotDelete, so the machine ends up read-only.",
               "optionReasons": [
                 "Correct: The most restrictive lock in the inheritance chain takes precedence over the other entry.",
@@ -1155,7 +1155,7 @@
         {
           "title": "2.1 Configure access to storage accounts",
           "overview": "Every way into a storage account and how to narrow it: the network firewall and private endpoints, the three kinds of shared access signature, stored access policies, account access keys, and identity-based access for Azure Files.",
-          "content": "## What this is\nA storage account holds data, and something has to be allowed to reach that data. This lesson is the map of every door into it: the network **firewall** that decides which networks may connect, the **shared access signature (SAS)** tokens that carry a time-limited permission inside the URL, the account **access keys** that open everything, and identity-based access for Azure Files.\n\n## What you will be able to do\n- Say which of the three kinds of shared access signature to issue and why, and what each one is signed with\n- Explain what a stored access policy adds that an ad hoc SAS does not\n- Decide when to use a user delegation SAS, a service SAS and an account SAS\n- Configure a storage account firewall with selected networks, a service endpoint and trusted services\n- Choose between an access key, a shared access signature and identity-based access for an Azure Files share\n\n## The key ideas\n**Three doors, three strengths.** A storage account can be reached in three broad ways, and they differ in how the caller proves who they are.\n\n**Access keys are the master key.** Every storage account has two **access keys**, and either of them grants complete access to the account and everything in it. They are the last resort, they are the reason a leaked key is an incident, and they exist so that a legacy application that cannot do anything else can still work. Rotating them is a planned operation, and the account even has a shared key access policy that can disallow shared key authorisation entirely, leaving the shared access signature and Microsoft Entra paths as the only ways in.\n\n**A shared access signature is a temporary ticket.** A **shared access signature** is a token appended to the URL of a storage resource. It carries the resource, the permissions, the start time, the expiry time and a signature that Azure Storage verifies on each request. If the signature does not verify, the request is refused. The point of a SAS is delegation: a client that has no identity of its own in the tenant can still be given narrow, expiring access to one container or one blob.\n\n**Three kinds of SAS, signed differently.** A **user delegation SAS** is signed with a user delegation key created from **Microsoft Entra ID** credentials, and the caller is identified by their identity rather than by a shared secret. It is the only kind that works for Blob Storage, Queue Storage, Table Storage and Azure Files, and Microsoft recommends it wherever it is available. A **service SAS** is signed with the storage account key and delegates access to resources in one storage service only. An **account SAS** is signed with the account key and delegates access across all the storage services in the account, and it can also perform service-level operations. A user delegation SAS and an account SAS must always be ad hoc, because a stored access policy is defined on a resource and signed with the account key.\n\n**A stored access policy is a reusable set of rules.** A **stored access policy** lives on a blob container, table, queue or file share and holds the start time, the expiry time and the permissions. A service SAS that names a stored access policy inherits those constraints instead of carrying its own. The practical value is revocation: because several service SAS tokens can point at one stored access policy, you can change the expiry on the policy and invalidate all of them at once, rather than hunting down each token.\n\n**The SAS is not audited.** A SAS token is generated on the client and is not tracked by Azure Storage in any way. Anybody with the privilege to generate one can generate an unlimited number without the account owner knowing. That is the argument for issuing user delegation SAS tokens, because the generation is then bound to an identity and a role rather than to a shared key, and for restricting the roles that can create SAS tokens in the first place.\n\n**The firewall decides which networks may connect.** The storage firewall has two settings. Public access can be allowed from all networks, or from selected networks only. In the selected mode you list virtual network subnets and individual IP addresses that may reach the account. A **service endpoint** on the subnet routes traffic to the storage service over the Azure backbone and, paired with the firewall rule, gives the subnet access to that one service without exposing the account to the internet. The alternative is a **private endpoint**, which gives the account a **private IP address** inside your virtual network and is the most locked-down option. There is also a setting for trusted Microsoft services, which lets trusted services reach an otherwise locked-down account.\n\n**Identity-based access replaces keys for Azure Files.** Azure Files supports access based on **Microsoft Entra ID** identities over SMB: users and groups are given a data role on the file share and are authenticated by Kerberos, either against Microsoft Entra Domain Services or against an on-premises directory in a hybrid setup. The access key is then no longer needed for the file protocol, and the account can be configured to accept Entra-only authentication. Identity-based access also gives the audit trail that a shared key cannot.\n\n## Key terms\n- **Firewall** - the network filter on a storage account that decides which networks and IP addresses may connect to it. In the portal it is the Storage account > Networking > Firewalls and virtual networks blade.\n- **Access key** - one of the two secrets on a storage account that grant complete access to it and everything inside it. They are shared secrets, so they are rotated and, where possible, disabled in favour of identity.\n- **Shared access signature (SAS)** - a token appended to a storage URL that carries the resource, the permissions and the expiry, signed so that Azure Storage can verify it on every request.\n- **User delegation SAS** - a shared access signature signed with a user delegation key created from Microsoft Entra credentials, so the caller is identified by their identity and not by the account key.\n- **Service SAS** - a shared access signature signed with the account key that delegates access to resources in one storage service only, and which may use a stored access policy.\n- **Account SAS** - a shared access signature signed with the account key that delegates access across all the storage services in the account, including service-level operations. It is always ad hoc.\n- **Stored access policy** - a named set of start time, expiry time and permissions held on a container, table, queue or file share, which a service SAS can inherit so that one change revokes many tokens.\n- **Service endpoint** - a subnet setting that routes traffic to one Azure service over the provider backbone, so the storage firewall can allow that subnet and that service only.\n- **Private endpoint** - a network interface with a private IP address inside a virtual network that connects to a storage account through Azure Private Link, removing the account from public reachability.\n- **Private IP address** - an address used inside a virtual network and not routable on the internet. A private endpoint gives a storage account one of these.\n- **Microsoft Entra ID** - the cloud directory that holds the identities and groups, and the source of the credentials used to sign a user delegation shared access signature.\n- **Key vault** - the Azure service that stores secrets, certificates and keys, and the place a customer-managed encryption key is kept.\n- **Service principal** - the directory object that represents an application, so the application can hold a role and sign in as itself.\n\n## In practice\n**Giving a partner 90 days of read access to one container, and being able to pull it back.**\n1. Do not hand over an access key. A key grants everything and cannot be scoped to a container.\n2. Issue a **user delegation SAS** against the container, with the read permission only, a start time now and an expiry in 90 days. The token is generated on the client from a Microsoft Entra identity that holds the right data role.\n3. If the partner needs many tokens from one policy, create a **stored access policy** on the container and issue service SAS tokens that inherit it. One edit to the policy then invalidates every token that points at it.\n4. To pull access back early, shorten or delete the stored access policy, or revoke the role assignment behind the user delegation key.\n5. Write down the audit gap. SAS tokens are not tracked by the service, so the audit trail comes from the identity that generated them, not from the tokens themselves.\n\n**Locking a storage account to a virtual network.**\n1. On the storage account, set public access to **selected networks**.\n2. Add the subnet as a virtual network rule. On that subnet, enable the **Microsoft.Storage** service endpoint, and route the traffic over the backbone rather than out to the internet.\n3. Add the address ranges that genuinely need to reach the account, and decide whether trusted Microsoft services should be allowed to bypass the firewall.\n4. If the account must not be reachable from the internet at all, use a **private endpoint** in the subnet and a private DNS zone that resolves the account name to the private address, and close public access.\n5. Test from inside the subnet and from outside it. A name that resolves publicly to the wrong address is a common symptom of a missing private DNS zone entry.\n\n## Common mistakes\n- **Handing out an access key for a scoped need.** A key grants the whole account, and it cannot be limited to one container.\n- **Using a service SAS where a user delegation SAS is available.** The service SAS is signed with the account key, so the recipient still holds a shared secret that outlives the permission.\n- **Expecting a stored access policy to work with a user delegation SAS.** Stored access policies are supported for the service SAS only.\n- **Forgetting that SAS tokens are not audited.** Nobody can see which tokens were issued, so restrict who may generate them.\n- **Adding a virtual network rule without the service endpoint.** The subnet is then allowed by name but the traffic still leaves over the internet.\n- **Closing public access without a private DNS zone.** Name resolution keeps pointing at the public address and the service stops working.\n- **Assuming a read-only lock protects the blob data.** A lock covers control-plane operations, and a blob delete is a data-plane call.\n- **Using identity-based access for a file share without the identity data roles.** Authentication succeeds and authorisation still fails if the share role is missing.\n\n## Where to read more\n- Microsoft Learn, \"Shared access signatures for Azure Storage\" - the three kinds of SAS, what signs each one and the ad hoc rules.\n- Microsoft Learn, \"Azure Storage firewall rules and network access\" - selected networks, service endpoints, trusted services and private endpoints.\n- Microsoft Learn, \"Manage storage account access keys\" - the two keys, rotation and the shared key policy.\n- Microsoft Learn, \"Azure Files identity-based authentication\" - how identities are given access to a file share over SMB.",
+          "content": "## What this is\nA storage account holds data, and something has to be allowed to reach that data. This lesson is the map of every door into it: the network **firewall** that decides which networks may connect, the **shared access signature (SAS)** tokens that carry a time-limited permission inside the URL, the account **access keys** that open everything, and identity-based access for Azure Files.\n\n## What you will be able to do\n- Say which of the three kinds of shared access signature to issue and why, and what each one is signed with\n- Explain what a stored access policy adds that an ad hoc SAS does not\n- Decide when to use a user delegation SAS, a service SAS and an account SAS\n- Configure a storage account firewall with selected networks, a service endpoint and trusted services\n- Choose between an access key, a shared access signature and identity-based access for an Azure Files share\n\n## The key ideas\n**Three doors, three strengths.** A storage account can be reached in three broad ways, and they differ in how the caller proves who they are.\n\n**Access keys are the master key.** Every storage account has two **access keys**, and either of them grants complete access to the account and everything in it. They are the last resort, they are the reason a leaked key is an incident, and they exist so that a legacy application that cannot do anything else can still work. Rotating them is a planned operation, and the account even has a shared key access policy that can disallow shared key authorisation entirely, leaving the shared access signature and Microsoft Entra paths as the only ways in.\n\n**A shared access signature is a temporary ticket.** A **shared access signature** is a token appended to the URL of a storage resource. It carries the resource, the permissions, the start time, the expiry time and a signature that Azure Storage verifies on each request. If the signature does not verify, the request is refused. The point of a SAS is delegation: a client that has no identity of its own in the tenant can still be given narrow, expiring access to one container or one blob.\n\n**Three kinds of SAS, signed differently.** A **user delegation SAS** is signed with a user delegation key created from **Microsoft Entra ID** credentials, and the caller is identified by their identity rather than by a shared secret. It is the only kind that works for Blob Storage, Queue Storage, Table Storage and Azure Files, and Microsoft recommends it wherever it is available. A **service SAS** is signed with the storage account key and delegates access to resources in one storage service only. An **account SAS** is signed with the account key and delegates access across all the storage services in the account, and it can also perform service-level operations. A user delegation SAS and an account SAS must always be ad hoc, because a stored access policy is defined on a resource and signed with the account key.\n\n**A stored access policy is a reusable set of rules.** A **stored access policy** lives on a blob container, table, queue or file share and holds the start time, the expiry time and the permissions. A service SAS that names a stored access policy inherits those constraints instead of carrying its own. The practical value is revocation: because several service SAS tokens can point at one stored access policy, you can change the expiry on the policy and invalidate all of them at once, rather than hunting down each token.\n\n**The SAS is not audited.** A SAS token is generated on the client and is not tracked by Azure Storage in any way. Anybody with the privilege to generate one can generate an unlimited number without the account owner knowing. That is the argument for issuing user delegation SAS tokens, because the generation is then bound to an identity and a role rather than to a shared key, and for restricting the roles that can create SAS tokens in the first place.\n\n**The firewall decides which networks may connect.** The storage firewall has two settings. Public access can be allowed from all networks, or from selected networks only. In the selected mode you list virtual network subnets and individual IP addresses that may reach the account. A **service endpoint** on the subnet routes traffic to the storage service over the Azure backbone and, paired with the firewall rule, gives the subnet access to that one service without exposing the account to the internet. The alternative is a **private endpoint**, which gives the account a **private IP address** inside your virtual network and is the most locked-down option. There is also a setting for trusted Microsoft services, which lets trusted services reach an otherwise locked-down account.\n\n**Identity-based access replaces keys for Azure Files.** Azure Files supports access based on **Microsoft Entra ID** identities over SMB: users and groups are given a data role on the file share and are authenticated by Kerberos, either against Microsoft Entra Domain Services or against an on-premises directory in a hybrid setup. The access key is then no longer needed for the file protocol, and the account can be configured to accept Entra-only authentication. Identity-based access also gives the audit trail that a shared key cannot.\n\n## Key terms\n- **Firewall** - the network filter on a storage account that decides which networks and IP addresses may connect to it. In the portal it is the Storage account > Networking > Firewalls and virtual networks blade.\n- **Access key** - one of the two secrets on a storage account that grant complete access to it and everything inside it. They are shared secrets, so they are rotated and, where possible, disabled in favour of identity.\n- **Shared access signature (SAS)** - a token appended to a storage URL that carries the resource, the permissions and the expiry, signed so that Azure Storage can verify it on every request.\n- **User delegation SAS** - a shared access signature signed with a user delegation key created from Microsoft Entra credentials, so the caller is identified by their identity and not by the account key.\n- **Service SAS** - a shared access signature signed with the account key that delegates access to resources in one storage service only, and which may use a stored access policy.\n- **Account SAS** - a shared access signature signed with the account key that delegates access across all the storage services in the account, including service-level operations. It is always ad hoc.\n- **Stored access policy** - a named set of start time, expiry time and permissions held on a container, table, queue or file share, which a service SAS can inherit so that one change revokes many tokens.\n- **Service endpoint** - a subnet setting that routes traffic to one Azure service over the provider backbone, so the storage firewall can allow that subnet and that service only.\n- **Private endpoint** - a network interface with a private IP address inside a virtual network that connects to a storage account through Azure Private Link, removing the account from public reachability.\n- **Private IP address** - an address used inside a virtual network and not routable on the internet. A private endpoint gives a storage account one of these.\n- **Microsoft Entra ID** - the cloud directory that holds the identities and groups, and the source of the credentials used to sign a user delegation shared access signature.\n- **Key vault** - the Azure service that stores secrets, certificates and keys, and the place a customer-managed encryption key is kept.\n- **Service principal** - the directory object that represents an application, so the application can hold a role and sign in as itself.\n- **DNS** - the domain name system, the naming service that turns a storage account name into the address a client connects to. A private DNS zone overrides the public answer for the names inside one virtual network.\n- **Tenant** - the isolated container for one organisation's directory, and the boundary that the identities in front of a storage account come from.\n- **Public IP address** - an address that is routable on the internet. Giving a storage account one would put it in reach of any caller that can route to it.\n- **Virtual private network (VPN)** - an encrypted tunnel between an on-premises network and Azure, used when a private endpoint has to be reached from on-premises hardware.\n\n## In practice\n**Giving a partner 90 days of read access to one container, and being able to pull it back.**\n1. Do not hand over an access key. A key grants everything and cannot be scoped to a container.\n2. Issue a **user delegation SAS** against the container, with the read permission only, a start time now and an expiry in 90 days. The token is generated on the client from a Microsoft Entra identity that holds the right data role.\n3. If the partner needs many tokens from one policy, create a **stored access policy** on the container and issue service SAS tokens that inherit it. One edit to the policy then invalidates every token that points at it.\n4. To pull access back early, shorten or delete the stored access policy, or revoke the role assignment behind the user delegation key.\n5. Write down the audit gap. SAS tokens are not tracked by the service, so the audit trail comes from the identity that generated them, not from the tokens themselves.\n\n**Locking a storage account to a virtual network.**\n1. On the storage account, set public access to **selected networks**.\n2. Add the subnet as a virtual network rule. On that subnet, enable the **Microsoft.Storage** service endpoint, and route the traffic over the backbone rather than out to the internet.\n3. Add the address ranges that genuinely need to reach the account, and decide whether trusted Microsoft services should be allowed to bypass the firewall.\n4. If the account must not be reachable from the internet at all, use a **private endpoint** in the subnet and a private DNS zone that resolves the account name to the private address, and close public access.\n5. Test from inside the subnet and from outside it. A name that resolves publicly to the wrong address is a common symptom of a missing private DNS zone entry.\n\n## Common mistakes\n- **Handing out an access key for a scoped need.** A key grants the whole account, and it cannot be limited to one container.\n- **Using a service SAS where a user delegation SAS is available.** The service SAS is signed with the account key, so the recipient still holds a shared secret that outlives the permission.\n- **Expecting a stored access policy to work with a user delegation SAS.** Stored access policies are supported for the service SAS only.\n- **Forgetting that SAS tokens are not audited.** Nobody can see which tokens were issued, so restrict who may generate them.\n- **Adding a virtual network rule without the service endpoint.** The subnet is then allowed by name but the traffic still leaves over the internet.\n- **Closing public access without a private DNS zone.** Name resolution keeps pointing at the public address and the service stops working.\n- **Assuming a read-only lock protects the blob data.** A lock covers control-plane operations, and a blob delete is a data-plane call.\n- **Using identity-based access for a file share without the identity data roles.** Authentication succeeds and authorisation still fails if the share role is missing.\n\n## Where to read more\n- Microsoft Learn, \"Shared access signatures for Azure Storage\" - the three kinds of SAS, what signs each one and the ad hoc rules.\n- Microsoft Learn, \"Azure Storage firewall rules and network access\" - selected networks, service endpoints, trusted services and private endpoints.\n- Microsoft Learn, \"Manage storage account access keys\" - the two keys, rotation and the shared key policy.\n- Microsoft Learn, \"Azure Files identity-based authentication\" - how identities are given access to a file share over SMB.",
           "doc_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview",
           "doc_label": "Microsoft Learn: Shared access signatures for Azure Storage",
           "est_minutes": 15,
@@ -1197,7 +1197,7 @@
           ],
           "questions": [
             {
-              "prompt": "A partner firm must read one blob container for 90 days, and the administrator wants to withdraw access early if the contract ends. Which mechanism should the administrator use?",
+              "prompt": "A partner firm must read one blob container for 90 days, and the administrator wants to withdraw access early if the contract ends. Which mechanism should the administrator use here?",
               "options": [
                 "A user delegation SAS with read permission and an expiry, issued against a stored access policy",
                 "An account SAS with read and list permission, so the partner can browse the whole account",
@@ -1205,7 +1205,7 @@
                 "A service SAS with the delete permission, so the partner can remove the data it has read"
               ],
               "correct": 0,
-              "difficulty": 3,
+              "difficulty": 2,
               "explanation": "A user delegation SAS is signed from Microsoft Entra credentials and can be pointed at a stored access policy, so shortening that policy revokes every token that used it. An account key grants the whole account and cannot be scoped to a single container.",
               "optionReasons": [
                 "Correct: A user delegation SAS with an expiry, tied to a stored access policy, can be withdrawn early.",
@@ -1216,7 +1216,7 @@
               "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
             },
             {
-              "prompt": "A developer asks whether a stored access policy can be used to revoke a shared access signature that was issued to a client application months ago. Which statement is correct?",
+              "prompt": "A developer asks whether a stored access policy can be used to revoke a shared access signature that was issued to a client application months ago. Which of the following statements is correct?",
               "options": [
                 "Yes, because a stored access policy can be attached to a user delegation SAS and to an account SAS",
                 "Yes, because changing the expiry on the stored access policy invalidates every token that uses it",
@@ -1224,8 +1224,8 @@
                 "No, because a shared access signature is generated on the client and is never tracked by the service"
               ],
               "correct": 1,
-              "difficulty": 3,
-              "explanation": "A stored access policy holds the start time, expiry and permissions, and a service SAS that names it inherits those constraints. Changing the policy therefore invalidates every token that points at it, which is the practical reason for using one. A user delegation SAS and an account SAS must be ad hoc.",
+              "difficulty": 2,
+              "explanation": "A stored access policy holds the start time, expiry and permissions, and a service SAS that names it inherits those constraints. Changing the policy therefore invalidates every token that points at it. A user delegation SAS and an account SAS must be ad hoc.",
               "optionReasons": [
                 "Wrong: A stored access policy cannot be attached to a user delegation SAS or to an account SAS.",
                 "Correct: Changing the expiry on the stored access policy invalidates every token that inherits it.",
@@ -1243,7 +1243,7 @@
                 "An account SAS, because it can perform service-level operations such as listing service properties"
               ],
               "correct": 2,
-              "difficulty": 3,
+              "difficulty": 2,
               "explanation": "Microsoft recommends a user delegation SAS wherever it is available, because it is secured with Microsoft Entra credentials rather than with the account key. That removes the shared secret from the token and binds the request to an identity and a role instead.",
               "optionReasons": [
                 "Wrong: A service SAS is the one type that can use a stored access policy, but that is not the reason here.",
@@ -1254,7 +1254,7 @@
               "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
             },
             {
-              "prompt": "A security review notes that a storage account firewall is set to selected networks, and the subnet rule is listed. What is still needed for the rule to give the intended benefit?",
+              "prompt": "A security review notes that a storage account firewall is set to selected networks, and the subnet rule is listed. What is still needed for that rule to give the intended benefit?",
               "options": [
                 "A public IP address on the storage account, so the subnet can be identified by the firewall",
                 "A private endpoint in the subnet, because a virtual network rule only works with one",
@@ -1263,17 +1263,17 @@
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "A virtual network rule identifies a subnet, but the service endpoint is what routes the traffic to the storage service over the provider backbone rather than out over the internet. The rule and the endpoint are two halves of the same design, and the documentation pairs them.",
+              "explanation": "A virtual network rule identifies a subnet, but the service endpoint is what routes the traffic to the storage service over the provider backbone rather than out over the internet. The rule and the endpoint are two halves of the same design.",
               "optionReasons": [
-                "Wrong: A public IP address on the account would widen the exposure rather than narrow it.",
+                "Wrong: A public IP address on the account would widen the exposure of the account rather than narrow it.",
                 "Wrong: A virtual network rule and a private endpoint are alternative designs, not a matched pair.",
-                "Wrong: Opening port 443 from the internet in the subnet would defeat the purpose of the rule.",
-                "Correct: The service endpoint on the subnet is what makes the virtual network rule meaningful."
+                "Wrong: Opening port 443 from the internet in the subnet would defeat the whole purpose of the rule.",
+                "Correct: The service endpoint enabled on the subnet is what makes the virtual network rule meaningful."
               ],
               "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security-virtual-networks"
             },
             {
-              "prompt": "A team wants a storage account to be reachable from a subnet and from nothing else on the internet. Which configuration delivers that outcome?",
+              "prompt": "A team wants a storage account to be reachable from one subnet and from nothing else on the public internet. Which configuration of firewall settings delivers that outcome for the team?",
               "options": [
                 "Public access from selected networks, a private endpoint in the subnet, and a private DNS zone",
                 "Public access from all networks, with an access key required on every request to the account",
@@ -1281,8 +1281,8 @@
                 "Public access from all networks, protected by a read-only resource lock on the storage account"
               ],
               "correct": 0,
-              "difficulty": 3,
-              "explanation": "A private endpoint gives the account a private IP address inside the virtual network, and a private DNS zone makes the account name resolve to that address rather than to a public one. Closing public access to all networks and listing only the private endpoint path leaves the account unreachable from the internet.",
+              "difficulty": 2,
+              "explanation": "A private endpoint gives the account a private IP address inside the virtual network, and a private DNS zone makes the account name resolve to that address. Closing public access and listing only the private endpoint path leaves the account unreachable.",
               "optionReasons": [
                 "Correct: A private endpoint plus a private DNS zone and restricted public access locks the account down.",
                 "Wrong: Allowing all networks leaves the account on the internet, and an access key does not change that.",
@@ -1300,17 +1300,17 @@
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Azure Storage provides a shared key access policy on the account, and the documentation points to disallowing shared key authorisation to stop users generating SAS tokens signed with the account key. The application then has to use a shared access signature, which can be scoped and revoked.",
+              "explanation": "Azure Storage provides a shared key access policy on the account, and the documentation points to disallowing shared key authorisation to stop users generating SAS tokens signed with the account key. The application then has to use a scoped signature.",
               "optionReasons": [
                 "Wrong: Storing the keys in a vault does not narrow what they can do, since they still grant full access.",
                 "Correct: Disallowing shared key authorisation forces the application onto the revocable signature path.",
                 "Wrong: The account has only two keys, and rotation on that schedule is a service disruption rather than a fix.",
-                "Wrong: A storage account has exactly two access keys, so a third one cannot be created."
+                "Wrong: A storage account has exactly two access keys, and a third one cannot be created at all."
               ],
               "source": "https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent"
             },
             {
-              "prompt": "A company wants its staff to open file shares with their existing work accounts, and it does not want shared keys distributed to clients. Which feature delivers that?",
+              "prompt": "A company wants its staff to open file shares with their existing work accounts, and it does not want shared keys distributed to any of the clients at all. Which feature delivers that?",
               "options": [
                 "A service SAS with the share-level permissions, regenerated every week for the finance group",
                 "The shared key policy of the storage account, which issues per-user credentials automatically",
@@ -1318,10 +1318,10 @@
                 "A user delegation SAS for the file share, distributed to each member of the finance group"
               ],
               "correct": 2,
-              "difficulty": 3,
-              "explanation": "Azure Files identity-based authentication lets the platform give users and groups a data role on the file share and authenticate them with their own Microsoft Entra identity, so no key is handed to a client. The account can then be configured to accept Entra-only authentication.",
+              "difficulty": 2,
+              "explanation": "Azure Files identity-based authentication lets the platform give users and groups a data role on the file share and authenticate them with their own Microsoft Entra identity, so no key is handed to a client.",
               "optionReasons": [
-                "Wrong: A service SAS has the same distribution problem, with an expiry to manage on top of it.",
+                "Wrong: A service SAS has the same distribution problem for the client, with an expiry to manage as well.",
                 "Wrong: The shared key policy decides whether shared keys work; it does not issue per-user credentials.",
                 "Correct: Identity-based access grants the file share to identities instead of distributing a key.",
                 "Wrong: A user delegation SAS still produces a token that has to be distributed to every member."
@@ -1329,7 +1329,7 @@
               "source": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-active-directory-overview"
             },
             {
-              "prompt": "A reviewer asks why the audit trail for a container that is written to with shared access signature tokens is incomplete. What is the documented reason?",
+              "prompt": "A reviewer asks why the audit trail for a container that is written to with shared access signature tokens is incomplete. What is the documented reason behind that gap in the service?",
               "options": [
                 "The container records only the source address of the caller and never the token that was used",
                 "Audit records for a container are purged after seven days, which is shorter than the token lifetime",
@@ -1338,11 +1338,11 @@
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A shared access signature token is generated on the client and is not tracked by Azure Storage in any way, so there is no service-side record of which token was used. The audit trail comes from the identity that generated the token and from the request logs, not from the token itself.",
+              "explanation": "A shared access signature token is generated on the client and is not tracked by Azure Storage in any way, so there is no service-side record of which token was used. The audit trail comes from the identity that generated the token, not the token.",
               "optionReasons": [
                 "Wrong: The reason is the absence of token tracking, not what the container records about addresses.",
                 "Wrong: There is no documented seven-day purge of container audit records that would explain this.",
-                "Wrong: Shared key authorisation being enabled has no effect on whether SAS tokens are tracked.",
+                "Wrong: Whether shared key authorisation is enabled has no effect on whether SAS tokens are tracked.",
                 "Correct: The token is created client-side and the service keeps no record of the individual tokens."
               ],
               "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -1361,12 +1361,12 @@
               "optionReasons": [
                 "Correct: Adding the on-premises address range to a selected-networks rule keeps the account closed to the rest.",
                 "Wrong: A read-only lock covers control-plane operations and leaves the data path open to everyone.",
-                "Wrong: A private endpoint would work with a private link connection, but the simple documented answer is the address range.",
+                "Wrong: A private endpoint would need a private link connection, and the documented answer here is the address range.",
                 "Wrong: The trusted services list is a list of Microsoft services, not a list of customer address ranges."
               ]
             },
             {
-              "prompt": "A consultant is asked which storage account access option leaves no shared secret in the hands of the partner at all. Which option satisfies that requirement?",
+              "prompt": "A consultancy is advising on a data-sharing arrangement and needs to know which storage account access option leaves no shared secret of the account in the hands of the external partner at all. Which option is that?",
               "options": [
                 "A stored access policy, because the policy is held on the container instead of on the client",
                 "A user delegation SAS, because the signing key never leaves the service and the caller proves its identity",
@@ -1394,12 +1394,12 @@
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "A private endpoint gives the account a private IP address, and the private DNS zone makes the account name resolve to that address rather than to the public one. Without the zone entry the name keeps resolving publicly and the application cannot reach the private endpoint.",
+              "explanation": "A private endpoint gives the account a private IP address, and the private DNS zone makes the account name resolve to that address. Without the zone entry the name keeps resolving publicly and the application cannot reach it.",
               "optionReasons": [
                 "Wrong: A service endpoint is the alternative design for selected networks, not the fix for a private endpoint.",
                 "Wrong: A second private endpoint would add a duplicate address, which is the opposite of a fix.",
-                "Correct: The private DNS zone is what points the account name at the private endpoint address.",
-                "Wrong: Rotating an access key changes the credential and has no effect on name resolution."
+                "Correct: The private DNS zone is what points the account name at the private endpoint address on it.",
+                "Wrong: Rotating an access key changes the credential used and has no effect on name resolution."
               ],
               "source": "https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-overview"
             },
@@ -1413,7 +1413,7 @@
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "The account exposes a shared key access policy, and the documentation points to disallowing shared key authorisation there to stop users generating shared access signatures signed with the account key. The firewall filters by network, not by the credential used.",
+              "explanation": "The account exposes a shared key access policy, and the documentation points to disallowing shared key authorisation there to stop users generating shared access signatures signed with the account key. The firewall filters by network.",
               "optionReasons": [
                 "Wrong: The firewall filters by source network and does not inspect which credential signed the request.",
                 "Wrong: Resource group network rules do not exist, and a control-plane rule would not filter the data path.",
@@ -1432,6 +1432,290 @@
             "duration": 428,
             "url": "https://www.youtube.com/watch?v=0PX1eW1sCGg",
             "topic": "Azure Storage shared access signatures and access keys"
+          }
+        },
+        {
+          "title": "2.2 Configure and manage storage accounts",
+          "overview": "What a storage account is made of, the five redundancy options and what each one protects against, object replication between accounts, encryption at rest, and the two tools that move data in and out: Storage Explorer and AzCopy.",
+          "content": "## What this is\nA storage account is the container that holds storage resources - blob containers, file shares, queues and tables - and it is also the unit that owns the security, the billing and the redundancy. This lesson is about the account itself: what you choose when you create it, how its data is copied, how it is encrypted, and how you move data in and out.\n\n## What you will be able to do\n- Name the redundancy options for a storage account and say what each one protects against\n- Decide between locally redundant and zone-redundant storage for a given workload\n- Set up object replication and name the two features it depends on\n- Explain the difference between Microsoft-managed keys, customer-managed keys and customer-provided keys\n- Move data with AzCopy and inspect a storage account with Storage Explorer\n\n## The key ideas\n**The account is a boundary, not a folder.** Everything in a storage account - every blob container, every file share, every queue - shares one set of access keys, one network firewall, one set of encryption settings and one redundancy setting. If two workloads need different redundancy or different network rules, they need two accounts. The account also has a **performance tier** and a **kind**: general-purpose v2 is the standard, and premium block blob, premium file shares and premium page blobs are the high-performance variants.\n\n**Redundancy is about which failure you survive.** Azure Storage always keeps more than one copy of the data, and the setting decides how.\n\n- **Locally redundant storage (LRS)** replicates the data within a single physical datacenter in the primary region. It is the cheapest option and the least durable: a fire or a flood in that datacenter can lose the replicas. LRS gives eleven nines of durability over a year.\n- **Zone-redundant storage (ZRS)** copies the data synchronously across three or more **availability zones** in the primary region, so it survives the loss of a datacenter.\n- **Geo-redundant storage (GRS)** keeps the LRS copy in the primary region and replicates it to the paired region in the other side of the world.\n- **Geo-zone-redundant storage (GZRS)** combines the two: zone-redundant in the primary region and geo-redundant to the secondary.\n- The **RA** prefix - RA-GRS and RA-GZRS - adds read access to the secondary region, so the application can serve reads from the secondary during an outage in the primary.\n\nThe recommendation in the documentation is to use ZRS in the primary region and replicate to a secondary region for high-availability workloads. Whichever you choose, a deletion or an overwrite is applied to every copy at once: redundancy protects against hardware failure, not against a delete.\n\n**Object replication moves blocks between accounts.** Object replication asynchronously copies block blobs from a source container in one region to a destination container in another. It reduces read latency for distant clients, lets compute workloads process the same data in several regions, and lets results be replicated while the bulk data stays in one place. It has strict prerequisites: the **change feed** must be enabled on the source account, and **blob versioning** must be enabled on both the source and the destination. It supports block blobs only, and it fails if a blob in either account is moved to the archive tier.\n\n**Encryption at rest is always on.** Every storage account encrypts data at rest with server-side encryption, using **Microsoft-managed keys** by default. To keep control of the key, you can use a **customer-managed key** held in a **key vault**, which lets you rotate, revoke and audit the key. Infrastructure encryption adds a second layer of encryption on top, for a double-encrypted account. A **customer-provided key** is different again: it is passed per request and is not persisted by the service.\n\n**Two tools for the data.** **Storage Explorer** is a desktop application and a web portal for browsing containers, blobs and shares, and it can connect to an account with a connection string or with a Microsoft Entra identity. **AzCopy** is the command-line utility for copying and synchronising data at scale, and it is the tool for bulk migration, for moving data between accounts and for scripting a one-off transfer.\n\n## Key terms\n- **Storage account** - the Azure resource that owns storage services, access keys, the network firewall, the encryption settings and the redundancy setting. Everything in an account shares them.\n- **Redundancy** - the setting that decides how many copies of the data Azure keeps and where those copies live. It protects against hardware and region failure, not against a delete.\n- **Availability zone** - a physically separate group of datacentres within a region. Zone-redundant storage spreads the copies across three or more of them.\n- **Object replication** - the asynchronous copying of block blobs from a source container to a destination container in another account, which needs the change feed and blob versioning enabled.\n- **Change feed** - the ordered log of changes to a container, which object replication reads to know what to copy. It has to be enabled on the source account.\n- **Blob versioning** - the feature that records a new version of a blob on every write, which object replication also requires and which it propagates to the destination.\n- **Microsoft-managed key** - the default encryption key for a storage account, created and rotated by Microsoft under the platform's own controls.\n- **Customer-managed key** - an encryption key the customer creates and holds in a key vault, so that rotation, revocation and audit of the key are in the customer's hands.\n- **Customer-provided key** - a key supplied by the caller on a single request, used for that operation only and never persisted by the service.\n- **Key vault** - the Azure service that stores keys, secrets and certificates, and the place a customer-managed encryption key lives.\n- **Storage Explorer** - the Microsoft desktop tool and web portal for browsing and managing storage accounts, containers and blobs.\n- **AzCopy** - the command-line utility for copying and synchronising data between storage accounts and local file systems.\n- **Microsoft Entra ID** - the cloud directory that supplies the identities used to sign in to Storage Explorer and to grant data roles on a storage account.\n- **Resource group** - a logical container for Azure resources that share a lifecycle, and the scope a storage account is usually deployed into.\n- **Subscription** - the Azure billing, ownership and access boundary that holds the resource groups a storage account sits in.\n- **Virtual machine** - a computing instance in Azure that runs an operating system on managed hardware, and a common source and destination for a data copy.\n- **Firewall** - the network filter on a storage account that decides which networks and addresses may connect to it, and one of the settings shared by everything in the account.\n\n## In practice\n**Choosing redundancy for a claims-processing system.**\n1. Work out the failure the workload has to survive. A regional disaster is a different requirement from a single disk failing.\n2. If the data can be rebuilt or the application can tolerate a regional outage, locally redundant storage is the cheapest fit. If it cannot, zone-redundant storage keeps the copies in separate availability zones within the region.\n3. If a regional outage must be survived, add geo-redundant storage, and choose the RA variant if the application can serve reads from the secondary region during the outage.\n4. Remember the limit of the choice. All the copies are written together, so a mistaken delete removes every copy at once. That is what soft delete, blob versioning and backups are for.\n5. Set the redundancy on the account, not on the container, because every storage service in the account shares the setting.\n\n**Replicating a container to a second region.**\n1. Enable the change feed on the source account and blob versioning on both the source and the destination account. Object replication will not start without them.\n2. Create the replication policy on the source container, naming the destination container and the rules, including which blobs are excluded.\n3. Check the limits. Only block blobs are replicated, the copy is asynchronous so the two accounts are not immediately in sync, and a blob moved to the archive tier stops replicating.\n4. Monitor the replication status on the source blob if you need to know whether a copy has completed.\n\n**Moving 4 TB of data into a new account.**\n1. Install and authenticate AzCopy, using a Microsoft Entra identity rather than an account key so the transfer is attributable.\n2. Run the copy with the source and destination, and let the service do the transfers in parallel rather than moving the data through the machine.\n3. Watch the transfer progress, and use a dry run of the sync command first if the operation is going to mirror the source into the destination.\n4. Use Storage Explorer to spot-check the result: browse the destination containers, check a few blobs and confirm the metadata and the access tier.\n\n## Common mistakes\n- **Expecting redundancy to protect against a delete.** All the copies are written together, so a mistaken delete reaches every one of them.\n- **Assuming a geo-redundant account can be read from the secondary automatically.** Only the RA variants give read access to the secondary region.\n- **Turning on object replication without the change feed or versioning.** Both are prerequisites, on the source and the destination as appropriate.\n- **Expecting object replication to copy append blobs, page blobs or archived blobs.** It copies block blobs only, and it fails on archived content.\n- **Using a customer-managed key without planning for rotation and revocation.** A key that is never rotated is a key that never expires.\n- **Confusing a customer-provided key with a customer-managed key.** One is supplied per request and not persisted; the other lives in a key vault.\n- **Running a bulk copy through the desktop tool.** AzCopy is the tool for large transfers, and Storage Explorer is the tool for looking.\n- **Using a local path for a multi-terabyte migration.** The data should move between endpoints over the network, not through the workstation.\n\n## Where to read more\n- Microsoft Learn, \"Data redundancy in Azure Storage\" - every redundancy option, what it protects against and the durability figures.\n- Microsoft Learn, \"Configure object replication\" - the prerequisites, the supported account kinds and the limits.\n- Microsoft Learn, \"Data protection overview for Azure Storage\" - how encryption at rest, soft delete and versioning fit together.\n- Microsoft Learn, \"Use AzCopy to transfer data\" - the command-line tool for bulk copies and synchronisation.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy",
+          "doc_label": "Microsoft Learn: Data redundancy in Azure Storage",
+          "est_minutes": 15,
+          "tasks": [
+            "Read the data redundancy page and write a table with one row per redundancy option and the failure it survives.",
+            "Read the object replication overview and list the two features that must be enabled, and on which accounts each one is required.",
+            "Read the storage encryption page and write the difference between a Microsoft-managed key, a customer-managed key and a customer-provided key.",
+            "Read the AzCopy documentation and note the two ways of authenticating it and the command that previews a synchronisation without copying.",
+            "Compare the Storage Explorer and AzCopy pages and write one task that each tool is the right choice for."
+          ],
+          "interview": [
+            {
+              "q": "A workload cannot lose the region and cannot lose a single datacenter, but the budget is fixed. Which redundancy option fits and why?",
+              "a": "Geo-zone-redundant storage. It keeps the data in zone-redundant form inside the primary region, so a datacenter loss is survived, and replicates it to the secondary region, so a regional loss is survived as well. Plain geo-redundant storage would only give the datacenter protection within the primary region, and zone-redundant storage alone would not survive the region.",
+              "why": "Tests the difference between the four durable options and the two failure modes."
+            },
+            {
+              "q": "Why does object replication refuse to start unless the change feed and blob versioning are enabled?",
+              "a": "The change feed is the ordered log of what happened in the source container, and it is how the service knows which blobs to copy. Blob versioning is how the destination keeps the previous states that the replication brings across, and the documentation requires it on both accounts. Without them the service has no record of the changes and no way to represent the source history.",
+              "why": "Tests the documented prerequisites, which are a named detail of the current objective."
+            },
+            {
+              "q": "A customer wants to keep control of the encryption key for a storage account. What changes, and what does not?",
+              "a": "Encryption at rest stays on either way, because it is always enabled. What changes is who holds the key: a customer-managed key lives in a key vault, so the customer controls rotation, revocation and auditing of it, while a Microsoft-managed key is created and rotated by Microsoft. A customer-provided key is a third thing, supplied on a single request and never persisted by the service.",
+              "why": "Tests the three key models without losing the fact that encryption is always on."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Storage account create blade with redundancy and performance tier",
+              "whatToShow": "The create storage account screen with the redundancy dropdown showing LRS, ZRS, GRS, GZRS, RA-GRS and RA-GZRS.",
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+            },
+            {
+              "caption": "Object replication policy on a container",
+              "whatToShow": "The replication policy blade showing the source and destination containers and the rule conditions.",
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A payments platform must survive the loss of a single datacenter in its primary region and the loss of the whole region. The budget allows one option. Which redundancy setting should the administrator choose?",
+              "options": [
+                "Geo-zone-redundant storage, because it is zone-redundant in the primary region and geo-redundant to the second",
+                "Read-access geo-redundant storage, because the application can serve reads from the secondary region",
+                "Locally redundant storage, because the copies are kept in separate racks inside the datacenter",
+                "Zone-redundant storage, because three copies in one region cover a regional outage as well"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Geo-zone-redundant storage is zone-redundant inside the primary region, so a datacenter loss is survived, and it replicates to the secondary region, so a regional loss is survived too. The two requirements in the scenario are exactly what that option combines.",
+              "optionReasons": [
+                "Correct: Geo-zone-redundant storage covers a datacenter loss and a regional loss in one setting.",
+                "Wrong: Read access to the secondary is about serving reads, and the RA variants do not add zone redundancy.",
+                "Wrong: Locally redundant storage keeps the copies in one datacenter and does not survive the loss of it.",
+                "Wrong: Zone-redundant storage survives a datacenter loss but leaves the whole region as a single point of failure."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+            },
+            {
+              "prompt": "A reviewer asks what redundancy actually protects a storage account against, and a colleague mentions a mistaken bulk delete of a container. What is the documented answer to that question?",
+              "options": [
+                "Redundancy protects against every failure once the read-access variant is selected for the account",
+                "Redundancy protects against hardware failure only, because every copy is written at the same time",
+                "Redundancy protects against a delete as well, because the copies are written one after another",
+                "Redundancy protects against a regional outage only, and a delete needs geo-redundant storage"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "All the replicas of an object reflect the same current state, so deletions and overwrites are applied to all copies simultaneously. Redundancy protects against hardware failure and region failure; a mistaken delete needs soft delete, versioning or a backup.",
+              "optionReasons": [
+                "Wrong: Read access to the secondary region is about availability during an outage, not about delete protection.",
+                "Correct: The copies are written together, so redundancy protects against hardware failure and not a delete.",
+                "Wrong: The copies are not written one after another, so a delete reaches all of them at the same time.",
+                "Wrong: Geo-redundant storage does not change how a delete behaves across the copies of the blob."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+            },
+            {
+              "prompt": "A team wants blobs copied from a container in one region to a container in another account, and the operations lead asks what must be switched on before the replication policy will run. Which answer is correct?",
+              "options": [
+                "A hierarchical namespace on the source account, and access tiering on the destination",
+                "The public network access setting on the source, and a stored access policy on the destination",
+                "The change feed on the source account, and blob versioning on both the source and the destination",
+                "The change feed on the destination account, and soft delete on both accounts"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Object replication reads the change feed on the source account to learn what changed, and it requires blob versioning on both accounts so that the history it brings across has somewhere to live. The documentation lists both as prerequisites.",
+              "optionReasons": [
+                "Wrong: An account with a hierarchical namespace is explicitly not supported for object replication.",
+                "Wrong: Network access and stored access policies are about reaching the account, not about replication.",
+                "Correct: The change feed on the source and blob versioning on both accounts are the documented prerequisites.",
+                "Wrong: The change feed belongs on the source account, and soft delete is a data protection feature."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview"
+            },
+            {
+              "prompt": "A compliance auditor asks which kinds of blob the object replication feature copies, and what happens to data that has been moved to the archive tier of the account. Which statement is correct?",
+              "options": [
+                "All three blob types are copied, and archived blobs are copied after they are rehydrated",
+                "Only block blobs and page blobs are copied, and archived blobs are skipped without an error",
+                "Block blobs and append blobs are copied, but a snapshot on the source blocks the copy",
+                "Only block blobs are copied, and replication fails if a blob in either account is moved to the archive tier"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Object replication supports block blobs only, and it does not support append blobs or page blobs. Replication fails if a blob in either account is moved to the archive tier, and rehydrating one does not trigger a copy.",
+              "optionReasons": [
+                "Wrong: Append blobs and page blobs are not supported, and rehydration does not trigger a copy by itself.",
+                "Wrong: Page blobs are not supported by it, and the failure is an error rather than a silent skip.",
+                "Wrong: Append blobs are not copied, and snapshots are simply not replicated rather than blocking the copy.",
+                "Correct: Block blobs only, and archived content in either account makes the replication fail outright."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/object-replication-overview"
+            },
+            {
+              "prompt": "A security officer wants the company to control the rotation and the revocation of the encryption key used by a storage account. Which key model meets that requirement in Azure?",
+              "options": [
+                "A customer-managed key held in a key vault, so the company controls rotation and revocation of it",
+                "A Microsoft-managed key, because Microsoft rotates it automatically on a fixed schedule",
+                "A customer-provided key, which the company supplies on every request to the storage service",
+                "A shared access signature, which is the credential the storage service checks on every request"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A customer-managed key is created and held in a key vault, so the organisation owns its rotation, its revocation and its audit trail of the key. A Microsoft-managed key is rotated by Microsoft instead.",
+              "optionReasons": [
+                "Correct: A customer-managed key in a key vault puts rotation and revocation in the hands of the customer.",
+                "Wrong: A Microsoft-managed key is created and rotated by Microsoft rather than by the customer.",
+                "Wrong: A customer-provided key is sent per request and is not a key the customer holds and manages.",
+                "Wrong: A shared access signature is an access token for a resource, not an encryption key for the account."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-service-encryption"
+            },
+            {
+              "prompt": "A data engineer must move four terabytes of data from a partner account into a new account, and the work has to run unattended over a weekend. Which tool does the documentation point to?",
+              "options": [
+                "The lifecycle management policy, which moves blobs between accounts as their tier changes",
+                "AzCopy, the command-line utility that copies and synchronises data between storage endpoints",
+                "Storage Explorer, the desktop tool that uploads objects one at a time through the portal session",
+                "The shared access signature service, which streams the data directly between the two accounts"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "AzCopy is the command-line utility built for copying and synchronising data at scale, and it is what the documentation points to for bulk transfers. Storage Explorer is the tool for browsing, and a lifecycle policy changes the tier of blobs.",
+              "optionReasons": [
+                "Wrong: A lifecycle management policy changes the tier of blobs inside one account, and it does not copy them elsewhere.",
+                "Correct: AzCopy is the documented tool for large, scriptable copies between storage endpoints on a machine.",
+                "Wrong: Storage Explorer is for browsing and ad hoc work, and it is not the tool for an unattended bulk transfer.",
+                "Wrong: A shared access signature authorises access to a resource and does not itself move data between accounts."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azcopy-v10"
+            },
+            {
+              "prompt": "A reviewer notices that a storage account has a general-purpose v2 configuration and asks what that tells them about the services it is able to hold inside it. Which answer is correct?",
+              "options": [
+                "It can hold only file shares, because the premium file share tier is the default for this kind",
+                "It can hold blobs and file shares, but queues and tables are supported by a different account kind",
+                "It can hold blob containers, file shares, queues and tables, and all of them share the account settings",
+                "It can hold only block blobs, and the other services need a separate storage account each"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A general-purpose v2 account is the standard kind and holds every storage service: blob containers, file shares, queues and tables. All of them share the account keys, the firewall, the encryption and the redundancy setting.",
+              "optionReasons": [
+                "Wrong: Premium file shares are a separate premium kind, and they are not the default for a general-purpose v2.",
+                "Wrong: Queues and tables are both supported in a general-purpose v2 account alongside blobs and file shares.",
+                "Correct: General-purpose v2 holds every storage service, and they all share the account settings.",
+                "Wrong: Every storage service can live in a general-purpose v2 account, and the other kinds are for special cases."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview"
+            },
+            {
+              "prompt": "An architect has two workloads with different durability needs and is tempted to put them in one storage account to save administration effort. What does the redundancy setting say about that plan?",
+              "options": [
+                "Each container can have its own redundancy, provided the account is a general-purpose v2 account",
+                "Only blob containers are bound by the account redundancy, and file shares choose their own setting",
+                "A premium block blob account can hold containers with different redundancy settings side by side",
+                "The redundancy setting is shared by every storage service in the account, so the workloads need separate accounts"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The redundancy setting is shared by all the storage services exposed by the account, so every blob container, file share, queue and table in it is replicated the same way. The documentation suggests isolating workloads with different needs.",
+              "optionReasons": [
+                "Wrong: A container does not carry its own redundancy setting inside a general-purpose v2 account.",
+                "Wrong: File shares are bound by the account redundancy exactly as the blob containers in it are.",
+                "Wrong: A premium block blob account also has a single redundancy setting for everything it holds.",
+                "Correct: The account shares one redundancy setting, so different durability needs mean different accounts."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy"
+            },
+            {
+              "prompt": "A developer asks how to check what is actually in a storage account from a laptop, including containers, blobs and their metadata, without writing a script. Which tool is described?",
+              "options": [
+                "Storage Explorer, which browses accounts and objects and can connect with a Microsoft Entra identity",
+                "AzCopy, which copies and synchronises objects between endpoints on the command line",
+                "The lifecycle management policy, which reports the objects that would be moved or deleted",
+                "The change feed, which lists the write operations recorded against a container in order"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Storage Explorer is the Microsoft desktop tool and web portal for browsing storage accounts, containers and blobs and their properties, and it can authenticate with a Microsoft Entra identity. AzCopy is for moving data, not browsing.",
+              "optionReasons": [
+                "Correct: Storage Explorer is the browsing tool, and it can sign in with a Microsoft Entra identity.",
+                "Wrong: AzCopy is the command-line tool for copies and synchronisation rather than for browsing objects.",
+                "Wrong: A lifecycle management policy applies rules to blobs and can report on them, but it is not a browser.",
+                "Wrong: The change feed is a log of write operations, and it does not show object metadata or contents."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/storage-explorer/vs-azure-tools-storage-manage-with-storage-explorer"
+            },
+            {
+              "prompt": "A finance team wants to reduce the cost of an archive that is queried rarely but must stay within reach. Which storage feature should the administrator use, and what is the documented catch?",
+              "options": [
+                "Move the blobs to a colder access tier, and the minimum storage period applies only to the cool tier",
+                "Move the blobs to a colder access tier, with an early deletion charge if they leave the tier too soon",
+                "Move the blobs to a colder access tier, and the charge for early deletion is waived for archive data",
+                "Leave the blobs in the hot tier and rely on a lifecycle policy, which has no minimum storage period"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The access tiers are hot, cool, cold and archive, and each has a minimum storage period: 30 days for cool, 90 for cold and 180 for archive. A blob deleted, overwritten or moved before its minimum period attracts a charge.",
+              "optionReasons": [
+                "Wrong: The minimum storage period applies to cool, cold and archive tiers, and not only to the cool tier.",
+                "Correct: A colder tier is the right move, and the early deletion charge applies before the minimum period.",
+                "Wrong: The early deletion charge is not waived for archive data, and archive has the longest minimum period.",
+                "Wrong: Leaving the blobs in the hot tier saves nothing, and every online tier has a minimum period."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
+            },
+            {
+              "prompt": "A database team must encrypt a storage account with a key the company holds, and it also wants the second layer of encryption the service can provide. What should the administrator configure?",
+              "options": [
+                "A customer-provided key for every request, plus infrastructure encryption on the storage account",
+                "A customer-managed key for the account, plus a shared access signature for the data access path",
+                "A customer-managed key for the storage account encryption, plus infrastructure encryption for the second layer",
+                "A Microsoft-managed key for the account, plus a customer-provided key supplied on every request"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A customer-managed key gives the company control of the key material behind the account encryption, and infrastructure encryption is the documented second layer of encryption for the account. A customer-provided key is supplied per request instead.",
+              "optionReasons": [
+                "Wrong: A customer-provided key on every request is a different model and does not configure account encryption.",
+                "Wrong: A shared access signature is a data access credential and has nothing to do with encryption at rest.",
+                "Correct: A customer-managed key plus infrastructure encryption is the documented combination for that requirement.",
+                "Wrong: A customer-provided key is supplied on a request and does not give the company a managed key for the account."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/common/storage-service-encryption"
+            },
+            {
+              "prompt": "An operator is told that a blob was deleted twenty minutes ago and the data is still recoverable, and asks which account setting made that possible. Which feature does the answer name?",
+              "options": [
+                "Object replication, which keeps a copy of every deleted blob in the destination account",
+                "Blob versioning, which turns the deletion into a new version of the blob straight away",
+                "The change feed, which records the delete operation so the blob can be replayed later",
+                "Blob soft delete, which keeps a deleted blob recoverable for the configured retention period"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Blob soft delete keeps a deleted blob, with its snapshots and versions, recoverable until the retention period expires, and the retention period can be set between one and 365 days. Versioning and replication are different features.",
+              "optionReasons": [
+                "Wrong: Object replication copies blocks between accounts and does not retain deleted blobs in the source.",
+                "Wrong: Versioning turns a delete into a previous version, which is a different feature from soft delete.",
+                "Wrong: The change feed is the log object replication reads, and it does not hold the deleted data itself.",
+                "Correct: Blob soft delete holds the deleted data for the configured retention period, and then removes it."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview"
+            }
+          ],
+          "source_key": "AZ-104-d2s2",
+          "notes": "- A storage account owns its access keys, firewall, encryption settings and redundancy, and every storage service in it shares them.\n- Locally redundant storage keeps the copies in one datacenter; zone-redundant storage keeps them across three or more availability zones.\n- Geo-redundant storage replicates to the paired region; geo-zone-redundant storage adds zone redundancy in the primary region.\n- The RA variants, RA-GRS and RA-GZRS, add read access to the secondary region.\n- Redundancy protects against hardware and region failure, and not against a delete, because every copy is written together.\n- Object replication copies block blobs asynchronously between accounts and needs the change feed on the source.\n- Object replication also requires blob versioning on both the source and the destination account.\n- Object replication does not support append blobs, page blobs, hierarchical namespace accounts or archived blobs.\n- Encryption at rest is always on, and the default key is a Microsoft-managed key.\n- A customer-managed key lives in a key vault, so the customer controls rotation, revocation and auditing of it.\n- A customer-provided key is supplied per request and is not persisted by the service.\n- Storage Explorer is the tool for browsing and managing storage, and AzCopy is the tool for bulk copies and synchronisation.",
+          "video": {
+            "id": "jUVs3ak6os8",
+            "title": "63. Understand and Configure Azure Storage Redundancy | Azure Storage Account",
+            "channel": "MSFT WebCast",
+            "duration": 572,
+            "url": "https://www.youtube.com/watch?v=jUVs3ak6os8",
+            "topic": "Azure Storage account configuration and redundancy"
           }
         }
       ]

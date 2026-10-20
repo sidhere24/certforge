@@ -397,6 +397,43 @@ CREATE TABLE IF NOT EXISTS exam_link_clicks (
 );
 CREATE INDEX IF NOT EXISTS idx_exam_link_clicks_exam ON exam_link_clicks(exam_id, at DESC);
 
+-- A purchase. An order is recorded when the learner asks for a plan, and it
+-- is marked paid by the payment provider's webhook or by an administrator.
+-- No provider is connected yet, so the admin grant is the path that works
+-- today; both paths end in the same place.
+CREATE TABLE IF NOT EXISTS orders (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan         TEXT NOT NULL,
+  exam_id      TEXT,
+  band         TEXT NOT NULL DEFAULT 'A',
+  amount_minor INTEGER NOT NULL,
+  currency     TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending',
+  source       TEXT NOT NULL DEFAULT 'manual',
+  external_id  TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, id);
+
+-- What a learner has paid for. The scope is 'exam' (one exam), 'all' (every
+-- exam) or 'licence' (a self-hosted install).
+CREATE TABLE IF NOT EXISTS entitlements (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  order_id    INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+  scope       TEXT NOT NULL,
+  exam_id     TEXT,
+  source      TEXT NOT NULL DEFAULT 'manual',
+  external_id TEXT,
+  starts_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  ends_at     TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_entitlements_user ON entitlements(user_id, scope, exam_id);
+
 -- Discount applications per user per exam, tracking the discount amount and reason.
 CREATE TABLE IF NOT EXISTS discount_applications (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -892,3 +892,32 @@ takes them to the booking page.
   professional exam is 1Z0-183 and not 1Z0-1067, SAP's ABAP Cloud exam is
   C_ABAPD, Snowflake's advanced exam is DEA-C02, and the AWS pass marks and
   work hours were wrong on five exams.
+
+## The readiness verdict - the thing that is actually for sale
+
+The expert panel's business finding was that the product should sell the
+VERDICT, not the questions: the questions are the free part, and a book would
+have given the candidate the questions. So the verdict is now built.
+
+- **A mock** is 40 questions (or the whole bank), drawn in the shape of the
+  real exam - weighted to the vendor's own domain weights - one question at a
+  time, 1.5 minutes a question on the clock, auto-submitted at zero. The
+  draw is the one the practice page already used, so it is the exam's shape
+  and not an even spread of the bank.
+- **The verdict** is the score against the VENDOR'S OWN pass mark, every
+  domain with its score and its gap to the mark, one verdict (ready to book /
+  close / not yet) and one next action. The pass mark is per vendor: a
+  scaled score out of 1000 (Microsoft, AWS, Cisco, Snowflake) becomes a
+  percentage, a published percentage is used as it is, and for the two
+  vendors that publish nothing (Google Cloud, HashiCorp) the page says so
+  and states the 70% reference it used.
+- **The certificate** is issued only from a mock that reached the mark, and it
+  says in as many words that it is not a credential and not issued by the
+  vendor. A readiness certificate that implied a credential would be a lie
+  the learner carries into the exam room.
+- It is reachable from the nav, from the exam page ("Take a timed mock
+  first"), from the dashboard, and from the booking panel, and the last
+  lesson of a course now offers "Book the exam" as its one next action.
+- A pool is only drawn from published courses. It used to include
+  unpublished template courses, which is how one cloned question ended up
+  counting for seven exams.

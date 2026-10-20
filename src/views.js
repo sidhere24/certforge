@@ -136,7 +136,12 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
          <span class="role-pill role-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
          <form method="post" action="/logout" class="inline"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Sign out">Sign out</button></form>
        </div>`
-    : `<div class="nav-account"><a class="btn btn-primary btn-sm" href="/login">Sign in</a></div>`;
+    // A visitor who is not signed in has no other way to find the price of
+    // anything, so the price is one click away from every page.
+    : `<div class="nav-account">
+         <a class="nav-account-link" href="/pricing">Pricing</a>
+         <a class="btn btn-primary btn-sm" href="/login">Sign in</a>
+       </div>`;
 
   const sidebar = user ? `
   <aside class="sidebar" role="navigation" aria-label="Primary">
