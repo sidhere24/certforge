@@ -157,6 +157,24 @@ function updateTaskSummary() {
 }
 
 // ---- video watched slider ----
+// ---- the walkthrough card: click the thumbnail, the player loads ----
+function setupVideoCard() {
+  for (const thumb of document.querySelectorAll('.video-thumb')) {
+    const play = () => {
+      const embed = thumb.dataset.embed;
+      if (!embed) { window.open(thumb.closest('.video-card')?.querySelector('a[target="_blank"]')?.href || '#', '_blank'); return; }
+      const frame = document.createElement('div');
+      frame.className = 'video-frame';
+      frame.innerHTML = `<iframe src="${embed}" title="Lesson walkthrough" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      thumb.replaceWith(frame);
+    };
+    thumb.addEventListener('click', play);
+    thumb.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); }
+    });
+  }
+}
+
 function setupWatchSlider() {
   // The "watched" marker is a self-report, not a measurement: nobody
   // self-reports a video percentage accurately, and a fake number on the

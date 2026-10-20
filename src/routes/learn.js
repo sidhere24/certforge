@@ -11,6 +11,18 @@ import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseKeyTerms } from '../terms.js';
 
+// The contract is a summary of the checklist, so it is cut to its first
+// clause. The full instruction stays in the checklist further down.
+function shortenTask(text) {
+  const s = String(text || '').trim();
+  // Cut at the first ", <gerund>" or ", then" - that is where the
+  // instruction starts doing the work rather than naming it.
+  const m = s.match(/^(.*?),\s+(then\b|\w+ing\b)/i);
+  const cut = m ? m[1] : s.split(/,\s+and\s+/i)[0];
+  const clipped = cut.length > 96 ? `${cut.slice(0, 93).replace(/[\s,.]+$/, '')}...` : cut;
+  return clipped;
+}
+
 export function registerLearnRoutes(router) {
   router.get('/lessons/:id', (req, res, { params }) => {
     const user = requireUser(req, res);
@@ -53,8 +65,11 @@ export function registerLearnRoutes(router) {
     // Optional panels are collapsed by default. Five panels of equal visual
     // weight meant the learner scrolled past everything to reach the check;
     // now the label says what is inside, so opening one is a choice.
-    const disclosure = (title, preview, body) => `
-      <details class="panel disclosure">
+    // The walkthrough is the lesson's media, not an optional extra, so it
+    // opens. The lab, the interview prep and the reference are the optional
+    // parts, and they stay closed.
+    const disclosure = (title, preview, body, open = false) => `
+      <details class="panel disclosure"${open ? ' open' : ''}>
         <summary>
           <span class="disclosure-title">${escapeHtml(title)}</span>
           ${preview ? `<span class="muted small">${escapeHtml(preview)}</span>` : ''}
@@ -69,18 +84,27 @@ export function registerLearnRoutes(router) {
     ) : '';
 
     const embed = youtubeEmbed(lesson.video_url);
-    const video = lesson.video_url ? disclosure(
-      'Walkthrough',
-      [
-        lesson.video_title || 'video',
-        lesson.video_channel,
-        lesson.video_duration ? `${Math.round(lesson.video_duration / 60)} min` : null,
-      ].filter(Boolean).join(' · '),
-      `${embed
-        ? `<div class="video-frame"><iframe src="${embed}" title="${escapeHtml(lesson.video_title || 'Lesson walkthrough')}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
-        : `<p><a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lesson.video_url)}</a></p>`}
-       ${embed && lesson.video_url ? `<p class="muted small"><a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a> &middot; the text is the reference; the video is the walkthrough.</p>` : ''}`,
-    ) : '';
+    // The walkthrough. It is a card near the top of the lesson with the
+    // video's own thumbnail, so a learner can see that there is a walkthrough
+    // before they commit to the reading - and the player only loads when
+    // they ask for it, so the page stays quick.
+    const video = lesson.video_url ? `
+      <section class="panel video-card" id="walkthrough">
+        <h2>Walkthrough</h2>
+        <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
+             data-embed="${escapeHtml(embed || '')}"
+             style="background-image:url('https://i.ytimg.com/vi/${escapeHtml((lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || '')}/hqdefault.jpg')"
+             role="button" tabindex="0"
+             aria-label="Play the walkthrough: ${escapeHtml(lesson.video_title || 'video')}">
+          <span class="video-play" aria-hidden="true"></span>
+        </div>
+        <p class="video-caption">
+          <strong>${escapeHtml(lesson.video_title || 'Walkthrough video')}</strong>
+          ${lesson.video_channel ? `<span class="muted small"> &middot; ${escapeHtml(lesson.video_channel)}</span>` : ''}
+          ${lesson.video_duration ? `<span class="muted small"> &middot; ${Math.round(lesson.video_duration / 60)} min</span>` : ''}
+        </p>
+        <p class="muted small">The text below is the reference; the video is the same material shown. <a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></p>
+      </section>` : '';
 
     // "Try it first": the two key terms a learner is most likely to meet cold.
     // Answering before reading is what makes the reading stick, and the
@@ -170,12 +194,14 @@ export function registerLearnRoutes(router) {
 
     // The lesson's contract, shown before the reading: what the learner is
     // about to be able to do. It is derived from the checklist, so it is
-    // always the real work, never a promise the page cannot keep.
+    // always the real work, never a promise the page cannot keep - and it is
+    // shortened, because the contract is a summary and the checklist below
+    // holds the full instruction.
     const contract = tasks.length ? `
       <section class="panel lesson-contract">
         <h2>In this lesson you will</h2>
         <ul class="contract-list">
-          ${tasks.slice(0, 4).map((t) => `<li>${escapeHtml(t.text)}</li>`).join('\n')}
+          ${tasks.slice(0, 4).map((t) => `<li>${escapeHtml(shortenTask(t.text))}</li>`).join('\n')}
         </ul>
       </section>` : '';
 
@@ -209,13 +235,13 @@ export function registerLearnRoutes(router) {
           </div>
           <p class="muted small">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
           ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+          ${video}
           ${contract}
           ${warmup}
           ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
           ${lesson.content ? `<section class="prose" id="content">${renderText(lesson.content)}</section>` : ''}
           ${quizPanel}
           ${taskList}
-          ${video}
           ${labHtml}
           ${interviewPanel}
           ${library}
