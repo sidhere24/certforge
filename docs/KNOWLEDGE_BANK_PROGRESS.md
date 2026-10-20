@@ -641,3 +641,20 @@ THE STATE
 - 355 exam domains, 266 of them carrying the vendor's own weight.
 - The teaching gate: 926 of 927 lessons pass; the one that does not is in a
   bank that is being written.
+
+## The videos, finished
+
+The second research pass covered the 182 topics in the new banks: 937
+lesson-to-video mappings in total, and 927 lessons now carry a walkthrough.
+Thirty-five lessons keep an empty video slot on purpose - there was no
+honest match for them, and a wrong video teaches the wrong thing.
+
+The refinement pass ran again afterwards, to replace the generic
+"beginner's tutorial" choices with something specific to the topic.
+
+THE STATE
+- 103 courses in the database, 70 published, 1,140 lessons, 16,723 questions.
+- 927 lessons with a walkthrough video, 3,562 cards in Recall, 355 exam
+  domains of which 266 carry the vendor's weight.
+- The teaching gate: 925 of 927 lessons pass. The two that do not are in
+  banks the build agents are writing at this moment.
