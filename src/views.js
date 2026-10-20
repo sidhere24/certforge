@@ -119,7 +119,7 @@ function seoHead(title, meta) {
   return tags.filter(Boolean).join('\n');
 }
 
-export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {} }) {
+export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {}, rail = false }) {
   const theme = normalizeTheme(user?.theme);
   const accent = normalizeAccent(user?.accent);
   // The design direction the user chose on their profile. It layers over the
@@ -197,7 +197,7 @@ ${designSheet(design)}
 <link rel="icon" href="/assets/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
 </head>
-<body>
+<body${rail ? ' class="is-rail"' : ''}>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div class="app-shell">
   ${sidebar}

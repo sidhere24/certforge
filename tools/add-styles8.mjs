@@ -58,7 +58,7 @@ if (!css.includes('--dock-right')) {
 
 /* --- the brand is shown once, not twice on the same page ------------- */
 @media (min-width: 900px) {
-  .topbar .topbar-brand { display: none; }
+  .topbar > .brand { display: none; }
 }
 
 /* --- the course contents menu in the lesson sidebar ------------------- */

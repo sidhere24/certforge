@@ -208,6 +208,10 @@ function setupVideoDock() {
     document.documentElement.style.setProperty('--dock-right', `${gap}px`);
     const width = Math.max(240, Math.min(320, Math.round(r.width)));
     document.documentElement.style.setProperty('--dock-width', `${width}px`);
+    // The sidebar's own panels move down so the pinned video does not cover
+    // them.
+    const h = Math.round(card.getBoundingClientRect().height);
+    side.style.setProperty('--dock-h', `${h + 14}px`);
   };
 
   const tick = () => {
@@ -220,20 +224,22 @@ function setupVideoDock() {
     // video there would take it out of sight. It only pins when the sidebar
     // is actually beside the text - the same breakpoint the stylesheet uses.
     const beside = window.matchMedia('(min-width: 900px)').matches;
-    document.body.dataset.dockState = docked ? 'docked' : 'in-flow';
     if (!docked && goingDown && slotTop < 72 && beside) {
       pinToSidebar();
       card.classList.add('is-docked');
       slot.classList.add('is-docked');
       dock.classList.add('is-active');
+      dock.parentElement?.classList.add('has-dock');
       docked = true;
     } else if (docked && goingUp && slotTop > -24) {
       // The slot is back in view, so the video goes home.
       card.classList.remove('is-docked');
       slot.classList.remove('is-docked');
       dock.classList.remove('is-active');
+      dock.parentElement?.classList.remove('has-dock');
       docked = false;
     }
+    document.body.dataset.dockState = docked ? 'docked' : 'in-flow';
   };
 
   // The scroll event is the fast path; the interval is the safety net, so

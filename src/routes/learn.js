@@ -3,7 +3,7 @@
 import { currentUser, requireUser } from '../auth.js';
 import { logActivity, run } from '../db.js';
 import {
-  activitySeries, attemptSummary, findFlashcard, getLesson, getLessonProgress, isEnrolled, lessonLab, lessonQuestions,
+  activitySeries, attemptSummary, courseTree, findFlashcard, getLesson, getLessonProgress, isEnrolled, lessonLab, lessonQuestions,
   lessonTasks, relatedQuestions, reviewFlashcard, siblingLessons, taskProgressMap,
 } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
@@ -257,6 +257,21 @@ export function registerLearnRoutes(router) {
         <ul>${String(lesson.notes).split('\n').filter((l) => l.trim()).map((l) => `<li>${renderText(l.replace(/^\s*[-*]\s*/, ''))}</li>`).join('\n')}</ul>
       </section>` : '';
 
+    // The course contents: every module and lesson of this course, so the
+    // reader can jump to a topic without going back to the course page.
+    const tree = courseTree(lesson.course_id, user.id);
+    const contents = tree.length ? `
+      <details class="panel contents-menu"${nav.index > 1 ? ' open' : ''}>
+        <summary>Course contents</summary>
+        <ul class="contents-tree">
+          ${tree.map((m) => `
+            <li class="contents-module">
+              <div class="contents-module-title">${escapeHtml(m.title)}</div>
+              ${(m.lessons || []).map((l) => `<a class="contents-lesson${l.id === lesson.id ? ' is-current' : ''}" href="/lessons/${l.id}">${escapeHtml(l.title)}</a>`).join('\n')}
+            </li>`).join('\n')}
+        </ul>
+      </details>` : '';
+
     const content = `
       <div class="breadcrumb">
         <a href="/courses/${encodeURIComponent(lesson.course_slug)}">${escapeHtml(lesson.course_title)}</a>
@@ -291,6 +306,7 @@ export function registerLearnRoutes(router) {
         </article>
         <aside class="lesson-side is-sticky">
           <div class="video-dock" id="videoDock"></div>
+          ${contents}
           ${outline}
           <div class="panel">
             <h2>Focus block</h2>
@@ -324,7 +340,7 @@ export function registerLearnRoutes(router) {
       </div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-    sendHtml(res, layout({ title: lesson.title, user, active: 'library', content }));
+    sendHtml(res, layout({ title: lesson.title, user, active: 'library', content, rail: true }));
   });
 
   router.post('/tasks/:id/toggle', (req, res, { params, body }) => {
