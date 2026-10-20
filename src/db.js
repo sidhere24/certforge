@@ -433,6 +433,28 @@ CREATE TABLE IF NOT EXISTS entitlements (
 );
 CREATE INDEX IF NOT EXISTS idx_entitlements_user ON entitlements(user_id, scope, exam_id);
 
+-- A shareable readiness certificate.
+--
+-- The verdict itself is private. A certificate is a separate, deliberate act:
+-- the learner asks for one, chooses whether it carries their name, and gets a
+-- token they can send to somebody. It records what happened on this site, and
+-- it says so.
+CREATE TABLE IF NOT EXISTS certificates (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  token      TEXT NOT NULL UNIQUE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  attempt_id INTEGER REFERENCES practice_attempts(id) ON DELETE SET NULL,
+  exam_id    TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  score      INTEGER NOT NULL,
+  total      INTEGER NOT NULL,
+  pass_mark  INTEGER,
+  published  INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_certificates_user ON certificates(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_certificates_exam ON certificates(exam_id, id);
+
 -- Discount applications per user per exam, tracking the discount amount and reason.
 CREATE TABLE IF NOT EXISTS discount_applications (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
