@@ -41,17 +41,23 @@ const todoOnly = process.argv.includes('--todo');
 const rows = [];
 for (const entry of queue.queue || []) {
   const code = entry.code;
-  const contract = contracts[code];
-  const catalogEntry = catalog.find((e) => e.id === code);
-  const file = files.get(code);
-  const live = liveCourses.get(code);
-  const examRow = liveExams.get(code);
+  // The queue's code may be the vendor's short code; the contracts are keyed
+  // by our exam id. The catalogue is the bridge.
+  const catalogEntry = catalog.find((e) => e.id === code
+    || e.code === code
+    || String(e.shortCode || '').toLowerCase() === String(code).toLowerCase());
+  const id = catalogEntry?.id || code;
+  const contract = contracts[id];
+  const resolvedCode = id;
+  const file = files.get(resolvedCode);
+  const live = liveCourses.get(resolvedCode);
+  const examRow = liveExams.get(resolvedCode);
   const state = live && live.questions > 0 ? 'live'
     : file && file.questions >= 100 ? 'built'
       : file ? 'partial'
         : contract ? 'planned' : 'queued';
   rows.push({
-    code, name: entry.name || catalogEntry?.name || code, vendor: entry.vendor || catalogEntry?.vendor || '?',
+    code: resolvedCode, name: entry.name || catalogEntry?.name || code, vendor: entry.vendor || catalogEntry?.vendor || '?',
     state, contract: Boolean(contract), catalog: Boolean(catalogEntry),
     file: file?.file || null, fileQuestions: file?.questions || 0,
     liveQuestions: live?.questions || 0, multi: live?.multi || 0,
@@ -62,7 +68,7 @@ for (const entry of queue.queue || []) {
 }
 
 const MARK = { live: 'LIVE', built: 'BUILT', partial: 'PART', planned: 'PLAN', queued: 'QUEUE' };
-const list = wanted ? rows.filter((r) => r.code === wanted) : (todoOnly ? rows.filter((r) => r.state !== 'live') : rows);
+const list = wanted ? rows.filter((r) => r.code === wanted || r.code.toLowerCase() === String(wanted).toLowerCase()) : (todoOnly ? rows.filter((r) => r.state !== 'live') : rows);
 
 console.log(`the build plan: ${rows.length} exams\n`);
 const counts = rows.reduce((a, r) => { a[r.state] = (a[r.state] || 0) + 1; return a; }, {});
