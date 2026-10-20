@@ -262,6 +262,17 @@ function renderLanding(req, res) {
       <p class="muted small">A negative gap is a domain below the mark: the one to fix first.</p>
     </section>` : ''}
 
+    <section class="panel lead-magnet">
+      <div>
+        <h2>Try the readiness check, free</h2>
+        <p class="muted">A timed mock in the shape of the real ${escapeHtml(exampleExam?.short_code || 'exam')}, scored against the vendor's own pass mark, with your weakest domains named. One mock per exam, free, no card. It is the thing the whole site is for, so try it before you decide anything.</p>
+      </div>
+      <div class="lead-magnet-action">
+        <a class="btn btn-primary" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take the free readiness check</a>
+        <span class="muted small">${exampleExam?.item_count || 40} questions, about ${exampleExam?.duration_minutes || 15} minutes</span>
+      </div>
+    </section>
+
     <div class="grid-cards">${cards}</div>`;
   sendHtml(res, layout({
     title: 'Home', user: null, active: 'today', content,
