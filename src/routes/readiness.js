@@ -18,7 +18,7 @@
 //   GET  /certificate/:id   the readiness certificate (printable)
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logActivity, all } from '../db.js';
+import { get, logActivity, all, logAudit } from '../db.js';
 import {
   completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
@@ -26,6 +26,7 @@ import {
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
+import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
@@ -122,6 +123,102 @@ function withMultipleResponseItems(exam, ids, size) {
 }
 
 export function registerReadinessRoutes(router) {
+// The public certificate.
+//
+// A learner who has reached the pass mark can make a record they can send to
+// somebody. It says what it is: a record of a practice mock on this site. It
+// is not a credential, and the page says so in as many words.
+router.get('/c/:token', (req, res, { params }) => {
+  const cert = certificateByToken(params.token);
+  if (!cert) {
+    return sendHtml(res, layout({
+      title: 'Certificate not found', user: null, active: 'examsim',
+      content: emptyState('Certificate not found', 'That link does not point at a certificate.'),
+    }), 404);
+  }
+  const pct = cert.total ? Math.round((cert.score / cert.total) * 100) : 0;
+  const when = String(cert.created_at || '').replace('T', ' ').slice(0, 16);
+  const name = cert.display_name || 'A CertForge learner';
+  const content = `<section class="panel certificate" id="certificate">
+    <p class="cert-kicker">CertForge readiness certificate</p>
+    <h1>${escapeHtml(name)}</h1>
+    <p class="cert-line">sat a timed mock for <strong>${escapeHtml(cert.exam?.name || cert.exam_id)}</strong>${cert.exam?.short_code ? ` (${escapeHtml(cert.exam.short_code)})` : ''} and scored</p>
+    <p class="cert-score">${pct}%<span class="muted small"> ${cert.score} of ${cert.total} right</span></p>
+    ${cert.pass_mark ? `<p class="cert-line">against a pass mark of <strong>${cert.pass_mark}%</strong>.</p>` : ''}
+    <p class="cert-when">${escapeHtml(when)} · a timed, blueprint-weighted mock on CertForge</p>
+    <p class="cert-note">This records a practice mock on CertForge. It is not issued by the certification vendor, it is not a credential, and it does not mean the real exam will be passed.</p>
+    <div class="quiz-actions">
+      <a class="btn btn-primary" href="/catalog">Prepare for it</a>
+      <a class="btn btn-ghost" href="/pricing">See the plans</a>
+    </div>
+  </section>`;
+  sendHtml(res, layout({
+    title: `Readiness certificate: ${cert.exam?.short_code || cert.exam_id}`,
+    user: null, active: 'examsim', content,
+    meta: pageMeta(req, {
+      path: `/c/${cert.token}`,
+      description: `${name} scored ${pct}% on a timed CertForge mock for ${cert.exam?.name || cert.exam_id}.`,
+    }),
+  }));
+});
+
+// The share form. It asks for the name to put on the certificate, because
+// a certificate with somebody else's name on it is worth nothing to them.
+router.get('/certificate/:id/share', (req, res, { params }) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const attempt = getPracticeAttempt(Number(params.id), user.id);
+  if (!attempt) return redirect(res, '/readiness');
+  const exam = examById(attempt.exam_id);
+  if (!exam) return redirect(res, '/readiness');
+  const mark = passMark(exam);
+  const pct = attempt.total ? Math.round((attempt.score / attempt.total) * 100) : 0;
+  if (pct < mark.pct) return redirect(res, '/readiness');
+
+  const content = `<div class="breadcrumb"><a href="/mock/review/${attempt.id}">← Your verdict</a></div>
+    <section class="panel">
+      <h2>Share this result</h2>
+      <p class="muted small">You reached ${pct}% against a ${mark.pct}% pass mark on a timed, blueprint-weighted mock. This makes a link you can send to somebody. It records what happened here, and it says so - it is not a credential and it does not mean the real exam will be passed.</p>
+      <form method="post" action="/certificate/${attempt.id}/share" class="stack">
+        <label>Name on the certificate
+          <input type="text" name="name" value="${escapeHtml(user.name || user.email || '')}" maxlength="60" required>
+        </label>
+        <p class="muted small">Leave it as your account name, or put whatever you want on it.</p>
+        <div class="quiz-actions">
+          <button class="btn btn-primary" type="submit">Make the certificate</button>
+          <a class="btn btn-ghost" href="/mock/review/${attempt.id}">Not now</a>
+        </div>
+      </form>
+    </section>`;
+  sendHtml(res, layout({ title: 'Share your result', user, active: 'examsim', content }));
+});
+
+// Make the shareable certificate for one attempt.
+router.post('/certificate/:id/share', (req, res, { params, body }) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const attempt = getPracticeAttempt(Number(params.id), user.id);
+  if (!attempt) return redirect(res, '/readiness');
+  const exam = examById(attempt.exam_id);
+  if (!exam) return redirect(res, '/readiness');
+  const mark = passMark(exam);
+  const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
+  if (pct < mark.pct) return redirect(res, '/readiness');
+
+  const displayName = String(body.name || user.name || user.email || '').trim().slice(0, 60);
+  const cert = createCertificate({
+    userId: user.id,
+    attemptId: attempt.id,
+    examId: exam.id,
+    displayName,
+    score: attempt.score,
+    total: attempt.total,
+    passMark: mark.pct,
+  });
+  logAudit({ actorId: user.id, actorEmail: user.email, action: 'certificate.shared', target: `certificate:${cert.token}`, meta: { examId: exam.id, score: attempt.score, total: attempt.total } });
+  redirect(res, `/c/${cert.token}`);
+});
+
   // ---- the mock ------------------------------------------------------------
   router.get('/mock/:exam', (req, res, { params }) => {
     const user = requireUser(req, res);
@@ -290,6 +387,7 @@ export function registerReadinessRoutes(router) {
           ? `<p class="muted small"><strong>${daysLeft} day${daysLeft === 1 ? '' : 's'} to your exam</strong> (${escapeHtml(prefs.exam_date)}). At one mock a week, ${mocksLeft(daysLeft)} more mock${mocksLeft(daysLeft) === 1 ? '' : 's'} ${mocksLeft(daysLeft) === 1 ? 'fits' : 'fit'} before it.</p>`
           : `<p class="muted small">${daysLeft} days to your exam (${escapeHtml(prefs.exam_date)}).</p>`;
 
+    const existingCert = certificateFor(user.id, exam.id);
     const domainRows = domains.map((d) => {
       const gap = Math.round((d.pct - mark.pct) * 10) / 10;
       const short = d.pct < mark.pct;
@@ -337,6 +435,8 @@ export function registerReadinessRoutes(router) {
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
           ${certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
+          ${certificateEligible(verdict) && entitled && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Share this result</a>` : ''}
+          ${existingCert ? `<a class="btn btn-ghost" href="/c/${existingCert.token}">Your shared certificate</a>` : ''}
         </div>
         ${certificateEligible(verdict) && !entitled ? `
         <div class="notice" role="note" style="margin-top:.8rem">
