@@ -46,11 +46,27 @@ export function passMark(exam) {
   // The exam's own recorded scale wins: it came from the vendor's published
   // number, and it settles the cases where a vendor's rule of thumb (a
   // scaled score out of 1000, or a percentage) is not the same thing.
-  if (Number.isFinite(scale) && scale > 0 && Number.isFinite(raw)) {
+  //
+  // A scale of 1000 is treated as proportional, because that is how those
+  // vendors' marks are read and what our banks are built against: 700 out of
+  // 1000 is a 70% bar. A scale that is not 1000 is a raw scaled score - the
+  // 750 out of 900 that CompTIA publishes, for instance - and a scaled score
+  // is not a percentage of the questions. Converting it would tell a learner
+  // they need 83% when the real bar is nearer 72%, so it is reported as the
+  // vendor states it and the verdict falls back to the reference mark.
+  if (Number.isFinite(scale) && scale === 1000 && Number.isFinite(raw)) {
     return {
       pct: Math.round((raw / scale) * 1000) / 10,
       published: true,
       note: `The vendor scores the exam out of ${scale} and the pass mark is ${raw}.`,
+      source: raw,
+    };
+  }
+  if (Number.isFinite(scale) && scale > 0 && Number.isFinite(raw)) {
+    return {
+      pct: REFERENCE_PASS,
+      published: true,
+      note: `The vendor scores the exam out of ${scale} and the pass mark is ${raw}. That is a scaled score, not a percentage of the questions, so the verdict is measured against the ${REFERENCE_PASS}% reference mark.`,
       source: raw,
     };
   }
