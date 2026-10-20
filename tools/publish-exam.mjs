@@ -454,6 +454,18 @@ function writeQuestions(lessonId, questions) {
     }
     return list.length;
   }
+  // The questions are about to be replaced, so their ids are about to
+  // disappear. The rows that point at them - what this learner has seen,
+  // what they have flagged - go with them, or the table fills up with rows
+  // that point at nothing.
+  const oldIds = existing.map((r) => r.id);
+  if (oldIds.length) {
+    const ph = oldIds.map(() => '?').join(',');
+    for (const sql of [
+      `DELETE FROM question_seen WHERE question_id IN (${ph})`,
+      `DELETE FROM question_flags WHERE question_id IN (${ph})`,
+    ]) { try { run(sql, ...oldIds); } catch { /* the table may not exist */ } }
+  }
   run('DELETE FROM questions WHERE lesson_id = ?', lessonId);
   let pos = 0;
   for (const q of list) {
