@@ -196,35 +196,48 @@ function setupVideoDock() {
   let lastY = window.scrollY;
   let queued = false;
 
+  // The card is NOT moved in the document. Moving it would re-create the
+  // iframe, and the video would start again from zero every time the reader
+  // scrolled. Instead the card is pinned with CSS, so the player keeps
+  // playing and keeps its position.
+  const pinToSidebar = () => {
+    const side = dock.parentElement;
+    if (!side) return;
+    const r = side.getBoundingClientRect();
+    const gap = Math.max(12, Math.round(window.innerWidth - r.right));
+    document.documentElement.style.setProperty('--dock-right', `${gap}px`);
+    const width = Math.max(240, Math.min(320, Math.round(r.width)));
+    document.documentElement.style.setProperty('--dock-width', `${width}px`);
+  };
+
   const tick = () => {
     const y = window.scrollY;
     const goingDown = y > lastY + 6;
     const goingUp = y < lastY - 6;
     lastY = y;
     const slotTop = slot.getBoundingClientRect().top;
-    // On a narrow screen the sidebar sits BELOW the lesson, so moving the
-    // video into it would take it further out of sight. It only docks when
-    // the sidebar is actually beside the text - which is the same breakpoint
-    // the stylesheet uses to put it there.
+    // On a narrow screen the sidebar sits BELOW the lesson, so pinning the
+    // video there would take it out of sight. It only pins when the sidebar
+    // is actually beside the text - the same breakpoint the stylesheet uses.
     const beside = window.matchMedia('(min-width: 900px)').matches;
     document.body.dataset.dockState = docked ? 'docked' : 'in-flow';
     if (!docked && goingDown && slotTop < 72 && beside) {
-      const h = card.getBoundingClientRect().height;
-      slot.style.minHeight = `${h}px`;
+      pinToSidebar();
+      card.classList.add('is-docked');
       slot.classList.add('is-docked');
-      dock.appendChild(card);
+      dock.classList.add('is-active');
       docked = true;
     } else if (docked && goingUp && slotTop > -24) {
       // The slot is back in view, so the video goes home.
-      slot.appendChild(card);
-      slot.style.minHeight = '';
+      card.classList.remove('is-docked');
       slot.classList.remove('is-docked');
+      dock.classList.remove('is-active');
       docked = false;
     }
   };
 
   // The scroll event is the fast path; the interval is the safety net, so
-  // the video still docks when the page is scrolled by the keyboard, by a
+  // the video still pins when the page is scrolled by the keyboard, by a
   // find-in-page jump, or by a container that does not bubble the event.
   let lastSeen = -1;
   const watch = () => {
@@ -242,6 +255,7 @@ function setupVideoDock() {
     queued = true;
     requestAnimationFrame(() => { queued = false; watch(); });
   }, { passive: true });
+  window.addEventListener('resize', () => { if (docked) pinToSidebar(); });
   setInterval(watch, 500);
   watch();
 }
