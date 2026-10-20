@@ -161,6 +161,9 @@ tx(() => {
     content,
     `${course.exam_id}-notice`,
   );
+  // The notice replaces a course that may have been an unpublished template.
+  // It is a real page for a real exam, so it is published.
+  run('UPDATE courses SET published = 1 WHERE id = ?', course.id);
 });
 console.log(`replaced ${SLUG}: ${questions} imported question(s) removed, one notice lesson added`);
 console.log(successorCourse ? `points at ${successorCourse.slug}` : 'no successor course to point at');
