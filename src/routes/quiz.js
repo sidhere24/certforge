@@ -9,6 +9,7 @@ import {
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion } from '../views.js';
 import { flagButton, quizPalette, quizStickyHeader } from '../components.js';
+import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
 export function registerQuizRoutes(router) {
   router.get('/lessons/:id/quiz', (req, res, { params }) => {
@@ -111,18 +112,19 @@ export function registerQuizRoutes(router) {
     const inQuiz = qids.length ? questions.filter((q) => qids.includes(q.id)) : questions;
 
     const answers = inQuiz.map((q) => {
-      const chosen = Number(body[`q${q.id}`]);
+      const chosen = chosenFor(body, q.id);
       return {
         questionId: q.id,
         prompt: q.prompt,
         options: q.options,
         optionReasons: q.optionReasons || [],
-        chosen: Number.isInteger(chosen) ? chosen : -1,
+        chosen: chosen.length ? chosen : -1,
         correct: q.correct_index,
+        correctIndices: correctOptions(q),
         explanation: q.explanation,
       };
     });
-    const score = answers.filter((a) => a.chosen === a.correct).length;
+    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
     const info = run(
       'INSERT INTO quiz_attempts(user_id, lesson_id, score, total, answers) VALUES(?, ?, ?, ?, ?)',
       user.id, lesson.id, score, inQuiz.length, JSON.stringify(answers),

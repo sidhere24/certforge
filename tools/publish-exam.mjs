@@ -222,14 +222,21 @@ function syncCourse(def, slug) {
       if (typeof prompt !== 'string') continue;
       const options = Array.isArray(q.options) ? q.options : [];
       const correct = Number.isInteger(q.correct) ? q.correct : Number(q.correct_index);
+      // A multiple-response item ("select TWO") carries the whole set of
+      // correct options. correct_index stays as the first of them, so
+      // everything that reads one answer still works.
+      const correctSet = Array.isArray(q.correctIndices) && q.correctIndices.length > 1
+        ? q.correctIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < options.length)
+        : [];
+      const correctIndex = correctSet.length ? correctSet[0] : correct;
       if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
         throw new Error(`refusing to insert a question with an out-of-range answer index: "${prompt.slice(0, 60)}"`);
       }
       pos += 1;
       run(
-        `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        lessonId, pos, prompt, JSON.stringify(options), correct,
+        `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        lessonId, pos, prompt, JSON.stringify(options), correctIndex, JSON.stringify(correctSet),
         Number.isInteger(q.difficulty) && q.difficulty >= 1 && q.difficulty <= 5 ? q.difficulty : 3,
         q.explanation || '',
         Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
@@ -361,11 +368,17 @@ function writeQuestions(lessonId, questions) {
     if (options.length < 2 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) {
       throw new Error(`out-of-range answer index in "${String(prompt).slice(0, 60)}"`);
     }
+    // A multiple-response item ("select TWO") carries the whole set of
+    // correct options; correct_index stays the first of them.
+    const correctSet = Array.isArray(q.correctIndices) && q.correctIndices.length > 1
+      ? q.correctIndices.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < options.length)
+      : [];
+    const correctIndex = correctSet.length ? correctSet[0] : correct;
     pos += 1;
     run(
-      `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      lessonId, pos, prompt, JSON.stringify(options), correct,
+      `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      lessonId, pos, prompt, JSON.stringify(options), correctIndex, JSON.stringify(correctSet),
       Number.isInteger(q.difficulty) && q.difficulty >= 1 && q.difficulty <= 5 ? q.difficulty : 3,
       q.explanation || '',
       Array.isArray(q.optionReasons) && q.optionReasons.length === options.length

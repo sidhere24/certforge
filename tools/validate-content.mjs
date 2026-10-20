@@ -94,6 +94,35 @@ function checkQuestion(q, where) {
     return null;
   }
 
+  // A multiple-response item ("select TWO"). The real exams have them, so the
+  // bank needs them. Two to four correct options, at least one distractor, and
+  // every option that is correct must have its own reason.
+  const multi = Array.isArray(q.correctIndices) ? q.correctIndices : [];
+  if (multi.length) {
+    if (multi.length < 2) {
+      err(where, `"correctIndices" needs at least two options for a multiple-response item - ${label}`);
+      return null;
+    }
+    if (multi.length >= q.options.length) {
+      err(where, `a multiple-response item needs at least one wrong option - ${label}`);
+      return null;
+    }
+    for (const n of multi) {
+      if (!Number.isInteger(n) || n < 0 || n >= q.options.length) {
+        err(where, `"correctIndices" holds ${JSON.stringify(q.correctIndices)}, which is outside 0 to ${q.options.length - 1} - ${label}`);
+        return null;
+      }
+    }
+    if (!multi.includes(correct)) {
+      err(where, `"correct" (${correct}) must be one of "correctIndices" - ${label}`);
+      return null;
+    }
+    if (new Set(multi).size !== multi.length) {
+      err(where, `"correctIndices" repeats an option - ${label}`);
+      return null;
+    }
+  }
+
   if (typeof q.explanation !== 'string' || q.explanation.trim() === '') {
     warn(where, `no "explanation" - students cannot learn from a wrong answer - ${label}`);
   }

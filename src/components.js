@@ -2,6 +2,7 @@
 // domain bars, habit matrix, streak chart and the focus timer.
 
 import { escapeHtml } from './util.js';
+import { correctOptions } from './scoring.js';
 
 export function jumpRow(items) {
   const cells = items.map((it) => `
@@ -105,18 +106,26 @@ export function focusTimer(todayMinutes = 0) {
 // exactly as before); the script shows one at a time, with a palette, a
 // review screen before submitting, and a timer when the exam is timed.
 export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null }) {
-  const items = questions.map((q, i) => `
-          <fieldset class="question" data-question="${q.id}" data-question-index="${i}" id="q${i}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${flagButton(q.id, false)}</legend>
+  const items = questions.map((q, i) => {
+    // A "select TWO" item is a different shape: checkboxes, and the learner
+    // has to pick every one of the right options. The real exams have them,
+    // so the rehearsal has them.
+    const right = correctOptions(q);
+    const multi = right.length > 1;
+    const name = `q${q.id}`;
+    return `
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}">
+            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, false)}</legend>
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="radio" name="q${q.id}" value="${oi}" required aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} aria-label="Option ${String.fromCharCode(65 + oi)}">
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}
             </div>
-          </fieldset>`).join('\n');
+          </fieldset>`;
+  }).join('\n');
 
   return `
       <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}>

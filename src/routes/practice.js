@@ -17,6 +17,7 @@ import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { pageMeta } from './seo.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
+import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
 const SIZES = [10, 20, 40];
 const DEFAULT_SIZE = 20;
@@ -197,19 +198,20 @@ export function registerPracticeRoutes(router) {
     const questions = practiceQuestionsByIds(ids);
 
     const answers = questions.map((q) => {
-      const chosen = Number(body[`q${q.id}`]);
+      const chosen = chosenFor(body, q.id);
       return {
         questionId: q.id,
         prompt: q.prompt,
         options: q.options,
         optionReasons: q.optionReasons || [],
-        chosen: Number.isInteger(chosen) ? chosen : -1,
+        chosen: chosen.length ? chosen : -1,
         correct: q.correct_index,
+        correctIndices: correctOptions(q),
         explanation: q.explanation,
       };
     });
 
-    const score = answers.filter((a) => a.chosen === a.correct).length;
+    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
 
     // Mark them seen (this is what makes the next draw different), store the run,
     // and close the session so the next visit draws a fresh set.

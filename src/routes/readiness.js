@@ -30,6 +30,7 @@ import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
 import { pageMeta } from './seo.js';
+import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
 // The real exams run at about 1.2 to 1.5 minutes a question. 1.5 is the
 // honest number to practise against: it leaves no time to rush and then
@@ -189,19 +190,20 @@ export function registerReadinessRoutes(router) {
     const ids = JSON.parse(session.question_ids || '[]');
     const questions = practiceQuestionsByIds(ids);
     const answers = questions.map((q) => {
-      const chosen = Number(body[`q${q.id}`]);
+      const chosen = chosenFor(body, q.id);
       return {
         questionId: q.id,
         prompt: q.prompt,
         options: q.options,
         optionReasons: q.optionReasons || [],
-        chosen: Number.isInteger(chosen) ? chosen : -1,
+        chosen: chosen.length ? chosen : -1,
         correct: q.correct_index,
+        correctIndices: correctOptions(q),
         explanation: q.explanation,
       };
     });
 
-    const score = answers.filter((a) => a.chosen === a.correct).length;
+    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
     recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: a.chosen === a.correct })));
     const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
     completePracticeSession(session.id);

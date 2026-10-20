@@ -315,13 +315,20 @@ export function reviewOptions(answer) {
   // correct answer first, then the traps, and the learner's own choice called
   // out.
   const key = (i) => String.fromCharCode(65 + i);
-  const correct = options.find((_, i) => i === answer.correct);
-  const correctIndex = options.findIndex((_, i) => i === answer.correct);
-  const trapIndexes = options.map((_, i) => i).filter((i) => i !== answer.correct);
+
+  // A "select TWO" item has more than one right option, and the learner is
+  // marked wrong unless they picked exactly the right set.
+  const right = Array.isArray(answer.correctIndices) && answer.correctIndices.length
+    ? answer.correctIndices
+    : (Number.isInteger(answer.correct) ? [answer.correct] : []);
+  const picked = Array.isArray(answer.chosen) ? answer.chosen : (Number.isInteger(answer.chosen) && answer.chosen >= 0 ? [answer.chosen] : []);
+  const isRight = (i) => right.includes(i);
+  const isPicked = (i) => picked.includes(i);
+  const trapIndexes = options.map((_, i) => i).filter((i) => !isRight(i));
 
   const renderOne = (i) => {
-    const isAnswer = i === answer.correct;
-    const isChosen = i === answer.chosen;
+    const isAnswer = isRight(i);
+    const isChosen = isPicked(i);
     const classes = [isAnswer ? 'is-answer' : '', isChosen ? 'is-chosen' : ''].filter(Boolean).join(' ');
     const tag = isAnswer
       ? '<span class="opt-tag opt-tag-answer">correct answer</span>'
@@ -331,10 +338,10 @@ export function reviewOptions(answer) {
       + `${escapeHtml(options[i])}${tag}${why}</li>`;
   };
 
-  const correctBlock = correct !== undefined
+  const correctBlock = right.length
     ? `<div class="review-correct">
-         <h4>Why ${key(correctIndex)} is correct</h4>
-         <ul class="review-options">${renderOne(correctIndex)}</ul>
+         <h4>${right.length > 1 ? `Why ${right.map(key).join(' and ')} are correct` : `Why ${key(right[0])} is correct`}</h4>
+         <ul class="review-options">${right.map(renderOne).join('\n')}</ul>
        </div>`
     : '';
 
@@ -349,7 +356,7 @@ export function reviewOptions(answer) {
   // the correct option's own note. Content that carries both keeps its summary;
   // content where the two are the same sentence avoids printing it twice.
   const summary = String(answer.explanation || '').trim();
-  const correctNote = reasons ? String(reasons[answer.correct] ?? '').trim() : '';
+  const correctNote = reasons ? String(reasons[right[0]] ?? '').trim() : '';
   const fallback = summary && summary !== correctNote
     ? `<div class="explanation"><strong>Why:</strong> ${escapeHtml(summary)}</div>`
     : '';
