@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupVideoDock();
   setupLessonOutline();
   setupVendorIndex();
+  setupLazyPanels();
   setupHabits();
   setupFocusTimer();
   setupSettingsPreview();
@@ -338,6 +339,48 @@ function setupVendorIndex() {
   });
   window.addEventListener('hashchange', openTarget);
   if (window.location.hash) openTarget();
+}
+
+// ---- load the heavy parts of the Insights page when they are wanted ----
+function setupLazyPanels() {
+  // A course's module table, when the learner opens that course.
+  for (const details of document.querySelectorAll('.course-progress[data-course]')) {
+    details.addEventListener('toggle', async () => {
+      if (!details.open) return;
+      const body = details.querySelector('.course-progress-body');
+      if (!body || body.dataset.loaded === '1') return;
+      body.dataset.loaded = '1';
+      try {
+        const res = await fetch(`/insights/course/${details.dataset.course}`, { headers: { Accept: 'text/html' } });
+        if (res.ok) body.innerHTML = await res.text();
+      } catch {
+        body.innerHTML = '<p class="muted small">Could not load this course. Reload the page to try again.</p>';
+      }
+    });
+  }
+
+  // The rest of the domain list.
+  const btn = document.getElementById('load-domains');
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+      try {
+        const res = await fetch(btn.dataset.url, { headers: { Accept: 'text/html' } });
+        if (res.ok) {
+          const holder = document.createElement('div');
+          holder.innerHTML = await res.text();
+          btn.replaceWith(holder);
+        } else {
+          btn.textContent = 'Could not load them';
+          btn.disabled = false;
+        }
+      } catch {
+        btn.textContent = 'Could not load them';
+        btn.disabled = false;
+      }
+    });
+  }
 }
 
 function setupWatchSlider() {

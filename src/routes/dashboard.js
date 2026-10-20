@@ -67,6 +67,31 @@ function primaryCourse(user) {
 
 export function registerDashboardRoutes(router) {
   // Spend a freeze to keep a streak alive.
+  // The module table for a course, fetched when the learner opens it. It
+  // keeps the Insights page light: fifty-odd courses' tables were 200KB of
+  // HTML that nobody looked at.
+  router.get('/insights/course/:id', (req, res, { params }) => {
+    const user = currentUser(req);
+    if (!user) return redirect(res, '/login');
+    const courseId = Number(params.id);
+    if (!enrollmentsFor(user.id).some((c) => c.id === courseId)) {
+      res.writeHead(403, { 'content-type': 'text/plain' }).end('not enrolled');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      .end(courseModuleTable(user.id, courseId));
+  });
+
+  // The domain list, fetched when the learner asks for the rest of it.
+  router.get('/insights/domains', (req, res) => {
+    const user = currentUser(req);
+    if (!user) return redirect(res, '/login');
+    const course = primaryCourse(user);
+    const domains = course ? domainReadiness(user.id, course.id) : [];
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      .end(`<div class="domain-bars">${domainBars(domains.slice(10))}</div>`);
+  });
+
   router.post('/streak/freeze', (req, res) => {
     const user = currentUser(req);
     if (!user) return redirect(res, '/login');
@@ -300,7 +325,7 @@ function renderToday(req, res, user) {
         ${domains.length > 12
           ? `<p class="muted small">${domains.length} domains across the exams you are taking. The ten that need the most work first.</p>
              <div class="domain-bars is-capped">${domainBars(domains.slice(0, 10))}</div>
-             <details class="more-domains"><summary>Show all ${domains.length} domains</summary><div class="domain-bars">${domainBars(domains.slice(10))}</div></details>`
+             <button class="btn btn-ghost btn-sm" type="button" id="load-domains" data-url="/insights/domains" data-count="${domains.length}">Show all ${domains.length} domains</button>`
           : domainBars(domains)}
       </section>
 
@@ -320,30 +345,44 @@ function renderToday(req, res, user) {
   sendHtml(res, layout({ title: 'Today', user, active: 'today', content }));
 }
 
+// The module table for one course, fetched when the learner opens it.
+function courseModuleTable(userId, courseId) {
+  const tree = courseTree(courseId, userId);
+  const p = courseProgress(userId, courseId);
+  const modules = tree.map((m) => `
+    <tr>
+      <td>${escapeHtml(m.title)}</td>
+      <td class="mono">${m.completed}/${m.total}</td>
+      <td style="width:180px">${progressBar(m.pct)}</td>
+    </tr>`).join('\n');
+  return `${progressBar(p.pct)}
+    <table class="table compact"><thead><tr><th>Module</th><th>Done</th><th>Progress</th></tr></thead><tbody>${modules}</tbody></table>`;
+}
+
 function renderInsights(req, res, user) {
   const enrolled = enrollmentsFor(user.id);
   const s = lessonStats(user.id);
   const today = todayMinutes(user.id);
   const prefs = getPrefs(user.id);
 
+  // Every enrolled course used to be rendered in full: a table of modules for
+  // each of them. With fifty-odd courses that was 4,400 DOM nodes and 228KB
+  // of HTML on the page - on a phone. The tables are now fetched when the
+  // learner opens a course, so the page ships a summary line per course.
+  const primary = primaryCourse(user);
   const courseRows = enrolled.map((c) => {
     const p = courseProgress(user.id, c.id);
-    const tree = courseTree(c.id, user.id);
-    const modules = tree.map((m) => `
-      <tr>
-        <td>${escapeHtml(m.title)}</td>
-        <td class="mono">${m.completed}/${m.total}</td>
-        <td style="width:180px">${progressBar(m.pct)}</td>
-      </tr>`).join('\n');
+    const isOpen = primary && c.id === primary.id;
     return `
-      <section class="panel">
-        <div class="panel-row">
-          <h2><a href="/courses/${encodeURIComponent(c.slug)}">${escapeHtml(c.title)}</a></h2>
+      <details class="panel course-progress" data-course="${c.id}"${isOpen ? ' open' : ''}>
+        <summary>
+          <span class="course-progress-title"><a href="/courses/${encodeURIComponent(c.slug)}">${escapeHtml(c.title)}</a></span>
           <span class="mono">${p.done}/${p.total} · ${Math.round(p.pct)}%</span>
+        </summary>
+        <div class="course-progress-body" data-course-body="${c.id}">
+          ${isOpen ? courseModuleTable(user.id, c.id) : '<p class="muted small">Loading&hellip;</p>'}
         </div>
-        ${progressBar(p.pct)}
-        <table class="table compact"><thead><tr><th>Module</th><th>Done</th><th>Progress</th></tr></thead><tbody>${modules}</tbody></table>
-      </section>`;
+      </details>`;
   }).join('\n');
 
   const attempts = recentAttempts(user.id, 25).map((a) => `
