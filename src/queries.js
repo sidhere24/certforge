@@ -1034,10 +1034,10 @@ export function practiceRecord(userId, examId) {
   return { attempts: row?.attempts || 0, bestPct: row?.best_pct == null ? null : Math.round(row.best_pct) };
 }
 
-export function savePracticeAttempt(userId, examId, sessionId, score, total, answers) {
+export function savePracticeAttempt(userId, examId, sessionId, score, total, answers, kind = 'practice') {
   const info = run(
-    'INSERT INTO practice_attempts(user_id, exam_id, session_id, score, total, answers) VALUES(?, ?, ?, ?, ?, ?)',
-    userId, examId, sessionId ?? null, score, total, JSON.stringify(answers),
+    'INSERT INTO practice_attempts(user_id, exam_id, session_id, score, total, answers, kind) VALUES(?, ?, ?, ?, ?, ?, ?)',
+    userId, examId, sessionId ?? null, score, total, JSON.stringify(answers), kind,
   );
   return Number(info.lastInsertRowid);
 }

@@ -208,6 +208,9 @@ CREATE INDEX IF NOT EXISTS idx_practice_sessions_user ON practice_sessions(user_
 
 -- A graded practice run. Kept apart from quiz_attempts because a practice set
 -- spans many lessons, and quiz_attempts.lesson_id is required.
+-- `kind` says what the run was: an untimed 'practice' set, or a 'mock' - a
+-- timed, blueprint-weighted set whose score is measured against the vendor's
+-- pass mark. Only a mock can produce a readiness verdict.
 CREATE TABLE IF NOT EXISTS practice_attempts (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -216,9 +219,11 @@ CREATE TABLE IF NOT EXISTS practice_attempts (
   score      INTEGER NOT NULL,
   total      INTEGER NOT NULL,
   answers    TEXT NOT NULL DEFAULT '[]',
+  kind       TEXT NOT NULL DEFAULT 'practice',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_practice_attempts_user ON practice_attempts(user_id, exam_id);
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_mock ON practice_attempts(user_id, kind, exam_id);
 
 CREATE TABLE IF NOT EXISTS task_progress (
   user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -445,6 +450,9 @@ function migrate(database) {
   addColumnIfMissing(database, 'user_prefs', 'design', "design TEXT NOT NULL DEFAULT 'studio'");
   addColumnIfMissing(database, 'flashcard_reviews', 'level', 'level INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'flashcard_reviews', 'reps', 'reps INTEGER NOT NULL DEFAULT 0');
+  // Whether a graded run was an untimed practice set or a timed mock. Only a
+  // mock carries a readiness verdict.
+  addColumnIfMissing(database, 'practice_attempts', 'kind', "kind TEXT NOT NULL DEFAULT 'practice'");
   addColumnIfMissing(database, 'flashcard_reviews', 'due_at', 'due_at TEXT');
   database.exec('CREATE INDEX IF NOT EXISTS idx_fc_reviews_due ON flashcard_reviews(user_id, due_at);');
 

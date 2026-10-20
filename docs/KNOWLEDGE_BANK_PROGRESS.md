@@ -801,3 +801,94 @@ WHAT THEY FOUND THAT IS STILL OPEN
   derived. It is the most load-bearing content in the library and the least
   defensible.
 - There is no analytics of any kind, so none of this can be measured.
+
+---
+
+## The referral question, and what it changed
+
+The question was whether CertForge can earn by sending a learner to register
+for the official exam. The research answer is in docs/AFFILIATE_PROGRAMMES.md.
+The short version:
+
+- The certification vendors do NOT pay for exam referrals. Vouchers go
+  through partners and resellers, so the partners to apply to are the voucher
+  resellers and testing centres (8% at Pearson IT Certification, up to 15%
+  per registration at testing centres) and the course platforms (15-45% of a
+  course sale). $10-45 per referral: real, traffic-dependent, and small next
+  to selling the verdict.
+- The commission changes the legal position of the content. Every vendor's
+  candidate agreement forbids exam-content reproduction - CompTIA names brain
+  dumps explicitly - and several vendor affiliate terms exclude an affiliate
+  that uses them. A product that earns money by sending people to the real
+  exam cannot carry copied questions.
+
+So the audit of the library mattered more than the plumbing. Of 79 banks, 77
+were authored or built from the vendor's published objectives. Two were
+imported from a third party's document, and both are now gone:
+
+- `az-500` (imported from a study guide) - removed, and the exam is retired.
+  Its page now carries a notice that says what happened and links to SC-500,
+  which is the current exam and is fully covered.
+- `az-104` (imported from a PDF of real questions) - being rebuilt from
+  Microsoft's own documentation, question by question. Until that lands it is
+  the one bank in the library whose provenance is not defensible.
+
+## The booking panel
+
+Every exam page now ends with what a learner who has just finished actually
+needs: where the exam is, what it costs, how long it takes, and a button that
+takes them to the booking page.
+
+- The panel is built from the vendor's own pages, verified against the live
+  pages: Microsoft's Pearson VUE schedule link (with the exam UID, so it
+  lands on the right exam), AWS's Certmetrics booking portal, and each
+  vendor's own certification index.
+- The link goes through `/go/:examId`, so the click is recorded and the
+  target is read from our own table - never from the query string, so it
+  cannot be used as an open redirect.
+- The disclosure sits next to the link, in words, because `rel="sponsored"`
+  is a signal to a crawler and not a substitute for a sentence a person can
+  read (16 CFR Part 255, DSA Article 27).
+- A retired exam gets no panel at all. There is nothing to book, and a button
+  that sent a learner to a registration page for a certification that no
+  longer exists would be a lie told with a link.
+- The last lesson of a course now offers "Book the exam" as the one next
+  action, and it goes to the panel on the course page, so a click is only
+  counted when the learner really books.
+- The affiliate relationship is a row in `exam_links` and nothing else. The
+  panel is useful before there is any money in it, which is the state today:
+  91 exam rows, 0 affiliate links, and every button goes to the vendor.
+
+## The content clean-up, finished
+
+- Console-dependent checklist items: 546 -> 0. The last 30 were written by
+  hand (seed/raw/CONSOLE_TASK_REWRITES.json) because the model kept
+  returning the same walkthrough. The audit now also knows the difference
+  between a task that needs a tenant and one that is done in a free trial or
+  from the vendor's documentation, which the contract allows.
+- Truncated option reasons: 2,649 -> 0. The last 35 were also written by hand
+  (seed/raw/TRUNCATED_REASON_REWRITES.json): some needed a full stop, some
+  needed the end of a sentence the model had cut at exactly 120 characters.
+- `--sync` now refreshes the checklist as well as the questions, and it
+  rewrites a task in place when the number of items is the same, so a learner
+  who has ticked one off keeps the tick.
+
+## The catalogue, corrected
+
+- SC-500 was displayed as "SC/AZ-500" and AZ-900 as "az-900". Microsoft
+  renamed AZ-500 to SC-500, and the exam room asks for what is printed here.
+- AWS-AIF was a placeholder left over from another exam: one domain and a
+  pass mark of 100. It is now the five domains and the 700/1000 pass mark
+  from the AWS Certified AI Practitioner guide (v1.1, 30 April 2026), and it
+  has 185 authored questions of its own.
+- The old `aif-c01-azure-ai-fundamentals` course was the Microsoft Azure AI
+  Fundamentals bank filed under the AWS exam code - a duplicate of the
+  AZ-900 course, published under a vendor's code it does not belong to. It
+  is gone.
+- The AWS Solutions Architect Professional course was published twice, once
+  under the retiring SAP-C02 and once under the current SAP-C03. The old one
+  is now a notice pointing at the current one.
+- 28 exam rows were brought back in line with the registry: Oracle's DBA
+  professional exam is 1Z0-183 and not 1Z0-1067, SAP's ABAP Cloud exam is
+  C_ABAPD, Snowflake's advanced exam is DEA-C02, and the AWS pass marks and
+  work hours were wrong on five exams.
