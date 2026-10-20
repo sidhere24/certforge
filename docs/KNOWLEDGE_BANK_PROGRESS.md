@@ -1159,3 +1159,33 @@ where they are.
 The order charges the band the page resolved, and the structured data on the
 page carries the same price, so what a search result shows is what someone
 pays.
+
+## The item types, and the bug that hid them
+
+The multiple-response items ("select TWO") went in everywhere the vendor
+publishes them: 15 per AWS exam, 12 per Google Cloud exam, 10 per Microsoft
+and per the Salesforce, ServiceNow, HashiCorp and PeopleCert exams.
+
+Getting them into the app needed four things, and one of them was a bug:
+
+- the column (`questions.correct_indices`), which is additive - an empty list
+  means the question is single-select, so every existing question keeps its
+  meaning;
+- the renderer, which draws checkboxes and says how many to pick;
+- the body parser, because a set of checkboxes sends an array and the old
+  parser read one value;
+- the scoring, which is right only when the selected set is exactly right. No
+  partial credit, because that is the vendors' rule.
+
+**The bug:** the publisher has two paths - it updates a lesson's questions in
+place when the count has not changed (so a learner's "seen" history survives a
+reworded bank) and it deletes and re-inserts when the count has changed. The
+in-place path was never taught about the new column, so every item published
+that way silently lost its second correct option. The symptom was the whole
+campaign looking like it had not happened: the questions were there, the
+review said "Why C is correct", and the mark was wrong. The in-place path
+now writes the set as well.
+
+The other place the same comparison was hiding was the per-domain breakdown in
+the verdict, which still asked "is the chosen index the right index" instead of
+"is the chosen set the right set". That one showed 0/13 on a perfect paper.
