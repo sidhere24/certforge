@@ -96,6 +96,17 @@ learner's own discount history so re-quoting the same exam keeps the rate it
 was first quoted at. The band prices it applies to are the ones in
 `src/pricing.js`.
 
+**It is live at the checkout now.** The pricing page takes a code, the order
+carries the discount, and the use is recorded against the code. A learner
+cannot use their own code, and a code that has expired is not accepted. The
+discount is written to the `discount_applications` table, so the second
+purchase is 5% rather than 10% - without that record a discount scheme always
+loses money.
+
+The referrer is rewarded with standing rather than with cash: three badges
+(one referral, three, ten) and the position on the leaderboard. Cash would
+make the product a pyramid, and the CEO audit's recommendation was the same.
+
 Two rules the referral scheme must not break:
 
 - the discount must never take a sale below the checkout floor, which in Band

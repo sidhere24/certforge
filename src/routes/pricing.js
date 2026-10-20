@@ -11,8 +11,9 @@
 import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit } from '../db.js';
 import {
-  applyDiscount, getReferralCode, recordReferralCodeUse, referralPercent,
-} from '../queries.js';import {
+  applyDiscount, getReferralCode, recordDiscountApplication, recordReferralCodeUse, referralPercent,
+} from '../queries.js';
+import {
   BANDS, PLANS, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements, listOrders, priceFor,
 } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -199,15 +200,30 @@ export function registerPricingRoutes(router) {
 
     // The referral discount. It applies only when a usable code was given:
     // the price on the page is the price, and a code is what changes it.
+    //
+    // The discount is recorded, so the NEXT purchase is 5% rather than 10%.
+    // Without that record the learner would get the first-purchase rate for
+    // ever, which is the one way a discount scheme always loses money.
     const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
     const refInfo = usableReferral(code, user.id);
     let discountMinor = 0;
     let percent = 0;
     if (refInfo) {
-      const { percent: pct } = referralPercent(user.id, examId || plan);
-      percent = pct;
-      discountMinor = Math.round((amount * pct) / 100);
-      amount = amount - discountMinor;
+      const key = examId || plan;
+      if (plan === 'sprint' && examId) {
+        // The sprint pack's price IS the band list price, so the existing
+        // quote does the arithmetic and records the row.
+        const quote = applyDiscount(user.id, examId, band);
+        percent = quote.percent;
+        discountMinor = quote.baseMinor - quote.finalMinor;
+        amount = quote.finalMinor;
+      } else {
+        const { percent: pct, isFirstPurchase } = referralPercent(user.id, key);
+        percent = pct;
+        discountMinor = Math.round((amount * pct) / 100);
+        amount = amount - discountMinor;
+        recordDiscountApplication(user.id, key, band, discountMinor);
+      }
       recordReferralCodeUse(refInfo.code, user.id);
     }
 

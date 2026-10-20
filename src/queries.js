@@ -1566,6 +1566,22 @@ export function referralPercent(userId, examId) {
   return { percent: isFirstPurchase ? FIRST_PURCHASE_PCT : REPEAT_PURCHASE_PCT, isFirstPurchase };
 }
 
+// Record a referral discount that was not computed from the band list price
+// (the All-Access plan). The row is what tells the next purchase that the
+// first-purchase rate has already been used.
+export function recordDiscountApplication(userId, examId, band, discountMinor) {
+  run(
+    `INSERT INTO discount_applications(user_id, exam_id, discount_minor, band, reason, applied_at)
+     VALUES(?, ?, ?, ?, 'referral', datetime('now'))
+     ON CONFLICT(user_id, exam_id) DO UPDATE SET
+       discount_minor = excluded.discount_minor,
+       band = excluded.band,
+       applied_at = excluded.applied_at`,
+    userId, examId, discountMinor, band,
+  );
+  return getDiscountInfo(userId, examId);
+}
+
 export function applyDiscount(userId, examId, band = 'A') {
   const baseMinor = BAND_PRICES_MINOR[band];
   if (baseMinor == null) throw new Error(`Unknown price band: ${band}`);
