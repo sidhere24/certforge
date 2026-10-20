@@ -47,12 +47,16 @@ export function registerStudyRoutes(router) {
               style="--shot-bg:${escapeHtml(shot.bg)};--shot-surface:${escapeHtml(shot.surface)};--shot-line:${escapeHtml(shot.line)};--shot-ink:${escapeHtml(shot.ink)};--shot-accent:${escapeHtml(shot.accent)}">
           <span class="shot-bar"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
           <span class="shot-body">
-            <span class="shot-side"><span class="shot-line w80"></span><span class="shot-line w60"></span><span class="shot-line w70"></span></span>
+            <span class="shot-side"><span class="shot-line w80"></span><span class="shot-line w60"></span><span class="shot-line w70"></span><span class="shot-line w50"></span></span>
             <span class="shot-main">
               <span class="shot-title"></span>
               <span class="shot-line w90"></span>
               <span class="shot-line w70"></span>
               <span class="shot-btn"></span>
+              <span class="shot-cards">
+                <span class="shot-card"><span class="shot-line w80"></span><span class="shot-line w60"></span></span>
+                <span class="shot-card"><span class="shot-line w70"></span><span class="shot-line w90"></span></span>
+              </span>
             </span>
           </span>
         </span>

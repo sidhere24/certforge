@@ -78,7 +78,14 @@ export function isDefined(text, term) {
     new RegExp(`(^|\\n)[-–—*]?\\s*\\**${t}\\**\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
     new RegExp(`\\b${t}\\b\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]\\s+\\S`, 'i'),
   ];
-  return patterns.some((p) => p.test(text));
+  if (patterns.some((p) => p.test(text))) return true;
+  // The same term written without the space: "**Auto Scaling**" for the term
+  // "autoscaling". Only the spaces are taken out - the dash that marks the
+  // start of the definition has to survive.
+  const flatText = String(text).replace(/\s+/g, '');
+  const flatTerm = escapeRe(term.replace(/\s+/g, ''));
+  return new RegExp(`\\*\\*${flatTerm}[^*]{0,80}\\*\\*\\s*(\\([^)]{0,70}\\))?\\s*[-–—:]`, 'i').test(flatText)
+    || new RegExp(`\\*\\*${flatTerm}[^*]{0,80}\\*\\*\\s+(is|are|means|refers to|describes|denotes)\\b`, 'i').test(flatText);
 }
 
 export function termsFor(exam, termsFile) {
