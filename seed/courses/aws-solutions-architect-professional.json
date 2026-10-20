@@ -3028,61 +3028,58 @@
           "content": "## What this is\nCost optimization is the design work that balances price, performance, resilience, and operating effort before an architecture becomes expensive to change. For a new solution, the objective is not simply to choose the cheapest service. It is to select a pricing and architecture model that fits the workload's demand pattern and failure requirements.\n\nAmazon Web Services (AWS) provides several pricing models, including On-Demand, Spot Instances, Savings Plans, and Reserved Instances. The right choice depends on how much the workload runs, when it runs, whether it can be interrupted, and which dependencies create data-transfer charges.\n\n## What you will be able to do\n- Match an AWS compute pricing model to steady, variable, or interruptible demand\n- Build a storage lifecycle plan from access and recovery requirements\n- Identify data-transfer paths that can dominate a design's cost\n- Produce a cost model for a proposed architecture using the AWS Pricing Calculator\n- Turn an initial cost hypothesis into a measured optimization plan\n\n## The key ideas\n**Price by workload shape.** On-Demand capacity is paid for as it runs and suits uncertain, short-lived, or irregular demand. Savings Plans and Reserved Instances exchange that flexibility for lower prices over a commitment period, so they make more sense after usage has been measured. Spot Instances use spare Amazon Elastic Compute Cloud (Amazon EC2) capacity at a lower price, but the instances can be interrupted. Use Spot for interruptible work such as fault-tolerant batch processing, not for a tier that must always remain available.\n\n**Model the whole workload.** A cheap cluster can still produce an expensive architecture if every request crosses an Availability Zone, leaves the network, or sends large datasets between services. Keep frequently communicating components close. Consider a VPC endpoint for supported AWS service traffic, and place Amazon CloudFront in front of suitable public content. These choices reduce network paths, but the final design must still be checked against the selected services' pricing pages.\n\n**Design storage access into the solution.** Amazon Simple Storage Service (Amazon S3) storage classes and lifecycle rules should reflect how quickly data must become available again. Do not select an archival class only because it is inexpensive. First write down the access pattern: frequent, occasional, rare, or unknown. Use lifecycle transitions for known age-based patterns. Use S3 Intelligent-Tiering when access patterns are difficult to predict.\n\n**Treat serverless as an economic choice.** Serverless services can remove idle server capacity and scale with demand. They are often suitable for spiky or event-driven workloads. A steady, high-volume service may cost more or be harder to predict under a per-request model, so compare it with containers or Amazon EC2. There is no universal crossover point; calculate it for the proposed design.\n\n**Optimize after measurement.** Create cost visibility before making broad commitments. Record cost and usage by workload, tag shared costs, review the AWS Cost and Usage Reports, and use AWS Cost Explorer to identify changes and trends. A repeatable optimization cycle is more reliable than a one-time discount purchase.\n\n## Key terms\n1. **Serverless** - A cloud computing approach that manages the underlying servers automatically, allowing developers to focus on code rather than infrastructure, while the provider scales and charges for resources based on use.\n2. **Availability zone (AZ)** - An AWS Availability Zone is one of a group of discrete, physically separate data centers in an AWS Region that have redundant power, networking, and cooling. It is used to deploy applications across multiple locations so they can remain available if one data center experiences an outage.\n## In practice\nConsider an analytics platform that processes incoming files, stores them, and serves published results.\n\n1. In the **AWS Pricing Calculator**, model an Amazon EMR processing layer. Enter the expected job hours, worker instance configuration, and Region. Keep the initial compute choice On-Demand. Do not add a Savings Plan or Reserved Instance purchase before a measured baseline exists.\n2. Model interruptible worker capacity with Spot Instances because the jobs can retry interrupted work. Keep a small On-Demand worker allocation if the design requires immediate processing at the start of a run. This is a design choice based on the recovery behavior, not a fixed AWS limit.\n3. In the **Amazon S3** section of the model, add a lifecycle rule that moves objects to S3 Intelligent-Tiering after 30 days. These values are policy choices for this example, not AWS defaults. Add a second transition to an archival storage class only after confirming that retrieval timing satisfies the application's requirement.\n4. Model Amazon CloudFront for the public result distribution. Then review the network section for NAT gateway and cross-Region paths. A private S3 origin with the appropriate CloudFront and S3 configuration may avoid unnecessary public origin traffic. Confirm the current service pricing rather than assuming every transfer is free.\n5. Add tags such as `Workload=analytics` and `Owner=data-platform` to costed resources. Create an AWS Budget for the proposal and link the model to the architecture record.\n6. After a baseline period, open **AWS Cost Explorer** and review the tagged usage. Use **AWS Compute Optimizer** to investigate rightsizing. Compare its findings with actual demand before changing a pricing commitment.\n\nThe result is a staged strategy: establish visibility, launch with flexible pricing, measure real usage, right-size, and commit only the stable portion that the data supports.\n\n## Common mistakes\n- **Buying a commitment before establishing demand.** Without a baseline, the commitment may cover capacity the workload never uses or too little capacity it actually needs.\n- **Using Spot for interruption-intolerant processing.** Spot capacity can be reclaimed, so an application that cannot tolerate interruption may fail its recovery requirement.\n- **Choosing storage only by price.** A cheaper archival class can be unsuitable when the application must retrieve data within minutes.\n- **Ignoring transfer paths in the estimate.** Cross-availability-zone, NAT gateway, internet, and cross-Region traffic can become major cost lines and affect latency.\n- **Applying one pricing model to every workload.** A stable baseline and an unpredictable event stream have different economics and may need different capacity models.\n- **Treating a rightsizing recommendation as automatic.** Recommendations depend on observed workload behavior. Check them against planned events, scaling requirements, and resilience needs before changing production capacity.\n\n## Where to read more\n- AWS Well-Architected Framework, \"Cost Optimization Pillar\" - principles for balancing cost, performance, and resilience.\n- AWS Documentation, \"AWS Pricing Calculator\" - guidance for modeling workload costs before deployment.\n- AWS Documentation, \"Amazon EC2 On-Demand Pricing\", \"Amazon EC2 Reserved Instances\", and \"Amazon Savings Plans\" - the pricing models and their conditions.\n- AWS Documentation, \"Amazon EC2 Spot Instances\" - interruption behavior and suitable workload patterns.\n- AWS Documentation, \"Amazon S3 Storage Classes\" and \"Lifecycle Management\" - access characteristics and transition rules.\n- AWS Documentation, \"Amazon CloudFront Pricing\" and \"Amazon VPC Pricing\" - charges that affect content delivery and network designs.\n- AWS Documentation, \"AWS Cost and Usage Reports\", \"AWS Cost Explorer\", and \"AWS Compute Optimizer\" - measurement, analysis, and rightsizing workflows.",
           "questions": [
             {
-              "prompt": "Which pricing model fits a fault-tolerant batch job that can tolerate interruption?",
+              "prompt": "A financial reporting team must run a fault-tolerant batch workload on AWS. The job can resume after an interruption, and the team needs the lowest practical compute price. Which purchasing model best fits?",
               "options": [
-                "Amazon EC2 Spot Instances",
-                "Dedicated Hosts for the fleet",
-                "Reserved Instances all upfront",
-                "On-Demand with capacity reservations"
+                "Amazon EC2 Spot Instances for the batch fleet",
+                "Dedicated Hosts for all batch workers",
+                "Reserved Instances with an all-upfront payment",
+                "On-Demand Instances with capacity reservations"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Spot uses spare capacity at the deepest discount; fault tolerance is precisely the property that makes the interruption trade acceptable.",
+              "explanation": "Amazon EC2 Spot Instances use spare AWS capacity and can provide deep discounts. Because the workload can resume after interruption, Spot interruption risk is acceptable. Dedicated Hosts and capacity reservations add commitments that this flexible job does not need.",
               "optionReasons": [
-                "Correct: Spot is the discount-for-interruption trade.",
-                "Wrong: hosts price physical servers for licensing, not savings.",
-                "Wrong: reservations discount committed capacity far less deeply.",
-                "Wrong: reservations and On-Demand pay for availability guarantees unused here."
-              ],
-              "source": "AWS docs - Amazon EC2 Spot Instances"
+                "Correct: Amazon EC2 Spot Instances offer deep discounts for interruptible, fault-tolerant batch work.",
+                "Wrong: Dedicated Hosts support dedicated-software licensing requirements and are not the lowest-cost batch choice.",
+                "Wrong: An all-upfront reservation commits significant spend that a resumable batch job may not justify.",
+                "Wrong: On-Demand with capacity reservations adds cost and commitment where interruption can be tolerated."
+              ]
             },
             {
-              "prompt": "A new microservice's traffic is unknown for its first month. Purchasing strategy?",
+              "prompt": "A startup is launching a new microservice on AWS, but its request volume and compute usage are unknown during the first month. The team wants to limit upfront commitment while establishing a baseline. Which purchasing approach is most appropriate?",
               "options": [
-                "On-Demand first, commit after baseline",
-                "All Spot with no On-Demand fallback",
-                "Three-year Compute Savings Plans on day one",
-                "Dedicated Hosts booked before launch"
+                "Start with On-Demand, then commit after establishing a baseline",
+                "Use only Spot Instances with no On-Demand fallback",
+                "Purchase a three-year Compute Savings Plan at launch",
+                "Reserve Dedicated Hosts before the service launches"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Month one exists to learn the baseline; committing before measurement risks over-buying against a shape that has not been observed.",
+              "explanation": "Starting with On-Demand Instances allows the team to measure demand before making a long-term commitment. After establishing a stable usage baseline, savings commitments can cover that observed floor while preserving flexibility for uncertain growth.",
               "optionReasons": [
-                "Correct: measure first, then commit to the measured floor.",
-                "Wrong: all-Spot leaves no stable floor when capacity tightens.",
-                "Wrong: a three-year commitment on unknown demand is the classic trap.",
-                "Wrong: hosts add licensing-scale cost with no baseline justification."
-              ],
-              "source": "AWS docs - AWS cost optimization pillar"
+                "Correct: On-Demand supports measurement before a commitment is sized from an observed usage baseline.",
+                "Wrong: Using only Spot can introduce capacity interruption risk when the service has no fallback capacity.",
+                "Wrong: A three-year commitment is difficult to justify before actual utilization and demand are known.",
+                "Wrong: Dedicated Hosts are aimed at dedicated-software needs and add fixed cost before demand is established."
+              ]
             },
             {
-              "prompt": "Two hundred TB of data must be readable within minutes after 30 days, cheaply. Which storage design?",
+              "prompt": "An archive must hold 200 TB on Amazon S3, remain readable within minutes after 30 days of inactivity, and use storage economically. The team can transition objects to a lower-cost class after 30 days. Which design meets these requirements?",
               "options": [
-                "Intelligent-Tiering with no archive-tier transitions",
-                "Lifecycle transitions to Glacier Instant Retrieval",
-                "Glacier Deep Archive from creation day",
-                "S3 Standard for the entire lifecycle"
+                "Use S3 Intelligent-Tiering without archive-tier transitions",
+                "Transition objects to S3 Glacier Instant Retrieval",
+                "Place all objects in S3 Glacier Deep Archive immediately",
+                "Keep all objects in S3 Standard for the entire lifecycle"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Glacier Instant Retrieval stores archive-class objects with millisecond retrieval, meeting the minutes requirement at a fraction of Standard cost; Deep Archive misses the retrieval window.",
+              "explanation": "S3 Glacier Instant Retrieval provides millisecond retrieval for archive-class objects, meeting the minutes-level access requirement at lower storage cost. Glacier Deep Archive is intended for retrieval in hours rather than milliseconds, while Standard and Intelligent-Tiering do not provide this transition.",
               "optionReasons": [
-                "Wrong: no archive tier leaves the data at tiering-adjacent prices forever.",
-                "Correct: instant-retrieval archive class matches the stated latency at low cost.",
-                "Wrong: Deep Archive retrieval takes hours, violating the requirement.",
-                "Wrong: Standard for three years of cold data wastes the tiering opportunity."
-              ],
-              "source": "AWS docs - S3 storage classes"
+                "Wrong: S3 Glacier Instant Retrieval combines lower-cost archive storage with millisecond retrieval for the data.",
+                "Correct: S3 Intelligent-Tiering without archive transitions does not move cold data into the required archive class.",
+                "Wrong: S3 Glacier Deep Archive has longer retrieval times and does not meet the minutes-level requirement.",
+                "Wrong: Keeping the entire dataset in S3 Standard incurs higher storage cost for long-inactive data."
+              ]
             },
             {
               "prompt": "A SaaS read-heavy catalog must scale with usage and keep no idle capacity. Which architecture?",
@@ -3104,121 +3101,115 @@
               "source": "AWS docs - Serverless architecture economics"
             },
             {
-              "prompt": "AZ resilience is required, but the reliability budget is tight. How is it spent correctly?",
+              "prompt": "A team must improve AWS workload resilience across Availability Zones, but its reliability budget is constrained. The application stores critical state, while compute workers can retry interrupted work. Where should the team spend the limited budget?",
               "options": [
-                "Multi-AZ data tier with Spot stateless capacity",
-                "Single-AZ everything with fast recovery",
-                "On-Demand capacity everywhere to avoid interruptions",
-                "Multi-AZ for every single tier"
+                "Use a Multi-AZ data tier with Spot-based stateless capacity",
+                "Keep the entire architecture in one Availability Zone with fast recovery",
+                "Use On-Demand capacity for every tier to reduce interruptions",
+                "Replicate every stateless tier across multiple Availability Zones"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "State is the irreplicable asset, so the redundancy budget buys Multi-AZ there; stateless tiers tolerate interruption and run on discounted capacity.",
+              "explanation": "A Multi-AZ data tier protects the state that is difficult to reproduce, while Spot-based stateless workers can tolerate interruption through retries. This directs the constrained budget toward durable state rather than redundant capacity for easily replaced compute tiers.",
               "optionReasons": [
-                "Correct: redundancy where state lives, discounts where interruption is survivable.",
-                "Wrong: single-AZ violates the stated resilience requirement.",
-                "Wrong: On-Demand everywhere optimizes for nothing the scenario values.",
-                "Wrong: replicating stateless tiers spends budget without protecting data."
-              ],
-              "source": "AWS docs - Well-Architected cost optimization"
+                "Correct: A Multi-AZ data tier protects critical state while interruptible stateless workers use cost-effective capacity.",
+                "Wrong: A single-AZ architecture conflicts with the stated cross-Availability Zone resilience requirement.",
+                "Wrong: On-Demand pricing reduces interruption risk but does not target the limited reliability budget effectively.",
+                "Wrong: Replicating stateless tiers adds cost without protecting state that is harder to recover or reproduce."
+              ]
             },
             {
-              "prompt": "Which usage does a Compute Savings Plan cover?",
+              "prompt": "A finance team is comparing AWS purchasing options for a mixed workload that uses EC2, Fargate, and Lambda across several instance families and Regions. It wants one compute commitment that applies broadly while retaining deployment flexibility. Which usage does a Compute Savings Plan cover?",
               "options": [
-                "Only one instance family in one Region",
-                "S3 storage and data transfer line items",
-                "EC2, Fargate, and Lambda eligible usage",
-                "Only EC2 with a specific operating system"
+                "Only one EC2 instance family within one Region",
+                "S3 storage and related data transfer charges",
+                "EC2, Fargate, and Lambda eligible compute usage",
+                "EC2 usage limited to one operating system"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Compute Savings Plans discount EC2 across families, sizes, OS, and Regions, plus Fargate and Lambda usage - the broadest compute commitment AWS sells.",
+              "explanation": "A Compute Savings Plan applies to eligible EC2, Fargate, and Lambda usage, including multiple EC2 families, sizes, operating systems, and Regions. The single-family and single-OS alternatives describe narrower commitments, while S3 storage and data transfer charges fall outside its scope.",
               "optionReasons": [
-                "Wrong: single-family restrictions describe narrow RI terms, not the plan.",
-                "Wrong: storage and transfer are never compute-plan scope.",
-                "Correct: the compute plan spans EC2, Fargate, and Lambda with broad flexibility.",
-                "Wrong: OS restrictions are the flexibility Compute Plans eliminate."
-              ],
-              "source": "AWS docs - Savings Plans"
+                "Wrong: A Compute Savings Plan applies to eligible EC2, Fargate, and Lambda usage with broad instance and Region flexibility.",
+                "Wrong: S3 storage and data transfer charges are outside Compute Savings Plan scope; the plan discounts covered compute services.",
+                "Correct: A single-family and single-Region limit is narrower than the broad eligible usage covered by a Compute Savings Plan.",
+                "Wrong: Restricting eligibility to one operating system describes a narrower commitment, not the flexible scope of a Savings Plan."
+              ]
             },
             {
-              "prompt": "A workload runs six hours nightly with sporadic extra runs. Cheapest eligible purchase?",
+              "prompt": "An operations team runs a batch workload for six hours each night, with occasional extra runs when volumes spike. The schedule is difficult to forecast, and the team wants to avoid paying for unused committed hours. Which eligible purchasing approach is most cost-effective?",
               "options": [
-                "Three-year all-upfront reservations",
-                "Dedicated Hosts with monthly billing",
-                "A one-year EC2 Instance Savings Plan",
-                "On-Demand with Spot for extra runs"
+                "Three-year reservations with payment made fully upfront",
+                "Dedicated Hosts billed through monthly reservations",
+                "A one-year EC2 Instance Savings Plan commitment",
+                "On-Demand for regular runs with Spot for extra runs"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Short-duration, irregular usage amortizes commitments badly; On-Demand for the nightly window plus Spot for extras tracks actual use.",
+              "explanation": "For a short, irregular nightly workload, On-Demand for the expected baseline and Spot for additional demand minimizes commitment tied to unused hours. A long reservation or one-year Savings Plan can leave paid capacity idle, while Dedicated Hosts add isolation without a stated licensing requirement.",
               "optionReasons": [
-                "Wrong: three-year terms maximize waste on this shape.",
-                "Wrong: hosts carry licensing-grade cost with no matching benefit.",
-                "Wrong: a one-year plan bills for hours the workload never runs.",
-                "Correct: pay-for-use beats commitment on irregular short schedules."
-              ],
-              "source": "AWS docs - Choosing a purchasing model"
+                "Wrong: A three-year upfront reservation commits capacity beyond the short nightly schedule, so unused hours can increase cost.",
+                "Wrong: Dedicated Hosts add isolation and capacity commitments that offer little benefit for this flexible, short-running batch workload.",
+                "Wrong: A one-year Instance Savings Plan commits to more annual usage than this nightly batch uses, leaving paid capacity idle.",
+                "Correct: Using On-Demand for the regular nightly window avoids excess commitment, while Spot can lower cost for sporadic extra runs."
+              ]
             },
             {
-              "prompt": "Two services in one VPC talk constantly across AZs. Which design lever cuts transfer cost?",
+              "prompt": "An application in one VPC includes two services that exchange large volumes of data across Availability Zones. The architect wants to reduce network transfer charges without changing the services or their traffic volume. Which design lever should the architect use?",
               "options": [
-                "Enhanced networking on all instances",
-                "Adding more AZs to dilute transfer charges",
-                "Zone affinity placing chatty services together",
-                "Interface endpoints for every AWS service call"
+                "Enable enhanced networking on every application instance",
+                "Spread services across additional Availability Zones",
+                "Use zone affinity to keep both chatty services together",
+                "Use interface endpoints for every AWS service call"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Cross-AZ traffic is billed per GB in both directions; collocating chatty services in one AZ removes that path entirely, which endpoints and faster NICs do not.",
+              "explanation": "Cross-AZ data transfer is charged per GB in each direction, so placing the communicating services in one AZ removes that charge. Enhanced networking affects performance, adding AZs can create more transfer paths, and interface endpoints do not change inter-AZ pricing.",
               "optionReasons": [
-                "Wrong: faster networking changes performance, not billing.",
-                "Wrong: more AZs multiply the cross-AZ paths to pay for.",
-                "Correct: keeping the conversation inside one AZ removes the charge.",
-                "Wrong: endpoints cut NAT processing fees, not cross-AZ transfer."
-              ],
-              "source": "AWS docs - Data transfer costs"
+                "Wrong: Colocating the communicating services in one Availability Zone removes the billed cross-AZ transfer path between them.",
+                "Wrong: Enhanced networking can improve network performance, but it does not change cross-AZ data transfer pricing.",
+                "Correct: Adding Availability Zones does not reduce per-GB cross-AZ charges and can create more inter-zone transfer paths.",
+                "Wrong: Interface endpoints can change private-service routing costs, but they do not remove charges for traffic between AZs."
+              ]
             },
             {
-              "prompt": "A stable ERP with per-core BYOL licensing needs the lowest five-year TCO. Which decision?",
+              "prompt": "A stable ERP workload uses per-core bring-your-own-license software and needs to remain on dedicated physical capacity to satisfy its licensing terms. The team is evaluating a five-year deployment and wants the lowest total cost while meeting those requirements. Which decision should it make?",
               "options": [
-                "On-Demand with license-included AMIs everywhere",
-                "Dedicated Hosts with reserved capacity for licensed cores",
+                "On-Demand with license-included AMIs in every Region",
+                "Dedicated Hosts with reserved capacity for BYOL cores",
                 "All Spot capacity with automatic migration on interruption",
-                "Compute Savings Plans with maximum flexibility"
+                "Compute Savings Plans with maximum deployment flexibility"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Per-core BYOL requires host-level core visibility that only Dedicated Hosts expose; reserving the hosts then discounts the steady footprint - plans cannot satisfy the licensing term at all.",
+              "explanation": "Per-core BYOL requires visibility into licensed physical cores. Dedicated Hosts provide that model, and reserved capacity can lower cost for a stable five-year workload. License-included AMIs duplicate licenses, Spot adds interruption risk, and Savings Plans do not expose host cores.",
               "optionReasons": [
-                "Wrong: license-included pricing re-buys licenses the company owns.",
-                "Correct: hosts satisfy the license terms; reservations discount the steady run.",
-                "Wrong: a steady ERP is exactly the workload Spot cannot serve.",
-                "Wrong: compute plans do not provide the core visibility the license demands."
-              ],
-              "source": "AWS docs - Dedicated Hosts and licensing"
+                "Wrong: License-included AMIs add license cost that the organization already avoids through its existing per-core BYOL agreement.",
+                "Correct: Dedicated Hosts expose physical cores for per-core BYOL, and reserved capacity can discount a stable five-year footprint.",
+                "Wrong: Spot capacity introduces interruption risk and lacks the host-level placement required by this per-core licensing model.",
+                "Wrong: Compute Savings Plans discount eligible compute usage but do not expose dedicated physical cores for license obligations."
+              ]
             },
             {
-              "prompt": "An eight-hour-daily analytics batch needs minutes-scale query results and tolerates moderate interruption. Which?",
+              "prompt": "An analytics team processes an eight-hour batch every day and needs results within minutes of the batch window. Some capacity may be interrupted without violating the deadline, but the team wants a reliable baseline. Which purchasing arrangement best balances cost and resilience?",
               "options": [
-                "A three-year commitment for the full duration",
-                "All Spot with no capacity fallback",
-                "On-Demand base with Spot overflow capacity",
-                "All On-Demand with scheduled nightly stops"
+                "A three-year commitment for the entire batch schedule",
+                "All Spot capacity without any capacity fallback",
+                "An On-Demand baseline with Spot overflow capacity",
+                "All On-Demand capacity with scheduled nightly stops"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "A small On-Demand base guarantees the floor while Spot overflow cuts the rate on the bulk; stopping reduces hours but not the rate of the eight billed hours.",
+              "explanation": "An On-Demand baseline with Spot overflow maintains reliable capacity while reducing cost for much of the batch processing. A long commitment can waste capacity, Spot-only capacity lacks a fallback, and scheduled stops do not lower rates for active hours.",
               "optionReasons": [
-                "Wrong: a long commitment on a schedule that may change over-pays.",
-                "Wrong: no fallback risks the query deadline when Spot tightens.",
-                "Correct: base-plus-overflow is the standard mixed fleet pattern.",
-                "Wrong: stopping does not discount the hours actually worked."
-              ],
-              "source": "AWS docs - Spot fleet best practices"
+                "Wrong: A three-year commitment for a workload whose schedule may change can pay for substantial capacity that is not used.",
+                "Wrong: Using only Spot leaves the batch exposed to capacity loss when the deadline matters and no fallback can cover it.",
+                "Correct: An On-Demand baseline provides reliable capacity, while Spot overflow lowers cost for much of the scheduled batch work.",
+                "Wrong: Stopping idle instances outside the batch window does not reduce the rate charged for the eight active hours."
+              ]
             },
             {
-              "prompt": "Which tool estimates the monthly cost of a proposed architecture before it is deployed?",
+              "prompt": "A cloud architect must estimate the monthly cost of a new three-tier application before any resources are deployed. The estimate must compare service choices and usage assumptions, rather than report charges already incurred. Which AWS tool should the architect use?",
               "options": [
                 "AWS Pricing Calculator",
                 "Budgets forecast alerts",
@@ -3227,74 +3218,70 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "The Pricing Calculator models future architectures service by service; the others report or alert on spend that already exists.",
+              "explanation": "AWS Pricing Calculator estimates monthly cost before deployment by modeling service usage and pricing. Budgets forecast alerts rely on existing spend, Trusted Advisor reviews current account resources, and Cost Explorer analyzes charges already incurred, so they do not estimate this design.",
               "optionReasons": [
-                "Correct: the calculator is the pre-deployment modeling tool.",
-                "Wrong: budget forecasts read from actual historical usage.",
-                "Wrong: Trusted Advisor checks an existing account's configuration.",
-                "Wrong: Cost Explorer reports incurred charges."
-              ],
-              "source": "AWS docs - AWS Pricing Calculator"
+                "Correct: AWS Pricing Calculator models expected service usage and prices before deployment, supporting a pre-deployment estimate.",
+                "Wrong: Budgets forecast alerts use recorded account spend to project costs, rather than pricing a proposed architecture.",
+                "Wrong: Trusted Advisor reviews current account resources and may recommend cost changes, but does not estimate a proposed design.",
+                "Wrong: Cost Explorer analyzes actual charges and historical usage, so it is not a pre-deployment cost estimator."
+              ]
             },
             {
-              "prompt": "A Fargate service's tasks average 12 percent CPU and costs exceed forecast. First action?",
+              "prompt": "A Fargate service is over budget, and its tasks average only 12 percent CPU utilization. The architect can change task resource definitions but must preserve application capacity. Which action should be taken first to reduce the service's compute charge?",
               "options": [
-                "Convert every task to Fargate Spot",
-                "Right-size task vCPU and memory definitions",
+                "Convert every Fargate task to Spot",
+                "Right-size task vCPU and memory",
                 "Migrate the cluster to EC2 with Savings Plans",
                 "Enable auto scaling on the service"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Fargate bills for the task's configured vCPU and memory; halving an oversized task cuts its price immediately, while the other moves treat symptoms around the waste.",
+              "explanation": "Fargate charges for the vCPU and memory configured on each task, not the CPU it happens to consume. Right-sizing those definitions can reduce cost directly. Converting to Spot changes capacity pricing but retains the waste, while auto scaling can add more oversized tasks.",
               "optionReasons": [
-                "Wrong: Spot discounts the waste instead of removing it.",
-                "Correct: configured resources are the unit Fargate charges for.",
-                "Wrong: platform migration is a later lever after removing over-provisioning.",
-                "Wrong: scaling more of the same oversized task increases spend."
-              ],
-              "source": "AWS docs - Fargate task sizing"
+                "Wrong: Fargate charges for configured task vCPU and memory, so right-sizing those definitions directly removes over-provisioned capacity.",
+                "Correct: Spot changes the capacity pricing model but retains the same over-provisioned task definitions, so it does not remove the waste.",
+                "Wrong: Migrating to EC2 with Savings Plans introduces a new platform and commitment before the existing task sizing is corrected.",
+                "Wrong: Auto scaling can add tasks with the same oversized definitions, increasing total consumption rather than removing unused capacity."
+              ]
             },
             {
-              "prompt": "Old logs must cost less without changing applications that read recent logs. Which?",
+              "prompt": "A media team stores application logs in Amazon S3 and needs to lower the cost of older objects. Recent logs must remain available to the applications, and no application code changes are allowed. Which storage approach should be selected?",
               "options": [
-                "Intelligent-Tiering with no transitions",
-                "Copying logs to a second Region only",
-                "Lifecycle rules to IA and archive tiers",
+                "Enable Intelligent-Tiering with no transitions",
+                "Copying logs to a second Region for retention",
+                "Use lifecycle rules for IA and archive tiers",
                 "Migrating every log to io2 block volumes"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Lifecycle transitions move aged objects to cheaper classes automatically while the application keeps reading the same bucket, unaffected.",
+              "explanation": "Amazon S3 lifecycle rules can transition older log objects to S3 Standard-IA and S3 Glacier tiers, lowering storage charges while applications continue reading the same bucket. Copying objects to another Region creates a second paid copy and does not lower the original storage cost.",
               "optionReasons": [
-                "Wrong: staying in Standard-adjacent classes never reaches archive pricing.",
-                "Wrong: a second copy doubles storage without discounting either.",
-                "Correct: lifecycle rules re-price aged data with no application change.",
-                "Wrong: io2 block storage costs far more per GB than object tiers."
-              ],
-              "source": "AWS docs - S3 lifecycle configuration"
+                "Wrong: Lifecycle rules transition aged objects to lower-cost storage tiers without requiring applications to use a different service.",
+                "Wrong: Keeping objects in Intelligent-Tiering without archive transitions does not deliver the intended archive-tier storage savings.",
+                "Correct: Copying logs to another Region creates additional storage and transfer charges while the original objects retain their cost.",
+                "Wrong: io2 block volumes are designed for provisioned block workloads and generally cost more per GB than S3 object tiers."
+              ]
             },
             {
-              "prompt": "Spend grows 20 percent monthly at a startup. Which program makes cost durable rather than one-off?",
+              "prompt": "A startup's AWS spend has increased by 20 percent each month. Finance wants a repeatable operating approach that assigns accountability, limits team spending, and continues to remove waste as the company scales. Which set of controls best meets this goal?",
               "options": [
                 "An annual account-team negotiation",
-                "Moving every workload permanently to the cheapest Region",
+                "Moving every workload permanently to the lowest-cost Region",
                 "Budget alerts after the first overspend",
                 "Tag governance, team budgets, and a rightsizing cadence"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Allocation tags give each team a bill, budgets bound it, and a rightsizing cadence keeps trimming as scale grows - a loop, not an event.",
+              "explanation": "Tag governance produces cost allocation, team budgets impose financial guardrails, and a regular rightsizing cadence finds waste as workloads change. Together they create a repeatable cost-management loop. An account negotiation may help, but it does not continuously manage growth or ownership.",
               "optionReasons": [
-                "Wrong: one negotiation cannot track twenty-percent monthly growth.",
-                "Wrong: cheapest-Region moves trade latency and availability for savings.",
-                "Wrong: reacting after overspend is the failure mode, not the program.",
-                "Correct: measurement, bounds, and recurring correction form a durable program."
-              ],
-              "source": "AWS docs - Building a cost optimization culture"
+                "Wrong: An annual account negotiation may secure commercial terms, but it does not continuously assign, monitor, and reduce spend.",
+                "Wrong: Permanently moving workloads to a lower-priced Region can add latency, data transfer, and availability tradeoffs.",
+                "Wrong: Budget alerts notify teams after configured thresholds are reached, but they do not provide ownership or recurring optimization.",
+                "Correct: Tag governance, team budgets, and a recurring rightsizing cadence create an ongoing loop of allocation, control, and optimization."
+              ]
             },
             {
-              "prompt": "Bursty dev/test capacity needs savings without blocking developer freedom. Which?",
+              "prompt": "A development team runs predictable CI jobs continuously but also needs flexible capacity for interactive testing. The company wants lower compute cost without blocking developer experiments or committing capacity that may remain idle. Which purchasing approach is most appropriate?",
               "options": [
                 "Reservations covering all projected dev usage",
                 "Stopping all non-production instances every night automatically",
@@ -3303,14 +3290,13 @@
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "CI is measurable and steady - commit it; dev usage is bursty and exploratory, where On-Demand plus interruption-capable Spot preserves freedom without wasted commitments.",
+              "explanation": "Compute Savings Plans can cover the steady CI baseline while On-Demand and Spot support variable development work. This matches commitments to predictable usage without overcommitting bursty capacity. Covering all projected usage risks paying for idle reservations, and blanket shutdowns disrupt developers.",
               "optionReasons": [
-                "Wrong: reservations on bursty usage bill through idle periods.",
-                "Wrong: blanket nightly stops break late-running developer work.",
-                "Wrong: banning On-Demand removes the flexibility developers need.",
-                "Correct: commit the predictable floor, leave the bursty tier flexible."
-              ],
-              "source": "AWS docs - Cost optimization for development workloads"
+                "Wrong: Reservations for all projected development usage can leave paid capacity idle when actual demand is below the commitment.",
+                "Wrong: Stopping every non-production instance nightly can interrupt long-running tests and remove capacity developers expect to use.",
+                "Wrong: A ban on On-Demand removes flexible capacity needed for unpredictable development work and may force unsuitable alternatives.",
+                "Correct: Committing only the steady CI baseline limits waste while On-Demand or Spot preserves flexibility for bursty development workloads."
+              ]
             }
           ],
           "source_key": "d2s6",
@@ -3347,270 +3333,256 @@
           "content": "## What this is\nContinuous improvement means making an existing AWS workload more reliable, easier to operate, and safer to change. It replaces manual work and undocumented habits with measured feedback, version-controlled definitions, automated safeguards, and regular learning after incidents.\n\nThink of maintaining a vehicle. Inspections reveal problems, service manuals describe repairs, and automation performs routine work. The analogy stops at automation: people still decide the desired state and investigate exceptions.\n\n## What you will be able to do\n- Build a feedback loop that detects, contains, corrects, and learns from operational problems.\n- Choose safe controls for infrastructure changes.\n- Monitor customer-visible reliability with service-level objectives (SLOs).\n- Select AWS services for scheduling, approving, executing, and tracking operational work.\n- Combine preventive and detective guardrails.\n- Run a game day and turn incident findings into tested improvements.\n\n## The key ideas\n**Make changes small and recoverable.** Infrastructure as code (IaC) defines AWS resources in version-controlled templates. A continuous integration and continuous delivery (CI/CD) pipeline can validate a template, create an AWS CloudFormation change set, and require approval before execution. CloudFormation drift detection finds differences between actual resources and the template. It reports drift but does not correct it.\n\n**Measure customer-visible reliability.** Amazon CloudWatch collects metrics and logs. AWS X-Ray records request traces for distributed applications. An SLO states a reliability target, such as the percentage of eligible requests that must succeed. An error budget is the unreliability allowed by that target. Burn rate is the speed at which the error budget is consumed. Multi-window, multi-burn-rate alarms detect both rapid and slow consumption. CPU alerts alone may not show customer impact.\n\n**Automate procedures and controls.** AWS Systems Manager (SSM) Automation runs operational procedures from versioned documents. State Manager associates managed nodes with desired-state configurations. Maintenance Windows defines schedules. Change Manager records templates, approval workflows, execution status, and history. OpsCenter tracks operational issues.\n\n**Apply account guardrails.** Service control policies (SCPs) set maximum permissions for member accounts. AWS Config evaluates resources against rules and records compliance. A Config rule can detect noncompliance. An automatic remediation uses Amazon EventBridge to invoke an SSM Automation document or another approved corrective action. Prevention, detection, and correction form a loop.\n\n**Control patching.** AWS Systems Manager Patch Manager selects managed nodes, applies patches during an approved window, and reports results. Maintenance Windows can provide the schedule.\n\n**Learn without blame.** An incident review identifies technical and process causes, assigns preventive actions, and tests those actions. Filing a report does not complete the review; reducing the chance of recurrence does.\n\n**Control access to change systems.** Apply least privilege and role-based access control (RBAC). Sensitive actions should require multifactor authentication (MFA), auditable approvals, and narrowly scoped identities. A CI/CD pipeline can use an AWS IAM role to perform approved deployments without storing long-term access keys.\n\n## Key terms\n1. **CI/CD (Continuous Integration and Continuous Delivery/Deployment)** - A software development and release practice that integrates code changes frequently through automated build, test, and validation steps, then delivers or deploys them to production. Continuous integration focuses on combining and verifying changes, while continuous delivery ensures a tested release is ready, and continuous deployment automatically releases it to the target environment.\n2. **Multifactor authentication (MFA)** - A security control that requires users to prove their identity with two or more different factors, such as a password and a temporary code, making account compromise more difficult than with a password alone.\n3. **Least privilege** - An access-control principle that grants each user, role, or service only the minimum permissions required to perform its tasks, reducing the potential impact of incorrect or malicious actions.\n4. **Role-based access control (RBAC)** - An access-control method that assigns permissions to roles and then grants users access through those roles, making it easier to manage access consistently than assigning permissions directly to each user.\n## In practice\n1. In the **CloudFormation console**, update the template that defines the workload and commit it to the version-control repository. Run the pipeline's validation stage.\n2. In the pipeline's deployment stage, create a CloudFormation change set for the production stack. Review the proposed actions, require approval, and execute the change set.\n3. Enable CloudFormation drift detection for the stack. Use an Amazon EventBridge rule to invoke an SSM Automation document when drift is found. The document restores the approved configuration and records the result.\n4. In **CloudWatch**, define the service SLO and create multi-window, multi-burn-rate alarms. Connect the alarm to the notification and on-call process.\n5. In **Systems Manager > Change Manager**, create a change template containing the document, affected targets, and required approval. Schedule it with **Maintenance Windows** and execute it through Change Manager.\n6. After an incident, create a review action in **Systems Manager OpsCenter**. Assign each preventive action an owner and test date. Run a game day outside production, then update the template, runbook, alarm, and rollback procedure from the findings.\n\n## Common mistakes\n- **Treating a wiki page as an automation runbook.** Prose cannot execute, report status, or enforce a standard. Use a versioned SSM Automation document.\n- **Approving every change without considering risk.** Approvals can slow delivery. Base them on risk, impact, and reversibility.\n- **Silencing alerts by raising thresholds.** This can hide customer impact. Define an SLO and tune alerts to meaningful error-budget consumption.\n- **Calling drift detection remediation.** Drift detection reports a mismatch. A separate automated action must restore the desired state.\n- **Changing production without a rollback path.** Small, tested, reversible changes contain faults more effectively.\n- **Blaming a person and closing the review.** Human error can be caused by unclear tools or weak controls. The review must produce and test a preventive change.\n\n## Where to read more\n- AWS Well-Architected Framework, **Operational Excellence Pillar**\n- AWS Well-Architected Framework, **Reliability Pillar**\n- AWS CloudFormation User Guide, **Tracking resource drift**\n- AWS Systems Manager User Guide, **Using Change Manager**\n- AWS Systems Manager User Guide, **Systems Manager Automation tutorials**\n- AWS Config Developer Guide, **Remediating noncompliance with an automatic remediation process**",
           "questions": [
             {
-              "prompt": "Which service is the primary home for operational metrics, logs, and alarms?",
+              "prompt": "An operations team needs one AWS destination for infrastructure metrics, application logs, and threshold alarms. Their runbooks must distinguish signal collection from tracing and configuration checks so responders can investigate degradation without switching among unrelated tools.",
               "options": [
-                "Systems Manager Automation",
-                "AWS Config rules",
-                "AWS X-Ray service maps",
-                "Amazon CloudWatch"
+                "Systems Manager Automation runbooks for remediation",
+                "AWS Config rules for resource configuration evaluation",
+                "AWS X-Ray service maps and request tracing",
+                "Amazon CloudWatch for metrics, logs, and alarms"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "CloudWatch collects metrics, log groups, and alarms across AWS services and custom instrumentation as the default observability layer.",
+              "explanation": "Amazon CloudWatch is the primary AWS service for collecting metrics, storing and querying logs, and evaluating alarms. Systems Manager Automation runs procedures, Config evaluates configuration, and X-Ray specializes in distributed request tracing rather than general monitoring.",
               "optionReasons": [
-                "Wrong: Automation executes procedures; it does not collect signals.",
-                "Wrong: Config rules evaluate resource configuration, not operational telemetry.",
-                "Wrong: X-Ray specializes in request traces, a narrower signal.",
-                "Correct: CloudWatch is the metrics, logs, and alarm service."
-              ],
-              "source": "AWS docs - Amazon CloudWatch"
+                "Wrong: Amazon CloudWatch collects metrics, stores logs, and evaluates alarms across AWS workloads and applications.",
+                "Wrong: Systems Manager Automation runs procedures and remediations; it is not the primary store for operational telemetry.",
+                "Wrong: AWS Config evaluates resource configuration and compliance, rather than collecting metrics, logs, and alarms.",
+                "Correct: AWS X-Ray traces requests and maps dependencies, but it is not the general home for operational metrics, logs, and alarms."
+              ]
             },
             {
-              "prompt": "A remediation must run on 200 instances nightly with no interactive logins. Which mechanism?",
+              "prompt": "A platform team must apply a standardized remediation to 200 managed EC2 instances each night. The procedure needs centralized execution without interactive logins, retained execution status, and clear failure reporting so operations can review overnight results.",
               "options": [
-                "A Lambda with embedded runbook steps",
-                "Manual execution per instance",
-                "SSM Automation runbooks on a schedule",
-                "SSH scripts run from a bastion nightly"
+                "Lambda with embedded remediation steps",
+                "Manual remediation execution for each instance",
+                "Scheduled SSM Automation runbooks for managed instances",
+                "SSH scripts distributed nightly from a bastion host to each instance"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Automation documents execute centrally against managed instances on a schedule, with per-instance execution records and failure reporting.",
+              "explanation": "SSM Automation executes centrally managed runbooks against managed instances on a schedule, records execution status, and reports failures. A Lambda could run code, but embedding the procedure there loses Automation runbook governance and centralized execution records.",
               "optionReasons": [
-                "Wrong: embedding steps in a Lambda scatters the procedure outside runbook management.",
-                "Wrong: manual execution is the scale problem being solved.",
-                "Correct: scheduled Automation runbooks are the managed, auditable path.",
-                "Wrong: bastion scripts reintroduce interactive access and manual distribution."
-              ],
-              "source": "AWS docs - AWS Systems Manager Automation"
+                "Wrong: Scheduled SSM Automation runbooks execute centrally across managed instances with execution records and failure reporting.",
+                "Wrong: A Lambda can contain code, but embedding runbook steps there bypasses managed Automation execution and its records.",
+                "Correct: Manual execution for each instance does not scale to 200 hosts and defeats the need for unattended scheduled remediation.",
+                "Wrong: Bastion-distributed SSH scripts add interactive-style access and manual distribution instead of using managed instance execution."
+              ]
             },
             {
-              "prompt": "Every infrastructure change must be previewable, reviewable, and reversible. Which strategy?",
+              "prompt": "Infrastructure changes must be previewable, reviewable, and reversible before production deployment. The platform team needs an auditable workflow that shows proposed actions, records authorization, and can restore a known-good version without relying on undocumented console edits.",
               "options": [
-                "Change sets with version-controlled templates",
-                "Scheduled stack updates without approvals",
-                "Console changes with change history enabled",
-                "Automation scripts without version control or review"
+                "Infrastructure change sets with version-controlled templates",
+                "Scheduled stack updates without approval gates",
+                "Console-based infrastructure changes with change history enabled",
+                "Unversioned automation scripts without review controls"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Change sets show the exact proposed action before execution, version control records who changed what, and re-deploying a prior template reverses the change.",
+              "explanation": "Version-controlled change sets let reviewers inspect proposed actions before deployment, preserve an auditable template history, and support rollback by redeploying a prior version. Scheduled updates without approvals bypass the required review, while ad hoc changes lack a reliable preview.",
               "optionReasons": [
-                "Correct: preview, review, and reversal all live in this workflow.",
-                "Wrong: unapproved updates skip the review requirement entirely.",
-                "Wrong: console changes cannot be reliably previewed or centrally reviewed.",
-                "Wrong: unversioned scripts have no reviewable history to reverse from."
-              ],
-              "source": "AWS docs - CloudFormation change sets"
+                "Correct: Version-controlled change sets support preview, approval, audit history, and redeployment of a prior template for reversal.",
+                "Wrong: Scheduled stack updates without an approval gate apply changes without the required review and controlled authorization.",
+                "Wrong: Console history records activity, but it does not provide a deployment preview or a versioned rollback artifact.",
+                "Wrong: Unversioned scripts without review lack an authoritative, reviewable history that can identify and reverse a change."
+              ]
             },
             {
-              "prompt": "Recovery knowledge lives with individual engineers; any 3 AM operator must restore service safely. Design?",
+              "prompt": "Recovery knowledge currently resides with individual engineers. At 03:00, an on-call operator may be unfamiliar with the service and needs to restore it safely, obtain approval when required, and produce an auditable record of the recovery actions.",
               "options": [
-                "SSM Automation with Change Manager approvals",
-                "A nightly Lambda rewriting affected resources",
-                "Tribal knowledge retained by on-call engineers",
-                "A wiki page describing the manual fix steps"
+                "SSM Automation integrated with Change Manager approvals",
+                "Nightly Lambda functions rewriting affected resources",
+                "Recovery knowledge retained by on-call engineers",
+                "A wiki page containing detailed manual recovery and rollback instructions"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Automation documents execute the exact safe steps, while Change Manager supplies approval, execution records, and central tracking, making recovery independent of who is awake.",
+              "explanation": "SSM Automation encodes approved recovery procedures, while Change Manager adds approval workflows and execution tracking. This lets operators run a controlled response and supports auditability. Keeping steps with individuals or in prose does not ensure consistent, approved execution.",
               "optionReasons": [
-                "Correct: executable, approved, tracked procedures work for any operator.",
-                "Wrong: a nightly rewrite script neither responds to incidents nor follows approvals.",
-                "Wrong: knowledge retained by people fails exactly when those people are unavailable.",
-                "Wrong: prose steps vary by reader and cannot prove safe execution."
-              ],
-              "source": "AWS docs - AWS Systems Manager Change Manager"
+                "Correct: SSM Automation with Change Manager combines executable recovery steps, approvals, and tracked execution for each shift.",
+                "Wrong: A nightly Lambda rewrite is not an incident-triggered, approved recovery workflow and may modify resources without review.",
+                "Wrong: Knowledge retained by individuals depends on their availability and does not create a repeatable, executable recovery process.",
+                "Wrong: A wiki can document a fix, but prose does not enforce consistent execution, approvals, or completed recovery steps."
+              ]
             },
             {
-              "prompt": "Latency spikes must be traced across twelve services to find the slow hop. Which tooling?",
+              "prompt": "During a latency incident, an application request crosses twelve microservices and intermittently slows. The on-call engineer must identify the service contributing the delay by following one request across service boundaries rather than inspecting each system separately.",
               "options": [
-                "VPC Flow Logs byte-count analysis",
-                "AWS X-Ray with sampling and service maps",
-                "CloudWatch Logs Insights queried per service",
-                "Manually correlating timestamps in log files"
+                "VPC Flow Logs analysis using network byte-count and flow data",
+                "AWS X-Ray distributed tracing with sampling and service maps",
+                "CloudWatch Logs Insights queried separately by service",
+                "Manual timestamp correlation across service log files"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "X-Ray assembles cross-service segments into a trace and service map, showing where request time is spent without manual correlation.",
+              "explanation": "AWS X-Ray collects request segments and assembles them into distributed traces, while service maps show where time is spent. VPC Flow Logs describe network flows, and separate Logs Insights queries do not automatically correlate spans across services.",
               "optionReasons": [
-                "Wrong: flow logs show network bytes, not application latency.",
-                "Correct: distributed tracing is built for hop-by-hop latency attribution.",
-                "Wrong: per-service queries leave correlation and timing stitching to humans.",
-                "Wrong: manual timestamp matching does not scale across twelve services."
-              ],
-              "source": "AWS docs - AWS X-Ray"
+                "Wrong: AWS X-Ray correlates request segments across services and uses service maps to identify where distributed latency accumulates.",
+                "Correct: VPC Flow Logs expose network flow metadata and byte counts, not application request spans or end-to-end service latency.",
+                "Wrong: Separate CloudWatch Logs Insights queries require manual correlation and do not automatically reconstruct a distributed request trace.",
+                "Wrong: Manually matching timestamps across service logs is error-prone and does not scale reliably for a twelve-service path."
+              ]
             },
             {
-              "prompt": "What is the core operational benefit of infrastructure as code?",
+              "prompt": "A platform team wants to move from undocumented console changes to a controlled release process. Which operational benefit should the architect emphasize when introducing infrastructure as code?",
               "options": [
-                "Elimination of change management processes entirely",
+                "Removal of the need for change review",
                 "Versioned and repeatable infrastructure changes",
-                "Replacement of observability tooling",
-                "Guaranteed zero-downtime deployments"
+                "Substitution for monitoring and observability tools",
+                "Assured continuity during every deployment"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Templates make infrastructure changes reviewable history that anyone can re-apply identically; they do not remove process, promise uptime, or remove monitoring.",
+              "explanation": "Infrastructure as code creates reviewable, versioned templates that can be applied consistently. It supports change governance, but it does not remove reviews, replace observability, or guarantee uninterrupted deployments.",
               "optionReasons": [
-                "Wrong: code changes still need review and release processes.",
-                "Correct: versioning and repeatability are the defining benefits.",
-                "Wrong: observability remains necessary for what the code creates.",
-                "Wrong: deployment safety depends on the strategy, not the code format."
-              ],
-              "source": "AWS docs - Infrastructure as code best practices"
+                "Wrong: Infrastructure changes still require appropriate review, approval, and release controls.",
+                "Correct: Versioned and repeatable infrastructure changes are the defining operational benefits.",
+                "Wrong: Monitoring and observability remain necessary to assess code-deployed resources.",
+                "Wrong: Deployment safety depends on testing, automation, and the selected release strategy."
+              ]
             },
             {
-              "prompt": "What should a post-incident review primarily produce?",
+              "prompt": "Following a service outage, leadership asks the engineering team to determine how the incident happened and reduce the chance of recurrence. What should the post-incident review primarily produce?",
               "options": [
-                "A rollback with no further analysis",
+                "An immediate rollback without additional analysis",
                 "Systemic causes and corrective actions",
-                "Blame directed at the deploying engineer",
-                "A longer incident report each week"
+                "Individual blame for the deploying engineer",
+                "A more detailed incident report each week"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "The review exists to change the system so recurrence becomes unlikely; blaming individuals and filing reports leave the systemic cause untouched.",
+              "explanation": "A useful post-incident review identifies contributing system conditions and assigns corrective actions that reduce recurrence. A rollback may restore service, but blame and longer reports do not address the underlying causes.",
               "optionReasons": [
-                "Wrong: rollback restores service but teaches nothing about the cause.",
-                "Correct: system-level causes and fixes are the output that prevents recurrence.",
-                "Wrong: individual blame suppresses the reporting needed to learn.",
-                "Wrong: report length has no bearing on reliability."
-              ],
-              "source": "AWS docs - AWS operational excellence pillar"
+                "Wrong: A rollback can restore service, but it does not by itself explain the incident.",
+                "Correct: Systemic causes and corrective actions help teams improve the system and reduce recurrence.",
+                "Wrong: Assigning individual blame can reduce candid reporting and still leave causes unresolved.",
+                "Wrong: Increasing report length does not create corrective actions or improve reliability."
+              ]
             },
             {
-              "prompt": "Stacks drift from their templates as consoles get touched. How is drift corrected continuously?",
+              "prompt": "Resources created from a CloudFormation template are being modified through the console, causing the live environment to diverge from its declared configuration. Which approach corrects this drift continuously?",
               "options": [
-                "Manual stack comparisons each sprint",
+                "Comparing stacks manually during each sprint",
                 "Drift detection in CI with automated redeploy",
-                "Config rules that only check template presence",
-                "A nightly email listing drifted stacks"
+                "Checking that a configuration template is present",
+                "Sending a nightly email listing affected stacks"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Pipeline-run drift detection compares live resources to the template and re-deploying the template returns the resource to declared state without human diffing.",
+              "explanation": "Drift detection in CI compares live resources with the template, and an automated redeploy restores the declared configuration. Manual comparisons or notifications can identify differences, but they do not continuously close the gap.",
               "optionReasons": [
-                "Wrong: sprint-time comparisons leave drift active for weeks.",
-                "Correct: detection plus automated redeploy closes the loop in CI.",
-                "Wrong: checking that a template exists says nothing about live conformance.",
-                "Wrong: notifications inform but correct nothing."
-              ],
-              "source": "AWS docs - CloudFormation drift detection"
+                "Wrong: Comparing stacks only during a sprint leaves configuration differences active between reviews.",
+                "Correct: Drift detection in CI with automated redeploy continuously identifies and corrects differences.",
+                "Wrong: Confirming a template exists does not show that live resources conform to it.",
+                "Wrong: A notification reports the difference but does not restore the declared resource configuration."
+              ]
             },
             {
-              "prompt": "Deployments must prove safety automatically with metric comparison and rollback while staying auditable. Which?",
+              "prompt": "A team needs each release to expose limited traffic, compare monitored metrics, stop automatically when thresholds are breached, and retain evidence for auditors. Which deployment approach meets these requirements?",
               "options": [
-                "Scripted rollbacks run manually when alarms fire",
+                "Running a scripted rollback after an operator sees an alarm",
                 "Canary rollout with alarm-based rollback and audit logs",
-                "Monitoring after rollout with alarm-triggered redeploys",
-                "Full blue/green cutover with manual approval only"
+                "Monitoring after a full rollout and redeploying on alarms",
+                "Using a blue/green cutover that requires manual approval"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "A canary exposes a small slice, compares alarms during the hold, rolls back automatically on breach, and every deployment step and alarm state is recorded for audit.",
+              "explanation": "A canary limits initial exposure, while alarms evaluate release metrics and can trigger rollback. Audit logs record deployment activity and alarm outcomes, providing the required evidence without relying on manual intervention.",
               "optionReasons": [
-                "Wrong: manual script execution during alarms fails the automation requirement.",
-                "Correct: staged exposure plus automatic alarm-gated rollback is the automated proof mechanism.",
-                "Wrong: post-rollout detection means users already absorbed the failure.",
-                "Wrong: manual approval adds human latency and no metric-based automation."
-              ],
-              "source": "AWS docs - CodeDeploy deployment configuration"
+                "Wrong: An operator-triggered rollback does not automatically enforce the metric-based release decision.",
+                "Correct: Canary rollout with alarm-based rollback and audit logs combines staged testing, automation, and evidence.",
+                "Wrong: Monitoring after the full rollout detects failure only after all users receive the new version.",
+                "Wrong: A manually approved cutover does not provide automatic metric comparison and rollback."
+              ]
             },
             {
-              "prompt": "Teams may deploy freely in sandbox accounts but must not alter shared networking. Which control?",
+              "prompt": "Developers may provision test resources in designated sandbox accounts, but a compliance rule prohibits changes to shared networking. Which control most directly enforces and detects this boundary?",
               "options": [
-                "Review meetings before network changes",
+                "Holding a review meeting before each network change",
                 "SCP deny on network services with Config detection",
-                "IAM policies on sandbox administrator roles",
-                "Network tags validated weekly by an operations script"
+                "Applying IAM policies only to sandbox administrator roles",
+                "Validating network tags weekly with an operations script"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "An SCP on the sandbox OU binds every principal including root, and Config rules detect any attempt that slips through, matching prevention plus detection at the account level.",
+              "explanation": "An SCP deny scoped to the sandbox accounts blocks specified network-service actions, while AWS Config rules detect prohibited changes. IAM or weekly validation alone is easier to bypass and does not provide equivalent continuous enforcement.",
               "optionReasons": [
-                "Wrong: meetings are process without enforcement in the account.",
-                "Correct: account-wide deny plus detection covers all principals in the scope.",
-                "Wrong: administrators can edit their own IAM policies, so the cap moves.",
-                "Wrong: weekly tag scripts are slow and cover tags rather than actions."
-              ],
-              "source": "AWS docs - Service control policies"
+                "Wrong: A review meeting adds a process step but does not technically prevent unauthorized network changes.",
+                "Correct: SCP deny on network services with Config detection combines preventive enforcement with continuous detection.",
+                "Wrong: Sandbox administrators may alter their own IAM policies, leaving the network restriction unenforced.",
+                "Wrong: A weekly script evaluates existing state later and focuses on tags rather than prohibited actions."
+              ]
             },
             {
-              "prompt": "Which capability patches managed instances on a defined schedule with per-host reporting?",
+              "prompt": "A platform team must keep operating system patches current on hundreds of managed hosts while providing scheduled deployment and per-host compliance evidence for an audit. The team needs an AWS capability that enforces patch baselines and reports results. Which option best meets these requirements?",
               "options": [
-                "Step Functions executions",
-                "AWS Backup plans",
+                "Step Functions workflow executions",
+                "Patch Manager baselines and schedules",
                 "Patch Manager",
-                "Amazon Inspector scans"
+                "AWS Backup recovery plans"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Patch Manager applies patch baselines through maintenance windows and reports compliance per instance, replacing hand-run update commands.",
+              "explanation": "Patch Manager uses patch baselines and maintenance windows to schedule updates on managed instances and reports compliance for each host. It therefore provides controlled operating system patching and audit evidence. Step Functions can orchestrate a workflow, but it does not apply patches or assess patch compliance.",
               "optionReasons": [
-                "Wrong: Step Functions orchestrate workflows but are not a patching service.",
-                "Wrong: Backup protects data, not operating system state.",
-                "Correct: Patch Manager is the scheduled patching capability.",
-                "Wrong: Inspector discovers vulnerabilities; it does not install patches."
-              ],
-              "source": "AWS docs - AWS Systems Manager Patch Manager"
+                "Wrong: Step Functions coordinates workflow steps, but it does not patch managed instances or provide per-host patch compliance reporting.",
+                "Wrong: AWS Backup protects data through recovery plans, but it does not apply operating system patches or report patch state.",
+                "Correct: Patch Manager applies baselines on a schedule and provides per-instance compliance results for managed hosts.",
+                "Wrong: Amazon Inspector identifies vulnerabilities, but it does not install operating system patches on the affected instances."
+              ]
             },
             {
-              "prompt": "Teams deploy monthly in large hand-driven batches; both frequency and failure rate must improve. Which change?",
+              "prompt": "A product organization currently ships monthly in large, hand-driven batches. Leaders want more frequent releases and a lower failure rate without weakening change controls. The architecture team must recommend an operating model that improves both measures. Which approach best addresses the problem?",
               "options": [
-                "A change approval board for every release",
-                "Extending release schedules for more review",
-                "Small reversible changes through automated pipelines",
-                "Combining releases into one large monthly change window"
+                "A mandatory approval board for every deployment",
+                "More review time within each release window",
+                "Small reversible changes with automated pipelines",
+                "One consolidated release for all changes"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "Small automated batches isolate failures to a change, roll back cheaply, and raise frequency; larger batches and heavier review move both metrics the wrong way.",
+              "explanation": "Small, reversible changes delivered through automated pipelines increase deployment frequency while limiting the scope of failures. Isolated changes also make rollback simpler. A release approval board adds delay without removing large batches or recurring failure causes, so it does not improve both deployment frequency and failure rate.",
               "optionReasons": [
-                "Wrong: more approval adds latency without reducing failure cause.",
-                "Wrong: longer schedules reduce frequency by definition.",
-                "Correct: batch size and automation are the levers behind both metrics.",
-                "Wrong: bigger batches concentrate risk into single events."
-              ],
-              "source": "AWS docs - Deployment best practices"
+                "Wrong: A mandatory approval board can add delay while leaving large batches and recurring failure causes unchanged.",
+                "Wrong: Extending review time within release windows increases process duration without enabling smaller or safer changes.",
+                "Correct: Small reversible changes and automated pipelines increase frequency, isolate failures, and simplify rollback.",
+                "Wrong: One consolidated release retains the large-batch pattern, so a failure can still affect many changes together."
+              ]
             },
             {
-              "prompt": "Which signal gives per-request latency across services without parsing text?",
+              "prompt": "After a performance incident, an operations team must determine where time is spent in a request that crosses several services. The evidence must preserve individual request timing rather than only totals. The team wants an AWS observability feature that shows service-to-service latency. Which should it use?",
               "options": [
-                "VPC Flow Logs with byte counts",
-                "Aggregated CloudWatch metrics only",
-                "S3 access log files parsed daily",
+                "Aggregated CloudWatch latency metrics",
+                "S3 access logs parsed for request timing",
+                "AWS X-Ray distributed request traces",
                 "Distributed traces from AWS X-Ray"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Traces carry timing per request span across services; aggregated metrics lose the individual request story and logs require manual parsing.",
+              "explanation": "AWS X-Ray distributed traces record timing for each request span and connect those spans across services, showing where latency occurs. Aggregated CloudWatch metrics summarize patterns but cannot reconstruct one request's path. VPC Flow Logs capture network flow and byte data, not application-level service timing.",
               "optionReasons": [
-                "Wrong: flow logs describe network flow, not application latency.",
-                "Wrong: aggregates hide outliers and per-hop attribution.",
-                "Wrong: daily log parsing is neither timely nor structured for latency.",
-                "Correct: traces are per-request timing across the call chain."
-              ],
-              "source": "AWS docs - AWS X-Ray developer guide"
+                "Wrong: Aggregated CloudWatch metrics show trends and outliers but do not reconstruct an individual request path.",
+                "Wrong: S3 access logs can contain request records, but daily parsing does not provide structured per-service timing.",
+                "Wrong: VPC Flow Logs describe network flows and byte counts, not timing for application requests across service spans.",
+                "Correct: AWS X-Ray distributed traces preserve timing and attribution for spans across a request's service call chain."
+              ]
             },
             {
-              "prompt": "Alert volume is so high that real incidents get missed. Which improvement strategy?",
+              "prompt": "During a service disruption, the on-call team is overwhelmed by low-value alerts and begins missing important incidents. The operations lead must reduce noise while retaining alerts that indicate meaningful service-level risk and assigning a clear owner to each response. Which alert strategy is most appropriate?",
               "options": [
-                "Disabling alerts outside business hours",
-                "Adding more on-call engineers to review every alert",
-                "SLO-driven alerts with dedupe and clear ownership",
-                "Raising every threshold by a fixed percentage"
+                "Disable alerts outside business hours",
+                "Add more on-call engineers to review every incoming alert",
+                "SLO-driven alerts with deduplication and ownership",
+                "Raise all alert thresholds by ten percent"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Alerts derived from SLO burn rates with deduplication and a named owner per signal cut noise while preserving the incidents that matter; blunt threshold hikes mask slow-burn failures.",
+              "explanation": "Alerts tied to SLO burn rates can identify meaningful service risk, while deduplication and named owners make notifications actionable. This reduces noise without discarding important signals. Adding reviewers increases staffing but leaves the noisy design unchanged; raising every threshold can also suppress genuine degradation.",
               "optionReasons": [
-                "Wrong: silencing hours converts overnight incidents into morning discoveries.",
-                "Wrong: more reviewers treat the symptom while the noise source remains.",
-                "Correct: signal redesign around intent with ownership fixes both volume and missed incidents.",
-                "Wrong: uniform threshold raises hide real degradation alongside the noise."
-              ],
-              "source": "AWS docs - Amazon CloudWatch alarms and SLOs"
+                "Wrong: Disabling alerts outside business hours can delay recognition of overnight failures until the next working period.",
+                "Wrong: Adding more on-call engineers increases review capacity but leaves the noisy and unprioritized alert design in place.",
+                "Correct: SLO-driven alerts with deduplication and ownership reduce noise while retaining actionably correlated service signals.",
+                "Wrong: Raising every threshold by a fixed amount can hide genuine degradation as well as removing some low-value alerts."
+              ]
             },
             {
               "prompt": "Configuration must be identical across 300 nodes with audit proof of compliance. Which?",
@@ -3753,64 +3725,61 @@
               "source": "AWS docs - Patch Manager patch baselines"
             },
             {
-              "prompt": "What does multi-factor authentication add to console sign-in?",
+              "prompt": "An employee signs in to the AWS Management Console from an unfamiliar location while using a company laptop. The security team wants to reduce account-takeover risk if the employee's password is exposed. Which console sign-in control adds the required protection?",
               "options": [
-                "A second proof factor at sign-in",
-                "Encryption of the stored password value",
-                "Password rotation every 30 days",
-                "Automatic termination of idle sessions"
+                "Require a second proof factor through MFA",
+                "Encrypt the stored password value with KMS",
+                "Rotate the user password every 30 days",
+                "Terminate idle console sessions automatically"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "MFA requires something the user knows plus something they have, so a stolen password alone cannot open the session.",
+              "explanation": "MFA requires an independent factor after the password, so possession of the password alone does not grant console access. Encryption protects stored data, password rotation manages credential age, and session termination manages access duration.",
               "optionReasons": [
-                "Correct: a second independent factor is exactly what MFA supplies.",
-                "Wrong: password storage protection is a hashing concern, not MFA.",
-                "Wrong: rotation is a separate credential-lifecycle control.",
-                "Wrong: session timeouts are not authentication factors."
-              ],
-              "source": "AWS docs - Multi-factor authentication"
+                "Correct: MFA adds an independent sign-in factor, reducing access when a password is exposed.",
+                "Wrong: encrypting a stored password protects data at rest but adds no sign-in verification factor.",
+                "Wrong: password rotation changes credentials periodically but does not verify the user's identity.",
+                "Wrong: idle-session termination limits exposure after sign-in rather than strengthening authentication."
+              ]
             },
             {
-              "prompt": "Legacy launches left unencrypted EBS volumes; default encryption is now requested. How is closure reached?",
+              "prompt": "A security review finds that some legacy EBS volumes remain unencrypted even though the account now enables default EBS encryption. Which approach best closes the encryption gap for both new and existing resources?",
               "options": [
-                "An SCP denying launches without encryption",
-                "Enable default encryption, migrate existing volumes",
+                "An SCP denying launches that omit encryption",
+                "Enable default encryption and migrate existing volumes",
                 "Enable default encryption and rely on eventual attrition",
-                "Tag volumes for manual follow-up next quarter"
+                "Tag volumes for manual review next quarter"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Default encryption covers future volumes only; existing volumes must be snapshotted with a key or replaced, while the deny prevents new gaps.",
+              "explanation": "Default EBS encryption protects newly created volumes, while existing volumes need an explicit migration path, such as encrypted snapshots and replacement volumes. An SCP can prevent new gaps, but waiting for attrition or tagging leaves legacy data exposed.",
               "optionReasons": [
-                "Wrong: a launch deny stops new gaps but protects nothing already running.",
-                "Correct: prevention for new resources plus explicit migration for old ones closes the gap.",
-                "Wrong: waiting for attrition leaves data unencrypted indefinitely.",
-                "Wrong: tags detect work but perform no encryption."
-              ],
-              "source": "AWS docs - EBS encryption"
+                "Wrong: default encryption and an explicit migration plan address both new and existing EBS volumes.",
+                "Correct: the SCP blocks new unencrypted launches but does not remediate volumes already in use.",
+                "Wrong: eventual attrition leaves legacy volumes unencrypted until they are replaced through normal operations.",
+                "Wrong: tags support identification and tracking but do not encrypt the volumes or close the gap."
+              ]
             },
             {
-              "prompt": "GuardDuty reports bucket access from a Tor exit node. What is the correct immediate action?",
+              "prompt": "GuardDuty reports unusual access to an S3 bucket from a Tor exit node. The response team must contain the suspected exposure promptly and preserve evidence for the subsequent investigation. Which immediate action is most appropriate?",
               "options": [
-                "Enabling more monitoring for the affected account",
-                "A review of the finding next business day",
+                "Enable more monitoring for the affected account",
+                "Review the finding on the next business day",
                 "Bucket policy deny plus key rotation immediately",
-                "Adding the source IP to a security group"
+                "Add the source IP address to a security group"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "An explicit deny on the resource and rotation of implicated credentials contain the exposure while the investigation proceeds; monitoring is already active or irrelevant to containment.",
+              "explanation": "A targeted S3 bucket policy deny and rotation of implicated access credentials can restrict the reported access path while investigation continues. Additional monitoring does not contain it, delayed review extends exposure, and security groups do not filter S3 requests.",
               "optionReasons": [
-                "Wrong: the finding proves monitoring is already on; enabling it changes nothing.",
-                "Wrong: day-scale delay tolerates active exfiltration.",
-                "Correct: deny at the resource and revoke the credential path now.",
-                "Wrong: security groups do not key on external source reputation for S3."
-              ],
-              "source": "AWS docs - GuardDuty finding response"
+                "Wrong: a bucket policy deny and credential rotation directly address the reported S3 access path.",
+                "Wrong: GuardDuty has already reported the activity, so more monitoring adds little immediate containment.",
+                "Correct: postponing review leaves the suspected access path active longer than the response requires.",
+                "Wrong: S3 requests do not pass through EC2 security groups, making this control ineffective for the finding."
+              ]
             },
             {
-              "prompt": "Standing admin access must fall to near zero while break-glass remains provable to auditors. Which program?",
+              "prompt": "A security team must reduce standing administrative access while preserving a documented emergency-access path that auditors can validate. Which access program best supports least privilege, identity verification, and traceable elevation for privileged operations?",
               "options": [
                 "Time-bound roles with MFA and Access Analyzer reviews",
                 "Permanent admin roles with password changes",
@@ -3819,17 +3788,16 @@
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Elevated access that exists only when requested and time-boxed, enforced by MFA and continuously reviewed with Access Analyzer evidence, removes standing privilege while keeping a documented recovery path.",
+              "explanation": "Time-bound role elevation with MFA limits privileged access to a defined period and produces reviewable evidence. Permanent roles retain standing privilege, shared accounts weaken attribution, and an annual SCP review does not continuously evaluate access.",
               "optionReasons": [
-                "Correct: time-boxed elevation plus evidence-based review is the standing-access-elimination program.",
-                "Wrong: permanent roles are the standing access the requirement forbids.",
-                "Wrong: shared accounts destroy individual accountability and audit trails.",
-                "Wrong: an annual policy look provides no continuous proof and no access reduction."
-              ],
-              "source": "AWS docs - IAM Access Analyzer and least privilege"
+                "Correct: time-bound elevation, MFA, and Access Analyzer review support controlled and traceable privileged access.",
+                "Wrong: permanent administrator roles preserve the standing privilege the program is intended to reduce.",
+                "Wrong: shared break-glass accounts weaken individual attribution and make accountability less reliable.",
+                "Wrong: an annual SCP review does not continuously identify or remove unnecessary privileged access."
+              ]
             },
             {
-              "prompt": "A compromised dev workload must be unable to reach production data stores in the same account. Which design?",
+              "prompt": "A compromised development workload in an AWS account must be prevented from reaching production database endpoints. The team can separate the database tier and update network rules. Which design most directly enforces this boundary?",
               "options": [
                 "One shared subnet with tier tags on instances",
                 "Relying on IAM policies for network isolation",
@@ -3838,109 +3806,103 @@
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "Database subnet groups are unroutable from dev tiers and security groups referencing application groups express the allowed path, giving structural rather than procedural separation.",
+              "explanation": "Separate database subnets combined with restrictive security groups block unintended routes to production database endpoints. Tags do not filter traffic, IAM controls API access rather than network paths, and an appliance adds complexity without improving the boundary.",
               "optionReasons": [
-                "Wrong: tags describe resources; they do not block packets.",
-                "Wrong: IAM governs API calls, not network reachability between instances.",
-                "Wrong: appliance hops add cost and complexity over subnet isolation.",
-                "Correct: unroutable database subnets plus referenced groups enforce the boundary."
-              ],
-              "source": "AWS docs - VPC subnet design for security"
+                "Wrong: separate database subnets and restrictive security groups directly limit network access to production data.",
+                "Wrong: tags label resources but do not filter network traffic or enforce a communication boundary.",
+                "Wrong: IAM policies govern API actions rather than direct network reachability between workload tiers.",
+                "Correct: a firewall appliance adds operational cost and complexity where subnet and group controls suffice."
+              ]
             },
             {
-              "prompt": "Under the shared responsibility model, which layer must the customer patch on EC2?",
+              "prompt": "A security review finds that an organization leaves guest operating systems, applications, and container runtimes on Amazon EC2 unpatched. The team must assign responsibilities correctly under the AWS shared responsibility model. Which layer should the customer patch?",
               "options": [
-                "The hypervisor beneath all instances",
-                "Nothing, since AWS patches EC2 fully",
-                "Only container images inside the running workloads",
-                "The operating system and applications on EC2"
+                "The host hypervisor, network, and physical infrastructure",
+                "No customer patching is required for EC2 instances",
+                "Only the container images inside each workload",
+                "The guest operating system and applications on EC2"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "AWS operates the hypervisor and host infrastructure; guest OS patching, applications, and runtime on EC2 remain the customer's responsibility.",
+              "explanation": "AWS manages the hypervisor and physical infrastructure. For EC2, the customer is responsible for patching the guest operating system, applications, and other software running inside the instance.",
               "optionReasons": [
-                "Wrong: the hypervisor is squarely AWS-side responsibility.",
-                "Wrong: managed host patching never extends to guest operating systems.",
-                "Wrong: containers are only one workload layer; the OS beneath them also needs patching.",
-                "Correct: guest operating system and above belong to the customer."
-              ],
-              "source": "AWS docs - Shared responsibility model"
+                "Wrong: AWS is responsible for the hypervisor, network layer, and physical infrastructure supporting EC2.",
+                "Wrong: AWS host maintenance does not patch software operating inside customer-managed instances.",
+                "Wrong: Container images are one customer-managed layer, but they are not the only workload software.",
+                "Correct: The customer patches the guest operating system, applications, and other software within EC2."
+              ]
             },
             {
-              "prompt": "Two hundred secrets were found hardcoded in repository code. What closes the exposure?",
+              "prompt": "A security team discovers 200 credentials embedded in source code and exposed through repository history. The incident response plan must remove the values from the current codebase, invalidate prior exposure, and prevent future hardcoding. Which action closes the exposure?",
               "options": [
                 "Move secrets to Secrets Manager and purge history",
                 "Rotate secrets after the next release cycle",
                 "Store new secrets in encrypted environment files",
-                "Replace secrets in code while keeping old commits"
+                "Replace secrets in code but retain old commits"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Externalizing to Secrets Manager removes secrets from source, and purging repository history is required because past commits retain every hardcoded value.",
+              "explanation": "Moving credentials to AWS Secrets Manager removes them from source code, while purging repository history removes retained copies. Rotation may also be required, but it does not remove exposed values from Git history.",
               "optionReasons": [
-                "Correct: runtime retrieval plus history purge addresses both current and retained copies.",
-                "Wrong: delayed rotation leaves live secrets in exposed history meanwhile.",
-                "Wrong: environment files still hold material where the process can read them.",
-                "Wrong: old commits keep the leaked values readable forever."
-              ],
-              "source": "AWS docs - Best practices for secrets management"
+                "Correct: Secrets Manager externalizes credentials, and purging history removes retained copies from Git.",
+                "Wrong: Rotating credentials after a release leaves exposed values usable in the intervening period.",
+                "Wrong: Encrypted environment files still place secret material in a file read by the application.",
+                "Wrong: Replacing current code while retaining old commits leaves historical credentials exposed."
+              ]
             },
             {
-              "prompt": "Security Hub shows a standard failing on 40 accounts. What is the improvement step?",
+              "prompt": "Security Hub reports a failed security control across 40 AWS accounts. The security team needs to improve the actual compliance posture rather than merely reduce dashboard noise. What is the most appropriate next step?",
               "options": [
-                "Mark findings as acknowledged in the console",
-                "Raise the finding severity threshold higher",
-                "Apply automated remediation for failing controls",
-                "Archive or delete findings to reduce dashboard noise"
+                "Acknowledge the findings in Security Hub",
+                "Raise the severity threshold for the control",
+                "Apply automated remediation to failing controls",
+                "Archive or delete the reported findings"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Acknowledgment and archiving change presentation, not posture; automated remediation via SSM or EventBridge returns resources to compliant state.",
+              "explanation": "Automated remediation, such as using AWS Systems Manager Automation, can correct the resources behind failed controls. Acknowledging findings, changing thresholds, or archiving them changes reporting and visibility rather than the underlying posture.",
               "optionReasons": [
-                "Wrong: acknowledgment records awareness without fixing anything.",
-                "Wrong: severity thresholds alter display priority, not compliance.",
-                "Correct: remediation is the action that changes the failing state.",
-                "Wrong: archiving hides findings from the people who must act."
-              ],
-              "source": "AWS docs - Security Hub finding workflows"
+                "Wrong: Acknowledging a finding records awareness but does not correct the failing resource configuration.",
+                "Wrong: Raising a severity threshold changes how findings are prioritized without correcting the control.",
+                "Correct: Automated remediation changes the underlying resources and can return the control to a passing state.",
+                "Wrong: Archiving findings reduces visible backlog while leaving the underlying security issue unresolved."
+              ]
             },
             {
-              "prompt": "Design so stolen temporary credentials still cannot exfiltrate the database. Which layering?",
+              "prompt": "A threat model assumes an attacker steals temporary AWS credentials and attempts to access a database. The design must constrain where the credentials can act and prevent data decryption outside the intended service path. Which layering is most appropriate?",
               "options": [
                 "Alerts on unusual database query patterns",
-                "Rotating credentials more frequently on the instance",
+                "More frequent credential rotation on hosts",
                 "Endpoint-conditioned roles plus CMK key policies",
                 "Security groups listing application subnets"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Conditions requiring private endpoint use stop stolen keys working from outside, while the key policy refuses decryption to anyone outside the intended service path - both bind the credential itself.",
+              "explanation": "Endpoint-conditioned IAM roles restrict where requests can originate, while CMK key policies can require the intended service path for decryption. Together, these controls constrain credential use and prevent direct database or key access from other networks.",
               "optionReasons": [
-                "Wrong: detection notices exfiltration after it starts rather than preventing it.",
-                "Wrong: rotation shortens exposure windows but constrains nothing during them.",
-                "Correct: policy conditions bind where and through which keys the credential may act.",
-                "Wrong: network rules do not evaluate which principal made a call."
-              ],
-              "source": "AWS docs - Condition keys for VPC endpoints and KMS"
+                "Wrong: Query alerts can reveal suspicious activity but do not constrain where the stolen credentials may act.",
+                "Wrong: Faster rotation limits exposure duration but does not restrict credential use during each validity period.",
+                "Correct: Endpoint conditions and key policies bind the credential to the intended network and service path.",
+                "Wrong: Security groups limit network reachability but do not evaluate the identity or requested action."
+              ]
             },
             {
-              "prompt": "CloudTrail was stopped in one account; the program must prevent recurrence with proof. Which?",
+              "prompt": "An organization requires evidence that CloudTrail logging remains enabled across all accounts in a multi-account AWS environment. After one trail was stopped, the team must prevent recurrence and demonstrate coverage. Which control combination best meets both needs?",
               "options": [
                 "SCP deny on trail changes with Config alerts",
                 "An alarm in the management account only",
                 "Reminder emails to account owners",
-                "Manual quarterly verification performed by the security team"
+                "Manual quarterly verification by security staff"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "An SCP deny on cloudtrail stop and delete actions binds every principal including root, while Config rules and alerts provide the detective half and the proof of coverage.",
+              "explanation": "An SCP can deny applicable CloudTrail stop and delete actions across member accounts. AWS Config rules and alerts can identify missing trails and provide evidence for monitoring coverage across the organization.",
               "optionReasons": [
-                "Correct: account-wide prevention plus detection gives both stoppage and evidence.",
-                "Wrong: a single-account alarm covers exactly one of the forty accounts.",
-                "Wrong: email reminders have no enforcement or proof of effect.",
-                "Wrong: quarterly checks leave exposure open for months."
-              ],
-              "source": "AWS docs - Protecting CloudTrail with SCPs"
+                "Correct: The SCP prevents protected trail changes, while Config alerts detect and document coverage gaps.",
+                "Wrong: A management-account alarm does not independently prevent a member account from stopping its trail.",
+                "Wrong: Reminder emails encourage compliance but provide no technical enforcement or monitoring evidence.",
+                "Wrong: Quarterly manual checks can identify gaps later while leaving logging exposed between reviews."
+              ]
             }
           ],
           "source_key": "d3s2",
@@ -3971,197 +3933,187 @@
           "content": "## What this is\nImproving an existing workload is a measurement-and-decision process. The goal is not simply to make an architecture larger. It is to find the component responsible for poor user experience, remove that constraint, and verify that the change improves the result without creating a new bottleneck.\n\nAmazon Web Services (AWS) provides several views of a running system. Metrics show trends, traces show the path of individual requests, and service-specific diagnostics explain what a resource is doing internally. A good strategy combines these views before changing infrastructure.\n\n## What you will be able to do\n- Distinguish average latency from percentile latency and identify users affected by slow outliers\n- Use metrics, traces, and service diagnostics to locate the constrained tier\n- Select an appropriate improvement for caching, data access, connections, compute capacity, or network delivery\n- Explain why scaling only the load balancer or compute fleet may leave the real bottleneck untouched\n- Test a proposed change against a known workload and compare it with the original baseline\n\n## The key ideas\n**Start with the user-visible symptom and the measurement window.** Define whether the problem is slow responses, failed requests, low throughput, or excessive resource consumption. Compare the affected interval with a normal interval. Slice latency and error metrics by endpoint, operation, availability zone, instance, or other useful dimension. Averages can remain healthy while a small but important group experiences very slow requests. Percentiles, such as p95 and p99, expose that tail.\n\n**Find the constrained component before choosing a remedy.** A trace can show that a request spends most of its time waiting for a database query rather than application code. Amazon CloudWatch metrics can then be correlated with traces and service diagnostics. This order matters: increasing the number of web servers does nothing if every request still waits for the same locked or inefficient database query.\n\n**Match the change to the bottleneck.**\n\n- **Caching:** Store frequently requested data closer to the caller. Check cache hit ratio and evictions. A low hit ratio usually calls for better keys, expiration, or request-routing rules. Evictions indicate that entries are being removed, often because the cache lacks sufficient capacity.\n- **Data access:** For Amazon DynamoDB, examine the access pattern and consider an appropriate global secondary index (GSI). For Amazon Relational Database Service (Amazon RDS), inspect slow queries and execution plans. A read replica or reader endpoint can distribute read-heavy traffic, but it does not repair an inefficient query.\n- **Connections:** Many concurrent functions or containers can exhaust database connection capacity. AWS RDS Proxy pools and manages connections before they reach the database.\n- **Compute scaling:** AWS Auto Scaling can increase capacity when a selected metric, such as average CPU utilization, moves beyond a target. Scheduled scaling is useful when demand follows a predictable schedule. Cooldowns and stable metrics help prevent repeated expansion and contraction.\n- **Delivery and payload:** Compression, connection reuse, image optimization, and content delivery through Amazon CloudFront can reduce network time without making the origin larger.\n- **Capacity and resilience:** A load balancer distributes requests among registered targets, but it cannot create more database capacity. Resiliency and capacity are related but separate: surviving one target failure is not the same as handling increased demand.\n\n**Verify the result with a controlled comparison.** Record the original latency, error rate, throughput, and relevant resource pressure. Apply one change, repeat the representative workload, and compare results. A load test should include expected peak traffic and a margin for uncertainty. Keep the baseline because a faster average can conceal a worse tail.\n\n## Key terms\n1. **Load balancer** - A service that distributes incoming network traffic across multiple compute targets, such as Amazon EC2 instances, containers, or IP addresses. It helps improve application performance and availability by preventing any single target from receiving all the traffic.\n2. **Availability Zone** - An isolated geographic location within an AWS Region where one or more data centers operate, designed to remain independently reachable if another zone in the same Region becomes unavailable.\n## In practice\nSuppose a search endpoint's p95 latency rises during a promotion, while the overall average remains acceptable.\n\n1. In **Amazon CloudWatch**, create a metric dashboard for the search endpoint. Compare **Latency** and **RequestCount** by endpoint and period. Use percentile statistics rather than relying only on the average. This reveals that the problem is limited to search rather than the entire service.\n2. Use **AWS X-Ray** service maps and traces for representative search requests. Follow the request from the load balancer through the application tier to its database call. The slow trace points to the database operation, so scaling the application fleet is not the first action.\n3. In the database's diagnostic tools, review the slow query and its execution plan. Suppose the query repeatedly performs a costly join that cannot use the current index. Test an access pattern supported by an appropriate Amazon DynamoDB GSI when the data model permits it, or repair the relational query and index before adding read capacity.\n4. If the search is read-heavy and the database remains the constraint, route eligible reads to an Amazon RDS reader endpoint or a read replica. If many short-lived functions open database connections, place **AWS RDS Proxy** between the application and Amazon RDS.\n5. Change one item, then repeat the same test traffic. Record p95 and p99 latency, request failures, database wait metrics, and throughput against the baseline. If the team requires p95 below 500 ms, for example, treat that as the stated acceptance target, not an AWS default.\n6. For a known promotion schedule, compare scheduled scaling with metric-based scaling. Use target tracking with a stable metric and an appropriate cooldown, and confirm that the result does not cause database connection pressure to rise.\n\n## Common mistakes\n- **Scaling the entire fleet when the database is slow.** More callers can increase pressure on the same constrained database. The cause must be localized before capacity is added.\n- **Using only average latency.** Averages can hide a poor user experience in the slowest requests. Percentiles and dimension-level comparisons reveal the affected tail.\n- **Treating cache evictions as a hit-ratio measurement.** Evictions and hit ratio measure different behavior. Examine both capacity and cache-key or cache-lifetime design.\n- **Adding a read replica for a single inefficient query.** Replication moves reads; it does not make the underlying query efficient. Fix the query and access pattern first.\n- **Assuming a load balancer removes every bottleneck.** It distributes traffic among registered targets but does not add database queries, connections, or storage capacity.\n- **Testing only average traffic.** A narrow load test may miss connection exhaustion, hot partitions, or latency that appears at expected peak demand.\n\n## Where to read more\n- Amazon Web Services Documentation, \"Amazon CloudWatch Metrics\"\n- Amazon Web Services Documentation, \"Using AWS X-Ray to trace requests through your application\"\n- Amazon Web Services Documentation, \"Amazon RDS User Guide\"\n- Amazon Web Services Documentation, \"Amazon DynamoDB Developer Guide\"\n- Amazon Web Services Documentation, \"Amazon RDS Proxy User Guide\"\n- Amazon Web Services Documentation, \"Auto Scaling on Amazon EC2\"\n- Amazon Web Services Documentation, \"Amazon CloudFront Developer Guide\"",
           "questions": [
             {
-              "prompt": "Which measure directly shows whether a cache is effectively serving requests?",
+              "prompt": "A retail application uses an in-memory cache for product catalog reads. During a promotion, the team wants to verify that the cache is serving most requests rather than forwarding excessive traffic to the database. Which metric directly measures that behavior?",
               "options": [
-                "CPU utilization of caches",
-                "Eviction counts on nodes",
-                "Cache hit ratio",
+                "Cache node CPU utilization",
+                "Node eviction counts",
+                "Cache hit ratio for requests",
                 "Load balancer connection totals"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Hit ratio is the share of requests answered from cache; it is the direct effectiveness measure, while evictions, CPU, and connections are indirect operational stats.",
+              "explanation": "Cache hit ratio shows the share of requests served directly from the cache. It is the most direct measure of cache effectiveness; evictions, CPU utilization, and load balancer connections describe related operations but not request success.",
               "optionReasons": [
-                "Wrong: CPU says how busy nodes are, not whether reads hit.",
-                "Wrong: evictions describe memory pressure policy, not request success.",
-                "Correct: hit ratio measures how often the cache actually serves reads.",
-                "Wrong: connection totals describe the tier in front of the cache."
-              ],
-              "source": "AWS docs - ElastiCache monitoring metrics"
+                "Wrong: Cache hit ratio shows the percentage of requests served from cache, directly reflecting cache effectiveness.",
+                "Wrong: Cache node CPU utilization indicates processing load, but it does not show how many requests hit cached data.",
+                "Correct: Node eviction counts reveal memory pressure and removal activity, not the proportion of requests served by cache.",
+                "Wrong: Load balancer connection totals describe traffic handled by the tier in front of the cache, not cache hits."
+              ]
             },
             {
-              "prompt": "Reporting runs make the RDS database slow; what is the first diagnostic?",
+              "prompt": "An RDS database slows during scheduled reporting, while application traffic remains stable. Before changing the database architecture, a cloud architect must identify whether the delay comes from lock contention, I/O, or CPU. What is the best first diagnostic step?",
               "options": [
-                "Increase the instance class of the primary database",
-                "Enable Multi-AZ to share the load",
-                "Add another read replica overnight",
-                "Check Performance Insights for top wait events"
+                "Upgrade the primary RDS instance to a larger class",
+                "Enable Multi-AZ deployment for the primary database",
+                "Add a read replica to handle reporting overnight",
+                "Use Performance Insights to review top wait events"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Performance Insights names the wait events consuming time, distinguishing lock contention, I/O, and CPU so the fix targets the actual bottleneck.",
+              "explanation": "Performance Insights identifies the wait events consuming database time, helping distinguish lock contention, I/O pressure, and CPU usage. Upgrading capacity before diagnosing the bottleneck may increase cost without resolving the underlying issue.",
               "optionReasons": [
-                "Wrong: vertical upgrades treat symptoms and may still starve the same waits.",
-                "Wrong: Multi-AZ provides failover, not read capacity or diagnosis.",
-                "Wrong: replicas help only if reads are routed to them; diagnosis comes first.",
-                "Correct: wait-event analysis identifies where time is spent before spending money."
-              ],
-              "source": "AWS docs - Performance Insights"
+                "Wrong: Performance Insights reveals the top wait events, showing whether locks, I/O, or CPU are causing the slowdown.",
+                "Wrong: A larger instance may add capacity, but it does not first identify which database resource is under pressure.",
+                "Wrong: Multi-AZ improves availability through standby failover, but it does not diagnose or distribute reporting workloads.",
+                "Correct: A read replica can support suitable reporting queries, but adding one does not reveal the cause of the existing delay."
+              ]
             },
             {
-              "prompt": "A dashboard now uses scans and latency grows with table size. What improves it?",
+              "prompt": "A DynamoDB dashboard query now performs full table scans, and its latency increases as the table grows. The access pattern is stable, and the solution must support targeted queries with lower latency. Which change most directly improves this workload?",
               "options": [
-                "Increase read capacity mode for load",
-                "Add a sort key to existing table items",
-                "Create a GSI matching the dashboard pattern",
-                "Enable parallel scans across the entire table"
+                "Increase provisioned read capacity for the table",
+                "Add a sort key attribute to existing table items",
+                "Create a GSI matching the dashboard query pattern",
+                "Enable parallel scans across the complete table"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "A global secondary index whose keys match the dashboard access pattern turns a table scan into a targeted query; scans stay O(n) regardless of capacity.",
+              "explanation": "A global secondary index designed for the dashboard's access pattern lets DynamoDB query matching items rather than scan the entire table. More read capacity can improve scan throughput, but it does not remove the scan-based access pattern.",
               "optionReasons": [
-                "Wrong: more capacity raises cost while the scan remains a scan.",
-                "Wrong: a table's key schema is fixed at creation; items carry no separate sort key.",
-                "Correct: queries backed by a matching index scale with the result set, not the table.",
-                "Wrong: parallel scans still read the whole table in aggregate."
-              ],
-              "source": "AWS docs - DynamoDB global secondary indexes"
+                "Wrong: A GSI matching the query pattern supports targeted lookups, reducing the amount of data DynamoDB must examine.",
+                "Wrong: Increasing provisioned read capacity can accelerate scans, but the query still processes items across the full table.",
+                "Correct: DynamoDB key schemas are defined when the table is created; adding an attribute later does not create a sort key.",
+                "Wrong: Parallel scans can improve scan throughput, but they still read table data in aggregate rather than using a targeted index."
+              ]
             },
             {
-              "prompt": "p95 doubled before a major event while load stayed flat. How is the root cause found?",
+              "prompt": "Before a major online event, the p95 latency of a web service doubles while request volume and average traffic remain flat. A recent deployment occurred during the same period. How should the team determine the root cause before making broad architectural changes?",
               "options": [
-                "Increase all auto scaling minimums by half",
-                "Compare traces and saturation metrics across releases",
-                "Scale the whole web tier preemptively before the event",
-                "Re-architect the data layer after the campaign"
+                "Increase every auto scaling minimum capacity by half",
+                "Compare release traces and saturation metrics",
+                "Scale the complete web tier before the event begins",
+                "Re-architect the data layer after the campaign ends"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "Period-over-period comparison of traces and saturation isolates when and where behavior changed - typically a release or data-shape change - before any capacity or architecture spend.",
+              "explanation": "Comparing traces and saturation metrics across recent releases can localize the regression to a service, dependency, or changed data pattern. Preemptive scaling may reduce symptoms but leaves the release-related cause unidentified and unsupported.",
               "optionReasons": [
-                "Wrong: raising minimums hides the symptom without identifying it.",
-                "Correct: diffing observed behavior across time localizes the regression to a tier or change.",
-                "Wrong: preemptive scaling masks the cause while paying for it repeatedly.",
-                "Wrong: re-architecture without diagnosis risks solving the wrong problem entirely."
-              ],
-              "source": "AWS docs - Using X-Ray and CloudWatch for analysis"
+                "Wrong: Comparing traces and saturation metrics across releases can identify when and where the latency regression appeared.",
+                "Correct: Increasing minimum capacity may add headroom, but it does not reveal which release or resource caused the regression.",
+                "Wrong: Scaling the web tier before the event can mask latency symptoms while adding cost without establishing a root cause.",
+                "Wrong: Re-architecting the data layer after the event is a major change that may address the wrong component without evidence."
+              ]
             },
             {
-              "prompt": "Lambda functions exhaust database connections at peak. Which design fix?",
+              "prompt": "A serverless application opens database connections from many concurrent Lambda invocations and exhausts the RDS connection limit during peak traffic. The team needs to reduce connection pressure while retaining concurrency. Which design change is most appropriate?",
               "options": [
-                "RDS Proxy with Lambda concurrency limits",
-                "Provisioned concurrency on every function",
-                "More Lambda memory to cut duration",
-                "A larger database with more connections"
+                "Use RDS Proxy with Lambda reserved concurrency",
+                "Enable provisioned concurrency on every function",
+                "Increase Lambda memory to reduce execution duration",
+                "Provision a larger database with more connections"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "RDS Proxy multiplexes many functions onto a bounded set of database connections, while reserved concurrency caps how many functions can be in flight at once.",
+              "explanation": "RDS Proxy pools database connections for many Lambda invocations, reducing direct connection demand. Reserved concurrency can also limit function concurrency, addressing connection bursts without requiring a larger database instance.",
               "optionReasons": [
-                "Correct: pooling plus a concurrency ceiling removes the connection storm at its source.",
-                "Wrong: more warm functions raise parallelism and accelerate exhaustion.",
-                "Wrong: memory tuning shortens duration but keeps connection demand per invocation.",
-                "Wrong: connection ceilings are finite and larger instances only defer exhaustion."
-              ],
-              "source": "AWS docs - Amazon RDS Proxy"
+                "Correct: RDS Proxy reuses a bounded connection pool, while reserved concurrency limits concurrent invocations that could exhaust connections.",
+                "Wrong: Provisioned concurrency keeps more functions ready and may increase simultaneous database connection demand during traffic spikes.",
+                "Wrong: Additional Lambda memory can shorten execution time, but it does not reduce the number of concurrent database connection requests.",
+                "Wrong: A larger database may provide more connection capacity, but it does not implement connection pooling or control invocation concurrency."
+              ]
             },
             {
-              "prompt": "Which scaling option automatically keeps average CPU near a chosen target?",
+              "prompt": "A platform team must keep average CPU utilization near a chosen value as traffic varies throughout the day, without analysts manually resizing capacity. The architect needs an AWS Auto Scaling approach that continuously adjusts capacity to maintain the operating objective. Which option meets this requirement?",
               "options": [
-                "Scheduled scaling at fixed times",
+                "Scheduled scaling at fixed times each day",
                 "Target tracking scaling policies",
-                "Predictive scaling only",
-                "Manual resizing each quarter"
+                "Predictive scaling for forecasted demand curves",
+                "Manual resizing by platform operators"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Target tracking continuously adjusts capacity to hold a metric at the target value, the same thermostat behavior for average CPU.",
+              "explanation": "Target tracking scaling policies continuously adjust capacity to hold a selected metric, such as average CPU utilization, near a configured target. Scheduled scaling changes capacity at defined times, while predictive scaling forecasts future demand; neither maintains a live metric target.",
               "optionReasons": [
-                "Wrong: scheduled actions change capacity only at defined times.",
-                "Correct: target tracking holds a metric at the set point automatically.",
-                "Wrong: predictive scaling plans ahead for known curves rather than holding a live target.",
-                "Wrong: manual resizing is periodic human action, not automatic control."
-              ],
-              "source": "AWS docs - Target tracking scaling"
+                "Wrong: Scheduled actions change capacity at defined times and do not continuously hold a selected metric near its target.",
+                "Correct: Target tracking scaling policies continuously adjust capacity to keep the selected metric near its configured target value.",
+                "Wrong: Predictive scaling forecasts known demand curves and schedules capacity rather than maintaining a live metric target.",
+                "Wrong: Manual resizing depends on human action and does not provide automatic control around a selected metric target."
+              ]
             },
             {
-              "prompt": "Edge cache hit ratio is low despite frequent requests for the assets. Likely fix?",
+              "prompt": "A media company serves the same image assets repeatedly through CloudFront, but its edge cache hit ratio remains low. The team suspects inconsistent cache keys and short expirations. Without changing application content, which configuration change is most likely to improve reuse at the edge?",
               "options": [
-                "Longer TTLs with normalized cache keys",
-                "Adding more CloudFront edge locations",
-                "Turning compression on for all responses",
-                "Increasing origin instance capacity"
+                "Configure longer TTLs with normalized cache keys",
+                "Increase the number of CloudFront edge locations globally",
+                "Enable response compression for every object at the origin",
+                "Increase EC2 origin instance count and size"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Fragmented cache keys (query strings, headers) and short TTLs collapse hit ratios; normalizing behaviors and extending TTLs let repeated requests reuse cached objects.",
+              "explanation": "Cache reuse falls when equivalent objects use fragmented keys or expire quickly. Normalizing keys and extending TTLs increases reuse. More edge locations or compression can reduce delivery costs, but neither repairs key fragmentation; origin capacity also does not improve cache hits.",
               "optionReasons": [
-                "Correct: key normalization and longer TTLs directly raise reuse of cached objects.",
-                "Wrong: edge count is global already; more locations do not fix key fragmentation.",
-                "Wrong: compression saves bandwidth, not cache effectiveness.",
-                "Wrong: origin capacity does not change what the edge stores."
-              ],
-              "source": "AWS docs - CloudFront cache behavior settings"
+                "Correct: Longer TTLs with normalized cache keys directly improve reuse when equivalent objects are requested repeatedly.",
+                "Wrong: Adding CloudFront edge locations does not correct fragmented cache keys or short expirations within the existing configuration.",
+                "Wrong: Response compression can reduce transferred bytes, but it does not fix inconsistent cache keys or low cache reuse.",
+                "Wrong: Increasing origin instance capacity can support traffic, but it does not change how frequently edge requests hit cached objects."
+              ]
             },
             {
-              "prompt": "JOIN-heavy reports are slow and schema changes are deferred this quarter. Which improvement?",
+              "prompt": "A retail database produces JOIN-heavy reports that slow the primary writer. Engineering cannot change the schema this quarter because a migration is already deferred. The team needs to improve report responsiveness using existing database capabilities. Which combination best addresses the read workload under this constraint?",
               "options": [
-                "Rebuilding the tables with composite indexes",
-                "Enabling Multi-AZ for read capacity",
-                "Upgrading to a memory-optimized instance",
+                "Rebuild every report table with composite indexes",
+                "Enable Multi-AZ deployments for additional availability",
+                "Upgrade the database to a memory-optimized instance",
                 "Replica offload plus cached query results"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Routing report reads to replicas and caching their results removes load from the writer within the no-schema-change constraint, while index rebuilds violate it.",
+              "explanation": "Replica offload moves report reads away from the writer, while caching results avoids repeated work. Both improve performance without schema changes. Index rebuilding conflicts with the constraint; Multi-AZ adds failover, and a memory upgrade does not remove read load.",
               "optionReasons": [
-                "Wrong: composite index rebuilds are exactly the deferred schema work.",
-                "Wrong: Multi-AZ adds failover standby, never read capacity.",
-                "Wrong: vertical upgrades cost more while waits likely persist.",
-                "Correct: read offload and result caching work entirely outside schema changes."
-              ],
-              "source": "AWS docs - Read replicas for Amazon RDS"
+                "Wrong: Rebuilding every table with composite indexes is the schema work the team has explicitly deferred this quarter.",
+                "Wrong: Multi-AZ provides a standby deployment for failover, but it does not add capacity for serving report reads.",
+                "Wrong: A memory-optimized instance can ease resource pressure, but it does not remove repeated JOIN work from the writer.",
+                "Correct: Replica offload plus cached query results reduces writer pressure and repeated work without requiring schema changes."
+              ]
             },
             {
-              "prompt": "A real-time bidding path has a 10ms budget with spikes from cold caches and init pauses. Design?",
+              "prompt": "An ad platform processes real-time bids under a 10 ms end-to-end latency budget. Tail requests spike when compute instances start cold or caches are empty. The architect must remove those measured delay sources while preserving fast responses. Which design best fits the budget and the observed bottlenecks?",
               "options": [
                 "Warm pools, kept-warm capacity, and edge caching",
-                "Disabling caches to remove staleness risk",
-                "Bigger instances with faster processors everywhere",
-                "Auto scaling with aggressive scale-in rules"
+                "Disable caching to eliminate any possibility of staleness",
+                "Deploy larger instances with faster processors everywhere",
+                "Use auto scaling with aggressive scale-in rules for bursts"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Warm pools remove init pauses, kept-warm concurrency keeps functions hot, and edge caching removes round trips - each targets a measured contributor to the tail within budget.",
+              "explanation": "Warm pools reduce initialization latency, kept-warm capacity avoids scaling from a cold start, and edge caching removes repeated origin round trips. These actions address tail-latency contributors. Larger instances may improve compute time, while disabling caches or aggressive scale-in can add latency.",
               "optionReasons": [
-                "Correct: eliminating cold paths at each tier attacks the actual tail-latency sources.",
-                "Wrong: removing caches guarantees full-path latency against the budget.",
-                "Wrong: hardware upgrades help average compute, not cold-start structure.",
-                "Wrong: aggressive scale-in manufactures more cold starts, not fewer."
-              ],
-              "source": "AWS docs - Warm pools and provisioned concurrency"
+                "Correct: Warm pools, kept-warm capacity, and edge caching target cold initialization, scaling delays, and repeated origin round trips.",
+                "Wrong: Disabling caches removes reuse and increases full-path work, making the 10 ms latency budget harder to satisfy.",
+                "Wrong: Faster processors may reduce compute time, but they do not remove cold-start delays or repeated origin round trips.",
+                "Wrong: Aggressive scale-in can terminate warm capacity, making subsequent requests experience additional cold-start latency."
+              ]
             },
             {
-              "prompt": "A gp3 volume sits at its IOPS ceiling while the instance has headroom. Which action?",
+              "prompt": "An EC2 workload has unused CPU capacity, but its gp3 EBS volume is saturated at its provisioned IOPS limit. The storage tier is the measured constraint. Which action most directly increases the volume's performance capability without requiring a change to the instance size?",
               "options": [
                 "Provision more IOPS on the volume or move to io2",
-                "Snapshot and recreate every volume for freshness",
-                "Enable extra EBS optimization flags",
-                "Attach additional volumes to the instance"
+                "Create snapshots and recreate every attached volume regularly",
+                "Enable additional EBS optimization settings on the instance",
+                "Attach additional EBS volumes to the same EC2 instance"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Volume-level IOPS provisioning is the measured bottleneck; raising gp3 provisioned IOPS or stepping to io2 addresses it directly, while extra volumes split nothing automatically.",
+              "explanation": "The IOPS limit is on the gp3 volume, so increasing provisioned IOPS addresses the bottleneck; io2 provides provisioned performance. Snapshots restore data, optimization settings do not raise the volume ceiling, and extra volumes do not automatically aggregate for one workload.",
               "optionReasons": [
-                "Correct: the ceiling is on the volume, so the volume provisioning changes.",
-                "Wrong: snapshots do not improve steady-state performance characteristics.",
-                "Wrong: optimization flags do not raise a provisioned IOPS ceiling.",
-                "Wrong: attached volumes do not join forces for one filesystem's IOPS."
-              ],
-              "source": "AWS docs - EBS volume types and IOPS"
+                "Correct: The gp3 volume is at its provisioned IOPS ceiling, so more IOPS or io2 directly changes volume performance.",
+                "Wrong: Snapshotting and recreating volumes can restore data, but it does not raise the provisioned IOPS ceiling.",
+                "Wrong: EBS optimization settings affect how traffic is presented, but they do not increase the volume's provisioned IOPS limit.",
+                "Wrong: Additional EBS volumes can increase aggregate storage capacity, but their IOPS are not automatically pooled."
+              ]
             },
             {
-              "prompt": "Which queue metric shows consumers falling behind on work?",
+              "prompt": "An operations team monitors an Amazon SQS queue whose consumers process messages more slowly than producers. During the morning workload, the team needs to confirm whether messages are accumulating and aging, then choose a metric for an alert.",
               "options": [
                 "ApproximateNumberOfMessagesReceived",
                 "ApproximateAgeOfOldestMessage",
@@ -4170,17 +4122,16 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Age of the oldest message grows exactly when consumption lags production; sent and received counts describe throughput, not backlog age.",
+              "explanation": "ApproximateAgeOfOldestMessage shows how long the oldest queued message has waited, making it the clearest signal that consumers are falling behind. Message counts describe activity volume, while consumer CPU is an indirect indicator.",
               "optionReasons": [
-                "Wrong: received counts measure consumption rate without backlog context.",
-                "Correct: message age is the direct lag signal for consumers.",
-                "Wrong: consumer CPU is an indirect signal that can be idle while queued work waits.",
-                "Wrong: sent counts measure producer throughput only."
-              ],
-              "source": "AWS docs - Amazon SQS metrics"
+                "Wrong: This received-message count shows consumption activity but does not directly identify how long queued work has waited.",
+                "Correct: ApproximateAgeOfOldestMessage directly indicates the waiting time of queued work and exposes consumer lag.",
+                "Wrong: Consumer CPU utilization is indirect because processing hosts may have spare capacity while messages remain queued.",
+                "Wrong: This sent-message count reflects producer activity but provides limited insight into the age of the backlog."
+              ]
             },
             {
-              "prompt": "p50 is healthy while p99 is terrible for a subset of users. What is the diagnosis approach?",
+              "prompt": "A digital service has a healthy p50 latency, but p99 latency is high for a small group of users. The reliability team must identify the affected dimension and determine which part of the request path is responsible without obscuring the tail.",
               "options": [
                 "Fleet averages as the primary signal",
                 "Percentile breakdowns with outlier traces",
@@ -4189,17 +4140,16 @@
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Segmented percentiles identify which dimension carries the tail, and sampling those outlier traces shows the path the slow requests took.",
+              "explanation": "Percentile breakdowns reveal which user, request, or Regional segment carries the slow tail. Correlating those results with traces for outlier requests identifies the request-path component associated with the elevated p99 latency.",
               "optionReasons": [
-                "Wrong: averages mathematically erase the affected minority.",
-                "Correct: segmentation plus outlier traces is how tail latency is investigated.",
-                "Wrong: p50 alerts stay green while the tail user experience collapses.",
-                "Wrong: CPU utilization correlates poorly with request-path tail latency."
-              ],
-              "source": "AWS docs - Analyzing percentiles in CloudWatch"
+                "Wrong: Fleet averages can dilute a small affected group, obscuring the high-latency segment rather than locating it.",
+                "Correct: Percentile segmentation identifies the affected group, and outlier traces reveal the slow request path.",
+                "Wrong: A p50 alert can remain healthy while a meaningful subset of requests experiences high p99 latency.",
+                "Wrong: CPU utilization alone may not represent database waits, network delays, or other sources of request-path latency."
+              ]
             },
             {
-              "prompt": "A DynamoDB table hits read limits during business hours; least-invasive fix?",
+              "prompt": "A DynamoDB table regularly reaches its provisioned read-capacity limit during business hours. The team wants the least disruptive change that removes routine capacity planning for this unpredictable workload while preserving the current application interface.",
               "options": [
                 "Add several global secondary indexes everywhere",
                 "Increase item sizes to cut round trips",
@@ -4208,17 +4158,16 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "On-demand mode removes the provisioned read ceiling immediately with no capacity planning, while GSI creation adds cost and partitions rather than main-table quota.",
+              "explanation": "On-demand capacity mode automatically manages throughput for variable workloads, so the team does not need to provision read capacity for the peak period. The alternatives add costs or features without improving table read capacity.",
               "optionReasons": [
-                "Wrong: extra indexes add storage and write cost without raising main-table limits.",
-                "Wrong: larger items cost more per request and change nothing about quotas.",
-                "Wrong: streams feed consumers; they do not increase read capacity.",
-                "Correct: on-demand removes the read quota problem with the smallest change."
-              ],
-              "source": "AWS docs - DynamoDB capacity modes"
+                "Wrong: Global secondary indexes add storage and write cost, and their read capacity is managed separately from the table.",
+                "Wrong: Larger items can increase request costs and data transfer without improving the table's read-capacity allocation.",
+                "Wrong: DynamoDB Streams can support event-driven processing, but enabling them does not increase table read capacity.",
+                "Correct: On-demand capacity mode removes routine read-capacity planning and is the least disruptive option for this workload."
+              ]
             },
             {
-              "prompt": "A five-megabyte page loads at 2.1 seconds globally; target is under 1.5. Which strategy?",
+              "prompt": "A five-megabyte web page takes 2.1 seconds to load for users across multiple continents, while the target is below 1.5 seconds. The team must reduce transfer time and repeated network round trips without redesigning the application or data model.",
               "options": [
                 "Adding Availability Zones near users",
                 "Upgrading all origin instances to faster types",
@@ -4227,17 +4176,16 @@
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Delivery-side fixes - edge caching, payload compression, and connection reuse - cut the dominant transfer and round-trip time, while origin upgrades never touch the network portion of the page load.",
+              "explanation": "Edge caching serves static assets from locations closer to users, compression reduces payload size, and HTTP/2 improves connection efficiency. Together, these address dominant delivery costs that faster origins or database replicas do not reduce.",
               "optionReasons": [
-                "Wrong: AZs are Regional constructs and sit nowhere near end users.",
-                "Wrong: faster origins do not shrink five megabytes over mobile networks.",
-                "Wrong: database copies affect origin processing, not asset transfer time.",
-                "Correct: the page time is mostly delivery; edge and payload work attack it directly."
-              ],
-              "source": "AWS docs - CloudFront performance best practices"
+                "Wrong: Availability Zones are within a Region, so adding them does not place cached content close to users across continents.",
+                "Wrong: Faster origin instances may improve response processing, but they do not reduce the size of assets transferred.",
+                "Wrong: Database replication affects data-layer resilience and availability, not the network delivery time for a large page.",
+                "Correct: Edge caching, image compression, and HTTP/2 directly reduce payload transfer and connection overhead for users."
+              ]
             },
             {
-              "prompt": "Auto scaling oscillates between sizes and users see latency swings. Which tuning?",
+              "prompt": "An Auto Scaling group repeatedly grows and shrinks, and application latency rises and falls with each transition. The operations team must reduce this oscillation while retaining the ability to recover capacity after a sustained traffic increase.",
               "options": [
                 "Larger instance types to absorb the capacity swings",
                 "Cool-down periods and steadier scaling metrics",
@@ -4246,14 +4194,13 @@
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Cool-down windows suppress re-action during stabilization and less noisy metrics stop the policy reacting to transients, ending the oscillation cycle.",
+              "explanation": "Cool-down periods reduce repeated scaling actions while capacity stabilizes, and steadier metrics help the policy avoid reacting to brief fluctuations. This damping approach addresses the cause of oscillation while preserving scale-in behavior.",
               "optionReasons": [
-                "Wrong: instance size changes the amplitude of swings, not their cause.",
-                "Correct: stabilization time and stable signals are the anti-thrash controls.",
-                "Wrong: bigger steps amplify each swing instead of damping it.",
-                "Wrong: removing scale-in prevents recovery from peaks and wastes capacity."
-              ],
-              "source": "AWS docs - Auto Scaling cooldown periods"
+                "Wrong: Larger instance types may change capacity per instance, but they do not correct a scaling policy reacting to noise.",
+                "Correct: Cool-down periods and steadier scaling metrics dampen reactions to short-term changes and reduce scaling oscillation.",
+                "Wrong: More aggressive scale-out steps can enlarge each capacity change and make rapid scaling transitions more disruptive to workloads.",
+                "Wrong: Removing scale-in policies can retain excess capacity after a traffic peak and does not correct the detection instability."
+              ]
             }
           ],
           "source_key": "d3s3",
