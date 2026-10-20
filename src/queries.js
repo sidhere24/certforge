@@ -935,6 +935,12 @@ export function drawPracticeQuestions(userId, examId, total) {
       const t = relativeTiers(s.rows);
       const local = splitCounts(s.want);
       let got = 0;
+      // The difficulty mix is a preference, not a quota. A domain that does
+      // not have enough hard questions must still get its share of the exam:
+      // the shape of the paper is the vendor's weights, and a paper that is
+      // 13% Security because the Security bank had no enough hard items is
+      // not the exam it is rehearsing.
+      const missing = [];
       for (const tier of ['easy', 'medium', 'hard']) {
         for (const row of orderTier(t[tier])) {
           if (got >= local[tier]) break;
@@ -942,6 +948,19 @@ export function drawPracticeQuestions(userId, examId, total) {
           taken.add(row.id);
           ids.push(row.id);
           mix[tier] += 1;
+          got += 1;
+        }
+        if (got < s.want) missing.push(tier);
+      }
+      // Fill the rest of the slot from the domain itself, whatever its
+      // difficulty, so the domain's weight is what the learner gets.
+      if (got < s.want) {
+        for (const row of orderTier(s.rows)) {
+          if (got >= s.want) break;
+          if (taken.has(row.id)) continue;
+          taken.add(row.id);
+          ids.push(row.id);
+          mix[missing[0] || 'medium'] += 1;
           got += 1;
         }
       }
