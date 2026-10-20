@@ -135,11 +135,11 @@
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Startup CPU boost gives a revision extra CPU while the container is starting and for ten seconds afterwards, so a one vCPU limit receives two boosted vCPUs during startup. Minimum instances instead keeps idle capacity running and billing all the time, and request based billing changes how you are charged.",
+              "explanation": "Startup CPU boost gives a revision extra CPU during container startup and for ten seconds afterwards, so a one vCPU limit receives two boosted vCPUs. Minimum instances keeps idle capacity running and billing all the time.",
               "optionReasons": [
-                "Correct: Startup CPU boost raises CPU during instance startup and for ten seconds after it starts, cutting cold start latency.",
+                "Correct: Startup CPU boost raises CPU during instance startup and for ten seconds after, cutting cold start latency.",
                 "Wrong: Minimum instances keep an instance warm and billing continuously, a more expensive way to remove cold starts.",
-                "Wrong: Turning off CPU throttling keeps vCPUs allocated for the instance lifetime, which changes billing not startup speed.",
+                "Wrong: Turning off CPU throttling keeps vCPUs allocated for the instance lifetime, changing billing not startup speed.",
                 "Wrong: Request based billing changes how a running instance is charged and not how quickly the container starts."
               ],
               "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Run)"
@@ -194,10 +194,10 @@
               "difficulty": 3,
               "explanation": "A zonal service is tied to one zone, so that zone's outage takes it down however many instances it runs. A regional managed instance group spreads instances across the zones of the region, which is what gives zonal failover.",
               "optionReasons": [
-                "Wrong: A global external load balancer cannot route to a backend that no longer exists, so it does not make a zonal service survive the outage.",
+                "Wrong: A global external load balancer cannot route to a backend that no longer exists.",
                 "Wrong: More instances in the same zone are lost together when that whole zone becomes unavailable.",
                 "Wrong: Session affinity only pins clients to instances; it provides no protection when the entire zone is lost.",
-                "Correct: A regional managed instance group spreads instances across the zones of one region, surviving a single zone failure."
+                "Correct: A regional managed instance group spreads instances across the zones of one region, surviving a zone failure."
               ],
               "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Google Cloud locations)"
             },
@@ -233,7 +233,7 @@
               "explanation": "An Apigee Quota policy controls how many requests a client may send in a time window, which is how you enforce a daily allowance. Spike Arrest smooths a burst, OASValidation checks request shape, and AssignMessage rewrites payloads.",
               "optionReasons": [
                 "Wrong: OASValidation checks a request against the API schema and does not count or limit the calls a client makes.",
-                "Correct: The Quota policy enforces how many requests a client may send in a configured interval, such as a daily allowance.",
+                "Correct: The Quota policy enforces how many requests a client may send in a configured interval, like a daily cap.",
                 "Wrong: PublishMessage sends the request to a Pub/Sub topic for asynchronous handling rather than throttling the client.",
                 "Wrong: AssignMessage modifies the message payload before forwarding, a mediation behaviour rather than rate control."
               ],
@@ -309,7 +309,7 @@
               "optionReasons": [
                 "Wrong: Minimum instances keeps a warm instance running and billing; it places no ceiling on the instance count.",
                 "Correct: Configuring a maximum instances value at deploy time acts as a cost-safety limit; start around three.",
-                "Wrong: A concurrency of one limits each instance to a single request, throttling the service rather than capping instances.",
+                "Wrong: A concurrency of one limits each instance to a single request, throttling the service not capping instances.",
                 "Wrong: Raising the CPU limit increases the cost of every instance and does not cap the instance count a spike creates."
               ],
               "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Run)"
@@ -430,6 +430,428 @@
             }
           ],
           "source_key": "d1s1"
+        },
+        {
+          "title": "1.2 Designing secure applications",
+          "overview": "Protect data at rest, manage secrets and keys, authenticate workloads, and lock down the network path with IAM, IAP and Binary Authorization.",
+          "content": "## In one line\nA secure application keeps its secrets out of code, authenticates with short-lived identities, grants only the permissions a workload needs, and enforces both network and deploy-time policy.\n\n## Everything you need to know, in order\n1. Cloud Storage Object Lifecycle Management applies rules to objects in a bucket. The SetStorageClass action moves an object to another storage class, and the Delete action removes it, once the rule's conditions are met.\n2. A lifecycle condition can test the object's age, its creation time, whether it is live, the number of newer versions, its storage class or a custom time. Conditions are combined with AND or OR.\n3. Bucket Lock lets you apply a retention policy, and optionally a default retention period, to a bucket. A locked bucket cannot be deleted and its retention period cannot be shortened.\n4. A legal hold temporarily prevents objects from being deleted, independently of the retention policy, so it can be lifted when the investigation ends.\n5. Identity-Aware Proxy (IAP) authenticates users before traffic reaches a backend, so you can expose an internal application without making it public and without building your own sign-in.\n6. Web Security Scanner, part of Security Command Center, scans deployed web applications for common vulnerabilities such as cross-site scripting and outdated libraries.\n7. Artifact Analysis scans build artefacts for vulnerabilities and for open source dependencies with known issues, so a risky image can be stopped before it is deployed.\n8. Secret Manager stores secrets as logical projects of secret data, with each secret holding numbered versions. Access is granted with IAM, including the secretmanager.versions.access permission for reading a specific version.\n9. Secret Manager supports automatic rotation, so a credential can be replaced on a schedule without the application ever holding the key material itself.\n10. Cloud KMS organises keys into key rings, each key ring holding crypto keys, and each key holding versions. You can set a rotation period so new key versions are created automatically, and old versions remain usable for data already encrypted.\n11. Workload Identity Federation for GKE is the recommended way for workloads on GKE to call Google Cloud APIs. It uses IAM policies to grant each workload a fine-grained identity, with no service account key files in the cluster.\n12. Application Default Credentials is what client libraries use when you do not pass credentials explicitly. On a developer machine you create them with gcloud auth application-default login, and you can point GOOGLE_APPLICATION_CREDENTIALS at a key file.\n13. The other authentication mechanisms the guide names are JSON Web Tokens, OAuth 2.0, the Cloud SQL Auth Proxy, the AlloyDB Auth Proxy, Identity Platform and Workload Identity Federation.\n14. Service account impersonation gives a caller a short-lived token for another identity. The caller needs the iam.serviceAccounts.getAccessToken permission, which roles/iam.serviceAccountTokenCreator provides.\n15. Least privilege means a workload's service account holds only the roles it needs. The Cloud Run Developer role and the Service Account User role are what a deployer typically needs to create a revision for a service identity.\n16. GKE NetworkPolicy objects restrict which pods may talk to each other inside the cluster, and Direct VPC egress or private service connectivity controls the path out to Google Cloud and on-premises networks.\n17. Cloud Service Mesh adds service-to-service traffic management, including mutual TLS and telemetry, to workloads without changing their code.\n18. Binary Authorization verifies an attestation before an image is deployed. The attestation certifies that the image passed an earlier stage, and a policy decides which attestations are required.\n19. Binary Authorization also provides a breakglass path for emergency deployments and a continuous validation mode that monitors running images against the policy.\n20. Identity Platform provides the sign-in, account management and multi-factor authentication for an end-user facing application, so the application can federate to it instead of storing passwords.\n\n## Exam relevance\nThis lesson covers Section 1.2 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Retention policy** - A rule on a Cloud Storage bucket that specifies how long objects must be kept, and that cannot be shortened once the bucket is locked.\n2. **Legal hold** - A mechanism that temporarily prevents objects from being deleted, independent of any retention period.\n3. **Secret Manager** - A Google Cloud service that stores secrets, manages access to them with IAM, and can rotate the underlying credential automatically.\n4. **Key ring** - The Cloud KMS container for crypto keys, which groups related keys and controls where they are stored and who can use them.\n5. **Attestation** - A signed record that an image has completed a build or verification stage, which Binary Authorization checks before deployment.\n6. **Workload Identity Federation for GKE** - The mechanism that lets workloads running on GKE call Google Cloud APIs under their own IAM identities, without service account key files.",
+          "doc_url": "https://cloud.google.com/secret-manager/docs/overview",
+          "doc_label": "Secret Manager documentation",
+          "est_minutes": 34,
+          "tasks": [
+            "Create a secret in Secret Manager, grant a service account access to one version, and read it from a sample service.",
+            "Write a Cloud Storage lifecycle rule that moves objects older than ninety days to a colder storage class.",
+            "Configure a Binary Authorization policy and confirm that an image without a matching attestation is blocked."
+          ],
+          "interview": [
+            {
+              "q": "Why should an application read its database password from Secret Manager rather than an environment variable set by hand?",
+              "a": "Secret Manager keeps the value encrypted at rest, grants access with IAM, and can rotate the underlying credential on a schedule, so the application never holds long-lived key material."
+            },
+            {
+              "q": "What replaces the service account key files that used to sit inside Kubernetes clusters?",
+              "a": "Workload Identity Federation for GKE. IAM policies grant each workload a fine-grained identity, so the cluster no longer needs service account key files to reach Google Cloud APIs."
+            },
+            {
+              "q": "How do you give a developer temporary elevated access without editing IAM policies?",
+              "a": "Use service account impersonation. Give the developer the Service Account Token Creator role on the target service account, and they can request a short-lived access token for it."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Secret Manager secret versions",
+              "whatToShow": "A secret in Secret Manager showing its enabled versions, the version list and the IAM access tab.",
+              "source": "https://cloud.google.com/secret-manager/docs/overview"
+            },
+            {
+              "caption": "Cloud Storage bucket lock settings",
+              "whatToShow": "The Bucket lock page of a bucket showing the retention policy, default retention period and legal hold controls.",
+              "source": "https://cloud.google.com/storage/docs/using-bucket-lock"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "An application needs a third-party API key that the provider rotates every thirty days. The team wants the rotation to happen automatically and the key never to be baked into the container image. Which Google Cloud service holds it?",
+              "options": [
+                "Secret Manager, which stores the key as a secret with numbered versions and can rotate it on a schedule",
+                "Cloud KMS, which holds the key as a crypto key version and re-encrypts the ciphertext on every rotation",
+                "Artifact Registry, which keeps tagged image layers that point at the current version of the credential",
+                "Secret Manager, which stores the key in a Cloud Storage bucket with a retention policy on the object"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Secret Manager stores secrets as versions and rotates them on a schedule, so the credential is replaced and the application reads the current version. Cloud KMS protects encryption keys rather than third-party credentials.",
+              "optionReasons": [
+                "Correct: Secret Manager stores the key as a secret with numbered versions and can rotate the credential on a schedule.",
+                "Wrong: Cloud KMS manages keys for encrypting your own data and does not rotate a third-party API credential.",
+                "Wrong: Artifact Registry stores container images and packages, not the credentials an application calls out with.",
+                "Wrong: Secret Manager is a managed secrets service, not a Cloud Storage bucket with an object retention policy."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Secret Manager)"
+            },
+            {
+              "prompt": "A team encrypts customer records with Cloud KMS and must rotate the key yearly without re-encrypting every existing record. How does the key ring and key version model make that possible?",
+              "options": [
+                "Rotating a key ring deletes the old keys and their ciphertext, so the records must be exported and re-imported",
+                "Each key holds numbered versions, so rotation creates a new version and older versions keep decrypting existing data",
+                "A crypto key can hold only one version, so rotation replaces it and older ciphertext becomes unreadable",
+                "Key versions are created manually, so a yearly rotation needs a new key ring and a re-encryption job"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cloud KMS groups keys into key rings, and each key holds numbered versions with a rotation period you can set. Data encrypted under an earlier version is still decrypted by that version, so rotation needs no re-encryption.",
+              "optionReasons": [
+                "Wrong: Rotation creates a new key version rather than deleting the older ones, so nothing has to be re-encrypted.",
+                "Correct: Keys hold numbered versions, so a new version is created and older versions still decrypt existing data.",
+                "Wrong: A crypto key can hold several versions, which is exactly what lets older ciphertext remain readable.",
+                "Wrong: A rotation period can be configured so that new versions are created for you without building a new key ring."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud KMS)"
+            },
+            {
+              "prompt": "A GKE cluster currently mounts a service account key file into every pod so the pods can read a Cloud Storage bucket. Security wants the key removed from the cluster. What should the platform team enable?",
+              "options": [
+                "A Cloud SQL Auth Proxy, which issues short-lived database credentials to the pods in place of the key",
+                "Identity Platform, which federates the pods to a Google-managed sign-in service before they call any API",
+                "Workload Identity Federation for GKE, so IAM policies grant each workload a fine-grained identity of its own",
+                "A Binary Authorization policy, which signs the workload identity and verifies the signature on every API call"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Workload Identity Federation for GKE is the recommended path for GKE workloads to call Google Cloud APIs, because IAM grants each workload its own identity and no key file is needed. Binary Authorization governs deployable images instead.",
+              "optionReasons": [
+                "Wrong: The Cloud SQL Auth Proxy issues database credentials for a Cloud SQL instance and does not replace an API key.",
+                "Wrong: Identity Platform provides sign-in for end users of an application rather than an identity for a running pod.",
+                "Correct: Workload Identity Federation for GKE grants each workload an IAM identity, removing key files from the cluster.",
+                "Wrong: Binary Authorization checks attestations at deploy time and does not issue or sign identities for API calls."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Workload Identity Federation for GKE)"
+            },
+            {
+              "prompt": "A developer runs a service locally against a real Google Cloud project and the client library reports that no credentials were found. The developer has already signed in with the Google Cloud CLI. What should they do next?",
+              "options": [
+                "Run gcloud auth revoke so the CLI drops the cached refresh token and the library prompts for a new one",
+                "Set the GOOGLE_CLOUD_PROJECT environment variable to the project number before starting the service",
+                "Grant the developer the Service Account Token Creator role on the project's default service account",
+                "Run gcloud auth application-default login so the client libraries can find Application Default Credentials"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Client libraries look for Application Default Credentials when no credential is passed explicitly, and gcloud auth application-default login creates them locally. The CLI credential is separate, so signing in with the CLI alone does not satisfy the library.",
+              "optionReasons": [
+                "Wrong: Revoking the CLI credential removes a working sign-in and does not create the application default credential.",
+                "Wrong: GOOGLE_CLOUD_PROJECT selects the project but supplies no credential for the library to authenticate with.",
+                "Wrong: The Token Creator role lets the developer impersonate a service account, not create local default credentials.",
+                "Correct: gcloud auth application-default login creates the Application Default Credentials libraries discover."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Application Default Credentials)"
+            },
+            {
+              "prompt": "A support engineer must run one administrative command as a production service account. The team does not want to grant the engineer that account permanently. Which IAM arrangement supports this?",
+              "options": [
+                "Grant the Service Account Token Creator role on the target account so the engineer can request a short-lived token",
+                "Bind the Service Account User role permanently so the engineer can act as the account from any project",
+                "Add the production service account to the engineer's project as a member of the group's IAM policy",
+                "Create a custom role that copies the service account's permissions and bind it to the engineer"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Service account impersonation lets a caller get a short-lived token for another identity. Doing so needs the iam.serviceAccounts.getAccessToken permission, which the Service Account Token Creator role provides and which can be revoked later.",
+              "optionReasons": [
+                "Correct: The Token Creator role provides iam.serviceAccounts.getAccessToken for a short-lived token.",
+                "Wrong: A permanent Service Account User binding grants standing access rather than temporary elevation.",
+                "Wrong: Adding the service account as a group member changes group permissions rather than granting impersonation.",
+                "Wrong: A custom role copying the permissions grants the powers directly, without the time limit impersonation gives."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Service account impersonation)"
+            },
+            {
+              "prompt": "An application running on Cloud Run connects to a Cloud SQL instance that has no public IP address. The team wants the connection encrypted without adding the database's IP to the service's network allowlist. What should they use?",
+              "options": [
+                "A Cloud Storage bucket with a bucket lock, which encrypts the database contents at rest for the proxy to read",
+                "The Cloud SQL Auth Proxy, which connects to the instance over a secure channel and listens on a local address",
+                "A NetworkPolicy object, which drops the database traffic and forces the proxy to use a different port",
+                "A Cloud KMS key ring, which decrypts the database password and passes it to the proxy over plain text"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The Cloud SQL Auth Proxy connects to a Cloud SQL instance over a secure channel, including private IP, and exposes the database locally. The AlloyDB Auth Proxy does the same for AlloyDB, and neither needs a public IP.",
+              "optionReasons": [
+                "Wrong: A bucket lock protects objects held in Cloud Storage and has no role in connecting an application to a database.",
+                "Correct: The Cloud SQL Auth Proxy reaches the instance securely and gives the app a local address to use.",
+                "Wrong: A NetworkPolicy filters traffic inside a GKE cluster and does not build a secure path to a Cloud SQL instance.",
+                "Wrong: A key ring protects encryption keys, and the proxy is what encrypts the connection rather than the key doing it."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud SQL Auth Proxy)"
+            },
+            {
+              "prompt": "An internal reporting application on a Compute Engine instance must be reachable by employees but not by anyone on the internet, and the team does not want to build its own sign-in page. What fits?",
+              "options": [
+                "Apigee, which places an API proxy in front of the instance and applies a quota policy to each request",
+                "Binary Authorization, which verifies an attestation before an image is allowed to start on the instance",
+                "Identity-Aware Proxy, which authenticates the user before traffic reaches the internal application",
+                "A Cloud Armor security policy, which filters the requests that reach a global external load balancer"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Identity-Aware Proxy authenticates and authorises users before a request reaches a backend such as a Compute Engine instance. It removes the need for the application to build its own sign-in, which is the gap described here.",
+              "optionReasons": [
+                "Wrong: Apigee manages API proxies for managed APIs and applies policies such as quotas rather than user sign-in.",
+                "Wrong: Binary Authorization controls which container images may be deployed, not who may reach a running application.",
+                "Correct: IAP authenticates the user in front of the backend, so the application never has to run its own sign-in flow.",
+                "Wrong: A Cloud Armor policy filters traffic at the edge of a load balancer and does not provide identity based access."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Identity-Aware Proxy)"
+            },
+            {
+              "prompt": "After a release, the security team wants to know whether the new web application exposes common flaws such as cross-site scripting, and the answer should appear inside the existing posture dashboard. Which service reports the finding?",
+              "options": [
+                "Artifact Analysis, which scans the build artefacts and refuses to publish an image with a known flaw",
+                "Secret Manager, which reports a secret that has not been rotated within the interval the policy expects",
+                "Cloud Logging, which raises an alert whenever a response body contains the string script in a request",
+                "Web Security Scanner, which runs as part of Security Command Center and reports findings there"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Web Security Scanner scans deployed web applications for common vulnerabilities and reports through Security Command Center, where the posture dashboard lives. Artifact Analysis works on build artefacts before deployment instead.",
+              "optionReasons": [
+                "Wrong: Artifact Analysis inspects build artefacts before deployment and reports on the image, not the live app.",
+                "Wrong: Secret Manager tracks secrets and their rotation state and reports nothing about web application vulnerabilities.",
+                "Wrong: Cloud Logging stores and searches log entries and has no scanner that finds cross-site scripting.",
+                "Correct: Web Security Scanner runs within Security Command Center, so the finding lands on the posture dashboard."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Web Security Scanner)"
+            },
+            {
+              "prompt": "A pipeline builds a container image that bundles an open source library with a published vulnerability. The team wants the image stopped before it is pushed to the registry. Which service should the pipeline use?",
+              "options": [
+                "Artifact Analysis, which scans the artefacts for vulnerabilities and for dependencies with known issues",
+                "Web Security Scanner, which scans a running web application and reports the result into Security Command Center",
+                "Identity-Aware Proxy, which checks the identity of the caller before the build step is allowed to proceed",
+                "Secret Manager, which refuses to release a secret version that was created from an untrusted source archive"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Artifact Analysis scans build artefacts for vulnerabilities and for open source dependencies with known issues, so it can stop a risky image before it is published. Web Security Scanner inspects a deployed application, a later stage.",
+              "optionReasons": [
+                "Correct: Artifact Analysis scans artefacts and dependencies, so a vulnerable image is stopped before it is pushed.",
+                "Wrong: Web Security Scanner analyses a running web application and reports into Security Command Center, not the build.",
+                "Wrong: Identity-Aware Proxy authenticates users in front of a backend and does not inspect the contents of an image.",
+                "Wrong: Secret Manager stores and rotates secrets and does not analyse the packages inside a container image."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Artifact Analysis)"
+            },
+            {
+              "prompt": "A release pipeline builds an image, signs an attestation that records its digest, and the cluster should only admit that image if the attestation is present. Which service enforces this at deploy time?",
+              "options": [
+                "Cloud Deploy, which signs the image and records the approval of the release manager before it moves on",
+                "Binary Authorization, which verifies the attestation against the policy before the image can be deployed",
+                "Container Registry, which refuses to store an image that does not carry a matching attestation record",
+                "Security Command Center, which blocks the deployment of an image that fails a vulnerability finding"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Binary Authorization is the deploy-time enforcer: an attestation certifies that an image passed an earlier stage, and a policy with attestors decides whether it may run. Other services record release state or report findings only.",
+              "optionReasons": [
+                "Wrong: Cloud Deploy manages the promotion of a release through environments and does not verify image attestations.",
+                "Correct: Binary Authorization checks the attestation against the policy and blocks the deployment when it does not pass.",
+                "Wrong: A container registry stores images and does not enforce an attestation policy at the moment of deployment.",
+                "Wrong: Security Command Center reports and prioritises findings, and it does not act as the deploy-time gate."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Binary Authorization)"
+            },
+            {
+              "prompt": "A production incident means the only signed image available fails the Binary Authorization policy. The incident commander needs to deploy it now and document the exception. Which mechanism exists for this case?",
+              "options": [
+                "A continuous validation mode, which watches running images and reports the ones that no longer conform",
+                "A dry run mode, which evaluates the policy and writes the result to Cloud Logging without deploying",
+                "A breakglass path, which lets a designated identity deploy an image that the policy would otherwise block",
+                "An attestor, which records that an image was verified so the policy can accept it without a signature"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Binary Authorization provides a breakglass path so a designated identity can deploy an image the policy would reject, which is what a production emergency needs. Continuous validation and dry run only observe.",
+              "optionReasons": [
+                "Wrong: Continuous validation monitors running images against the policy and reports results, it does not deploy.",
+                "Wrong: Dry run evaluates the policy and logs the outcome without allowing anything to be deployed.",
+                "Correct: The breakglass path lets a designated identity deploy an image the policy would otherwise block.",
+                "Wrong: An attestor verifies the signatures that already exist and does not create an exception to the policy."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Binary Authorization)"
+            },
+            {
+              "prompt": "A bucket holds nightly exports that are read once and then never again, but the finance rule says they must be kept for seven years in the cheapest class that still allows retrieval. Which lifecycle action expresses that rule?",
+              "options": [
+                "The Delete action, which removes the object as soon as the age condition in the rule is satisfied",
+                "The AbortIncompleteMultipartUpload action, which clears out parts of an upload that was never finished",
+                "The SetStorageClass action with a custom time condition, which freezes the object's age for the rule to read",
+                "The SetStorageClass action, which switches the object to a colder storage class once the rule conditions are met"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The SetStorageClass action moves an object to another storage class once the rule's conditions are met, which is how exports age into a colder class. The Delete action would destroy the exports the rule says to keep.",
+              "optionReasons": [
+                "Wrong: The Delete action removes the object, which contradicts the rule that requires the exports to be kept.",
+                "Wrong: AbortIncompleteMultipartUpload cleans up abandoned uploads and has nothing to do with ageing stored exports.",
+                "Wrong: A custom time condition changes which value the rule reads, not which action runs on the object.",
+                "Correct: SetStorageClass switches an object to a colder storage class once the lifecycle rule's conditions are met."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage Object Lifecycle Management)"
+            },
+            {
+              "prompt": "A Cloud Storage lifecycle rule must delete any object that was overwritten twice and is more than thirty days old, while leaving the live version untouched. Which conditions does the rule need?",
+              "options": [
+                "An age condition of thirty days and a numNewerVersions condition of two, with the live version excluded",
+                "A createdBefore condition of thirty days and a storage class condition of Archive for the live version",
+                "A customTime condition of thirty days and a matchesStorageClass condition of two on every object",
+                "An age condition of two days and a numNewerVersions condition of thirty for the live version"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Lifecycle rules test conditions on the object: age for the thirty-day threshold and numNewerVersions for the count that marks a superseded copy. A live object has no newer versions, so it is already excluded.",
+              "optionReasons": [
+                "Correct: An age condition sets the thirty-day threshold and numNewerVersions finds the superseded copies.",
+                "Wrong: A createdBefore condition sets a date rather than an age, and a storage class condition is not a version count.",
+                "Wrong: A custom time condition sets a timestamp to compare, and matchesStorageClass tests the class not the version count.",
+                "Wrong: The two values are transposed; the age threshold is thirty days and the version count is two."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage Object Lifecycle Management)"
+            },
+            {
+              "prompt": "A regulator requires that a bucket of customer records is kept for seven years, and that the retention period cannot be shortened once it has been set. Which Cloud Storage feature enforces that rule?",
+              "options": [
+                "A lifecycle rule with a Delete action and a seven year age condition on the bucket",
+                "Bucket Lock with a retention policy, which cannot be shortened once the bucket is locked",
+                "Uniform bucket-level access, which applies IAM to every object inside the bucket without exception",
+                "A default storage class of Archive, which charges less but still allows any object to be removed early"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Bucket Lock applies a retention policy to a bucket, and once locked the retention period cannot be shortened and the bucket cannot be deleted. A lifecycle rule can be edited or removed at any time.",
+              "optionReasons": [
+                "Wrong: A lifecycle rule can be edited or removed at any time, so it cannot guarantee a seven-year retention period.",
+                "Correct: Bucket Lock applies a retention policy that cannot be shortened once the bucket is locked.",
+                "Wrong: Uniform bucket-level access simplifies IAM on objects and has no effect on how long objects are kept.",
+                "Wrong: A storage class changes what you pay for an object, and it does not stop an object being deleted early."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage Bucket Lock)"
+            },
+            {
+              "prompt": "An investigation must stop objects in a bucket from being deleted for two weeks, and the retention policy on that bucket already runs for seven years. Which feature pauses deletion for the investigation only?",
+              "options": [
+                "A default retention period, which applies a fixed retention to every new object created in the bucket",
+                "Object versioning, which keeps older versions of an object available whenever it is overwritten",
+                "A legal hold, which prevents deletion independently of the retention period already on the bucket",
+                "A lifecycle rule with a Delete action and a condition on the age of the object"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A legal hold temporarily prevents objects from being deleted, independently of the retention policy, so it can be applied for an investigation and lifted afterwards. Versioning and default retention do not pause deletion on demand.",
+              "optionReasons": [
+                "Wrong: A default retention period applies to newly created objects rather than pausing deletion of existing ones.",
+                "Wrong: Versioning retains older versions of an object but does not stop the current version from being deleted.",
+                "Correct: A legal hold blocks deletion independently of the retention policy and can be lifted later.",
+                "Wrong: A lifecycle rule with a Delete action removes objects rather than holding them, and can be removed at any time."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage Bucket Lock)"
+            },
+            {
+              "prompt": "A GKE cluster hosts a payment service and an internal reporting service, and the team wants a pod on the reporting namespace to be unable to reach the payment pods. What expresses that rule?",
+              "options": [
+                "A Cloud Armor security policy attached to the regional internal load balancer in front of the cluster",
+                "An IAM binding on the payment service account that grants no roles to the reporting namespace",
+                "A Binary Authorization policy that blocks images in the reporting namespace from running",
+                "A NetworkPolicy object in the reporting namespace that allows ingress only from the reporting pods"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A GKE NetworkPolicy controls which pods may talk to each other, so a policy in the reporting namespace can block traffic to the payment pods. IAM and Binary Authorization act on identities and images, not pod traffic.",
+              "optionReasons": [
+                "Wrong: A Cloud Armor policy filters requests at a load balancer edge and does not control traffic between pods.",
+                "Wrong: An IAM binding governs what an identity may call, and it does not stop one pod opening a connection to another.",
+                "Wrong: A Binary Authorization policy decides which images may run and has no bearing on traffic between running pods.",
+                "Correct: A NetworkPolicy in the reporting namespace blocks pod traffic to the payment pods."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (GKE NetworkPolicy)"
+            },
+            {
+              "prompt": "A GKE cluster must reach a private Cloud SQL instance without exposing the database to the internet or adding a public IP to the nodes. Which networking option keeps the path private?",
+              "options": [
+                "Private service connectivity, which lets the cluster reach the instance over an internal, non-internet address",
+                "Direct VPC egress, which sends all outbound traffic from the nodes through a Cloud NAT gateway",
+                "A global external Application Load Balancer, which fronts the cluster with a public IP and a health check",
+                "Session affinity on the cluster's internal Service, which keeps a client pinned to the same backend pod"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Private service connectivity, through Private Service Connect or Private Service Access, gives a cluster an internal route to a managed database with no public IP. Direct VPC egress governs the outbound path from nodes instead.",
+              "optionReasons": [
+                "Correct: Private service connectivity provides an internal address path to the managed database instance.",
+                "Wrong: Direct VPC egress controls outbound traffic leaving the nodes and does not build a private link to a database.",
+                "Wrong: A global external load balancer adds a public entry point, the opposite of keeping the path private.",
+                "Wrong: Session affinity pins a client to one backend pod and says nothing about which networks the cluster can reach."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Private service connectivity)"
+            },
+            {
+              "prompt": "A team wants mutual TLS and request level telemetry between services in a GKE cluster, and does not want to change the application code or the service definitions. Which service adds this?",
+              "options": [
+                "Identity-Aware Proxy, which authenticates end users in front of a backend and forwards traffic to it",
+                "Cloud Service Mesh, which manages traffic between services and adds mutual TLS without code changes",
+                "Apigee, which publishes an API proxy for a managed API and applies policies to each request it passes",
+                "Memorystore for Redis, which caches responses between the services so that calls become faster"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cloud Service Mesh manages service-to-service traffic and adds mutual TLS and telemetry to workloads without changes to their code. The other services sit elsewhere: IAP authenticates users at the edge, Apigee fronts managed APIs, and Memorystore is a cache.",
+              "optionReasons": [
+                "Wrong: Identity-Aware Proxy authenticates users before a backend rather than securing service to service calls.",
+                "Correct: Cloud Service Mesh adds mutual TLS and telemetry to cluster workloads without code changes.",
+                "Wrong: Apigee manages API proxies for managed APIs and applies policies rather than securing internal service traffic.",
+                "Wrong: Memorystore for Redis caches data and does not provide mutual TLS or request level telemetry."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Service Mesh)"
+            },
+            {
+              "prompt": "A consumer application needs users to sign in with an email address and a second factor, and the team must not store or handle passwords itself. Which Google Cloud service fits the requirement?",
+              "options": [
+                "Cloud Identity, which holds the directory of a workforce and its group membership for administrators",
+                "Secret Manager, which stores the password hashes and the multi-factor secrets as rotated secret versions",
+                "Identity Platform, which manages end-user accounts, sign-in methods and multi-factor authentication",
+                "Cloud SQL Auth Proxy, which brokers a secure connection to a database that holds the user accounts"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Identity Platform provides sign-in, account management and multi-factor authentication for an application's own end users, so the application never handles a password. Cloud Identity is the workforce directory, not the consumer one.",
+              "optionReasons": [
+                "Wrong: Cloud Identity holds the workforce directory and its groups and is aimed at administrator identities.",
+                "Wrong: Secret Manager stores credentials that the application already holds and does not run a sign-in flow.",
+                "Correct: Identity Platform manages end-user accounts, sign-in methods and multi-factor authentication.",
+                "Wrong: The Cloud SQL Auth Proxy secures a connection to a database and does not provide user sign-in."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Identity Platform)"
+            },
+            {
+              "prompt": "An audit finds that a service account for a nightly job holds the Editor role on the project, which is far more than the job needs. Which change best applies the principle of least privilege?",
+              "options": [
+                "Keep Editor on the service account but add a condition that blocks calls made outside the job's scheduled window",
+                "Move the service account into a different project so that the audit cannot compare it with the original role",
+                "Create a second service account with Editor and move the schedule onto it so the old one appears unused",
+                "Replace Editor with a predefined or custom role that grants only the storage and compute permissions the job uses"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Least privilege means the identity holds only the roles it needs, so replacing Editor with a predefined or custom role covering the job's actual calls is the fix. Conditions and relocation change where access comes from.",
+              "optionReasons": [
+                "Wrong: A time condition narrows when the access works but leaves the full Editor permission set in place while it does.",
+                "Wrong: Moving the account to another project relocates the risk without reducing the permissions the identity holds.",
+                "Wrong: Creating a second Editor account doubles the standing access rather than reducing it.",
+                "Correct: Replacing Editor with a role that covers only the permissions the job uses is the least privilege fix."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Identity and Access Management)"
+            }
+          ],
+          "source_key": "d1s2"
         }
       ]
     }
