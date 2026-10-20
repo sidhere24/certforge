@@ -1077,3 +1077,66 @@ and the order charges the same quote the page showed.
   appeared in the Skills measured panel.
 - **Lesson markdown could not link inside the site.** The renderer only
   linked absolute URLs, so a lesson could not point at another course.
+
+## The exam pattern, taken from the vendors' own pages
+
+The brief was to make the bank match the exam: its depth, its traps, its item
+types, and its shape - and to be ready for the exams that are about to change.
+The honest source for all of that is what the vendors publish, and it turned
+out to be far more than we were using.
+
+**The contracts.** `seed/raw/EXAM_CONTRACTS.json` now records, per exam, what
+the vendor publishes about the exam: the item count, the time limit, the item
+types, the pass mark and its scale, the domains and their weights, and the
+vendor's own sample questions and practice assessments. 47 of the exams have
+one so far; the research is still landing for the rest.
+
+**What the mock is now.** A mock used to be 40 questions at 1.5 minutes each
+- our idea of a mock. It is now the exam's own item count and the exam's own
+clock, taken from the contract: 65 items in 90 minutes for the Cloud
+Practitioner, 75 in 180 for the professional exams, 50 in 120 for Google
+Cloud, 60 in 105 for Salesforce.
+
+**The item types.** Every AWS and Google Cloud exam has multiple-response
+items - "select TWO" - and our banks had none at all, so a learner would
+meet the type for the first time in the exam room. The app now carries them:
+the column, the renderer (checkboxes, and a "Select 2" hint), the body parser
+(the checkboxes send an array), the scoring (right only when the selected set
+is exactly right, which is the vendors' rule - no partial credit), and the
+review ("Why C and D are correct").
+
+**The pass marks we were stating as fact.** Cisco does not publish a passing
+score. Its own exam and testing policies say so: "passing scores are set by
+statistical analysis, are subject to change and may vary from exam to exam,
+which is why no figure is printed". The 825 out of 1000 that circulates is a
+community estimate assembled from score reports, and we were printing it to
+learners as the exam's pass mark. It is gone from all seventeen Cisco exams,
+and those pages now say "Not published by the vendor".
+
+**Which version of the blueprint we follow.** Exam pages now carry the
+vendor's own study guide, exam guide and sample-question links, the date we
+checked them, and what the vendor says has changed. For the exams AWS has not
+published a guide for yet - SAP-C03 and DVA-C03 open on 27 October 2026 -
+that is stated plainly rather than guessed at.
+
+**The blueprint audit** (`tools/audit-blueprints.mjs`) compares every bank with
+the domains the vendor publishes now. It found four banks built on a
+blueprint that has since changed:
+
+- **CCNP Security** - Cisco moved 350-701 to v2.0 on 27 August 2026. The
+  content-security domain was deleted, secure service edge was added, and our
+  bank is on the old one. The exam has already changed under us.
+- **CCNP Enterprise and CCIE Enterprise** - the automation domain is now
+  "Automation and Artificial Intelligence", and our bank does not cover it.
+- **AWS Solutions Architect Professional (SAP-C03)** - the five domains of the
+  new exam are not the five domains of the old one, and our bank is on the
+  old one.
+- **AWS Developer Associate (DVA-C03)** - the guide is published on 27
+  October; the bank is on DVA-C02's blueprint.
+
+**A correction the research made, twice.** The research reported that the
+Professional Cloud Database Engineer and the Professional Data Engineer are
+the same exam. They are not - one is about databases, the other about
+pipelines - and the two banks here share no prompts. The contract was wrong
+and has been corrected. It is a reminder that a fact has to be checked against
+the vendor before it goes in front of a learner.
