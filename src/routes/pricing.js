@@ -19,6 +19,7 @@ import {
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
 import { pageMeta } from './seo.js';
+import { absoluteUrl, sendMail } from '../mail.js';
 
 function examName(examId) {
   if (!examId) return null;
@@ -236,6 +237,32 @@ export function registerPricingRoutes(router) {
       target: `order:${orderId}`,
       meta: { plan, examId, band, amount, listPrice, discountMinor, percent, referral: refInfo ? refInfo.code : null },
     });
+
+    // The confirmation. It is the only thing that tells the learner their
+    // order exists if they close the tab, so it is sent whether or not the
+    // order can be paid yet.
+    const symbol = currency === 'INR' ? '₹' : '$';
+    try {
+      await sendMail({
+        to: user.email,
+        subject: `Your CertForge order (${PLANS[plan].name}${examId ? ` - ${examId}` : ''})`,
+        text: [
+          `Your order is recorded.`,
+          ``,
+          `Plan:     ${PLANS[plan].name}${examId ? ` (${examId})` : ''}`,
+          `Price:    ${symbol}${(amount / 100).toFixed(2)} ${currency}${discountMinor ? ` (${percent}% off ${symbol}${(listPrice / 100).toFixed(2)})` : ''}`,
+          `Order:    #${orderId}`,
+          ``,
+          `Card payment is not switched on yet, so an administrator confirms each order by hand - usually the same day.`,
+          `Everything else stays free and stays open.`,
+          ``,
+          `Your orders: ${absoluteUrl('/pricing/orders')}`,
+        ].join('\n'),
+      });
+    } catch (err) {
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'pricing.order_email_failed', target: `order:${orderId}`, meta: { error: err.message } });
+    }
+
     redirect(res, `/pricing/orders?placed=${orderId}`);
   });
 

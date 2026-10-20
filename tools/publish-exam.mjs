@@ -381,8 +381,10 @@ function rebuildCourse(def, slug) {
   const existing = get('SELECT id, position FROM courses WHERE slug = ?', slug);
   if (!existing) {
     const position = get('SELECT COALESCE(MAX(position), 0) AS p FROM courses').p + 1;
+    // The caller already has a transaction open. Starting a second one here
+    // is the "cannot start a transaction within a transaction" error.
     let res = null;
-    tx(() => { res = importCourseDef({ ...def, slug }, position, resolveExamCode, def.source || 'authored'); });
+    res = importCourseDef({ ...def, slug }, position, resolveExamCode, def.source || 'authored');
     return { created: true, after: questionsInCourse(res.cid) };
   }
   const cid = existing.id;
