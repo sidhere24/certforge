@@ -331,6 +331,13 @@ for (const file of files) {
   else if (slugs.has(def.slug)) err(where, `duplicate slug "${def.slug}" (also in ${slugs.get(def.slug)})`);
   else slugs.set(def.slug, file);
 
+  // A file with no modules is not a course - it is a queue placeholder or a
+  // metadata stub, and there is nothing in it to validate.
+  if (!Array.isArray(def.modules) || !def.modules.length) {
+    console.log(`  skipping ${where} - not a course file (no modules)`);
+    continue;
+  }
+
   if (!def.title || typeof def.title !== 'string') err(where, 'missing "title"');
 
   if (!def.exam) {

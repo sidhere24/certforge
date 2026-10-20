@@ -44,10 +44,20 @@ function questionCount(slug) {
 }
 
 function workerProcesses() {
+  // wmic was removed from Windows 11, so the old check always came back empty
+  // and the watcher could not see a build in progress. A small PowerShell
+  // script does it properly on every machine this runs on.
   try {
-    const out = execSync('wmic process where "name=\'node.exe\'" get commandline,processid', { encoding: 'utf8' });
-    return out.split('\n').filter((l) => /polish-exam|generate-content|apply-exam|publish-exam|seed-build/i.test(l));
-  } catch { return []; }
+    const out = execSync('powershell -NoProfile -ExecutionPolicy Bypass -File tools/list-node-workers.ps1', {
+      encoding: 'utf8', timeout: 25000, cwd: ROOT,
+    });
+    return out.split('\n').filter((l) => /polish-exam|generate-content|apply-exam|publish-exam|seed-build|rewrite-lesson-content|research-videos|build-exam|refine-videos/i.test(l));
+  } catch {
+    try {
+      const out = execSync('wmic process where "name=\'node.exe\'" get commandline,processid', { encoding: 'utf8' });
+      return out.split('\n').filter((l) => /polish-exam|generate-content|apply-exam|publish-exam|seed-build/i.test(l));
+    } catch { return []; }
+  }
 }
 
 function recentFiles(minutes) {
