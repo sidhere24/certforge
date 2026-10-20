@@ -12,13 +12,20 @@ export const REGISTRATION_LABELS = {
   closed: 'Closed — only administrators can create accounts',
 };
 
-// Stored setting wins; otherwise the environment default; otherwise the safe default.
+// Stored setting wins; otherwise the environment default; otherwise the
+// default.
+//
+// The default used to be "approval", which meant every single sign-up landed
+// on a waiting page that only an administrator could move. For a product
+// that wants strangers to arrive, find a lesson and start, that is the
+// difference between a signup and a bounce. An administrator can still turn
+// approval or a closed door back on from the console.
 export function getRegistrationMode() {
   const stored = meta('registration_mode');
   if (stored && REGISTRATION_MODES.includes(stored)) return stored;
   const fromEnv = String(process.env.LMS_REGISTRATION || '').toLowerCase();
   if (REGISTRATION_MODES.includes(fromEnv)) return fromEnv;
-  return 'approval';
+  return 'open';
 }
 
 export function setRegistrationMode(mode) {

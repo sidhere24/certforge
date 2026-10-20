@@ -217,7 +217,8 @@ export function registerCatalogRoutes(router) {
       </section>`).join('\n');
 
     const action = !user
-      ? `<a class="btn btn-primary" href="/login?next=${encodeURIComponent('/courses/' + course.slug)}">Sign in to enroll</a>`
+      ? `<a class="btn btn-primary" href="/login?next=${encodeURIComponent('/courses/' + course.slug)}">Sign in to enrol</a>
+         <a class="btn btn-ghost" href="/register?next=${encodeURIComponent('/courses/' + course.slug)}">Create a free account</a>`
       : enrolled
         ? currentLesson
           ? `<a class="btn btn-primary" href="/lessons/${currentLesson.id}">Continue: ${escapeHtml(currentLesson.title)}</a>`
