@@ -632,7 +632,9 @@ function setupQuizPalette() {
               : `All ${cards.length} questions are answered. Submit when you are ready.`;
           }
           if (rp) {
-            rp.innerHTML = cards.map((c, n) => {
+            // A NodeList has no .map(). This threw a TypeError, so the
+            // review screen never opened and no quiz could be finished.
+            rp.innerHTML = Array.from(cards).map((c, n) => {
               const done = !!c.querySelector('input[type="radio"]:checked');
               return `<button type="button" class="palette-cell ${done ? 'is-answered' : 'is-unanswered'}" data-jump="${n}">${n + 1}</button>`;
             }).join('');

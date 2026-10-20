@@ -189,9 +189,12 @@ export function registerLearnRoutes(router) {
         if (!attempt || !attempt.attempts) {
           return { href: `/lessons/${lesson.id}/quiz`, label: `Check yourself - ${questions.length} questions`, kind: 'primary' };
         }
-        const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
+        // attemptSummary returns { attempts, best, total } - there is no "score"
+        // on it, so this line read undefined and the "you missed N" line
+        // never fired.
+        const pct = attempt.total ? (attempt.best / attempt.total) * 100 : 0;
         if (pct < 70) {
-          return { href: `/lessons/${lesson.id}/quiz`, label: `Retake - ${attempt.total - attempt.score} to fix`, kind: 'primary' };
+          return { href: `/lessons/${lesson.id}/quiz`, label: `Retake - ${attempt.total - attempt.best} to fix`, kind: 'primary' };
         }
       }
       if (nav.next) {

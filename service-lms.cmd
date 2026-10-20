@@ -18,9 +18,12 @@ REM
 REM That is why clearing leftovers logs to its OWN file: it must run even while the
 REM orphan still holds the service log. Once the orphan is killed the service log
 REM becomes writable again and everything below works normally.
-powershell -NoProfile -ExecutionPolicy Bypass -File "tools\clear-stale.ps1" >> "logs\clear-stale.log" 2>&1
-
 :loop
+REM Clear leftovers BEFORE EVERY start, not just before the first one. When node
+REM crashed because an orphan still held the port, the old supervisor simply
+REM restarted into the same EADDRINUSE every five seconds - 713 of them in the
+REM log. Clearing on each pass makes the restart actually work.
+powershell -NoProfile -ExecutionPolicy Bypass -File "tools\clear-stale.ps1" >> "logs\clear-stale.log" 2>&1
 echo [%date% %time%] starting server >> "logs\service.log"
 "C:\Program Files\nodejs\node.exe" server.js >> "logs\service.log" 2>&1
 echo [%date% %time%] server stopped (code %errorlevel%) - restarting in 5s >> "logs\service.log"
