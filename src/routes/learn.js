@@ -10,6 +10,7 @@ import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../uti
 import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseKeyTerms } from '../terms.js';
+import { examIsBookable } from '../booking.js';
 
 // Give every heading in the rendered lesson an id, and collect them so the
 // page can show where the reader is.
@@ -219,6 +220,13 @@ export function registerLearnRoutes(router) {
       }
       if (nav.next) {
         return { href: `/lessons/${nav.next.id}`, label: `Next: ${nav.next.title}`, kind: 'primary' };
+      }
+      // The last lesson of the course. The next thing to do is not to read
+      // another page here - it is to book the exam. The link goes to the
+      // course page's booking panel rather than straight to the provider, so
+      // the click is only counted when the learner actually books.
+      if (examIsBookable(lesson.exam_id)) {
+        return { href: `/courses/${encodeURIComponent(lesson.course_slug)}#book-exam`, label: 'Book the exam', kind: 'primary' };
       }
       if (questions.length) {
         return { href: `/lessons/${lesson.id}/quiz`, label: 'Retake the check', kind: 'ghost' };

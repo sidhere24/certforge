@@ -207,6 +207,18 @@ export function vendorHome(vendor) {
   return v ? v.home : null;
 }
 
+// Can this exam be booked? A retired exam cannot, and neither can the
+// multi-track suite, which is not one exam.
+export function examIsBookable(examId) {
+  if (!examId) return false;
+  const id = String(examId).trim();
+  if (NOT_BOOKABLE.has(id)) return false;
+  const exam = get('SELECT id AS exam_id, short_code AS exam_code, vendor AS exam_vendor, status FROM exams WHERE id = ?', id);
+  if (!exam) return false;
+  if (exam.status === 'retired') return false;
+  return Boolean(bookingLinks(exam));
+}
+
 // The stored link for an exam, if one has been set up.
 export function examLinkRow(examId) {
   if (!examId) return null;
