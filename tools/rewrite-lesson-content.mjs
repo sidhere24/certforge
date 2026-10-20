@@ -291,7 +291,9 @@ function mergeTermsSection(content, section) {
       const k = termOf(l);
       if (k && !have.has(k)) have.set(k, l);
     }
-    const merged = [heading, ...have.values()].join('\n');
+    const merged = [heading, ...have.values()]
+      .map((l, i) => (i === 0 ? l : l.replace(/^\s*\d+[.)]\s*/, `${i}. `)))
+      .join('\n');
     return text.replace(existing[0], `${merged}\n\n`);
   }
   const before = text.match(/\n##\s+(in practice|common mistakes|where to read more)/i);

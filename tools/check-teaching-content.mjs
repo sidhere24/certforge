@@ -64,7 +64,9 @@ function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
 //   - Term is what it is
 //   - Term (expansion) - what it is
 export function isDefined(text, term) {
-  const t = escapeRe(term);
+  // A term may be written with or without a space: "autoscaling" and "Auto
+  // Scaling" are the same word to a learner.
+  const t = escapeRe(term).split(' ').map(escapeRe).join('[\\s-]*');
   // The term may sit anywhere inside the bold run ("**Recovery Time
   // Objective (RTO)**"), and the definition may follow the bold run with or
   // without a verb ("- **RTO** is ...").

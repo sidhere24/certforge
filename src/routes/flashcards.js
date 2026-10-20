@@ -1,9 +1,11 @@
 // Flashcard drills with a light spaced-repetition schedule (Again / Hard / Good / Easy).
 
 import { currentUser } from '../auth.js';
+import { get } from '../db.js';
 import { flashcardDueCount, flashcardReviewDetails, listExams, listFlashcards, reviewFlashcard } from '../queries.js';
 import { escapeHtml, formatDate, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader, progressBar, assetVersion } from '../views.js';
+import { VENDOR_ORDER } from '../vendor.js';
 
 function dueLabel(review, now) {
   if (!review) return { text: 'New', due: true };
@@ -12,6 +14,19 @@ function dueLabel(review, now) {
   const days = Math.ceil((due - now) / 86400000);
   if (days > 1) return { text: `Due ${formatDate(review.due_at)}`, due: false };
   return { text: 'Due today', due: true };
+}
+
+// How many cards of one exam are due right now.
+function dueCountForExam(user, examId) {
+  if (!user || !examId) return 0;
+  const now = new Date().toISOString();
+  const row = get(
+    `SELECT COUNT(*) AS n FROM flashcards f
+       JOIN flashcard_reviews r ON r.flashcard_id = f.id AND r.user_id = ?
+      WHERE f.exam_id = ? AND (r.due_at IS NULL OR r.due_at <= ?)`,
+    user.id, examId, now,
+  );
+  return row?.n || 0;
 }
 
 export function registerFlashcardRoutes(router) {
@@ -40,9 +55,44 @@ export function registerFlashcardRoutes(router) {
     const session = [...due, ...rest].slice(0, SESSION);
     const cards = session.length ? session : masteredCards.slice(0, SESSION);
 
-    const examChips = [`<a class="chip${!examId ? ' is-active' : ''}" href="/flashcards">All exams</a>`]
-      .concat(listExams().map((e) => `<a class="chip${examId === e.id ? ' is-active' : ''}" href="/flashcards?exam=${encodeURIComponent(e.id)}">${escapeHtml(e.short_code)}</a>`))
-      .join('');
+    // The exam list used to be every exam in the registry - eighty-odd chips
+    // in one row, most of them with nothing behind them. It is now grouped by
+    // vendor, with the number of cards behind each one, and an exam only
+    // appears if it has cards at all.
+    const cardCounts = new Map();
+    for (const c of listFlashcards(null)) {
+      const key = c.exam_id || '';
+      cardCounts.set(key, (cardCounts.get(key) || 0) + 1);
+    }
+    const examsWithCards = listExams()
+      .filter((e) => cardCounts.get(e.id))
+      .map((e) => ({ ...e, cards: cardCounts.get(e.id) }))
+      .sort((a, b) => b.cards - a.cards);
+
+    const byVendor = new Map();
+    for (const e of examsWithCards) {
+      const v = e.vendor || 'Other';
+      if (!byVendor.has(v)) byVendor.set(v, []);
+      byVendor.get(v).push(e);
+    }
+    const vendorOrder = VENDOR_ORDER.filter((v) => byVendor.has(v));
+    for (const v of byVendor.keys()) if (!vendorOrder.includes(v)) vendorOrder.push(v);
+
+    const selectedVendor = url.searchParams.get('vendor')
+      || (examId ? (examsWithCards.find((e) => e.id === examId)?.vendor || vendorOrder[0]) : vendorOrder[0]);
+    const vendorCards = (byVendor.get(selectedVendor) || []).reduce((a, e) => a + e.cards, 0);
+
+    const vendorChips = vendorOrder.map((v) => {
+      const total = (byVendor.get(v) || []).reduce((a, e) => a + e.cards, 0);
+      const active = v === selectedVendor && !examId;
+      return `<a class="chip${active ? ' is-active' : ''}" href="/flashcards?vendor=${encodeURIComponent(v)}">${escapeHtml(v)} <span class="chip-n">${total}</span></a>`;
+    }).join('');
+
+    const examChips = (byVendor.get(selectedVendor) || []).map((e) => {
+      const active = e.id === examId;
+      const due = dueCountForExam(user, e.id);
+      return `<a class="chip${active ? ' is-active' : ''}" href="/flashcards?vendor=${encodeURIComponent(selectedVendor)}&exam=${encodeURIComponent(e.id)}">${escapeHtml(e.short_code || e.id)} <span class="chip-n">${e.cards}</span>${due ? `<span class="chip-due">${due}</span>` : ''}</a>`;
+    }).join('');
 
     const cardsHtml = cards.map(({ card: c, review, status, isMastered }) => `
       <div class="flashcard${isMastered ? ' is-known' : ''}${status.due ? ' is-due' : ''}" data-card-id="${c.id}">
@@ -77,7 +127,13 @@ export function registerFlashcardRoutes(router) {
       ${pageHeader('Recall', 'Spaced-repetition drills. Click a card to flip, then grade your recall.')}
       ${!user ? '<div class="flash">Sign in to save your recall schedule.</div>' : ''}
       ${summary}
-      <div class="chip-row">${examChips}</div>
+      <div class="recall-filter">
+        <div class="muted small">Vendor</div>
+        <div class="chip-row">${vendorChips}</div>
+        <div class="muted small" style="margin-top:.6rem">${escapeHtml(selectedVendor)} exams${examId ? ' - filtered' : ''}</div>
+        <div class="chip-row">${examChips || '<span class="muted small">No cards in this group yet.</span>'}</div>
+        ${examId ? `<div class="chip-row"><a class="chip" href="/flashcards?vendor=${encodeURIComponent(selectedVendor)}">Clear the exam filter (${vendorCards} cards in ${escapeHtml(selectedVendor)})</a></div>` : ''}
+      </div>
       <div class="flashcard-grid">${cardsHtml || emptyState('No flashcards', 'Nothing here yet.')}</div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 

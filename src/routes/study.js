@@ -27,12 +27,34 @@ export function registerStudyRoutes(router) {
     // design choices — palette, corner radius, reading voice — not colour swaps
     // of one fixed design. The user picks one; the choice is saved on their
     // profile and applied to every page.
+    // The design preview used to be an iframe pointing at
+    // /assets/designs/preview-<id>.html - files that were never shipped, so
+    // every card showed a broken frame. The preview is now drawn from the
+    // design's own colours: a small mock of the site in that skin.
     const renderDesignCard = (d) => {
-      const swatches = (d.swatches || []).map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
+      const s = d.swatches || [];
+      const shot = {
+        bg: s[0] || '#f8f7f4',
+        surface: s[1] || '#fff',
+        line: s[2] || '#e5e2da',
+        ink: s[3] || '#1b1d1a',
+        accent: s[4] || '#4338ca',
+      };
+      const swatches = s.map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
       return `<label class="design-card${prefs.design === d.id ? ' is-selected' : ''}">
         <input type="radio" name="design" value="${escapeHtml(d.id)}" ${prefs.design === d.id ? 'checked' : ''}>
-        <span class="design-shot" aria-hidden="true">
-          <iframe src="/assets/designs/preview-${escapeHtml(d.id)}.html" loading="lazy" tabindex="-1" title="${escapeHtml(d.name)} preview"></iframe>
+        <span class="design-shot" aria-hidden="true"
+              style="--shot-bg:${escapeHtml(shot.bg)};--shot-surface:${escapeHtml(shot.surface)};--shot-line:${escapeHtml(shot.line)};--shot-ink:${escapeHtml(shot.ink)};--shot-accent:${escapeHtml(shot.accent)}">
+          <span class="shot-bar"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
+          <span class="shot-body">
+            <span class="shot-side"><span class="shot-line w80"></span><span class="shot-line w60"></span><span class="shot-line w70"></span></span>
+            <span class="shot-main">
+              <span class="shot-title"></span>
+              <span class="shot-line w90"></span>
+              <span class="shot-line w70"></span>
+              <span class="shot-btn"></span>
+            </span>
+          </span>
         </span>
         <span class="design-meta">
           <span class="design-name">${escapeHtml(d.name)}</span>
