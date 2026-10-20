@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
@@ -254,9 +255,16 @@ export function sendHtml(res, html, status = 200) {
   const nonce = crypto.randomBytes(18).toString('base64');
   let body = prepareHtml(html, res._csrfToken).replaceAll('{{nonce}}', nonce);
   body = Buffer.from(body, 'utf8');
+  // Compress the page itself. The Insights page is 170KB of HTML; over a
+  // phone's connection that is the difference between a page that appears
+  // and a page that waits.
+  const accepts = String(res.req?.headers?.['accept-encoding'] || '');
+  const wantsGzip = /\bgzip\b/.test(accepts) && body.length > 2048;
+  const payload = wantsGzip ? gzipSync(body) : body;
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
-    'content-length': body.length,
+    'content-length': payload.length,
+    ...(wantsGzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}),
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
@@ -264,7 +272,7 @@ export function sendHtml(res, html, status = 200) {
     'cross-origin-opener-policy': 'same-origin',
     'content-security-policy': contentSecurityPolicy(nonce),
   });
-  res.end(body);
+  res.end(payload);
 }
 
 export function sendJson(res, data, status = 200) {

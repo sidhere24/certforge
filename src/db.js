@@ -419,6 +419,18 @@ function migrate(database) {
   addColumnIfMissing(database, 'questions', 'difficulty', 'difficulty INTEGER NOT NULL DEFAULT 3');
   database.exec('CREATE INDEX IF NOT EXISTS idx_questions_difficulty ON questions(difficulty);');
 
+  // The indexes the read model was missing. Each of these is a query the
+  // pages run on every request: the cards of one exam, a learner's attempts
+  // in order, their completed lessons, the courses of one exam, and the
+  // expired sessions the sweeper has to clear.
+  database.exec('CREATE INDEX IF NOT EXISTS idx_flashcards_exam ON flashcards(exam_id);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user_created ON quiz_attempts(user_id, created_at);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_lesson_progress_user_completed ON lesson_progress(user_id, completed);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_courses_exam ON courses(exam_id);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_questions_lesson ON questions(lesson_id);');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_lessons_module ON lessons(module_id);');
+
   // Per-option reasoning: a JSON array aligned with "options", one reason per
   // option, so a learner can see why each wrong option is wrong and not just the
   // one line stored in "explanation". Empty for content authored without it.

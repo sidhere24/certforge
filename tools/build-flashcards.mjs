@@ -117,14 +117,44 @@ if (DRY) process.exit(0);
 
 const db = new DatabaseSync(path.join(ROOT, 'data', 'lms.db'));
 const existing = db.prepare('SELECT COUNT(*) n FROM flashcards').get().n;
-// The cards this tool owns are recognisable: their front starts with the two
-// shapes it writes. Everything else (the hand-written legacy cards) stays.
-const owned = db.prepare(`SELECT id FROM flashcards WHERE front LIKE 'What is %' OR front LIKE 'Why is this wrong: %'`).all().map((r) => r.id);
-for (const id of owned) db.prepare('DELETE FROM flashcards WHERE id = ?').run(id);
 
+// The cards are matched by their key (exam, category, front) and updated in
+// place. The old version deleted every card and re-inserted it, and because
+// flashcard_reviews cascades from the card, that wiped every learner's
+// spaced-repetition schedule each time the deck was rebuilt.
+const byKey = new Map();
+for (const c of db.prepare('SELECT id, exam_id, category, front, back FROM flashcards').all()) {
+  byKey.set(`${c.exam_id}|${c.category}|${c.front}`, c);
+}
+
+const upd = db.prepare('UPDATE flashcards SET back = ? WHERE id = ?');
 const ins = db.prepare('INSERT INTO flashcards(exam_id, category, front, back) VALUES(?, ?, ?, ?)');
-for (const c of cards) ins.run(c.exam_id, c.category, c.front, c.back);
+let added = 0;
+let updated = 0;
+for (const c of cards) {
+  const key = `${c.exam_id}|${c.category}|${c.front}`;
+  const found = byKey.get(key);
+  if (found) {
+    if (String(found.back) !== String(c.back)) { upd.run(c.back, found.id); updated += 1; }
+  } else {
+    ins.run(c.exam_id, c.category, c.front, c.back);
+    added += 1;
+  }
+}
+
+// Cards that are no longer in the deck go, but only when nobody has reviewed
+// them - a card with somebody's schedule on it stays.
+const liveKeys = new Set(cards.map((c) => `${c.exam_id}|${c.category}|${c.front}`));
+let removed = 0;
+for (const c of db.prepare('SELECT id, exam_id, category, front FROM flashcards').all()) {
+  if (liveKeys.has(`${c.exam_id}|${c.category}|${c.front}`)) continue;
+  const used = db.prepare('SELECT COUNT(*) n FROM flashcard_reviews WHERE flashcard_id = ?').get(c.id).n;
+  if (used) continue;
+  db.prepare('DELETE FROM flashcards WHERE id = ?').run(c.id);
+  removed += 1;
+}
 
 const after = db.prepare('SELECT COUNT(*) n FROM flashcards').get().n;
-console.log(`database: ${existing} cards before, ${owned.length} replaced, ${after} now (${cards.length} new)`);
+const reviews = db.prepare('SELECT COUNT(*) n FROM flashcard_reviews').get().n;
+console.log(`database: ${existing} cards before, ${after} now (${added} added, ${updated} reworded, ${removed} removed) | ${reviews} review(s) kept`);
 db.close();

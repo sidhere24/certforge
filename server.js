@@ -3,6 +3,7 @@
 
 import http from 'node:http';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import { closeDb, getDb, isSeeded, pruneExpired } from './src/db.js';
@@ -68,22 +69,28 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/assets/')) {
       const file = serveStatic(PUBLIC_DIR, url.pathname.slice('/assets'.length));
       if (!file) return notFound(req, res);
-      // Revalidate on every use: the page is rendered fresh by the server, and a
-      // browser holding an old app.js would otherwise show old behaviour (a
-      // search that only matches exact codes, a filter that empties the list).
+      // The asset URLs already carry a version stamp (?v=...), so the file
+      // behind a given URL never changes. That makes it safe to cache it for
+      // a year - and worth compressing: the stylesheet and the script are
+      // 128KB raw, which is 29KB over the wire with gzip.
       const etag = file.etag;
+      const compressible = /^(text\/|application\/(javascript|json)|image\/svg)/.test(file.type);
+      const accepts = String(req.headers['accept-encoding'] || '');
+      const wantsGzip = compressible && /\bgzip\b/.test(accepts);
+      const body = wantsGzip ? gzipSync(file.body) : file.body;
       if (req.headers['if-none-match'] === etag) {
-        res.writeHead(304, { etag, 'cache-control': 'public, max-age=0, must-revalidate' });
+        res.writeHead(304, { etag, 'cache-control': 'public, max-age=31536000, immutable' });
         return res.end();
       }
       res.writeHead(200, {
         'content-type': file.type,
-        'content-length': file.body.length,
-        'cache-control': 'public, max-age=0, must-revalidate',
+        'content-length': body.length,
+        ...(wantsGzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}),
+        'cache-control': 'public, max-age=31536000, immutable',
         etag,
         'x-content-type-options': 'nosniff',
       });
-      return res.end(file.body);
+      return res.end(body);
     }
 
     if (url.pathname === '/favicon.ico') {

@@ -101,7 +101,13 @@ export function currentUser(req) {
     run('DELETE FROM sessions WHERE id = ?', id);
     return (req._user = null);
   }
-  run('UPDATE users SET last_seen_at = datetime(\'now\') WHERE id = ?', row.id);
+  // Every page view used to write to the database, which turned each request
+  // into a write lock on a file the content tools are also writing. Once a
+  // minute is plenty for "last seen".
+  const lastSeen = row.last_seen_at ? Date.parse(`${String(row.last_seen_at).replace(' ', 'T')}Z`) : 0;
+  if (!lastSeen || Date.now() - lastSeen > 60000) {
+    run("UPDATE users SET last_seen_at = datetime('now') WHERE id = ?", row.id);
+  }
   return (req._user = {
     id: row.id, email: row.email, name: row.name, role: row.role, status: row.status,
     avatar_url: row.avatar_url, theme: row.theme, accent: row.accent, avatar_id: row.avatar_id,

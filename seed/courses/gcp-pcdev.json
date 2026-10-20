@@ -194,7 +194,7 @@
               "difficulty": 3,
               "explanation": "A zonal service is tied to one zone, so that zone's outage takes it down however many instances it runs. A regional managed instance group spreads instances across the zones of the region, which is what gives zonal failover.",
               "optionReasons": [
-                "Wrong: A global external load balancer cannot route to a backend that no longer exists.",
+                "Wrong: A global external load balancer cannot route traffic to a backend that no longer exists.",
                 "Wrong: More instances in the same zone are lost together when that whole zone becomes unavailable.",
                 "Wrong: Session affinity only pins clients to instances; it provides no protection when the entire zone is lost.",
                 "Correct: A regional managed instance group spreads instances across the zones of one region, surviving a zone failure."
@@ -770,7 +770,7 @@
                 "Wrong: A Cloud Armor policy filters requests at a load balancer edge and does not control traffic between pods.",
                 "Wrong: An IAM binding governs what an identity may call, and it does not stop one pod opening a connection to another.",
                 "Wrong: A Binary Authorization policy decides which images may run and has no bearing on traffic between running pods.",
-                "Correct: A NetworkPolicy in the reporting namespace blocks pod traffic to the payment pods."
+                "Correct: A NetworkPolicy in the reporting namespace blocks traffic between the reporting and payment pods."
               ],
               "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (GKE NetworkPolicy)"
             },
@@ -845,13 +845,1498 @@
               "optionReasons": [
                 "Wrong: A time condition narrows when the access works but leaves the full Editor permission set in place while it does.",
                 "Wrong: Moving the account to another project relocates the risk without reducing the permissions the identity holds.",
-                "Wrong: Creating a second Editor account doubles the standing access rather than reducing it.",
+                "Wrong: Creating a second Editor account doubles the standing access rather than reducing it at all.",
                 "Correct: Replacing Editor with a role that covers only the permissions the job uses is the least privilege fix."
               ],
               "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Identity and Access Management)"
             }
           ],
           "source_key": "d1s2"
+        },
+        {
+          "title": "1.3 Storing and accessing data",
+          "overview": "Choose the right store for the workload, understand consistency models, grant time-limited access with signed URLs, and use BigQuery for analytics.",
+          "content": "## In one line\nStorage decisions follow the shape of the data: objects to Cloud Storage, relational work to AlloyDB or Cloud SQL, global transactions to Spanner, wide-column or document work to Bigtable or Firestore, and analytics to BigQuery.\n\n## Everything you need to know, in order\n1. Choose the store from the volume of data and the performance it has to deliver, then design the schema around the access pattern rather than around the table.\n2. AlloyDB for PostgreSQL is PostgreSQL-compatible and adds a columnar engine for analytical and machine learning workloads, so one database can serve both transactional and analytical reads.\n3. Spanner is a globally distributed relational database. It offers strong-ACID transactions with TrueTime ordering, and a distributed clock called TrueTime guarantees transactions are strongly consistent even across regions. Data is split automatically for scalability and replicated with a synchronous, Paxos-based scheme.\n4. Bigtable is a wide-column NoSQL service. Each row is a collection of key-value entries whose key combines a column family and a column qualifier, and Bigtable also offers an HBase compatible API for existing HBase code.\n5. Firestore is a JSON document database for mobile, web and server development. It supports offline-sync capabilities and real-time listeners, so an offline-first application can keep working while the device has no signal.\n6. Cloud SQL runs MySQL, PostgreSQL and SQL Server. Its high availability configuration keeps a standby instance in another zone of the region.\n7. Consistency differs by store. Cloud Storage is strongly consistent for object metadata and listings, so a write is visible immediately. Spanner is strongly consistent everywhere. Bigtable replication is asynchronous, so a value written in one replica can take a short time to appear in another.\n8. A signed URL grants time-limited access to a Cloud Storage object without adding a member to the bucket's IAM policy. Anyone who holds the URL can use it until it expires or the signing key is rotated. The longest expiry for a V4 signed URL is 604800 seconds, which is 7 days.\n9. BigQuery is the analytics service. A partitioned table is divided into segments called partitions, and you partition by specifying a partition column. When a query filters on that column, BigQuery scans only the matching partitions and skips the rest, which is called pruning.\n10. Partitioning reduces the bytes a query reads and so controls cost; clustering sorts the data within each partition by one or more columns so that further filters are cheaper.\n11. BigQuery is also where machine learning happens for many teams: models can be created and evaluated with SQL against the same tables the application writes to.\n12. Cloud Storage has four storage classes: Standard for frequent access, Nearline for data read about once a month, Coldline for data read about once a year, and Archive for data read less often than that.\n13. Object versioning keeps superseded versions of an object so an accidental overwrite can be undone, at the cost of extra storage.\n14. Storage replication choices drive failover. A multi-region bucket spreads across regions, a dual-region bucket across two regions, and a regional bucket stays inside one region.\n\n## Exam relevance\nThis lesson covers Section 1.3 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Strong consistency** - The guarantee that once a write completes, every subsequent read returns that value. Cloud Storage provides it for object metadata and Spanner provides it across regions.\n2. **Column family** - A Bigtable grouping of columns within a row, identified together with a column qualifier to form the cell's key.\n3. **Partitioning** - The BigQuery technique of splitting a table by a column so that a filtered query only reads the matching partitions.\n4. **Signed URL** - A URL that carries a signature granting temporary access to a Cloud Storage object without changing the bucket's IAM policy.\n5. **TrueTime** - The globally synchronised clock that lets Spanner order transactions and keep them strongly consistent across regions.",
+          "doc_url": "https://cloud.google.com/storage/docs",
+          "doc_label": "Cloud Storage documentation",
+          "est_minutes": 32,
+          "tasks": [
+            "Create a partitioned BigQuery table, load a day of events, and compare the bytes scanned with and without the partition filter.",
+            "Generate a V4 signed URL for a Cloud Storage object with a short expiry and confirm it stops working afterwards.",
+            "Design a Firestore schema for an offline-first mobile app and show which queries the local cache supports."
+          ],
+          "interview": [
+            {
+              "q": "When would you choose Spanner over Cloud SQL for PostgreSQL?",
+              "a": "Choose Spanner when the workload is globally distributed and needs strong consistency across regions, with automatic horizontal scaling. Cloud SQL is the better fit for a single-region relational workload that wants the full PostgreSQL feature set."
+            },
+            {
+              "q": "Why use a signed URL rather than granting a user read access to a bucket?",
+              "a": "A signed URL grants access only to one object, only until it expires, and it leaves the bucket's IAM policy untouched, so no long-lived permission has to be granted and later revoked."
+            },
+            {
+              "q": "What does partition pruning save a team in BigQuery?",
+              "a": "Pruning means BigQuery reads only the partitions that match the filter on the partition column and skips the rest, which reduces the bytes scanned and therefore the cost of each query."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "BigQuery partitioned table details",
+              "whatToShow": "The BigQuery table details page showing the partition column and the bytes scanned for a filtered query.",
+              "source": "https://cloud.google.com/bigquery/docs/partitioned-tables"
+            },
+            {
+              "caption": "Cloud Storage bucket locations",
+              "whatToShow": "The bucket details page showing the location type and the storage class assigned to the bucket.",
+              "source": "https://cloud.google.com/storage/docs/locations"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team stores a 40 terabyte table of time series telemetry with high write throughput, and it already runs an HBase estate that they would rather not rewrite. Which service fits best?",
+              "options": [
+                "Bigtable, a wide-column service that also exposes an HBase compatible API for existing HBase code",
+                "Spanner, a globally distributed relational database that mirrors HBase tables through TrueTime ordering",
+                "Firestore, a JSON document database that reads HBase row keys through its offline sync mechanism",
+                "AlloyDB for PostgreSQL, whose columnar engine can import HBase row families as foreign tables"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Bigtable is a wide-column NoSQL service built for large tables with high write throughput, and it offers an HBase compatible API so existing HBase clients can talk to it. The other services model data very differently and do not read HBase tables directly.",
+              "optionReasons": [
+                "Correct: Bigtable is wide-column and exposes an HBase compatible API, so the existing HBase code can keep working.",
+                "Wrong: Spanner is a relational database that offers TrueTime ordering, and it does not mirror HBase tables.",
+                "Wrong: Firestore is a JSON document database whose offline sync has no relationship to reading HBase row keys.",
+                "Wrong: AlloyDB is PostgreSQL-compatible and its columnar engine is for analytics, not for importing HBase row families."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Bigtable)"
+            },
+            {
+              "prompt": "A payments service runs in three continents and must never show a stale balance to a customer, even during a regional failover. Which database property does the team need, and which service provides it?",
+              "options": [
+                "Eventual consistency across replicas, which Bigtable provides through its asynchronous replication scheme",
+                "Strong consistency across regions, which Spanner provides using its TrueTime ordering of transactions",
+                "Regional high availability with a standby, which Cloud SQL provides by keeping a replica in another zone",
+                "Columnar reads alongside transactional writes, which AlloyDB provides through its analytical engine"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Spanner offers strong-ACID transactions with TrueTime ordering, and its distributed clock keeps transactions strongly consistent even across regions. Bigtable replication is asynchronous, and the other two services are regional rather than global.",
+              "optionReasons": [
+                "Wrong: Asynchronous replication in Bigtable means a value written in one replica can lag in another.",
+                "Correct: TrueTime ordering is what lets Spanner keep transactions strongly consistent across regions during a failover.",
+                "Wrong: A Cloud SQL standby lives in another zone of one region, so it does not give consistency across continents.",
+                "Wrong: A columnar analytical engine changes how data is read, not how strongly a write is visible after a failover."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Spanner)"
+            },
+            {
+              "prompt": "A mobile field-service app must keep working when the device loses signal, write records locally while offline, and catch up automatically once the network returns. Which database supports that pattern directly?",
+              "options": [
+                "Cloud SQL for PostgreSQL, which buffers writes in the transaction log until the network reconnects",
+                "BigQuery, which buffers streamed rows in a partition until the ingestion job reaches them again",
+                "Firestore, which supports offline sync and real-time listeners for mobile, web and server applications",
+                "Spanner, which queues writes in TrueTime until the regional replicas have synchronised with them"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Firestore is a JSON document database whose offline-sync capabilities and real-time listeners are designed for offline-first applications on mobile and web. The other services have no local write buffer that a disconnected client can use.",
+              "optionReasons": [
+                "Wrong: A Cloud SQL instance has no local write buffer on the device and rejects connections when the network is down.",
+                "Wrong: BigQuery buffers ingested rows internally, it does not give a client device an offline write path.",
+                "Correct: Firestore supports offline sync and real-time listeners, so a disconnected device keeps working.",
+                "Wrong: Spanner serialises transactions with TrueTime, which has no local queue for a disconnected device."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Firestore)"
+            },
+            {
+              "prompt": "A team reads a catalogue repeatedly and has found that a newly written object occasionally cannot be seen by a listing request for a second or two. Which service guarantees that the object is visible immediately?",
+              "options": [
+                "Bigtable, whose replication is asynchronous and therefore lags between replicas of the same table",
+                "Firestore, whose offline sync keeps a local cache that can be a second behind the server copy",
+                "Cloud Storage with a dual-region location, which spans two regions and therefore syncs asynchronously",
+                "Cloud Storage, which is strongly consistent for object metadata and for listing the objects in a bucket"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Cloud Storage provides strong consistency, so a write to object metadata is visible to a subsequent read or listing straight away. Bigtable replication is asynchronous and Firestore keeps a local cache that can lag.",
+              "optionReasons": [
+                "Wrong: Bigtable replicates asynchronously, so a value written in one replica can take a moment to appear in another.",
+                "Wrong: A Firestore local cache is a client-side copy and is exactly what makes the local read lag the server.",
+                "Wrong: A dual-region bucket still gives strong consistency; the location choice does not change the consistency model.",
+                "Correct: Cloud Storage is strongly consistent for object metadata and listings, so the object appears at once."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage consistency)"
+            },
+            {
+              "prompt": "A partner portal must let a user download one invoice PDF for a week, and the finance team does not want to grant that user a permanent read role on the billing bucket. What should the backend issue instead?",
+              "options": [
+                "A V4 signed URL for that object, whose access ends at its expiry or when the signing key is rotated",
+                "An IAM binding on the bucket that grants the user objectViewer and is removed when the week ends",
+                "A service account key that the user downloads once and presents to the bucket on every later request",
+                "A bucket-level access policy that makes every object in the bucket public for the length of the week"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A signed URL grants time-limited access to a single object without changing the bucket's IAM policy, and anyone holding it can use it until it expires. The longest V4 signed URL expiry is 604800 seconds, which is 7 days.",
+              "optionReasons": [
+                "Correct: A V4 signed URL grants access to one object for a bounded time, with a maximum expiry of 7 days.",
+                "Wrong: An IAM binding grants standing access that has to be revoked later, which is what the team is trying to avoid.",
+                "Wrong: A downloaded service account key is a long-lived credential that stays valid until it is deleted or disabled.",
+                "Wrong: Making a bucket public exposes every object in it, not just the one invoice the user needs."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage signed URLs)"
+            },
+            {
+              "prompt": "A media team uploads nightly masters that are read about once a year for the archive review, and the finance rule allows the cheapest class that still supports retrieval. Which storage class fits?",
+              "options": [
+                "Standard, which is the default class and covers everything from frequent access to long term storage",
+                "Coldline, which is intended for data that is accessed about once a year and still retrieved online",
+                "Nearline, which is meant for data read about once a month and so keeps the objects online for faster reads",
+                "Archive, which is the lowest cost class and requires a restore before the objects can be read"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cloud Storage offers Standard, Nearline, Coldline and Archive. Coldline is the class for data read about once a year and is still retrieved online, which matches a yearly archive review that must stay immediately retrievable at low cost.",
+              "optionReasons": [
+                "Wrong: Standard is the default class priced for frequent access, so it is not the cheapest choice for yearly reads.",
+                "Correct: Coldline suits data accessed about once a year and keeps the objects retrievable online at a lower cost.",
+                "Wrong: Nearline is priced for data read roughly monthly and is aimed at a different access pattern than yearly reviews.",
+                "Wrong: Archive is cheaper still, but objects must be restored before they can be read, which the rule does not allow."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage storage classes)"
+            },
+            {
+              "prompt": "An analyst queries two years of clickstream events in BigQuery, and every query scans the whole table even though the dashboard only ever reads one week of rows. Which change to the table design fixes that?",
+              "options": [
+                "Cluster the table on the event date column, so that rows for a week are stored together in one block",
+                "Replace the table with a view that selects only the rows for the requested week at query time",
+                "Partition the table on the event date column, so a filtered query prunes the partitions it does not need",
+                "Materialize the weekly totals into a new table and let the application read that table instead"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A partitioned table is divided into segments called partitions, and you partition by specifying a partition column. When a query filters on that column, BigQuery scans only the matching partitions, which is called pruning.",
+              "optionReasons": [
+                "Wrong: Clustering sorts data within a partition for cheaper filters; it does not stop whole partitions being read.",
+                "Wrong: A view still reads the underlying table, so it does not reduce the bytes scanned by the query.",
+                "Correct: Partitioning on the event date lets BigQuery prune the partitions, so only the matching week is scanned.",
+                "Wrong: A separate summary table changes the data model rather than fixing the scan cost of the existing table."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (BigQuery partitioning)"
+            },
+            {
+              "prompt": "After partitioning a BigQuery table by date, queries still scan a lot of data because they also filter on customer identifier and country. Which further change to the table reduces the bytes read per query?",
+              "options": [
+                "Add a second partition column for customer identifier so each customer gets a separate partition",
+                "Increase the table's expiration time so that older partitions are still scanned for every query",
+                "Copy the filtered columns into a view so that BigQuery reads fewer bytes from the underlying table",
+                "Cluster the table on customer identifier and country so the filtered rows sit together in each partition"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Clustering sorts the data within each partition by one or more columns, so a filter on a clustered column can skip blocks and read fewer bytes. Partitioning segments a table by a column such as a date, not an identifier.",
+              "optionReasons": [
+                "Wrong: Partitioning is meant for a column such as a date that segments the table, not a high cardinality identifier.",
+                "Wrong: A longer expiration keeps more partitions around and does not reduce the bytes a single query reads.",
+                "Wrong: A view reads the same underlying blocks, so it does not lower the bytes scanned by the query.",
+                "Correct: Clustering on customer identifier and country sorts rows within each partition so the filters prune blocks."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (BigQuery clustering)"
+            },
+            {
+              "prompt": "A retailer wants to predict churn from the same event data its analysts already query in BigQuery, without moving that data into a separate training platform. What does BigQuery support for doing this directly?",
+              "options": [
+                "Building and evaluating machine learning models in SQL against the tables the application already writes to",
+                "Training deep learning models on GPU nodes that BigQuery schedules for each query that needs them",
+                "Serving models from a BigQuery endpoint that replaces the runtime service the application calls",
+                "Exporting the model as a container image that runs inside the BigQuery execution cluster"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "BigQuery supports creating and evaluating machine learning models directly in SQL against the tables the application writes to, so a team can model its own data in place. GPU training and endpoints belong to Vertex AI.",
+              "optionReasons": [
+                "Correct: BigQuery creates and evaluates models in SQL over the tables the application writes to.",
+                "Wrong: GPU training and managed notebooks are Vertex AI features that BigQuery does not schedule for you.",
+                "Wrong: A serving endpoint for a deployed model belongs to Vertex AI, not to the analytics engine itself.",
+                "Wrong: BigQuery evaluates models in the engine rather than packaging them as container images to run in the cluster."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (BigQuery for AI and ML)"
+            },
+            {
+              "prompt": "A backend must write 200 gigabytes of raw sensor files a day to object storage and later process them, and the team wants a schema-free store with an API that scales without managing servers. What should they use?",
+              "options": [
+                "Cloud SQL for MySQL, which stores the files in a BLOB column inside a managed relational instance",
+                "Cloud Storage, which stores objects in buckets and hands the files to other Google Cloud services for processing",
+                "Firestore, which stores each sensor file as a JSON document so that it can be queried field by field",
+                "Spanner, which stores the files as rows in a sharded relational table with TrueTime ordering"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cloud Storage is the object store for large unstructured files and hands them to processing services without any schema. A relational database would make the team model the files, and Firestore and Spanner expect records.",
+              "optionReasons": [
+                "Wrong: A BLOB column in Cloud SQL turns raw files into managed relational rows with a schema and a size limit.",
+                "Correct: Cloud Storage holds unstructured objects in buckets and integrates with the services that process them later.",
+                "Wrong: Firestore stores JSON documents and is built for querying fields, not for holding large opaque files.",
+                "Wrong: Spanner is a relational database with strongly consistent transactions and no place for raw file blobs."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage)"
+            },
+            {
+              "prompt": "A support engineer overwrote a report in a bucket, and the compliance rule needs the original recovered exactly as it was before the mistake. Which Cloud Storage capability can restore it?",
+              "options": [
+                "Bucket Lock, which prevents an object from being overwritten while a retention policy is in force",
+                "A lifecycle rule with a Delete action, which removes old versions of an object once the age condition applies",
+                "Object versioning, which keeps the superseded versions so a previous one can be copied back",
+                "A signed URL, which grants a read-only path to an object and therefore blocks any further writes"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Object versioning keeps the superseded copies of an object, so the previous version of the report can be copied back after an accidental overwrite. Bucket Lock governs retention, and a signed URL only controls read access.",
+              "optionReasons": [
+                "Wrong: Bucket Lock sets a retention period for objects, it does not keep the previous version of an overwritten object.",
+                "Wrong: A lifecycle rule with a Delete action removes versions, which is the opposite of what the compliance rule needs.",
+                "Correct: Versioning keeps superseded versions of an object, so the earlier report can be restored after an overwrite.",
+                "Wrong: A signed URL grants read access for a limited time and has no effect on whether an object can be overwritten."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage object versioning)"
+            },
+            {
+              "prompt": "A payments system on Cloud SQL must keep serving if one zone of its region fails, and the team wants the recovery point measured in seconds rather than minutes. Which configuration supports that?",
+              "options": [
+                "A read replica in a second region that the application promotes by hand during a regional outage",
+                "A single instance with automatic backups retained for thirty-five days and a scheduled restore drill",
+                "A cross region read replica that runs continuously and is promoted automatically when the primary stops",
+                "A high availability configuration with a standby instance in another zone of the same region"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Cloud SQL's high availability configuration keeps a standby instance in another zone of the region, so a zone failure is covered and the recovery point stays in seconds. A replica in another region is asynchronous and promoted by hand.",
+              "optionReasons": [
+                "Wrong: A second region replica replicates asynchronously and is promoted by hand, so the seconds target is missed.",
+                "Wrong: Backups and restore drills protect against data loss but leave the instance down for the length of the restore.",
+                "Wrong: Cloud SQL does not promote a cross region replica automatically the way a regional standby is failed over.",
+                "Correct: A high availability configuration keeps a standby in another zone, giving a small recovery point."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud SQL high availability)"
+            },
+            {
+              "prompt": "A developer stores application profile documents in Firestore and has to design the schema before writing any queries. What does the exam guide say about designing schemas for these stores?",
+              "options": [
+                "Design the schema for the data shape it holds, so unstructured document data suits Bigtable and Firestore",
+                "Design the schema for the normalised table layout, so unstructured document data also suits Cloud SQL",
+                "Design the schema for the reporting queries only, so the write model can stay unstructured and flexible",
+                "Design the schema for the cheapest storage class, so the access pattern is chosen to match the billing tier"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The guide asks you to design schemas for structured databases such as AlloyDB and Spanner and for unstructured ones such as Bigtable and Firestore. The schema should follow the shape of the data on each side.",
+              "optionReasons": [
+                "Correct: Schemas should suit the data, so AlloyDB and Spanner are structured while Bigtable and Firestore are not.",
+                "Wrong: Forcing unstructured documents into a normalised relational layout is the opposite of what the guide asks for.",
+                "Wrong: Designing only for reporting queries would leave the write model and read model misaligned with the data shape.",
+                "Wrong: Storage cost is not the design axis for a schema; the data shape and the access pattern are."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Schema design)"
+            },
+            {
+              "prompt": "A design review covers both online transactions and heavy reporting over the same PostgreSQL data, and the team wants one managed database rather than two. Which option supports that?",
+              "options": [
+                "Cloud SQL for PostgreSQL, which keeps a standby in another zone but reads every row from the primary",
+                "AlloyDB for PostgreSQL, which stays PostgreSQL-compatible and adds a columnar engine for analytical reads",
+                "Bigtable, which stores rows in column families and serves both transactional writes and ad hoc reporting",
+                "Spanner, which runs analytics inside the same strongly consistent instance without a separate engine"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "AlloyDB for PostgreSQL is PostgreSQL-compatible and adds a columnar engine, so one managed instance can serve transactional work and heavy analytical or machine learning reads. The other options split or change the data model.",
+              "optionReasons": [
+                "Wrong: A Cloud SQL standby provides failover rather than a separate analytical read path over the same data.",
+                "Correct: AlloyDB keeps PostgreSQL compatibility and adds a columnar engine so one database serves both workloads.",
+                "Wrong: Bigtable is a wide-column store and would mean moving the PostgreSQL application onto a different data model.",
+                "Wrong: Spanner is strongly consistent and global but is not a PostgreSQL-compatible database with a columnar engine."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (AlloyDB for PostgreSQL)"
+            },
+            {
+              "prompt": "A global payments company must keep writes available across three continents with no manual failover step, and each transaction must be serialisable across the whole footprint. What does Spanner provide?",
+              "options": [
+                "Asynchronous replication between regional clusters with an elected primary that a team promotes",
+                "Read replicas in each continent fed from a single writable primary in the home region",
+                "Automatic data splitting and synchronous replication with a Paxos based scheme for availability",
+                "A columnar read model in each region that is eventually consistent with the primary transactions"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Spanner splits data automatically for scalability and replicates it with a synchronous, Paxos-based scheme, so a regional outage is handled without a manual promotion. Asynchronous replication and read models give weaker guarantees.",
+              "optionReasons": [
+                "Wrong: Asynchronous replication with a promoted primary leaves a window where transaction order is not guaranteed.",
+                "Wrong: Read replicas in each continent are fed asynchronously from one writable primary and are not serialisable.",
+                "Correct: Spanner splits data automatically and replicates it synchronously with a Paxos based scheme for availability.",
+                "Wrong: An eventually consistent columnar read model is fine for analytics but not for serialisable global transactions."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Spanner)"
+            },
+            {
+              "prompt": "A team must decide where to place a bucket that serves users in Europe, Asia and North America, and it wants the lowest chance that a regional outage affects them. Which location fits?",
+              "options": [
+                "A regional location, which keeps the data in one region and spreads it across the zones of that region",
+                "A dual-region location, which places the data in two specific named regions and nothing else",
+                "A zonal location, which keeps the data in a single zone so that reads stay close to the compute",
+                "A multi-region location, which spreads the data across several regions inside one multi-region location"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A multi-region location spreads data across several regions within one location, so a single regional outage does not take the bucket down. A dual-region covers two named regions, a regional location stays inside one region, and a zonal one inside a zone.",
+              "optionReasons": [
+                "Wrong: A regional location spreads across the zones of one region and remains exposed to a regional outage.",
+                "Wrong: A dual-region location covers two named regions rather than the several regions a multi-region location uses.",
+                "Wrong: A zonal location keeps the data in one zone and offers the least protection against any failure.",
+                "Correct: A multi-region location spreads the data over several regions, so one regional outage does not affect it."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage locations)"
+            },
+            {
+              "prompt": "A company wants its developers to keep reading a product catalogue that changes a few times a day, and it wants the cache tier to be a managed service with no failover engineering of its own. What fits?",
+              "options": [
+                "Memorystore for Valkey, a fully managed cache service the application connects to over the network",
+                "A Cloud Storage bucket with a Nearline storage class, which stores objects at a lower cost per gigabyte",
+                "A BigQuery materialized view, which keeps a precomputed copy of the catalogue for cheaper queries",
+                "A read replica of the Cloud SQL catalogue, which serves reads while the primary instance stays writable"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Memorystore for Valkey is a managed in-memory cache the application reaches over the network, so the team gets a cache tier without running it. A storage class, a materialized view and a read replica are not managed caches.",
+              "optionReasons": [
+                "Correct: Memorystore for Valkey is a managed cache service the application connects to directly over the network.",
+                "Wrong: A storage class changes what you pay to store objects and does not cache reads in memory.",
+                "Wrong: A materialized view precomputes query results in BigQuery rather than caching catalogue lookups for an app.",
+                "Wrong: A read replica adds another database instance to maintain rather than giving the team a managed cache."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Memorystore)"
+            },
+            {
+              "prompt": "An application reads a customer's profile and their last ten orders, and it must never show an order that belongs to a different customer. How should the data be modelled to guarantee that?",
+              "options": [
+                "Denormalise every order into the customer document so that the profile read returns the full history",
+                "Put the orders in a collection and query them with a filter on the customer identifier alongside the profile",
+                "Store the orders in a separate bucket and join them to the customer with a BigQuery query at read time",
+                "Write the orders to a Cloud Storage object per customer and read the object whenever the profile loads"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "In a document store the usual design is a collection of order documents filtered by customer identifier, so a query cannot return another customer's rows. Denormalising every order into one document makes that document grow without bound.",
+              "optionReasons": [
+                "Wrong: Denormalising all orders into the customer document makes it grow unbounded and slows every profile read.",
+                "Correct: Filtering the orders collection on the customer identifier keeps each customer's orders separate and queryable.",
+                "Wrong: A BigQuery join is an analytics operation and is not the path an online request reads a customer's orders.",
+                "Wrong: One object per customer in Cloud Storage discards the query capability the application needs for the order list."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Firestore schema design)"
+            },
+            {
+              "prompt": "A service must write telemetry to Cloud Storage, index it for querying, and then train a model on it, and the team wants each stage to hand the data on rather than re-export it by hand. Which set of services does that?",
+              "options": [
+                "Bigtable for the raw files, Cloud Storage for the index, and Memorystore for building the model",
+                "Cloud SQL for the raw files, Firestore for the index, and Vertex AI for the model on the same tables",
+                "Cloud Storage for the raw files, BigQuery for the indexed analytics and model building, and Spanner for serving",
+                "Firestore for the raw files, AlloyDB for the index, and BigQuery for the model on the same rows"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The guide pairs Cloud Storage for writing data with BigQuery for analytics and machine learning workloads, and treats those separately from serving stores such as Spanner. Each stage hands the data on rather than a manual export.",
+              "optionReasons": [
+                "Wrong: Bigtable, Cloud Storage and Memorystore together do not give the indexed analytics and model building.",
+                "Wrong: Vertex AI is a separate machine learning platform and Cloud SQL is not the analytics index for this pattern.",
+                "Correct: Cloud Storage holds the raw telemetry, BigQuery indexes it for analytics and model building.",
+                "Wrong: Firestore and AlloyDB are serving stores, and neither is the analytics engine for model building here."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Storage and analytics)"
+            },
+            {
+              "prompt": "A reviewer notes that a BigQuery query over a partitioned table costs far more than expected and reads every partition even though the dashboard filters on one month. What should the reviewer check first?",
+              "options": [
+                "Whether the table has a clustering definition, because clustering alone reduces the bytes a query reads",
+                "Whether the dataset is in a different location, because a cross-region dataset is billed at a higher rate",
+                "Whether the expiration time is set, because old partitions are charged even when a query skips them",
+                "Whether the query filters on the partition column, because without that filter BigQuery cannot prune partitions"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Partition pruning only happens when the query filters on the partition column, so a dashboard filtering on a month held in another column reads every partition. Clustering sorts inside partitions and cannot remove them.",
+              "optionReasons": [
+                "Wrong: Clustering sorts rows inside a partition and cannot reduce the number of partitions a query has to read.",
+                "Wrong: A cross-region dataset changes where the query runs, not whether partitions are pruned from the scan.",
+                "Wrong: Expiration controls how long partitions are kept, not whether a given query has to read them.",
+                "Correct: Without a filter on the partition column BigQuery cannot prune, so it scans every partition in the table."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (BigQuery partitioning)"
+            },
+            {
+              "prompt": "A team must let a partner's backend read one specific export each night for a month, and it must not create or manage Google Cloud user accounts for the partner. What is the cleanest mechanism?",
+              "options": [
+                "A signed URL for that object, handed to the partner each night and set to expire once the night is over",
+                "A service account key file that the partner stores and uses to read the bucket with full object access",
+                "A bucket-level IAM binding that grants the partner's own Google account the objectViewer role",
+                "A second service account that the partner impersonates with a shared key file that never expires"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A signed URL gives the partner time-limited access to one object with no Google account created for them, and can be regenerated each night. A key file, an IAM binding and impersonation all create standing access.",
+              "optionReasons": [
+                "Correct: A signed URL gives time-limited access to a single object with no Google account created for the partner.",
+                "Wrong: A service account key file is a long-lived credential that the partner would have to store and rotate.",
+                "Wrong: An IAM binding for a partner account requires a Google identity and grants standing access to the bucket.",
+                "Wrong: Impersonation with a shared key file gives the partner the account's permissions for as long as the key exists."
+              ],
+              "source": "Google Cloud: Designing highly scalable, secure, and reliable cloud-native applications (Cloud Storage signed URLs)"
+            }
+          ],
+          "source_key": "d1s3"
+        }
+      ]
+    },
+    {
+      "title": "Domain 2: Building and testing applications (~23%)",
+      "summary": "",
+      "lessons": [
+        {
+          "title": "2.1 Setting up your development environment",
+          "overview": "Emulate Google Cloud services locally, work in Cloud Shell and Cloud Workstations, and wire Cloud Code and Gemini Cloud Assist into your IDE.",
+          "content": "## In one line\nA good development environment gives you the real Google Cloud tooling without the real Google Cloud billing: local emulators for services, a ready-to-use shell or workstation, and an editor that already knows how to deploy.\n\n## Everything you need to know, in order\n1. The Google Cloud CLI can emulate Google Cloud services on your own machine, so you can develop and run local unit tests without calling the live services. The gcloud emulators group covers the Firestore and Spanner emulators, and the gcloud beta emulators group covers the Datastore, Pub/Sub and Bigtable emulators.\n2. You start an emulator with the start subcommand, for example gcloud emulators firestore start, and point your application at the address the emulator prints. Client libraries look for the emulator through an environment variable such as FIRESTORE_EMULATOR_HOST.\n3. The Datastore emulator also has an env-init subcommand, which writes the environment variables your application needs to talk to it.\n4. Cloud Shell is a web-based command line on a managed virtual machine with the Google Cloud CLI and the common tools already installed and already authenticated. It has a built-in code editor and a web preview for running an application on a public address.\n5. The Cloud Shell home directory is persistent, so files you create there survive between sessions, and there is a weekly usage quota for the machine and a limit on how long a single session can run.\n6. Cloud Workstations is a managed development environment: a virtual machine you configure with your own hardware, prebuilt base image and IDE, including VS Code, JetBrains IDEs and the Cloud Shell Editor.\n7. Cloud Code is the set of extensions that bring Google Cloud into your IDE. It is available for Visual Studio Code, for JetBrains IDEs and inside the Cloud Shell Editor, and it can deploy to Cloud Run, run and debug a service locally, and scaffold a Cloud Run service or a function.\n8. Gemini Cloud Assist is the generative AI assistance built into the Google Cloud tooling. It offers code completion in the editor, a chat that answers questions about your project, and command generation so you do not have to remember every gcloud flag.\n9. Context engineering is the practice of giving the assistant the right context about your repository and your project so that its suggestions match your code rather than generic samples.\n10. Model Context Protocol servers let an assistant reach other tools and data sources, and Google Cloud publishes remote MCP servers for products such as Cloud Run so an agent can act on a live project.\n11. The Google Cloud CLI manages your configuration, so gcloud config set project selects the project that later commands act on and gcloud init walks through the first-time setup.\n12. The CLI is built from components, so gcloud components install adds a group of commands, and gcloud beta exposes commands that are still in preview.\n13. For local development against real services, Application Default Credentials are what the client libraries pick up, and you create them on your own machine with gcloud auth application-default login.\n\n## Exam relevance\nThis lesson covers Section 2.1 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Emulator** - A local implementation of a Google Cloud service that the gcloud emulators commands start, so code can be developed and unit tested without the live service.\n2. **Cloud Shell** - A managed virtual machine with the Google Cloud CLI, the common tools and an authenticated session, reached through a browser.\n3. **Cloud Workstations** - A configurable managed development environment with your choice of IDE, base image and hardware.\n4. **Cloud Code** - The IDE extensions for Visual Studio Code, JetBrains and the Cloud Shell Editor that add Google Cloud specific development features.\n5. **Gemini Cloud Assist** - The generative AI assistance inside Google Cloud tooling, providing code completion, chat and command generation.",
+          "doc_url": "https://cloud.google.com/code/docs",
+          "doc_label": "Cloud Code documentation",
+          "est_minutes": 26,
+          "tasks": [
+            "Start the Firestore emulator locally, point a unit test at it through FIRESTORE_EMULATOR_HOST, and confirm the test passes without a network call.",
+            "Open Cloud Shell, list the tools that are already installed, and confirm that gcloud reports an authenticated account without you signing in.",
+            "Install the Cloud Code extension in your IDE and deploy a sample service to Cloud Run from the editor."
+          ],
+          "interview": [
+            {
+              "q": "Why run an emulator instead of a test project in Google Cloud?",
+              "a": "An emulator keeps unit tests local, fast and free, and it removes the flakiness of shared test data. You still need a real project for end-to-end tests, because an emulator does not reproduce every managed service behaviour."
+            },
+            {
+              "q": "What does the Cloud Shell give you that a plain terminal does not?",
+              "a": "A managed virtual machine with the Google Cloud CLI, the common tools and an authenticated session already in place, plus a built-in code editor and a web preview for serving an application on a public address."
+            },
+            {
+              "q": "When would you choose Cloud Workstations over Cloud Shell?",
+              "a": "Choose Cloud Workstations when you need a specific IDE, a large disk, custom preinstalled tools or a machine that persists between days. Cloud Shell is the lighter option for quick commands and short sessions."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Cloud Shell with the code editor",
+              "whatToShow": "The Cloud Shell terminal and code editor side by side, with the tools menu showing the preinstalled commands.",
+              "source": "https://cloud.google.com/code/shell/docs/overview"
+            },
+            {
+              "caption": "Cloud Code in an IDE",
+              "whatToShow": "The Cloud Code extension panel in an IDE showing the deploy to Cloud Run action and the Gemini chat.",
+              "source": "https://cloud.google.com/code/docs"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team's unit tests write to Firestore and must run on a developer laptop without touching a real project. Which command starts a local Firestore emulator for the tests to point at?",
+              "options": [
+                "gcloud emulators firestore start, which runs the Firestore emulator on the local machine",
+                "gcloud emulators datastore start, which runs the Datastore emulator for Firestore style documents",
+                "gcloud beta emulators pubsub start, which runs the messaging emulator that fronts Firestore",
+                "gcloud config set project, which points the client library at a local Firestore instance"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The gcloud emulators group covers the Firestore and Spanner emulators, and the Firestore one starts with the start subcommand. The application is pointed at it through an environment variable such as FIRESTORE_EMULATOR_HOST.",
+              "optionReasons": [
+                "Correct: gcloud emulators firestore start runs the local Firestore emulator that the test client library connects to.",
+                "Wrong: The Datastore emulator serves Datastore mode semantics, so it is not the Firestore emulator the tests need.",
+                "Wrong: The Pub/Sub emulator is for messaging and has nothing to do with the Firestore document store.",
+                "Wrong: gcloud config set project chooses which project commands act on and does not start a local service."
+              ],
+              "source": "Google Cloud: Building and testing applications (gcloud emulators)"
+            },
+            {
+              "prompt": "A developer needs the environment variables that point an application at a local emulator and does not want to read them out of the console. Which gcloud capability writes them for the developer?",
+              "options": [
+                "The gcloud config set command, which stores the emulator address in the active configuration",
+                "The env-init subcommand of the Datastore emulator, which writes the emulator connection variables",
+                "The gcloud components install command, which adds the emulator variables to the shell profile",
+                "The gcloud beta flag, which prints the emulator connection variables and then exits"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The Datastore emulator has an env-init subcommand that writes the environment variables an application needs to reach it, which saves reading them off the console. Config selects a project and components install adds CLI commands.",
+              "optionReasons": [
+                "Wrong: gcloud config set stores configuration such as the active project and holds no emulator connection variables.",
+                "Correct: The env-init subcommand writes the emulator connection environment variables for the developer to use.",
+                "Wrong: gcloud components install adds groups of CLI commands and does not write emulator variables into the shell.",
+                "Wrong: The gcloud beta flag marks a command group as preview and does not print environment variables."
+              ],
+              "source": "Google Cloud: Building and testing applications (gcloud emulators)"
+            },
+            {
+              "prompt": "An engineer opens Cloud Shell for the first time and finds the Google Cloud CLI already authenticated to their account, with git, python and jq installed. What does that tell you about the environment?",
+              "options": [
+                "Cloud Shell mounts the developer's laptop filesystem and inherits the tools installed on it",
+                "Cloud Shell runs a container built from the developer's own Dockerfile on a per-user cluster",
+                "Cloud Shell is a managed virtual machine that ships with the common tools and a signed-in session",
+                "Cloud Shell downloads a fresh toolchain each session and signs in with a temporary service account"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Cloud Shell is a managed virtual machine with the Google Cloud CLI and the common tools preinstalled and an authenticated session ready to use, so nothing has to be installed first. It also has a code editor and a web preview.",
+              "optionReasons": [
+                "Wrong: Cloud Shell runs on Google Cloud infrastructure and does not mount or inherit the tooling on a developer laptop.",
+                "Wrong: Cloud Shell uses Google's own managed images rather than a container built from the developer's Dockerfile.",
+                "Correct: Cloud Shell is a managed virtual machine with the common tools preinstalled and a signed-in session.",
+                "Wrong: The session is authenticated as the signed-in user and is not a temporary service account per session."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Shell)"
+            },
+            {
+              "prompt": "A team wants a development machine where the home directory survives between days, with a generous disk, a chosen IDE and tools the team installs themselves. Which product fits that requirement?",
+              "options": [
+                "Cloud Shell, which persists its home directory between sessions and is ideal for a full time editor",
+                "The Firestore emulator, which stores your project files in a local directory between test runs",
+                "Cloud Code in Visual Studio Code, which saves the project configuration on the developer's own machine",
+                "Cloud Workstations, which gives a configurable managed IDE with the hardware and base image you choose"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Cloud Workstations is a managed development environment where you choose the hardware, the prebuilt base image and the IDE, and the machine persists between work sessions. Cloud Shell is the lighter browser-based option.",
+              "optionReasons": [
+                "Wrong: Cloud Shell is a browser-based shell for quick work rather than a configurable full time development machine.",
+                "Wrong: The emulator provides a local Firestore service and stores nothing about the developer's project files.",
+                "Wrong: Cloud Code is an extension that adds Google Cloud features to an editor, not a hosted development machine.",
+                "Correct: Cloud Workstations gives a configurable, persistent managed IDE with the hardware and base image you select."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Workstations)"
+            },
+            {
+              "prompt": "A team wants the same Google Cloud deployment workflow in Visual Studio Code, in a JetBrains IDE and in the browser editor, without maintaining three different scripts. What provides that?",
+              "options": [
+                "Cloud Code, which publishes extensions for Visual Studio Code, JetBrains IDEs and the Cloud Shell Editor",
+                "The Google Cloud CLI, which detects the running IDE and rewrites gcloud commands for it",
+                "Gemini Cloud Assist, which runs as a hosted agent inside each of those three development environments",
+                "Cloud Workstations, which publishes the same desktop image for each of the three supported IDEs"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Cloud Code is the extension set that brings Google Cloud into the IDE, published for Visual Studio Code, for JetBrains IDEs and inside the Cloud Shell Editor. The CLI behaves the same everywhere, and Gemini Cloud Assist is the assistant.",
+              "optionReasons": [
+                "Correct: Cloud Code ships extensions for Visual Studio Code, JetBrains IDEs and the Cloud Shell Editor alike.",
+                "Wrong: The Google Cloud CLI behaves the same in every environment and does not detect or adapt to the running IDE.",
+                "Wrong: Gemini Cloud Assist provides generative assistance, not the deployment and debugging features of Cloud Code.",
+                "Wrong: Cloud Workstations provides a hosted machine and does not publish extensions for the three editors."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Code)"
+            },
+            {
+              "prompt": "A developer wants Gemini to suggest a completion that matches the code already in the repository rather than a generic sample. What does the guide call the practice of supplying that context?",
+              "options": [
+                "Prompt templating, where the same fixed question is sent to the assistant for every request",
+                "Context engineering, where the assistant is given the repository and project context it needs",
+                "Emulation, where the local emulator replays the repository data for the assistant to read",
+                "Provenance, where the build attaches the source locations to the model response it produces"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The guide describes context engineering as giving the assistant the context it needs, alongside AI coding assistants and automated debugging agents, so its suggestions fit the codebase. Emulation and provenance are separate concepts.",
+              "optionReasons": [
+                "Wrong: Prompt templating repeats a fixed question and gives the assistant no project context to work from.",
+                "Correct: Context engineering gives the assistant the repository and project context so its output fits the code.",
+                "Wrong: Emulation runs a local copy of a Google Cloud service for testing and has nothing to do with assistant context.",
+                "Wrong: Provenance records verifiable data about a build, such as digests and source locations, not assistant context."
+              ],
+              "source": "Google Cloud: Building and testing applications (Gemini Cloud Assist)"
+            },
+            {
+              "prompt": "A developer wants an assistant to be able to act on a live Cloud Run project, for example to list services and read their configuration. Which mechanism gives the assistant that reach?",
+              "options": [
+                "A Firestore emulator started locally, which returns a saved copy of the service configuration",
+                "An Artifact Registry cleanup policy, which lists the images that a deployment has left behind",
+                "A remote Model Context Protocol server that exposes Google Cloud operations to the assistant",
+                "A build provenance attestation, which records the services that were deployed by a build"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Model Context Protocol servers let an assistant reach other tools and data sources, and Google Cloud publishes a remote MCP server for Cloud Run. An emulator, a cleanup policy and a provenance attestation grant no live access.",
+              "optionReasons": [
+                "Wrong: The Firestore emulator serves a local document store and exposes no live Cloud Run configuration to an assistant.",
+                "Wrong: An Artifact Registry cleanup policy removes old image versions and offers no interface for an assistant to read.",
+                "Correct: A remote MCP server exposes Google Cloud operations such as listing Cloud Run services to the assistant.",
+                "Wrong: A provenance attestation records verifiable data about a build rather than granting operational access."
+              ],
+              "source": "Google Cloud: Building and testing applications (MCP servers)"
+            },
+            {
+              "prompt": "A CI script runs a series of gcloud commands and the first one acts on the wrong project because a previous developer left a stale default behind. Which command makes the project explicit?",
+              "options": [
+                "gcloud init, which reconfigures the CLI and prompts for a new default project every time it runs",
+                "gcloud components install, which adds the project management group of commands to the CLI",
+                "gcloud auth application-default login, which writes the chosen project into the default credential",
+                "gcloud config set project, which sets the project that later commands act on in the active configuration"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "The CLI keeps active configuration, and gcloud config set project changes the project that subsequent commands act on, which removes the ambiguity of a stale default. Signing in again or installing components does not change which project the CLI targets.",
+              "optionReasons": [
+                "Wrong: gcloud init is a first-time setup walkthrough, not a way to change the project for a script.",
+                "Wrong: gcloud components install adds groups of CLI commands and leaves the active project untouched.",
+                "Wrong: gcloud auth application-default login creates credentials and does not select the active project.",
+                "Correct: gcloud config set project sets the active project so the following commands act on the intended one."
+              ],
+              "source": "Google Cloud: Building and testing applications (Google Cloud CLI)"
+            },
+            {
+              "prompt": "A developer needs a command that the CLI only exposes as a preview feature, and the team also wants an extra group of CLI commands that are not installed by default. What should they do?",
+              "options": [
+                "Run the command under gcloud beta, and use gcloud components install for the extra command group",
+                "Run the command under gcloud preview, and install the group with gcloud plugins install",
+                "Run the command under gcloud components, and install the group with gcloud beta install",
+                "Run the command under gcloud sdk install, and use gcloud beta list to add the extra group"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The Google Cloud CLI exposes preview commands through the beta command group, and the CLI is assembled from components that gcloud components install adds. The other combinations name groups and subcommands that the CLI does not provide.",
+              "optionReasons": [
+                "Correct: gcloud beta exposes preview commands, and gcloud components install adds a group of CLI commands.",
+                "Wrong: There is no gcloud preview group and no gcloud plugins install command for adding CLI command groups.",
+                "Wrong: gcloud components is the group name for managing components, not a way to run a preview command.",
+                "Wrong: gcloud sdk install is not a command for adding CLI components, and gcloud beta list only lists preview commands."
+              ],
+              "source": "Google Cloud: Building and testing applications (Google Cloud CLI)"
+            },
+            {
+              "prompt": "An engineer wants the browser to show a running local web application on a public address, so that a colleague can try it from home without a VPN. Which Cloud Shell feature provides that?",
+              "options": [
+                "The persistent home directory, which keeps the application source available between sessions",
+                "The web preview, which forwards a port on the Cloud Shell machine to a public address",
+                "The preinstalled tools list, which includes a proxy that publishes the application automatically",
+                "The code editor, which starts a tunnel to the application when the file is saved"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cloud Shell includes a web preview that forwards a port on the managed machine to a public address, so a colleague can open the running application. The home directory, the tool list and the code editor do not publish an application on a public address.",
+              "optionReasons": [
+                "Wrong: The persistent home directory stores files between sessions and publishes nothing to the internet.",
+                "Correct: The web preview forwards a port on the Cloud Shell machine to a public address for the running application.",
+                "Wrong: The preinstalled tools are command line programs and none of them publishes the application for you.",
+                "Wrong: The code editor is a browser based IDE and does not open a tunnel to a running local port."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Shell)"
+            },
+            {
+              "prompt": "A developer works in Cloud Shell every day and needs the source files they create to still be there tomorrow morning. Which statement about the Cloud Shell home directory and the machine itself is correct?",
+              "options": [
+                "The home directory is wiped whenever the session ends, so every change has to be committed to a repository",
+                "The home directory persists and the machine also has no weekly quota and no limit on session length",
+                "The home directory is persistent between sessions, though the machine itself has a weekly quota and a session time limit",
+                "The home directory is backed up to Cloud Storage nightly and is restored when a new machine is created"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The Cloud Shell home directory is persistent, so files survive between sessions, but the managed machine is metered with a weekly usage quota and a limit on how long one session can run. That combination is why long lived work belongs in Cloud Workstations.",
+              "optionReasons": [
+                "Wrong: The home directory is not wiped at the end of a session, which is why teams use Cloud Shell day to day.",
+                "Wrong: The machine does have a weekly usage quota and a limit on how long a single session may run.",
+                "Correct: The home directory persists between sessions while the machine has a quota and a session limit.",
+                "Wrong: Cloud Shell does not back the home directory up to Cloud Storage nightly or restore it onto a new machine."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Shell)"
+            },
+            {
+              "prompt": "A local integration test publishes messages to a real topic, and the developer does not want the test to create billable resources. Which tool gives the test a local messaging service?",
+              "options": [
+                "The Firestore emulator, which queues publish calls and replays them once a real project is available",
+                "The Cloud Build service account, which runs the test inside the project without creating new resources",
+                "The Cloud Scheduler, which holds the publish request until the billing account has been approved",
+                "The Pub/Sub emulator, which is started with the beta emulators group and serves topics locally"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The gcloud beta emulators group provides a local Pub/Sub emulator, so a test can publish and subscribe on a developer machine without touching a billable topic. The Firestore emulator serves documents, not messages.",
+              "optionReasons": [
+                "Wrong: The Firestore emulator serves a document store and does not handle publish and subscribe calls.",
+                "Wrong: A build service account is an identity that runs builds against real resources, not a local messaging service.",
+                "Wrong: Cloud Scheduler invokes targets on a schedule against real resources and has no local test double.",
+                "Correct: The Pub/Sub emulator serves topics and subscriptions locally so the test creates no billable resources."
+              ],
+              "source": "Google Cloud: Building and testing applications (gcloud emulators)"
+            },
+            {
+              "prompt": "A team wants a developer to run a service locally with the same debugging experience as production, including breakpoints and a local copy of the configuration. Which Cloud Code feature covers this?",
+              "options": [
+                "The local run and debug support, which launches the service on the developer machine against chosen settings",
+                "The deploy to Cloud Run action, which pushes the service to a managed environment and streams the logs",
+                "The service scaffolding templates, which generate the application source from a chosen framework",
+                "The Cloud Code for Cloud Functions extension, which packages a function for a managed runtime"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Cloud Code can run and debug a service on the developer's own machine, so the code is exercised locally with breakpoints and the configuration you choose. Deploying to Cloud Run or scaffolding a project produce environments, not a local session.",
+              "optionReasons": [
+                "Correct: Cloud Code runs and debugs the service locally, with breakpoints and the configuration you select.",
+                "Wrong: The deploy action ships the service to a managed Cloud Run environment and streams its logs instead.",
+                "Wrong: The scaffolding templates generate new source files and do not provide a local debugging session.",
+                "Wrong: The Cloud Functions extension packages a function for a managed runtime rather than debugging code locally."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Code)"
+            },
+            {
+              "prompt": "A developer is tired of looking up the exact gcloud flag for a deployment command and would rather describe the action in words and let the tool write it. Which Gemini Cloud Assist feature helps?",
+              "options": [
+                "Code completion, which finishes the identifier you are typing in the editor's source file",
+                "Command generation, which produces the Google Cloud CLI command that matches the described action",
+                "Repository grounding, which attaches the source locations of a build to the assistant's answer",
+                "Policy evaluation, which checks a command against the organisation's resource policy before it runs"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Gemini Cloud Assist provides command generation so you can describe an action in words and get the matching Google Cloud CLI command, alongside code completion in the editor. Grounding and policy evaluation are other concerns.",
+              "optionReasons": [
+                "Wrong: Code completion finishes identifiers inside a source file rather than producing a command line.",
+                "Correct: Command generation writes the Google Cloud CLI command for the action you describe, flags included.",
+                "Wrong: Grounding supplies the assistant with source context and does not generate command line syntax.",
+                "Wrong: Policy evaluation checks whether a request is allowed and does not write the command that performs the task."
+              ],
+              "source": "Google Cloud: Building and testing applications (Gemini Cloud Assist)"
+            },
+            {
+              "prompt": "A team has moved from a monolith to thirty services and now wants to run a few of them together on one machine during development, without writing a container for each. What should they use?",
+              "options": [
+                "Cloud Run functions, which run a function or a service image and scale to zero between requests",
+                "A Workflows definition, which sequences the calls between the services in a fixed order",
+                "A Compose file, which describes several local containers and services and starts them together",
+                "A Pub/Sub subscription with a push endpoint, which calls each service in turn as messages arrive"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A Compose file describes several containers and services and starts them together, which suits running a few local services during development without an orchestration platform. Workflows sequences calls between deployed services.",
+              "optionReasons": [
+                "Wrong: Cloud Run runs one service or function in a managed environment and does not start a group of local containers.",
+                "Wrong: A Workflows definition sequences calls across deployed Google Cloud services, not local containers on a laptop.",
+                "Correct: A Compose file describes several local containers and services and brings them up together for development.",
+                "Wrong: A push subscription delivers messages to an endpoint and is not a way to run several services together locally."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Run functions)"
+            },
+            {
+              "prompt": "A new engineer joins a team that works entirely in Cloud Shell and needs the same gcloud behaviour as the rest of the team, including a signed-in account and the team's project selected. What is the quickest way to get that?",
+              "options": [
+                "Install the Cloud SDK on a laptop, then run gcloud init and gcloud auth to sign in to the same account",
+                "Start a Cloud Workstation from a prebuilt base image, which comes with the CLI already signed in",
+                "Launch the Cloud Shell Editor from the Google Cloud console, which provides a full terminal and the CLI",
+                "Open Cloud Shell in the browser, where the CLI and the common tools are already installed and authenticated"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Cloud Shell is the fastest route because the CLI, the common tools and an authenticated session are already in place in the browser. Installing the SDK locally reaches the same state with more setup.",
+              "optionReasons": [
+                "Wrong: Installing the SDK and running gcloud init and gcloud auth reaches the same state but takes more setup time.",
+                "Wrong: A Cloud Workstation needs a base image chosen and a sign-in completed before it matches the team's setup.",
+                "Wrong: The Cloud Shell Editor is the editor inside Cloud Shell, so it is a way in rather than an alternative.",
+                "Correct: Cloud Shell already has the CLI, the common tools and an authenticated session ready to use in the browser."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Shell)"
+            }
+          ],
+          "source_key": "d2s1"
+        },
+        {
+          "title": "2.2 Building",
+          "overview": "Build containers with Cloud Build, keep secrets out of the build, wire in triggers, and record verifiable build provenance.",
+          "content": "## In one line\nCloud Build turns source into an artefact from a declarative build config, keeps credentials in Secret Manager, starts automatically from a trigger, and records provenance you can verify later.\n\n## Everything you need to know, in order\n1. A build config file holds the instructions for a build, and it can be written in YAML or JSON. It is modelled on the Cloud Build API's Build resource, so the file mirrors the API shape.\n2. The steps field lists the build steps, each with a name and arguments. The images field lists one or more Linux Docker images for Cloud Build to push to Artifact Registry, and a build can also run with no images at all.\n3. The artifacts field is for non-container outputs such as Java archives, Maven packages, Python packages and npm packages, and each of those needs its own Artifact Registry repository.\n4. You submit a build from the command line with gcloud builds submit. The --no-config flag makes the build use a Dockerfile in the source directory instead of a build config file.\n5. Substitutions let you put variables into the build config, and Cloud Build supplies a set of default substitutions. These include $PROJECT_ID, $BUILD_ID, $COMMIT_SHA, $REVISION_ID, $SHORT_SHA, $REPO_NAME, $BRANCH_NAME, $TAG_NAME, $REF_NAME and $TRIGGER_NAME.\n6. $SHORT_SHA is the first seven characters of the commit SHA, $COMMIT_SHA and $REVISION_ID both represent the full commit ID, and $BRANCH_NAME is the name of the branch while $REF_NAME is the branch or tag name.\n7. For a pull request trigger, extra substitutions are available, including $_HEAD_BRANCH, $_BASE_BRANCH and $_HEAD_REPO_URL. A custom substitution you define yourself is used when the default does not exist.\n8. To use a secret in a build, add an availableSecrets field to the build config and point it at a Secret Manager secret. The build then exposes the value as an environment variable to the step.\n9. You can reference a Cloud KMS key inline in the build config, but Google Cloud does not recommend it, because the build config file then holds the sensitive data. Storing the value in Secret Manager is the recommended pattern.\n10. A build trigger starts a build automatically. The trigger types are manual, webhook, Pub/Sub and gcloud, and there are also triggers that connect directly to a source repository such as GitHub, GitLab, Bitbucket or Cloud Source Repositories.\n11. A webhook trigger calls a supplied URL with a JSON payload when a repository event fires, a Pub/Sub trigger starts a build when a message arrives on a topic, and a manual trigger is run by a person on demand.\n12. Build provenance is a collection of verifiable data about a build. It includes the digests of the built images, the input source locations, the build arguments and the build duration.\n13. Cloud Build generates build provenance that meets Supply-chain Levels for Software Artifacts level 3 assurance, based on the specifications for SLSA version 0.1, and as part of support for the SLSA v1.0 spec it provides buildType details in the provenance.\n14. Cloud Build only generates build provenance for artefacts stored in Artifact Registry, which is why the destination repository is a build configuration decision rather than a detail.\n15. Artifact Registry holds repositories in a specific format, such as Docker, Maven, npm and Python, and a Docker image path follows the pattern LOCATION-docker.pkg.dev/PROJECT_ID/REPO_NAME/PATH:TAG.\n16. Cloud Build runs with a build service account that has its own IAM permissions, and you can point the build at a different service account or run it in a private pool inside your own VPC network.\n17. Build output is written to Cloud Logging, and Cloud Build can emit structured build logs so a log pipeline can parse the steps and their outcomes.\n\n## Exam relevance\nThis lesson covers Section 2.2 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Build config** - The YAML or JSON file that describes a Cloud Build run, with the steps field, the images field and the substitutions that parameterise it.\n2. **Substitution** - A variable replaced at build time. The default substitutions such as $COMMIT_SHA are supplied by Cloud Build itself.\n3. **Build trigger** - A configuration that starts a build automatically, with manual, webhook, Pub/Sub and gcloud types plus connections to source repositories.\n4. **Build provenance** - Verifiable metadata about a build, including image digests, source locations, build arguments and duration, generated to SLSA level 3.\n5. **Artifact Registry** - The managed repository service that stores container images and other build artefacts, one repository per package format.",
+          "doc_url": "https://cloud.google.com/build/docs",
+          "doc_label": "Cloud Build documentation",
+          "est_minutes": 28,
+          "tasks": [
+            "Write a build config that builds a container, pushes it to Artifact Registry and then deploys it to Cloud Run in a third step.",
+            "Create a Pub/Sub trigger that starts a build when a message is published to the release topic.",
+            "Turn on build provenance, build an image, and inspect the attestation recorded against its digest."
+          ],
+          "interview": [
+            {
+              "q": "Why use substitutions instead of hard coding values in a build config?",
+              "a": "Substitutions let one build config serve every branch, tag and project. Cloud Build supplies the default set such as $COMMIT_SHA and $BRANCH_NAME, and you can define your own for anything else, which is what keeps the file reusable."
+            },
+            {
+              "q": "What does build provenance actually give you?",
+              "a": "It gives you verifiable data about the build: the digests of the images, where the source came from, the build arguments and how long the build took. Generated to SLSA level 3, it is what a policy can check before an image is deployed."
+            },
+            {
+              "q": "How should a build get hold of a database password?",
+              "a": "Add an availableSecrets field to the build config that points at a Secret Manager secret, and the build exposes the value to the step as an environment variable. Putting the value in the build config, even encrypted with an inline KMS key, puts the sensitive data in the file."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Cloud Build build history",
+              "whatToShow": "The Cloud Build build history list showing recent builds with their substitutions, status and duration.",
+              "source": "https://cloud.google.com/build/docs"
+            },
+            {
+              "caption": "Artifact Registry image details",
+              "whatToShow": "The Artifact Registry image details page showing the image digest, the tags and the attached build provenance.",
+              "source": "https://cloud.google.com/artifact-registry/docs"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team wants one build config file that works for every branch, and each build must stamp the commit it came from into the label of the container image it pushes to the registry. Which build config field makes that possible?",
+              "options": [
+                "The substitutions field, because Cloud Build replaces the default variables such as $COMMIT_SHA at build time",
+                "The images field, because the image name can carry the commit identifier as part of the tag",
+                "The artifacts field, because non-container outputs are named with the commit they were built from",
+                "The options field, because the machine type can be chosen for each branch that is built"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Substitutions let one build config serve every branch, and Cloud Build supplies a default set that includes $COMMIT_SHA, $SHORT_SHA and $BRANCH_NAME. The images field names what gets pushed and the options field configures the build environment.",
+              "optionReasons": [
+                "Correct: Substitutions are replaced at build time, so $COMMIT_SHA and the other defaults give each build its own values.",
+                "Wrong: The images field lists the images to push and is not a place to parameterise the build with a variable.",
+                "Wrong: The artifacts field names the package outputs such as Maven or npm packages, not the variables used in the steps.",
+                "Wrong: The options field configures the build environment, such as the machine type or the logging bucket."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build build config)"
+            },
+            {
+              "prompt": "A build produces a jar file and a Python wheel as well as a container image, and the team wants each output stored in its own repository of the correct format. Which part of the build config file expresses that?",
+              "options": [
+                "The images field, which lists every artefact including jars and wheels alongside the container",
+                "The artifacts field, which names the Java, Maven, Python and npm outputs and where they are stored",
+                "The steps field, which records the command that copies each output into its repository",
+                "The serviceAccount field, which grants the build permission to write into each of the repositories"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The images field is for Linux Docker images pushed to Artifact Registry, while the artifacts field covers non-container outputs such as Java archives, Maven packages, Python packages and npm packages. Each format needs its own repository.",
+              "optionReasons": [
+                "Wrong: The images field is for Linux Docker images pushed to Artifact Registry, not for jars or wheels.",
+                "Correct: The artifacts field covers the non-container outputs, and each package format needs its own repository.",
+                "Wrong: The steps field lists the commands to run and does not declare where the outputs are stored.",
+                "Wrong: The serviceAccount field names the identity the build runs as and says nothing about output locations."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build build config)"
+            },
+            {
+              "prompt": "A repository has only a Dockerfile and no build config file at all, and the team wants Cloud Build to compile the image and push it to the registry in a single command from the command line. Which command does that?",
+              "options": [
+                "gcloud builds submit with the config flag pointing at a file that no longer exists in the repository",
+                "gcloud run deploy with the source flag, which builds the image and pushes it before deploying",
+                "gcloud builds submit with the no-config flag, so the build uses the Dockerfile in the source directory",
+                "gcloud artifacts docker images describe, which rebuilds the image from the tagged Dockerfile"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The no-config flag on gcloud builds submit makes Cloud Build build using a Dockerfile instead of a build config file, which suits a repository that only has a Dockerfile. The config flag does the opposite, and describing an image does not rebuild it.",
+              "optionReasons": [
+                "Wrong: The config flag asks for a build config file, which is exactly what this repository does not have.",
+                "Wrong: gcloud run deploy with source builds and deploys, so it is not a build-only command for this repository.",
+                "Correct: gcloud builds submit with no-config builds from the Dockerfile in the source directory.",
+                "Wrong: gcloud artifacts docker images describe reads the metadata of an existing image and does not rebuild it."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build command line)"
+            },
+            {
+              "prompt": "A build needs to write the first seven characters of the commit identifier into a version file, so that the log lines stay short and the value is easy to eyeball. Which default substitution gives exactly that?",
+              "options": [
+                "$REVISION_ID, which is the short form of the commit identifier for a build",
+                "$BRANCH_NAME, which is the branch truncated to seven characters for a build",
+                "$BUILD_ID, which is the first seven characters of the build's own identifier",
+                "$SHORT_SHA, which is the first seven characters of the commit SHA"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "The default substitution $SHORT_SHA is the first seven characters of the commit SHA, while $COMMIT_SHA and $REVISION_ID both represent the full commit ID. $BUILD_ID identifies the build and $BRANCH_NAME names the branch, neither of which is a shortened commit.",
+              "optionReasons": [
+                "Wrong: $REVISION_ID is the full commit ID associated with the build, the same value as $COMMIT_SHA.",
+                "Wrong: $BRANCH_NAME is the name of the branch and it is not truncated to a fixed length at all.",
+                "Wrong: $BUILD_ID identifies the build itself and is not in any way a shortened form of the commit.",
+                "Correct: $SHORT_SHA is defined as the first seven characters of the commit SHA associated with the build."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build substitutions)"
+            },
+            {
+              "prompt": "A pull request trigger needs to label the image with the branch the change is proposed from and the branch it is proposed against, so the build record shows both. Which default substitutions supply those two values?",
+              "options": [
+                "$_HEAD_BRANCH and $_BASE_BRANCH, the head branch of the pull request and its base branch",
+                "$TRIGGER_BRANCH and $BASE_BRANCH, which name the source and target branches of any build",
+                "$REPO_FULL_NAME and $BRANCH_NAME, which give the repository and the branch it was built from",
+                "$TAG_NAME and $REF_NAME, which name the tag or ref that produced the commit"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "For a pull request trigger, Cloud Build supplies $_HEAD_BRANCH for the head branch and $_BASE_BRANCH for the branch it targets, along with $_HEAD_REPO_URL. The other substitutions describe the repository and the commit.",
+              "optionReasons": [
+                "Correct: $_HEAD_BRANCH and $_BASE_BRANCH are the pull request head and base branches the trigger supplies.",
+                "Wrong: There is no $BASE_BRANCH default substitution; the pull request base branch is $_BASE_BRANCH.",
+                "Wrong: $REPO_FULL_NAME and $BRANCH_NAME describe the repository and the branch built, not the pull request.",
+                "Wrong: $TAG_NAME and $REF_NAME name the tag or ref behind the commit, which says nothing about a pull request."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build substitutions)"
+            },
+            {
+              "prompt": "A build step needs a database password, and the security review will not accept a secret written into the build config file that the team checks into the repository. Which pattern does Google Cloud recommend?",
+              "options": [
+                "Add an inline availableSecrets field with a Cloud KMS key so the value is encrypted inside the file",
+                "Add an availableSecrets field that points at a Secret Manager secret and exposes the value to the step",
+                "Pass the password as a build argument so the value never appears in the step's environment variables",
+                "Store the password in a substitution such as $DATABASE_PASSWORD so the build resolves it at run time"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Adding an availableSecrets field that names a Secret Manager secret is the recommended pattern, and the build then exposes the value to the step as an environment variable. An inline Cloud KMS key is not recommended, because the file would hold the data.",
+              "optionReasons": [
+                "Wrong: Google Cloud does not recommend inline Cloud KMS keys, because the build config file then holds the data.",
+                "Correct: An availableSecrets field pointing at Secret Manager keeps the credential out of the build config file.",
+                "Wrong: Build arguments appear in the build's own record and in the logs, so the value is still exposed.",
+                "Wrong: A substitution is a value you supply to the build, and the default set contains no credential placeholders."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build secrets)"
+            },
+            {
+              "prompt": "A release pipeline publishes an event to a topic and expects a build to start automatically, and the team does not want anyone to run a command by hand. Which Cloud Build trigger type fits that design?",
+              "options": [
+                "A webhook trigger, which calls a supplied URL when a repository event fires",
+                "A manual trigger, which a person starts on demand from the console or the command line",
+                "A Pub/Sub trigger, which starts a build when a message arrives on the topic you specify",
+                "A gcloud trigger, which starts a build whenever the developer runs a build command"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A Pub/Sub trigger starts a build when a message is published to the topic it watches, which matches a pipeline driven by a published event. A webhook trigger is driven by a repository event, and a manual trigger needs a person to start it.",
+              "optionReasons": [
+                "Wrong: A webhook trigger is started by a repository event calling a supplied URL, not by a published message.",
+                "Wrong: A manual trigger is run on demand by a person, so the pipeline would still need someone present.",
+                "Correct: A Pub/Sub trigger starts the build automatically when a message arrives on the chosen topic.",
+                "Wrong: A gcloud trigger starts a build from a command line invocation, and it never starts by itself."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build triggers)"
+            },
+            {
+              "prompt": "A team uses a source repository host that Google Cloud does not connect to directly, and it wants a build to start automatically whenever a pull request is opened. Which trigger type covers that case?",
+              "options": [
+                "A Pub/Sub trigger, which starts a build when a message arrives on a topic the host publishes to",
+                "A manual trigger, which a person starts from the console once the pull request has been reviewed",
+                "A repository connection trigger, which reads the pull request directly from the external host",
+                "A webhook trigger, which calls a supplied URL with a JSON payload when the repository event fires"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A webhook trigger calls a URL you supply with a JSON payload when a repository event such as a pull request fires, so it works with any host that can make that call. Repository connections cover the hosts Google Cloud integrates with directly.",
+              "optionReasons": [
+                "Wrong: A Pub/Sub trigger needs the host to publish to a Google Cloud topic, which is a different integration.",
+                "Wrong: A manual trigger relies on a person starting the build, so the event does not drive it automatically.",
+                "Wrong: Repository connections only cover the source hosts Google Cloud integrates with directly.",
+                "Correct: A webhook trigger posts a JSON payload to your URL when the repository event fires, whatever the host is."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build triggers)"
+            },
+            {
+              "prompt": "A security team wants proof of where each deployed image came from, which build system produced it and what was inside the build, and the evidence has to be verifiable rather than a note in a log. Which artefact records that?",
+              "options": [
+                "Build provenance, verifiable data including image digests, source locations and build arguments",
+                "The build log, which records every line the build printed including the name of the commit",
+                "The substitution set, which lists the variables that were resolved for the build that ran",
+                "The trigger record, which names the trigger type and the repository the build came from"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Build provenance is the verifiable data about a build: the digests of the built images, the input source locations, the build arguments and the build duration. A log, the substitutions and the trigger record each describe only part of the build.",
+              "optionReasons": [
+                "Correct: Build provenance bundles the image digests, source locations, build arguments and duration into one record.",
+                "Wrong: The build log is a record of output text and is not the signed, verifiable description of the build.",
+                "Wrong: The substitution set lists the variables that were resolved and says nothing about where the source came from.",
+                "Wrong: The trigger record names the trigger and the repository but does not describe the artefacts the build produced."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build provenance)"
+            },
+            {
+              "prompt": "A team wants the provenance of its images to satisfy a supply chain standard, and the reviewer asks which SLSA level Cloud Build reaches and which spec it follows. What is the answer?",
+              "options": [
+                "SLSA level 1 assurance, which only records the name of the builder that produced the artefact",
+                "SLSA level 3 assurance, based on the specifications for SLSA version 0.1, with SLSA v1.0 buildType details",
+                "SLSA level 4 assurance, which requires the build to run on hardware the customer controls",
+                "No SLSA level, because Cloud Build provenance is an internal record rather than a signed attestation"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cloud Build generates build provenance that meets Supply-chain Levels for Software Artifacts level 3 assurance, based on the specifications for SLSA version 0.1, and adds buildType details for the SLSA v1.0 spec. The result is a signed attestation.",
+              "optionReasons": [
+                "Wrong: Level 1 is below what Cloud Build produces, and it would understate what the provenance records.",
+                "Correct: Cloud Build provenance meets SLSA level 3, based on the SLSA version 0.1 spec with v1.0 buildType details.",
+                "Wrong: Level 4 is not a level Cloud Build provenance reaches, and it demands customer-controlled builders.",
+                "Wrong: Cloud Build provenance is a signed attestation that Binary Authorization and other policies can verify."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build provenance)"
+            },
+            {
+              "prompt": "A team turned provenance on for every build, but some of the artefacts produced by those builds have no attestation recorded against them at all. What explains the difference, and what can the team change?",
+              "options": [
+                "Provenance is skipped for builds triggered by a pull request rather than by a push to a branch",
+                "Provenance is only recorded when the build pushes more than one image to the same repository",
+                "Cloud Build only generates build provenance for artefacts that are stored in Artifact Registry",
+                "Provenance requires the build to run in a private pool inside the customer VPC network"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cloud Build only generates build provenance for artefacts stored in Artifact Registry, which makes the destination repository a deliberate build configuration choice. Trigger type, image count and private pool use do not decide whether provenance is produced.",
+              "optionReasons": [
+                "Wrong: A pull request trigger produces provenance in the same way as any other trigger for an Artefact Registry image.",
+                "Wrong: The number of images pushed does not decide whether an attestation is recorded against them.",
+                "Correct: Cloud Build only generates build provenance for artefacts stored in Artifact Registry.",
+                "Wrong: Running the build in a private pool changes where it runs, not whether provenance is generated."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build provenance)"
+            },
+            {
+              "prompt": "A pipeline pushes a container image to Artifact Registry and the deploy step that follows needs the exact address of that image to pull it. Which form does the Artifact Registry Docker image path take?",
+              "options": [
+                "LOCATION-docker.pkg.dev/PROJECT_ID/REPO_NAME:TAG, with the image path folded into the repository name",
+                "storage.googleapis.com/PROJECT_ID/REPO_NAME/PATH:TAG, the path used by the Cloud Storage backend",
+                "REGION-docker.pkg.dev/PROJECT_ID/REPO_NAME/PATH:TAG, where REGION is a Google Cloud region name",
+                "LOCATION-docker.pkg.dev/PROJECT_ID/REPO_NAME/PATH:TAG, the standard Docker path in Artifact Registry"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "An Artifact Registry Docker image path follows the pattern LOCATION-docker.pkg.dev/PROJECT_ID/REPO_NAME/PATH:TAG, where the location is the region or multi-region of the repository. The repository has to exist before the image can be pushed to it.",
+              "optionReasons": [
+                "Wrong: The image path sits between the repository name and the tag, it is not folded into the repository name.",
+                "Wrong: A storage.googleapis.com address points at Cloud Storage rather than at an Artifact Registry repository.",
+                "Wrong: The host segment is the location, a region or multi-region, written as LOCATION rather than REGION.",
+                "Correct: The Artifact Registry Docker path is LOCATION-docker.pkg.dev followed by project, repository, path and tag."
+              ],
+              "source": "Google Cloud: Building and testing applications (Artifact Registry)"
+            },
+            {
+              "prompt": "A build needs to reach a Maven repository and a Python package repository as well as a Docker registry, and the team wants one managed service for all of them. What does Artifact Registry offer?",
+              "options": [
+                "A repository per package format, such as Docker, Maven, npm and Python, all inside the same managed service",
+                "One universal repository that detects the format of each artefact uploaded to it automatically",
+                "Separate managed services for each format, so Maven needs Cloud Source Repositories and npm needs Cloud Storage",
+                "A single repository that stores only container images and converts other packages into image layers"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Artifact Registry holds repositories in a specific format, with Docker, Maven, npm and Python among them, and every format is served by the same managed service. You create a repository for each format, and the artifacts field names where each package goes.",
+              "optionReasons": [
+                "Correct: Artifact Registry offers a repository per package format, all inside one managed service with one IAM model.",
+                "Wrong: The repository is created for a specific format; Artifact Registry does not detect the format of an upload.",
+                "Wrong: The formats are all served by Artifact Registry, not by a mix of Cloud Source Repositories and Cloud Storage.",
+                "Wrong: Artifact Registry stores each package type natively and does not convert packages into image layers."
+              ],
+              "source": "Google Cloud: Building and testing applications (Artifact Registry)"
+            },
+            {
+              "prompt": "A security review finds that the build running inside the pipeline inherits broad permissions from the identity Cloud Build uses by default. What should the team change before the next release goes out?",
+              "options": [
+                "Give the build the Editor role on the project so that no step is blocked by a missing permission",
+                "Run the build under a dedicated service account that holds only the permissions the build steps need",
+                "Run the build in a private pool so that the identity's permissions no longer apply to the pipeline",
+                "Disable the build service account and let each build step authenticate with the developer who started it"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cloud Build runs with a build service account whose IAM permissions can be pointed at a dedicated identity that holds only what the build steps need. A private pool changes the network, and disabling the build account leaves the steps unaudited.",
+              "optionReasons": [
+                "Wrong: The Editor role is the broadest role on a project and is the opposite of the narrowing the review asked for.",
+                "Correct: A dedicated build service account with narrow permissions applies least privilege to the build identity.",
+                "Wrong: A private pool controls where the build runs on the network, and it does not change the identity's permissions.",
+                "Wrong: Disabling the build service account leaves the steps with no managed identity and no auditable execution."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build service accounts)"
+            },
+            {
+              "prompt": "A pipeline's build must reach an artifact repository that sits inside the corporate network and has no public route at all. What does Cloud Build offer so the build can still reach it?",
+              "options": [
+                "A Webhook trigger, which posts the build request to an internal endpoint that runs the build itself",
+                "An inline Cloud KMS key, which lets the build decrypt an internal credential before it makes the call",
+                "Private pools, which run the build in the customer's own VPC network so it can reach internal resources",
+                "A provenance attestation, which records the internal source location the build read from"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Private pools let you run a build in your own VPC network, with the network configuration, resources and service account you choose, so it can reach internal resources that have no public route. A webhook, an inline key and provenance do not.",
+              "optionReasons": [
+                "Wrong: A webhook trigger starts a Cloud Build build from an event; it does not relocate where the build executes.",
+                "Wrong: An inline KMS key protects a value in the build config and says nothing about the network the build runs in.",
+                "Correct: Private pools run the build inside your own VPC network with the configuration and identity you specify.",
+                "Wrong: A provenance attestation records what the build did and does not change the network path the build uses."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build private pools)"
+            },
+            {
+              "prompt": "A team wants the outcome of every build step to be searchable in the same place as the rest of the service logs, with the step name and its result broken out. What should they turn on?",
+              "options": [
+                "Build provenance, which signs the image digest and the source location of each build step",
+                "The logsBucket option, which copies the build output into a Cloud Storage bucket",
+                "The artifacts field, which records the packages that each build step produced",
+                "Structured build logs, so Cloud Build emits step level records that a log pipeline can parse"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Cloud Build can emit structured build logs so a log pipeline can parse the steps and their outcomes, and the build output is written to Cloud Logging. Provenance describes what was built, and the logs bucket only stores the output.",
+              "optionReasons": [
+                "Wrong: Provenance signs the build metadata about the artefacts, it does not restructure the build output.",
+                "Wrong: The logsBucket option stores the build output in Cloud Storage, which is a destination rather than a structure.",
+                "Wrong: The artifacts field names the package outputs of the build and has no effect on how logs are emitted.",
+                "Correct: Structured build logs emit step level records that the logging pipeline can parse and search."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build logs)"
+            },
+            {
+              "prompt": "A release pipeline needs the built image pushed to Artifact Registry and then deployed to Cloud Run, and the team wants the whole flow in one auditable build. How should the build config express that?",
+              "options": [
+                "A first step that builds the image, an images entry naming the Artifact Registry destination, and a deploy step",
+                "A single step that runs a shell script doing the build, the push and the deploy with no images entry",
+                "A webhook trigger that calls the Cloud Run deployment endpoint once the image has been built",
+                "A gcloud trigger that runs gcloud run deploy and lets Cloud Build build the image beforehand"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A Cloud Build run can build an image, store it in Artifact Registry and then deploy it, with the images entry naming the repository and a later step invoking the deployment. Everything then happens inside one build record, which is the audit trail wanted.",
+              "optionReasons": [
+                "Correct: Building, the images entry and a deploy step in one config keep the whole flow inside a single build record.",
+                "Wrong: A single opaque script hides which step did what and gives the build record no structured step names.",
+                "Wrong: A webhook trigger starts a build from an event and is not a way to chain a build with a deployment.",
+                "Wrong: A gcloud trigger starts a build from a command line and does not express a build followed by a deploy step."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build build and deploy)"
+            }
+          ],
+          "source_key": "d2s2"
+        },
+        {
+          "title": "2.3 Testing",
+          "overview": "Write unit tests with AI assistance, run automated integration tests inside Cloud Build, and order build steps so the test environment is ready.",
+          "content": "## In one line\nCloud Build is the place where automated tests run: unit tests are written with the help of an AI coding assistant, and integration tests are executed as build steps that fail the build when they fail.\n\n## Everything you need to know, in order\n1. The exam guide splits testing into two jobs. Writing unit tests with the help of AI coding assistants is one, and executing automated integration tests in Cloud Build is the other.\n2. A unit test exercises one piece of code in isolation, so it can run on every commit without any Google Cloud resource behind it. An integration test exercises the service against the real dependencies, so it needs an environment and it costs more to run.\n3. A build step is an object with a name field that names the builder, an args field that lists the arguments, and an optional entrypoint that overrides the builder's own entrypoint.\n4. The waitFor field controls the order in which build steps run. It names the steps that must finish first, and when no value is supplied the step waits for the step before it.\n5. Giving a step an id lets another step refer to it by name in its own waitFor list, which is how you express that the test step must not start until the emulator step has finished.\n6. The integration test pattern in Cloud Build is a build with at least three steps: a build step that compiles the artefact, a deploy step that puts the artefact somewhere reachable, and a test step that runs the test suite against it.\n7. When a test step runs a command that exits with a non-zero status, the build is marked as failed, and the failing command is visible in the build log along with the output of the test framework.\n8. A test step can start a local emulator, run the suite against it and stop it again, which keeps the integration test from creating billable resources in a project.\n9. A test step can also deploy to Cloud Run and point the suite at the deployed service URL, which is the pattern for a smoke test of a real deployment.\n10. You start a test run with gcloud builds submit, and the same command line accepts a config file so the same test definition runs locally and in the pipeline.\n11. Build output is written to Cloud Logging, so a test failure can be searched across every build in the project and correlated with the commit that caused it.\n12. Because the build runs as the build service account, the test code sees the same permissions the pipeline has. Running the test in a private pool puts it inside your own VPC network so it can reach internal dependencies.\n13. Artifacts the tests produce, such as a coverage report, are stored with the artifacts field of the build config, and the coverage file is written to the path you nominate so the build can pick it up.\n\n## Exam relevance\nThis lesson covers Section 2.3 of the Professional Cloud Developer exam guide.\n\n## Key terms\n1. **Unit test** - A test that exercises one unit of code in isolation, so it can run on every commit without a Google Cloud resource behind it.\n2. **Integration test** - A test that exercises a service against its real dependencies, run as an automated build step.\n3. **Build step** - One instruction in a build config, with a name field for the builder, an args field for its arguments and an optional entrypoint.\n4. **waitFor** - The field that fixes the order in which build steps run by naming the steps that must finish first.\n5. **Build step id** - A label on a step so that another step can point at it in a waitFor list.",
+          "doc_url": "https://cloud.google.com/build/docs/configuring-builds/build-test-deploy-artifacts",
+          "doc_label": "Cloud Build build, test and deploy documentation",
+          "est_minutes": 24,
+          "tasks": [
+            "Add a step id to the step that starts the Firestore emulator and make the test step wait for it.",
+            "Run the unit test suite from a build step and confirm that a failing assertion marks the build as failed.",
+            "Deploy a service to Cloud Run in one build step and run a smoke test against it in the next step."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a unit test and an integration test in this context?",
+              "a": "A unit test exercises one piece of code in isolation and runs on every commit. An integration test exercises the service against its real dependencies, needs a real environment, and is usually run in Cloud Build as a build step."
+            },
+            {
+              "q": "How do you guarantee the integration test does not start before its dependencies are ready?",
+              "a": "Give the step that starts the dependency an id, then list that id in the waitFor field of the test step. Steps without a waitFor value wait for the step before them, but named ids make the ordering explicit and robust."
+            },
+            {
+              "q": "Why run the tests inside Cloud Build rather than on a laptop?",
+              "a": "Cloud Build runs the same test definition on every commit, on a clean worker with a declared service account, and the result is recorded with the commit that caused it. A laptop run proves nothing about what the pipeline will actually do."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Cloud Build step list",
+              "whatToShow": "The build log page showing the steps in order, with the step names, the waitFor relationship and the outcome of each step.",
+              "source": "https://cloud.google.com/build/docs"
+            },
+            {
+              "caption": "Failing test output in the build log",
+              "whatToShow": "The build log for a failed test step, showing the test framework output and the non-zero exit status.",
+              "source": "https://cloud.google.com/build/docs"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team wants to write unit tests for a service that talks to Firestore, and the developer needs help producing the test cases quickly and correctly. What does the exam guide suggest for this part of the testing work?",
+              "options": [
+                "Write the unit tests with the help of an AI coding assistant such as Gemini Cloud Assist",
+                "Write the tests by hand and skip the assistant, because generated tests are not allowed in the pipeline",
+                "Run the Firestore emulator and write end to end tests instead of unit tests for the service",
+                "Ask the build service account to generate the test cases as part of each Cloud Build run"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The guide names writing unit tests with the help of AI coding assistants as one of the two testing jobs, and Gemini Cloud Assist is the assistant inside the Google Cloud tooling. The other options either forbid the assistant or replace unit testing.",
+              "optionReasons": [
+                "Correct: The guide lists writing unit tests with the help of AI coding assistants as part of the testing objective.",
+                "Wrong: Nothing in the guide rules out an AI coding assistant, and it names that as a supported way to write tests.",
+                "Wrong: An emulator and end to end tests belong to the integration testing objective, not to writing unit tests.",
+                "Wrong: The build service account is the identity the build runs as and it does not generate test cases."
+              ],
+              "source": "Google Cloud: Building and testing applications (Testing)"
+            },
+            {
+              "prompt": "A build has a step that starts the Firestore emulator and a later step that runs the integration suite against it, but the suite keeps failing because it starts first. What should the build config change?",
+              "options": [
+                "Add a longer timeout to the test step so that it starts after the emulator has finished",
+                "Give the emulator step an id and list that id in the waitFor field of the test step",
+                "Move the emulator step to the end of the steps list so that it runs after the suite",
+                "Set the entrypoint of the test step to the emulator builder so both run together"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The waitFor field names the steps that must finish before a step runs, and an id on the emulator step gives the test step something to point at. A longer timeout, reordering the list or changing the entrypoint expresses no dependency.",
+              "optionReasons": [
+                "Wrong: A timeout only bounds how long a step is allowed to run, and it never delays the start.",
+                "Correct: Naming the emulator step's id in the test step's waitFor list makes the ordering between the steps explicit.",
+                "Wrong: Moving the emulator to the end of the list makes the ordering worse, since steps run in the order they appear.",
+                "Wrong: The entrypoint changes which program a step runs, not when the step is allowed to begin."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build step ordering)"
+            },
+            {
+              "prompt": "A build config step has a name field set to a builder image and an args field listing the flags. The team also wants to override which program the builder runs. Which field does that?",
+              "options": [
+                "The id field, which names the step so that other steps can refer to it in a waitFor list",
+                "The timeout field, which caps how long the builder is allowed to run before it is killed",
+                "The entrypoint field, which overrides the entrypoint that the builder image would otherwise use",
+                "The dir field, which sets the working directory the builder runs the program in"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A build step has a name field for the builder, an args field for its arguments and an optional entrypoint that overrides the builder's own entrypoint. The id field names the step for waitFor ordering, and timeout bounds the run.",
+              "optionReasons": [
+                "Wrong: The id field labels the step so that other steps can point at it in a waitFor list of theirs.",
+                "Wrong: The timeout field caps how long the builder may run before the build treats it as failed.",
+                "Correct: The entrypoint field overrides the entrypoint of the builder image named in the name field.",
+                "Wrong: The dir field sets the working directory and has no effect on which program the step runs."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build step configuration)"
+            },
+            {
+              "prompt": "An integration test in Cloud Build runs a script that exits with status one when an assertion fails. What does Cloud Build do with that result, and where does the team then look to understand the failure?",
+              "options": [
+                "It records the failure as a warning and lets the pipeline continue to the next step",
+                "It retries the step three times and then marks the build successful if the retry passes",
+                "It writes the failure to Cloud Logging and leaves the build status as successful",
+                "It marks the build as failed, and the failing command and its output appear in the build log"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A step that exits with a non-zero status fails the build, and the failing command together with the output of the test framework is visible in the build log. Retrying and downgrading the outcome are not what a non-zero exit status does.",
+              "optionReasons": [
+                "Wrong: A non-zero exit status fails the build rather than recording a warning that the pipeline carries past.",
+                "Wrong: Cloud Build does not retry a failed step and then turn the build green on a later attempt.",
+                "Wrong: The build status is set by the step's exit status, and logging the failure does not leave the build successful.",
+                "Correct: A non-zero exit status fails the build, and the failing command and its output are shown in the log."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build test results)"
+            },
+            {
+              "prompt": "A team wants its integration tests to run against a local Firestore rather than a real project so that the pipeline creates no billable resources. How should the build be arranged?",
+              "options": [
+                "Start the emulator in one build step, run the suite in a step that waits for it, and stop it afterwards",
+                "Point the test step at a real project with a dedicated test project so that no production data is touched",
+                "Run the suite inside a Cloud Run job so that the emulator starts with the job and ends with it",
+                "Add the emulator host to the substitutions so that every step in the build connects to it"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A test step can start a local emulator, run the suite against it and stop it again, which keeps the integration test from creating billable resources. Substitutions only carry values, and a Cloud Run job still runs against whatever host is named.",
+              "optionReasons": [
+                "Correct: Starting the emulator, waiting for it and running the suite against it keeps the test local and free.",
+                "Wrong: A dedicated test project still creates real resources and bills for them for every pipeline run.",
+                "Wrong: A Cloud Run job runs in a managed environment and does not by itself start a local emulator for the suite.",
+                "Wrong: A substitution carries a value into the build, it does not start a service that the test connects to."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build integration tests)"
+            },
+            {
+              "prompt": "A team wants a smoke test that proves the deployed service actually answers requests, and the deployment happens earlier in the same pipeline. What pattern should the build use so the test runs against what was deployed?",
+              "options": [
+                "A test step that runs before the deploy step, so the suite never has to wait for the deployment",
+                "A deploy step that puts the service on Cloud Run, then a test step that runs the suite against the deployed URL",
+                "A single step that deploys the service and then runs the suite inside the same container image",
+                "A manual trigger that lets an engineer run the suite by hand against the deployed service"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The documented pattern is a build that compiles the artefact, deploys it somewhere reachable and then runs the test suite against that deployment, so the test exercises the real service. Running the suite first proves nothing about the deployment.",
+              "optionReasons": [
+                "Wrong: A test that runs before the deployment does not exercise what was actually deployed to the environment.",
+                "Correct: Deploying to Cloud Run and then pointing the suite at the deployed URL is the documented smoke test pattern.",
+                "Wrong: Combining the deploy and the test in one step hides the deployment as a separate, auditable step of the build.",
+                "Wrong: A manual trigger needs a person to start it, so the smoke test would not run on every change."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build build, test and deploy)"
+            },
+            {
+              "prompt": "A developer wants to run the same Cloud Build test definition from a terminal before pushing the change, and then have the pipeline use exactly the same file. What should they do?",
+              "options": [
+                "Run gcloud builds submit with the no-config flag so the local run matches what the pipeline does",
+                "Run gcloud run deploy so the test suite is applied against a deployed copy of the service",
+                "Run gcloud builds submit with the config file, so the same definition the pipeline uses is what runs locally",
+                "Run gcloud artifacts docker images describe to check that the previous build passed before submitting"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "gcloud builds submit runs a build from the command line, and pointing it at the config file means the local run uses the same definition the pipeline uses. The no-config flag does the opposite, and the other commands do not run the definition.",
+              "optionReasons": [
+                "Wrong: The no-config flag makes the build use a Dockerfile instead of the config file the tests live in.",
+                "Wrong: gcloud run deploy publishes a service rather than running the Cloud Build test definition.",
+                "Correct: gcloud builds submit with the config file runs exactly the build definition the pipeline will run.",
+                "Wrong: Describing an image reads the metadata of an existing image and does not execute the test suite."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build command line)"
+            },
+            {
+              "prompt": "A test fails on the pipeline every time but passes on a developer machine, and the team needs to see exactly what the build ran. Where should they look first to find the difference between the two?",
+              "options": [
+                "The test file in the source repository, because the pipeline is likely using a different version of it",
+                "The Cloud Monitoring dashboard, which shows the exit status of each step in the build history",
+                "The Artifact Registry repository, where the coverage report from the failed run is published",
+                "The build log in Cloud Build, which holds the output of every step including the failing test command"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Build output is written to Cloud Logging, and the build log holds the output of every step including the failing command and the test framework's own report. That is where a difference between the pipeline and the laptop usually shows.",
+              "optionReasons": [
+                "Wrong: The source repository holds the test code, and the pipeline checks out the same commit the developer wrote.",
+                "Wrong: Cloud Monitoring tracks metrics and dashboards, and it does not hold the step by step build output.",
+                "Wrong: Artifact Registry stores the built artefacts, and it is not where the output of a failed step is read.",
+                "Correct: The build log holds the output of each step, so the failing command and its output are there to read."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build logs)"
+            },
+            {
+              "prompt": "A test needs to reach a database that only exists inside the corporate network, and the pipeline is not allowed to expose that network to the public internet. What should the team configure to make it work?",
+              "options": [
+                "Run the build in a private pool, so the test executes inside the VPC network where the database lives",
+                "Give the build service account the Editor role, so the test can reach the database wherever it is hosted",
+                "Move the database to a multi-region Cloud SQL instance, so the pipeline can reach it from anywhere",
+                "Put the database credentials in the build config file, so the test can connect without a network path"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Private pools run the build in your own VPC network with the configuration, resources and service account you choose, so a test can reach internal dependencies. IAM permissions, the database location and credentials in the file do not create a path.",
+              "optionReasons": [
+                "Correct: A private pool puts the build inside your own VPC network, so the test can reach the internal database.",
+                "Wrong: An IAM role grants permission on resources, and the database is unreachable without a network path.",
+                "Wrong: Moving the database to a multi-region instance does not create a route from the build to the corporate network.",
+                "Wrong: Credentials in the build config file do not open a network path to a host that the build cannot reach."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build private pools)"
+            },
+            {
+              "prompt": "A build produces a coverage report as a file, and the team wants it kept with the build record rather than only inside the step output. How is the build config arranged so the file is stored?",
+              "options": [
+                "Attach the report to the build log with a note in the step that runs the test suite",
+                "Write the report to a known path and declare it in the artifacts field of the build config",
+                "Upload the report to the build service account's own bucket, which Cloud Build then links",
+                "Publish the report as a Cloud Logging metric so that it can be charted in the monitoring view"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The artifacts field of the build config stores the artefacts a build produces, and a coverage report written to a path you nominate is picked up from there. A log note, an upload to a bucket and a logging metric do not attach the file.",
+              "optionReasons": [
+                "Wrong: A note in the step that runs the test suite leaves the report in the log text rather than storing the file.",
+                "Correct: Declaring the report in the artifacts field stores it with the build for later inspection.",
+                "Wrong: Uploading to the build service account's bucket puts the file in a bucket, not with the build record.",
+                "Wrong: A logging metric is a number over time, and it cannot carry the contents of a coverage file."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build artefacts)"
+            },
+            {
+              "prompt": "A reviewer asks which identity the test code ran as, because the test created a resource in the project during the run. Where is that identity recorded so that the reviewer can find it?",
+              "options": [
+                "In the test report, where the credentials used by the test framework are written for debugging",
+                "In the Cloud Audit Logs entry for the created resource, which names the calling identity",
+                "In the build record, where the build service account is shown as the identity the steps ran under",
+                "In the Cloud Run revision, which carries the service account that the test created the resource with"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Because the build runs as the build service account, the test code sees the same permissions the pipeline has, and the build record shows which identity that was. The audit log records the call too, but that is a different record.",
+              "optionReasons": [
+                "Wrong: A test report does not record the identity the test ran as and would not hold credentials either.",
+                "Wrong: The audit log entry names the caller of the resource API, which is a different record from the build.",
+                "Correct: The build record shows the build service account that the steps ran as, which is the identity the test used.",
+                "Wrong: A Cloud Run revision records the identity of the deployed service, not the one that ran a test step."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build service accounts)"
+            },
+            {
+              "prompt": "A team runs a unit test suite and an integration test suite in the same pipeline, and the integration tests need billable resources while the unit tests do not. How should the pipeline be arranged?",
+              "options": [
+                "Run both suites in one build and let each test skip itself when its dependencies are not configured",
+                "Run the integration tests first so that the pipeline fails fast before the cheaper unit tests run",
+                "Run the unit tests inside the integration build so that one build produces a single combined result",
+                "Run the unit tests first with no dependencies, then run the integration tests as a later build with the resources"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A unit test exercises one piece of code in isolation and can run on every commit without any Google Cloud resource, while an integration test exercises the service against its real dependencies and costs more to run. Separating them keeps feedback fast.",
+              "optionReasons": [
+                "Wrong: Making every test decide whether to skip itself hides the fact that the integration path was never exercised.",
+                "Wrong: Running the expensive tests first slows the common case and spends money on a change a unit test would reject.",
+                "Wrong: Merging the suites into one build loses the separation between tests that need resources and tests that do not.",
+                "Correct: Running the cheap unit tests first and the integration tests after keeps feedback fast and cost contained."
+              ],
+              "source": "Google Cloud: Building and testing applications (Testing)"
+            },
+            {
+              "prompt": "A developer wants a test that fails whenever a schema change breaks the contract with the mobile client, and the contract is declared in an OpenAPI file in the repository. What should the test do?",
+              "options": [
+                "Validate the deployed service's responses against the OpenAPI definition, so a contract break fails the build",
+                "Compare the OpenAPI file against the previous commit to check that no field was removed by mistake",
+                "Regenerate the OpenAPI file from the service and publish the new version without failing the build",
+                "Run the OpenAPI definition through a linter in the IDE, which catches the break before the build starts"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A contract test validates what the service actually returns against the published OpenAPI definition, so a schema change that breaks the contract fails the build. Diffing the file with the previous commit only checks the source.",
+              "optionReasons": [
+                "Correct: Validating the live responses against the OpenAPI definition is what catches a contract break at build time.",
+                "Wrong: Diffing the definition against the previous commit checks the source file and never runs the service.",
+                "Wrong: Regenerating the definition and publishing it hides the break instead of failing the build on it.",
+                "Wrong: A linter in the IDE checks the file's syntax and shape, and it never sees the responses the service returns."
+              ],
+              "source": "Google Cloud: Building and testing applications (Testing)"
+            },
+            {
+              "prompt": "A pipeline has a step that needs the artefact produced by an earlier step, and the earlier step has no id of its own. What is the simplest way to express the dependency between the two steps?",
+              "options": [
+                "Give the second step an id equal to the name of the earlier step, which makes the link explicit",
+                "Leave waitFor empty on the second step, because it then waits for the step immediately before it",
+                "Add the artefact path to the substitutions of the second step, which orders the two steps",
+                "Set the entrypoint of the second step to the builder of the first step so they share a process"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "When no waitFor value is supplied, a step waits for the step immediately before it, which is the simplest way to sequence two adjacent steps. Naming an id is better when the steps are not adjacent, and other fields do not order anything.",
+              "optionReasons": [
+                "Wrong: The id is a label used in waitFor lists and giving the two steps the same id does not order them.",
+                "Correct: With no waitFor value, the step waits for the step before it, which orders two adjacent steps simply.",
+                "Wrong: A substitution passes a value into a step and has no effect on the order the steps run in.",
+                "Wrong: Setting an entrypoint changes the program a step runs and does not create a dependency between steps."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build step ordering)"
+            },
+            {
+              "prompt": "A company wants every pull request to be validated by the full integration suite before it is merged, and a failed run must be visible on the pull request itself. What should the team build?",
+              "options": [
+                "A Pub/Sub trigger on a topic, so that a message published by the repository starts the integration build",
+                "A manual trigger, so that a reviewer starts the integration build after reading the change",
+                "A webhook trigger on pull request events, so the integration build runs and reports back to the repository",
+                "A gcloud trigger, so that the integration build starts whenever a developer runs a build command"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A webhook trigger is started by the repository's pull request event and can report the outcome back, which is what a merge gate needs. A Pub/Sub trigger needs a message published to a topic, and the other two need a person.",
+              "optionReasons": [
+                "Wrong: A Pub/Sub trigger needs the repository to publish a message to a topic, which is a different integration.",
+                "Wrong: A manual trigger depends on a reviewer starting the run, so the merge gate is not automatic.",
+                "Correct: A webhook trigger on pull request events runs the suite automatically and lets the result reach the repository.",
+                "Wrong: A gcloud trigger depends on a developer running a command, which is the opposite of an automatic gate."
+              ],
+              "source": "Google Cloud: Building and testing applications (Cloud Build triggers)"
+            }
+          ],
+          "source_key": "d2s3"
         }
       ]
     }

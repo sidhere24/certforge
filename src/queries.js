@@ -462,7 +462,14 @@ export function domainReadiness(userId, courseId) {
     }
   }
 
-  const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
+  // The domains of THIS course's exam. Reading every exam_domains row put
+  // 362 domains from 74 different exams on one page - Azure, AWS and Google
+  // side by side - and the source keys are shared between exams, so the
+  // same key matched the wrong domain.
+  const examId = get('SELECT exam_id FROM courses WHERE id = ?', courseId)?.exam_id;
+  const domains = examId
+    ? all('SELECT * FROM exam_domains WHERE exam_id = ? ORDER BY position, id', examId)
+    : [];
   const out = [];
   for (const d of domains) {
     const sections = JSON.parse(d.sections || '[]');
