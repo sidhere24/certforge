@@ -240,7 +240,7 @@ function renderLanding(req, res) {
           <h2>What you pay for is the verdict</h2>
           <p class="muted">A timed mock in the shape of the real exam, scored against the vendor's own pass mark, with every domain broken down so the next hour of study goes where it will help. One free mock per exam, so you can see it before you buy it.</p>
           <ul class="price-includes">
-            <li>40 questions, weighted to the exam's own domains, on the clock</li>
+            <li>The exam's own number of items, weighted to its own domains, on the clock</li>
             <li>Your score measured against the vendor's pass mark</li>
             <li>Every domain with the gap to the mark, and what to do next</li>
             <li>A printable readiness certificate when you reach it</li>
