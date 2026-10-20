@@ -14,7 +14,8 @@ import {
   applyDiscount, getReferralCode, recordDiscountApplication, recordReferralCodeUse, referralPercent,
 } from '../queries.js';
 import {
-  BANDS, PLANS, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements, listOrders, priceFor,
+  BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements,
+  listOrders, priceFor,
 } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
@@ -91,6 +92,25 @@ function planCard(plan, band, query) {
     </ul>
     ${cta}
   </article>`;
+}
+
+
+// The Band C price for this learner: the list price, the discount and where
+// the discount came from. Shown only when there is one to show.
+function bandCBlock(user, examId) {
+  if (!user || !examId) return '';
+  const list = priceFor('sprint', 'C');
+  if (list == null) return '';
+  const quote = bandCPrice(user.id, examId, list);
+  if (!quote.discount) return '';
+  const symbol = '₹';
+  const rows = quote.parts.map((x) => `<li>${escapeHtml(x.label)} <span class="muted small">-${symbol}${(x.minor / 100).toFixed(0)}</span></li>`).join('\n');
+  return `<div class="panel band-panel">
+    <h2>Your price in this band</h2>
+    <p class="muted small">The price in a lower-income country is worked out from two honest signals: how far through the course you are, and how soon you sit the exam. It never goes up, and it never goes below the floor the payment fee sets.</p>
+    <p class="price-figure">${symbol}${(quote.finalMinor / 100).toFixed(0)}<span class="muted small"> of ${symbol}${(quote.listMinor / 100).toFixed(0)}</span></p>
+    <ul class="price-includes">${rows}</ul>
+  </div>`;
 }
 
 const FAQ = [
@@ -181,6 +201,7 @@ export function registerPricingRoutes(router) {
         </div>
         <p class="muted small">The band is the currency, not a conversion. ${escapeHtml(BANDS[band].label)} ${escapeHtml(BANDS[band].pays || "pay")} in ${escapeHtml(BANDS[band].currency)}.</p>
       </div>
+      ${band === 'C' ? bandCBlock(user, examId) : ''}
       <div class="grid-cards price-grid">
         ${planCard('sprint', band, `${examId ? `&exam=${encodeURIComponent(examId)}` : ''}${refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : ''}`)}
         ${planCard('all', band, refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : '')}
@@ -228,6 +249,14 @@ export function registerPricingRoutes(router) {
     const currency = BANDS[band]?.currency || 'USD';
     let amount = priceFor(plan, band);
     const listPrice = amount;
+
+    // In Band C the price is worked out from the learner's own progress and
+    // their exam date. The same quote the page showed is the price charged.
+    let bandC = null;
+    if (band === 'C' && plan === 'sprint' && examId) {
+      bandC = bandCPrice(user.id, examId, amount);
+      amount = bandC.finalMinor;
+    }
 
     // The referral discount. It applies only when a usable code was given:
     // the price on the page is the price, and a code is what changes it.

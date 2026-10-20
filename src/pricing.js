@@ -155,6 +155,100 @@ export function formatPrice(plan, band) {
   return `${b.symbol}${shown}`;
 }
 
+// The Band C discount engine.
+//
+// A Band C learner pays a base price minus a discount worked out from two
+// honest signals: how far through the course they are, and how soon they sit
+// the exam. The design is in docs/HOSTING_AND_PAYMENTS.md; the numbers
+// there are in rupees, and this is the code that implements them.
+//
+// It only ever moves in one direction, and it is capped: the price never
+// falls below the floor, which is the payment fee plus a margin.
+
+const COUNTRY_SUPPORT_MINOR = 9000;   // Rs 90
+const ENGAGEMENT = { full: 3500, half: 2500, quarter: 1500, started: 800 };
+const URGENCY = { week: 2500, month: 1800, quarter: 1000 };
+// The floor: below this the payment fee eats the sale.
+export const PRICE_FLOOR_MINOR = Object.freeze({ A: 100, B: 5000, C: 5000 });
+
+// The learner's readiness, which is the same figure the Insights ring shows:
+// how far through the course they are, and their best quiz score.
+function learnerReadiness(userId, examId) {
+  const course = get(
+    'SELECT id FROM courses WHERE exam_id = ? AND published = 1 ORDER BY id LIMIT 1', examId);
+  if (!course) return { readiness: 0, bestQuiz: 0, started: false };
+  const rows = all(
+    `SELECT l.id AS lesson_id, lp.completed,
+            (SELECT MAX(score * 100.0 / NULLIF(total, 0)) FROM quiz_attempts qa WHERE qa.lesson_id = l.id) AS best
+       FROM lessons l JOIN modules m ON m.id = l.module_id
+       LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = ?
+      WHERE m.course_id = ?`, userId, course.id);
+  let sum = 0;
+  let n = 0;
+  for (const r of rows) {
+    const read = r.completed ? 50 : 0;
+    const quiz = r.best == null ? 0 : r.best * 0.5;
+    sum += read + quiz;
+    n += 1;
+  }
+  const readiness = n ? Math.round(sum / n) : 0;
+  const best = get(
+    'SELECT MAX(score * 100.0 / NULLIF(total, 0)) AS pct FROM quiz_attempts WHERE user_id = ?', userId);
+  const started = get(
+    `SELECT (SELECT COUNT(*) FROM lesson_progress WHERE user_id = ?) +
+            (SELECT COUNT(*) FROM quiz_attempts WHERE user_id = ?) AS n`, userId, userId);
+  return {
+    readiness,
+    bestQuiz: Math.round(best?.pct || 0),
+    started: (started?.n || 0) > 0,
+  };
+}
+
+// The discount for one learner, broken down so the page can show where it
+// came from. Band A and Band B get no discount: the design is a Band C rule.
+export function bandCDiscount(userId, examId) {
+  if (!userId || !examId) return { total: 0, parts: [] };
+  const { readiness, bestQuiz, started } = learnerReadiness(userId, examId);
+
+  const parts = [{ label: 'Country support', minor: COUNTRY_SUPPORT_MINOR }];
+
+  let engagement = 0;
+  let engagementLabel = 'Browsing only';
+  if (readiness >= 80 && bestQuiz >= 80) { engagement = ENGAGEMENT.full; engagementLabel = '80%+ ready, 80%+ on the quizzes'; }
+  else if (readiness >= 50) { engagement = ENGAGEMENT.half; engagementLabel = 'Halfway through'; }
+  else if (readiness >= 25) { engagement = ENGAGEMENT.quarter; engagementLabel = 'Getting started'; }
+  else if (started) { engagement = ENGAGEMENT.started; engagementLabel = 'Started'; }
+  if (engagement) parts.push({ label: `Engagement - ${engagementLabel}`, minor: engagement });
+
+  // Urgency only counts once they have started: somebody sitting the exam in
+  // three days who has opened nothing is a panic purchase.
+  let urgency = 0;
+  if (engagement >= ENGAGEMENT.started) {
+    const prefs = get('SELECT exam_date FROM user_prefs WHERE user_id = ?', userId);
+    if (prefs?.exam_date) {
+      const date = new Date(`${prefs.exam_date}T00:00:00`);
+      if (!Number.isNaN(date.getTime())) {
+        const days = Math.ceil((date.getTime() - Date.now()) / 86400000);
+        if (days <= 7) urgency = URGENCY.week;
+        else if (days <= 30) urgency = URGENCY.month;
+        else if (days <= 90) urgency = URGENCY.quarter;
+        if (urgency) parts.push({ label: 'Urgency - the exam is close', minor: urgency });
+      }
+    }
+  }
+
+  const total = parts.reduce((a, x) => a + x.minor, 0);
+  return { total, parts };
+}
+
+// The price a Band C learner actually pays, with the floor applied.
+export function bandCPrice(userId, examId, listMinor) {
+  const { total, parts } = bandCDiscount(userId, examId);
+  const floor = PRICE_FLOOR_MINOR.C;
+  const discount = Math.min(total, Math.max(0, listMinor - floor));
+  return { listMinor, discount, finalMinor: listMinor - discount, parts };
+}
+
 // ---- orders ----------------------------------------------------------------
 
 export function createOrder({ userId, plan, examId = null, band = 'A', amountMinor, currency, source = 'manual', externalId = null }) {
