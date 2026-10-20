@@ -159,27 +159,38 @@ point at the other lesson for the rest.
   about X, and the answer is Y".
 - Do not write "remember that ..." in a way that points at a question.
 
-### R6 - The checklist must be doable
+### R6 - The checklist must be work
 
 A checklist item is a small piece of work the learner can actually carry
 out, on the site or with what they have. It is not a description of a
 capability.
 
+**The learner has no console.** This is the rule that gets broken most
+often, and it matters more than it looks: the checklist is the one artefact
+where the learner externalises a concept, so if the item is a click-path
+through a tenant they cannot open, the product collapses into reading. A
+learner who can define MFA, a security group and a device registration can
+still fail the exam question that asks them to tell them apart.
+
 | Not this | This |
 |---|---|
-| "Add and verify a custom domain" | "In the Microsoft Entra admin center, open **Identity > Domains**, add contoso.com, and copy the TXT record into DNS" |
-| "Configure MFA" | "Turn on **Microsoft Entra multifactor authentication** for a test user, then sign in as them from a private browser window to see the prompt" |
-| "Review the audit log" | "Open **Identity > Audit logs**, filter to **Activity = Sign-in activity**, and note the two columns you would check first" |
+| "Add and verify a custom domain" | "In the Entra admin center, open **Identity > Domains**, add contoso.com, and copy the TXT name and value Microsoft asks for" |
+| "Configure MFA" | "Turn on **multifactor authentication** for one test user, then sign in as them from a private browser window to see the prompt" |
+| "Create a dynamic group with the rule user.department -eq 'Sales'" | "Read the **Dynamic group membership** page for Entra ID and write down the two rules the syntax allows, and one thing a rule cannot match" |
 
 Rules for every item:
 
 - it starts with a verb and names the **exact place** in the product or the
-  exact document;
-- it fits on one line (under 140 characters);
+  **exact page** to read;
+- it fits on one line (under 200 characters);
 - the learner can mark it done **and know whether they did it right**;
-- it never depends on a paid tier, a live tenant, or a customer's data -
-  if it does, it says what to do instead ("in a free trial tenant...",
-  "in the vendor's own documentation example...").
+- **it never depends on a tenant, a subscription or a paid tier**. If the
+  work really needs one, the item says what to do instead: read the vendor's
+  documentation, use the vendor's own sample or sandbox, use a free trial,
+  or compare two documented options;
+- it is a decision or a judgement, not a click-path. "Which of these two
+  documented options fits this situation, and why" beats "open the portal and
+  look at the setting".
 
 Between three and six items per lesson.
 
