@@ -78,15 +78,15 @@ export function pricingJsonLd(req, band) {
 
 function planCard(plan, band, query) {
   const p = PLANS[plan];  if (!p) return '';
-  const price = formatPrice(plan, band);
   const isLicence = plan === 'licence';
+  const price = isLicence ? 'From $2,400' : formatPrice(plan, band);
   const cta = isLicence
     ? '<a class="btn btn-ghost" href="mailto:hello@certforge.example?subject=Self-hosted%20licence">Ask about a licence</a>'
     : `<a class="btn btn-primary" href="/pricing/order?plan=${plan}${query}">Get the ${escapeHtml(p.name)}</a>`;
   return `<article class="panel price-card is-${plan}">
     <h2>${escapeHtml(p.name)}</h2>
     <p class="muted small">${escapeHtml(p.blurb)}</p>
-    <p class="price-figure">${escapeHtml(price)}<span class="muted small">${isLicence ? ' from / year' : ' / ' + escapeHtml(p.unit)}</span></p>
+    <p class="price-figure">${escapeHtml(price)}<span class="muted small">${isLicence ? ' a year, quoted in US dollars' : ' / ' + escapeHtml(p.unit)}</span></p>
     <ul class="price-includes">
       ${p.includes.map((i) => `<li>${escapeHtml(i)}</li>`).join('\n      ')}
     </ul>
