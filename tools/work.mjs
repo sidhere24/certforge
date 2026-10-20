@@ -38,7 +38,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const LEDGER = 'data/work-ledger.json';
+const LEDGER = 'work-ledger.json';
 const LEASE_MINUTES = Number(process.env.WORK_LEASE_MINUTES || 45);
 
 const arg = (name) => {
