@@ -155,13 +155,13 @@ export function registerExamRoutes(router) {
       <div class="grid-cards" style="margin-bottom:1.2rem">
         <a class="course-card" href="/exam/drill">
           <div class="course-card-top">${badge('Drill', 'warn')}<span class="muted small">${drillCount ? `${drillCount} steps` : 'unavailable'}</span></div>
-          <h3>Non-reversible series</h3>
+          <h2>Non-reversible series</h2>
           <p class="muted">${drill ? escapeHtml(drill.title) : 'Drill data is currently unavailable.'}</p>
           <div class="course-card-meta"><span>one question at a time</span><span>no going back</span></div>
         </a>
         <a class="course-card" href="/practice">
           <div class="course-card-top">${badge('Practice', 'ok')}<span class="muted small">balanced draw</span></div>
-          <h3>Practice by exam</h3>
+          <h2>Practice by exam</h2>
           <p class="muted">Questions drawn from the whole exam pool, easy to hard, and never the same set twice. Questions you have already seen are held back.</p>
           <div class="course-card-meta"><span>10 · 20 · 40 questions</span><span>scored, with full review</span></div>
         </a>

@@ -250,7 +250,10 @@ export function passingComparison(avgPct, passingScore = 70) {
 // ---- FIX 9: Continue studying card ----
 export function continueCard(lesson) {
   if (!lesson) return '';
-  return `<a class="continue-card" href="/lessons/${lesson.id}" aria-label="Continue studying: Resume ${escapeHtml(lesson.title)}">
+  // No aria-label: the card's own text ("Continue studying", the lesson title,
+  // the module and "Resume") is already the accessible name, and a label that
+  // does not repeat the visible text breaks the voice control contract.
+  return `<a class="continue-card" href="/lessons/${lesson.id}">
     <span style="font-size:1.4rem" aria-hidden="true">▶</span>
     <div style="flex:1;min-width:0">
       <div class="muted small">Continue studying</div>

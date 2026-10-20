@@ -261,7 +261,10 @@ export function pageHeader(title, subtitle = '', actions = '') {
 
 export function progressBar(pct, label = '') {
   const value = Math.max(0, Math.min(100, Math.round(pct)));
-  return `<div class="progress" role="progressbar" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="100">
+  // A progressbar with no name is a bar to nobody. The label is the text
+  // beside it ("12/29 lessons"); without one, the bar says what it measures.
+  const name = label || `Progress: ${value}%`;
+  return `<div class="progress" role="progressbar" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(name)}">
     <div class="progress-fill" style="width:${value}%"></div>
   </div>${label ? `<span class="progress-label">${escapeHtml(label)}</span>` : ''}`;
 }

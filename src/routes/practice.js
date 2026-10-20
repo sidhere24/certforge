@@ -14,6 +14,7 @@ import {
   startPracticeSession,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
+import { pageMeta } from './seo.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
 
@@ -60,7 +61,7 @@ export function registerPracticeRoutes(router) {
       return `<div class="course-card${ready ? '' : ' is-muted'}">
         <div class="course-card-top">${badge(e.short_code || e.id, 'exam')}
           <span class="muted small">${ready ? `${e.pool} questions` : 'no questions yet'}</span></div>
-        <h3>${escapeHtml(e.name || e.id)}</h3>
+        <h2>${escapeHtml(e.name || e.id)}</h2>
         ${ready
           ? `<p class="muted">${e.unseen} not seen yet${seen ? ` · ${seen} already seen` : ''}${
             e.bestPct == null ? '' : ` · best ${e.bestPct}%`}</p>
@@ -77,7 +78,14 @@ export function registerPracticeRoutes(router) {
         <p class="muted">Import a course for an exam and its questions become available here.</p></div>`}
       <div class="grid-cards">${cards}</div>`;
 
-    sendHtml(res, layout({ title: 'Practice', user, active: 'examsim', content }));
+    sendHtml(res, layout({
+      title: 'Practice', user, active: 'examsim', content,
+      meta: pageMeta(req, {
+        path: '/practice',
+        robots: 'noindex,follow',
+        description: "Practice questions drawn from a whole exam, balanced across difficulty and weighted to the exam's own domains.",
+      }),
+    }));
   });
 
   // ---- one practice run ----------------------------------------------------

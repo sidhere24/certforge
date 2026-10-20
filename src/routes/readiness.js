@@ -29,6 +29,7 @@ import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { singleQuizForm, quizStickyHeader } from '../components.js';
+import { pageMeta } from './seo.js';
 
 // The real exams run at about 1.2 to 1.5 minutes a question. 1.5 is the
 // honest number to practise against: it leaves no time to rush and then
@@ -363,7 +364,14 @@ export function registerReadinessRoutes(router) {
       </details>` : ''}
       ${rows.length ? '' : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}`;
 
-    sendHtml(res, layout({ title: 'Readiness', user, active: 'examsim', content }));
+    sendHtml(res, layout({
+      title: 'Readiness', user, active: 'examsim', content,
+      meta: pageMeta(req, {
+        path: '/readiness',
+        robots: 'noindex,follow',
+        description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down.',
+      }),
+    }));
   });
 
   // ---- the certificate -----------------------------------------------------
