@@ -123,8 +123,8 @@ const FAQ = [
     a: 'No, and it does not pretend to be. It records a timed mock you sat on this site, on this date, with the score and the domain breakdown. It is not issued by the certification vendor and it does not guarantee a result. The vendor decides the result of the real exam.',
   },
   {
-    q: 'Why is the price different in my country?',
-    a: 'The band is the currency, not a conversion. $29 against a $165 exam is a 5.6x discount, which is easy to justify. In India, and in the lower-income countries, a dollar price would price the exam out of reach for exactly the people who need the help most, so those bands have their own prices in rupees. The card country governs at checkout.',
+    q: 'Why is the price in my currency?',
+    a: 'We price in your own currency, worked out from where you are. A dollar price would price the exam out of reach for exactly the people who need the help most, so the price is set per market rather than converted. The card country governs at checkout, which means the price you see is the price you pay.',
   },
   {
     q: 'How long do I keep it?',
@@ -141,9 +141,15 @@ export function registerPricingRoutes(router) {
   router.get('/pricing', (req, res) => {
     const user = currentUser(req);
     const url = new URL(req.url, 'http://localhost');
-    // The band the visitor chose, or the one the server can tell.
+    // The band the visitor chose, or the one the server can tell. A band in
+    // the URL is the visitor choosing, and it is remembered: their choice is
+    // what the price is worked out from next time, even if the country header
+    // says something else.
     const chosen = String(url.searchParams.get('band') || '').toUpperCase();
     const band = BANDS[chosen] ? chosen : bandForRequest(req);
+    if (BANDS[chosen] && chosen !== bandForRequest(req)) {
+      res.setHeader('Set-Cookie', `lms_band=${chosen}; Path=/; Max-Age=31536000; SameSite=Lax`);
+    }
     const plan = String(url.searchParams.get('plan') || 'sprint');
     const examId = url.searchParams.get('exam') || null;
     const exam = examName(examId);
@@ -154,8 +160,12 @@ export function registerPricingRoutes(router) {
       if (plan) q.set('plan', plan);
       if (examId) q.set('exam', examId);
       const current = b.id === band;
-      return `<a class="chip${current ? ' is-active' : ''}" href="/pricing?${q.toString()}">${escapeHtml(b.label)}</a>`;
+      return `<a class="chip${current ? ' is-active' : ''}" href="/pricing?${q.toString()}" data-band="${b.id}">${escapeHtml(b.label)}</a>`;
     }).join(' ');
+
+    // Whether the band was worked out from the country header, or from a
+    // choice the visitor made before. Only the second needs saying.
+    const detected = Boolean(String(req.headers['cf-ipcountry'] || '').trim());
 
     const examNote = exam
       ? `<div class="notice" role="note">
@@ -194,12 +204,14 @@ export function registerPricingRoutes(router) {
       ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with every domain broken down.')}
       ${examNote}
       ${refBlock}
-      <div class="panel band-panel">
-        <div class="panel-row">
-          <span class="muted">Prices for</span>
+      <div class="price-region">
+        <p class="muted small">Priced in ${escapeHtml(BANDS[band].currency)}, worked out from where you are.
+          ${detected ? 'You can change it if that is wrong.' : 'If you are somewhere else, you can change it.'}
+        </p>
+        <details class="region-switch">
+          <summary>Wrong region?</summary>
           <div class="chip-row">${bandLinks}</div>
-        </div>
-        <p class="muted small">The band is the currency, not a conversion. ${escapeHtml(BANDS[band].label)} ${escapeHtml(BANDS[band].pays || "pay")} in ${escapeHtml(BANDS[band].currency)}.</p>
+        </details>
       </div>
       ${band === 'C' ? bandCBlock(user, examId) : ''}
       <div class="grid-cards price-grid">
@@ -230,7 +242,7 @@ export function registerPricingRoutes(router) {
       content,
       meta: pageMeta(req, {
         path: '/pricing',
-        description: 'Free certification exam preparation for Microsoft, AWS, Cisco, Google Cloud, CompTIA, Oracle, SAP, Salesforce, ServiceNow and Snowflake. The timed mock, the readiness verdict scored against the vendor\'s own pass mark, and the readiness certificate are $29 for one exam, or $79 a year for everything.',
+        description: `Free certification exam preparation for Microsoft, AWS, Cisco, Google Cloud, CompTIA, Oracle, SAP, Salesforce, ServiceNow and Snowflake. The timed mock, the readiness verdict scored against the vendor's own pass mark, and the readiness certificate are ${formatPrice('sprint', band)} for one exam, or ${formatPrice('all', band)} a year for everything.`,
         jsonLd: pricingJsonLd(req, band),
       }),
     }));
@@ -243,7 +255,12 @@ export function registerPricingRoutes(router) {
     const url = new URL(req.url, 'http://localhost');
     const plan = String(url.searchParams.get('plan') || 'sprint');
     const examId = url.searchParams.get('exam') || null;
-    const band = String(url.searchParams.get('band') || bandForRequest(req)).toUpperCase();
+    // A band in the URL is the visitor choosing, and it is remembered.
+    const asked = String(url.searchParams.get('band') || '').toUpperCase();
+    const band = BANDS[asked] ? asked : bandForRequest(req);
+    if (BANDS[asked] && asked !== bandForRequest(req)) {
+      res.setHeader('Set-Cookie', `lms_band=${asked}; Path=/; Max-Age=31536000; SameSite=Lax`);
+    }
     if (!PLANS[plan] || plan === 'licence') return redirect(res, '/pricing');
 
     const currency = BANDS[band]?.currency || 'USD';

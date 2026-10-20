@@ -38,11 +38,28 @@ band. The list of Band C countries is a data table with a review date
 that graduates out of low income should not keep the poorest-country price
 for ever.
 
-**Band C's discount engine is not built yet.** The design is in
+**The pricing page shows one price, not three.** A row of prices for three
+regions is not a price: it is a question the visitor has to answer before
+they can read the page, and the answer is almost always the same one. So the
+band is worked out automatically - the country header the edge sends, or the
+choice the visitor made last time, or the default - and the page shows that
+one price, in that one currency. The other bands sit behind a small "Wrong
+region?" link, for the case where the automatic answer is wrong. A choice
+made there is remembered in a cookie and wins over the country header,
+because the visitor knows where they are.
+
+**Band C's discount engine is built.** The design is in
 `docs/HOSTING_AND_PAYMENTS.md`: a base price minus a discount worked out per
 learner from two honest signals - how far through the course they are, and
-how soon they sit the exam. Until it is built, a Band C learner pays the Band
-C list price of ₹399, which is inside the range the engine produces.
+how soon they sit the exam - and floored so the price never falls below what
+the payment fee costs. The page shows the arithmetic ("Rs 309 of Rs 399,
+country support -Rs 90") and the order charges the quote the page showed.
+
+**A scaled score is not a percentage.** CompTIA publishes its pass marks as
+raw scaled scores - 750 out of 900 - and a scaled score is not a percentage of
+the questions: 750/900 reads as 83%, while the real bar is nearer 72%. So a
+scale that is not 1000 is reported as the vendor states it, and the verdict
+falls back to the 70% reference rather than telling a learner they need 83%.
 
 ## The self-hosted licence
 

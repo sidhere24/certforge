@@ -121,16 +121,20 @@ export function bandForCountry(countryCode) {
   return 'A';
 }
 
-// The band for this request. Cloudflare sets the country header on the
-// tunnel, so the server usually knows; otherwise the visitor's own choice
-// from the pricing page, in a cookie; otherwise Band A.
+// The band for this request.
+//
+// The order matters. A band the visitor chose themselves comes first, because
+// they may be somewhere else, behind a proxy, or simply reading for someone
+// in another country. After that the country header the edge sends, and
+// after that the default. The point is that the visitor never has to pick a
+// price to see a price.
 export function bandForRequest(req) {
+  const cookie = String(req.headers.cookie || '');
+  const chosen = cookie.match(/(?:^|;\s*)lms_band=([ABC])/i);
+  if (chosen) return chosen[1].toUpperCase();
   const header = req.headers['cf-ipcountry'] || req.headers['x-vercel-ip-country'] || req.headers['x-country-code'];
   const fromHeader = bandForCountry(Array.isArray(header) ? header[0] : header);
   if (fromHeader) return fromHeader;
-  const cookie = String(req.headers.cookie || '');
-  const m = cookie.match(/(?:^|;\s*)lms_band=([ABC])/i);
-  if (m) return m[1].toUpperCase();
   return 'A';
 }
 
