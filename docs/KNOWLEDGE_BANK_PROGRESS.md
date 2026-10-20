@@ -1360,3 +1360,32 @@ of thing that republishes the wrong bank without anybody noticing.
 
 **The multiple-response items across the library: 550, in 48 exams.**
 
+
+
+### New vendor families
+
+The library had no identity, privileged access, management or life-sciences
+content. These are now recorded, with the vendor's own published blueprint in
+`seed/raw/EXAM_CONTRACTS.json` and a catalogue entry for each:
+
+| exam code | exam | vendor | domains |
+|---|---|---|---|
+| OKTA-OCA | Okta Certified Administrator | Okta | 4, with the published weights |
+| OKTA-OCP | Okta Certified Professional | Okta | 6, with the published weights |
+| CYB-PAM | CyberArk Defender - PAM | CyberArk | 8, no weights published |
+| PMP | Project Management Professional | PMI | People 42, Process 50, Business Environment 8 |
+| CAPM | Certified Associate in Project Management | PMI | the same three domains |
+| SHRM-SCP | SHRM Certified Professional | SHRM | 7, with the published weights |
+| CISM | Certified Information Systems Manager | ISACA | 6, with the published weights |
+| ACRP-CCRP | Certified Clinical Research Professional | ACRP | 5, no weights published |
+| IAPP-CIPP-E | Certified Information Privacy Professional - Europe | IAPP | 4 |
+
+Where a vendor publishes no weight, the contract records none, and the bank
+must not invent one: the site has a check that fails any bank that shows a
+weight nobody published. SailPoint and Duo are being researched first - some
+of the credentials people still advertise for them have been retired, and a
+bank for an exam nobody can sit is worse than no bank.
+
+Each of the new vendors also has a booking page, so the panel on an exam
+page sends the learner where that vendor actually takes registrations.
+
