@@ -18,6 +18,7 @@
 // having logged in.
 
 import { all, get } from './db.js';
+import { isAnswerRight } from './scoring.js';
 
 // The vendors whose published pass mark is a percentage of the questions.
 const PERCENT_SCALE = new Set([
@@ -139,7 +140,9 @@ export function domainBreakdown({ examId, answers, topics }) {
     const label = t?.domainLabel || null;
     const row = label && byLabel.has(label) ? byLabel.get(label) : unplaced;
     row.total += 1;
-    if (a.chosen === a.correct) row.correct += 1;
+    // The same rule the scoring uses: a multiple-response item is right only
+    // when the selected set is exactly right.
+    if (isAnswerRight(a, a.chosen)) row.correct += 1;
   }
 
   const rows = [...byLabel.values()].filter((d) => d.total > 0);
