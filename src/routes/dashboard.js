@@ -5,7 +5,7 @@ import { all, get } from '../db.js';
 import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix, lastPositionedLesson,
-  lessonStats, listCourses, nextSession, pacing, recentAttempts, recentPracticeResults, scoreTrend, streak,
+  lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
   weakestDomains,
 } from '../queries.js';
 import { escapeHtml, redirect, relativeTime, sendHtml, truncate } from '../util.js';
@@ -390,11 +390,21 @@ function renderToday(req, res, user) {
       ${heatmapHtml}
       ${badgesHtml}
       ${resultsHtml}
+      ${verdictPanel(user.id)}
     </div>
     ${sessionCountdown(continueLesson)}
     <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-  sendHtml(res, layout({ title: 'Today', user, active: 'today', content }));
+  sendHtml(res, layout({
+      title: 'Today', user, active: 'today', content,
+      // A signed-in page. It should say what it is, and it should not ask to
+      // be indexed - there is nothing here for a search engine.
+      meta: pageMeta(req, {
+        path: '/',
+        robots: 'noindex,follow',
+        description: 'Your cockpit for today: the next lesson, your streak, your domain readiness, and your readiness verdicts.',
+      }),
+    }));
 }
 
 // The module table for one course, fetched when the learner opens it.

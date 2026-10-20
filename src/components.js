@@ -250,7 +250,7 @@ export function passingComparison(avgPct, passingScore = 70) {
 // ---- FIX 9: Continue studying card ----
 export function continueCard(lesson) {
   if (!lesson) return '';
-  return `<a class="continue-card" href="/lessons/${lesson.id}" aria-label="Continue studying: ${escapeHtml(lesson.title)}">
+  return `<a class="continue-card" href="/lessons/${lesson.id}" aria-label="Continue studying: Resume ${escapeHtml(lesson.title)}">
     <span style="font-size:1.4rem" aria-hidden="true">▶</span>
     <div style="flex:1;min-width:0">
       <div class="muted small">Continue studying</div>
