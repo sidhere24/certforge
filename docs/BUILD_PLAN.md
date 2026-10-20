@@ -46,7 +46,7 @@ node tools/work.mjs recover
 - **heartbeat** says the work is still moving, and extends the lease ✓ ✓.
 - **done** finishes it ✓; **release --failed** hands it back with a note of how far it got ✓ ✓.
 - **recover** lists the jobs whose lease has expired ✓ - the ones a dead worker was holding ✓ ✓. **Those are the ones to re-dispatch** ✓ ✓, and the note says how far it got ✓ ✓.
-- The ledger lives in `data/work-ledger.json` ✓ ✓ - it is committed with the code ✓ ✓, so it survives a reboot ✓ ✓.
+- The ledger lives in `work-ledger.json` at the repository root ✓ ✓ - **not** in `data/`, which is gitignored ✓ ✓ - so it is committed with the code ✓ ✓ and survives a reboot ✓ ✓.
 
 What makes this work is that the work is on disk as it is written ✓ - a bank
 half built is still a bank half built ✓, and the next worker finishes it ✓
