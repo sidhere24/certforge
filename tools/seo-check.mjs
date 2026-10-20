@@ -10,6 +10,7 @@
 // noindex; and every JSON-LD block is valid JSON.
 
 import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
@@ -77,6 +78,7 @@ const db = new DatabaseSync(DB_PATH, { readOnly: true });
 const slugs = db.prepare('SELECT slug FROM courses WHERE published = 1 ORDER BY position, id').all().map((r) => r.slug);
 const spreadRows = db.prepare(`
   SELECT c.slug,
+         c.exam_id,
          COUNT(*) AS n,
          SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
          SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -103,6 +105,13 @@ const indexable = spreadRows.filter((r) => {
 }).map((r) => r.slug);
 const noindex = slugs.filter((s) => !indexable.includes(s));
 
+// Which exam a course belongs to, so the weights on a page can be checked
+// against the blueprint that exam publishes.
+const examBySlug = new Map(spreadRows.map((r) => [r.slug, r.exam_id]));
+function examIdForSlug(slug) {
+  return examBySlug.get(slug) || null;
+}
+
 ok(`courses with a real question bank: ${indexable.length} of ${slugs.length}`,
   indexable.length > 0 && noindex.length > 0,
   `${indexable.length} indexable, ${noindex.length} not`);
@@ -115,7 +124,10 @@ ok('sitemap lists no page that is marked noindex', leaked.length === 0, `${leake
 ok('lists the landing page', listed.has('/'));
 ok('lists the catalog', listed.has('/catalog'));
 ok('lists the vendors page', listed.has('/vendors'));
-ok(`sitemap total is ${indexable.length + 3} URLs`, listed.size === indexable.length + 3, `${listed.size}`);
+// The landing page, the catalogue, the vendors, the pricing page and the
+// readiness page, plus every indexable course.
+const expectedTotal = indexable.length + 5;
+ok(`sitemap total is ${expectedTotal} URLs`, listed.size === expectedTotal, `${listed.size}`);
 
 // --- public pages: indexable, described, canonical, valid JSON-LD ------------
 console.log('\npublic pages');
@@ -297,11 +309,22 @@ ok('sample questions are byte-identical on a second visit',
   sectionsAgree && sampleSection(againPage.text).length > 500,
   sectionsAgree ? 'section too short' : 'content changed between visits');
 
-// exam_domains.weight is null for every row, so any percentage on the page would be
-// invented. Module titles do carry real vendor weights, which is why this check is
-// scoped to the skills block rather than the whole page.
-const skillsWithPct = indexable.concat(noindex).filter((s) => /\d\s*%/.test(skillsSection(pageHtml.get(s))));
-ok('no invented skill weights in the skills block', skillsWithPct.length === 0, skillsWithPct.slice(0, 3).join(', '));
+// The weights in the skills block are the vendor's own - recorded in the catalogue
+// or written into the module titles from the vendor's exam guide. What must
+// never appear is a weight for an exam whose blueprint records none: that
+// would be a number we made up, and a candidate would plan their revision
+// around it.
+const contracts = JSON.parse(fs.readFileSync(new URL('../seed/raw/EXAM_CONTRACTS.json', import.meta.url), 'utf8'));
+const weightless = new Set(Object.entries(contracts)
+  .filter(([, c]) => Array.isArray(c.domains) && c.domains.length && c.domains.every((d) => d.weight == null))
+  .map(([id]) => id));
+const invented = [];
+for (const s of indexable.concat(noindex)) {
+  const examId = examIdForSlug(s);
+  if (!examId || !weightless.has(examId)) continue;
+  if (/\d\s*%/.test(skillsSection(pageHtml.get(s)))) invented.push(s);
+}
+ok('no invented skill weights in the skills block', invented.length === 0, invented.slice(0, 3).join(', '));
 
 // --- structured data --------------------------------------------------------
 console.log('\nstructured data');

@@ -177,9 +177,10 @@ function xmlEscape(value) {
 
 function sitemapXml(base) {
   // The pricing page is indexable: it is the page a search for "certification
-  // exam prep price" has to land on. The readiness and practice pages are not
-  // - they are behind a sign-in.
-  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`, `${base}/pricing`];
+  // exam prep price" has to land on. The readiness page is indexable too: it
+  // explains what the verdict is and which exams can be mocked. The practice
+  // page is not - it is behind a sign-in and lists nothing a crawler can use.
+  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`, `${base}/pricing`, `${base}/readiness`];
 
   // Only pages we actually allow to be indexed. Listing a `noindex` URL in the
   // sitemap is a contradiction, and Search Console reports it as an error.
