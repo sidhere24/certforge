@@ -99,8 +99,29 @@ function rebalance(q, label) {
   if (correct === 0) before.first += 1;
   bump(beforeByPos, correct);
 
+  // Where each option ends up. A multiple-response item's set of correct
+  // positions, and the reasons that belong to the options, have to travel
+  // with them.
+  const movedTo = new Array(options.length).fill(0);
+  {
+    const rest = original.filter((_, i) => i !== correct);
+    let r = 0;
+    for (let i = 0; i < original.length; i += 1) {
+      if (i === correct) movedTo[correct] = target;
+      else { movedTo[i] = target === r ? r : (r + (r >= target ? 1 : 0)); r += 1; }
+    }
+  }
+
   q.options = moveCorrectTo(original, correct, target);
   q.correct = target;
+
+  if (Array.isArray(q.correctIndices) && q.correctIndices.length > 1) {
+    q.correctIndices = q.correctIndices.map((n) => movedTo[Number(n)]).filter((n) => Number.isInteger(n)).sort((a, b) => a - b);
+    if (q.correctIndices[0] !== q.correct) q.correct = q.correctIndices[0];
+  }
+  if (Array.isArray(q.optionReasons) && q.optionReasons.length === original.length) {
+    q.optionReasons = original.map((_, i) => q.optionReasons[movedTo[i]]);
+  }
 
   after.total += 1;
   if (target === 0) after.first += 1;
