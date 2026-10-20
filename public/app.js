@@ -202,7 +202,16 @@ function setupVideoDock() {
     const goingUp = y < lastY - 6;
     lastY = y;
     const slotTop = slot.getBoundingClientRect().top;
-    if (!docked && goingDown && slotTop < 72) {
+    // On a narrow screen the sidebar sits BELOW the lesson, so moving the
+    // video into it would take it further out of sight. It only docks when
+    // the sidebar is actually beside the text - which is a question about
+    // where the sidebar STARTS in the page, not where it is right now.
+    const aside = dock.parentElement;
+    const asideDocTop = aside ? aside.getBoundingClientRect().top + window.scrollY : 1e9;
+    const beside = asideDocTop < 300;
+    document.body.dataset.dockState = docked ? 'docked' : 'in-flow';
+    document.body.dataset.dockAside = Math.round(asideDocTop);
+    if (!docked && goingDown && slotTop < 72 && beside) {
       const h = card.getBoundingClientRect().height;
       slot.style.minHeight = `${h}px`;
       slot.classList.add('is-docked');
