@@ -27,6 +27,10 @@ export function registerStudyRoutes(router) {
     // design choices — palette, corner radius, reading voice — not colour swaps
     // of one fixed design. The user picks one; the choice is saved on their
     // profile and applied to every page.
+    // The colour theme that goes with each design. The design decides the
+    // shape, the theme decides the palette.
+    const DESIGN_THEME = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' };
+
     // The design preview used to be an iframe pointing at
     // /assets/designs/preview-<id>.html - files that were never shipped, so
     // every card showed a broken frame. The preview is now drawn from the
@@ -41,7 +45,9 @@ export function registerStudyRoutes(router) {
         accent: s[4] || '#4338ca',
       };
       const swatches = s.map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
-      return `<label class="design-card${prefs.design === d.id ? ' is-selected' : ''}">
+      return `<label class="design-card${prefs.design === d.id ? ' is-selected' : ''}"
+             data-design-theme="${escapeHtml(DESIGN_THEME[d.id] || '')}"
+             data-design-accent="${escapeHtml(d.accent || '')}">
         <input type="radio" name="design" value="${escapeHtml(d.id)}" ${prefs.design === d.id ? 'checked' : ''}>
         <span class="design-shot" aria-hidden="true"
               style="--shot-bg:${escapeHtml(shot.bg)};--shot-surface:${escapeHtml(shot.surface)};--shot-line:${escapeHtml(shot.line)};--shot-ink:${escapeHtml(shot.ink)};--shot-accent:${escapeHtml(shot.accent)}">
@@ -75,7 +81,6 @@ export function registerStudyRoutes(router) {
     // in two sections that do different things, cannot tell which one to
     // press. The design picker owns those looks; the theme picker owns the
     // colour-only variants.
-    const DESIGN_THEME = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' };
     const designIds = new Set(designs().map((d) => d.id));
     const allThemes = themes();
     const colourThemes = allThemes.filter((t) => !designIds.has(t.id));
@@ -303,21 +308,16 @@ export function registerStudyRoutes(router) {
     const chosenDesign = designs().find((d) => d.id === body.design);
     const designChanged = chosenDesign && chosenDesign.id !== prefs.design;
     const accentId = accentIds.has(body.accent) ? body.accent : 'default';
-    const designAccent = designChanged && chosenDesign.accent ? chosenDesign.accent : null;
+
+    // The design decides the shape, the theme decides the palette, the accent
+    // decides the highlight. When a learner picks a design, the palette and
+    // the accent that go with it are selected too - in the page, where they
+    // can see it happen - and the server saves exactly what is on screen.
     const designId = designIds.has(body.design) ? body.design : DEFAULT_DESIGN;
 
-    // The design decides the shape, the theme decides the palette. When a
-    // learner picks a design, the palette that goes with it comes with it -
-    // otherwise "Arcade" would keep the light Studio palette and the picker
-    // would look broken. A theme picked on its own is kept as it is.
-    const themeForDesign = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' };
-    const themeId = designChanged && themeForDesign[designId]
-      ? themeForDesign[designId]
-      : (themeIds.has(body.theme) ? body.theme : DEFAULT_THEME);
-
     savePrefs(user.id, {
-      theme: themeId,
-      accent: designAccent && accentIds.has(designAccent) ? designAccent : accentId,
+      theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
+      accent: accentIds.has(body.accent) ? body.accent : 'default',
       avatar_id: avatarIds.has(body.avatar_id) ? body.avatar_id : 'initials',
       design: designId,
       target_days: target,

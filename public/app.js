@@ -413,12 +413,21 @@ function setupSettingsPreview() {
     input.addEventListener('change', () => {
       applyDesign(input.value);
       select(input);
-      // A design carries its own palette, so the preview follows it.
-      const theme = { studio: 'studio-light', pro: 'pro', campus: 'campus', arcade: 'arcade', balance: 'balance', zen: 'zen' }[input.value];
+      // A design carries its own palette and accent, so they are selected
+      // with it - visibly, here, where the learner can see the whole result
+      // before saving.
+      const card = input.closest('.design-card');
+      const theme = card?.dataset.designTheme;
+      const accent = card?.dataset.designAccent;
       if (theme) {
         document.documentElement.dataset.theme = theme;
         const t = document.querySelector(`input[name="theme"][value="${theme}"]`);
-        if (t) select(t);
+        if (t) { t.checked = true; select(t); }
+      }
+      if (accent) {
+        document.documentElement.dataset.accent = accent;
+        const a = document.querySelector(`input[name="accent"][value="${accent}"]`);
+        if (a) { a.checked = true; select(a); }
       }
       markChanged();
     });
