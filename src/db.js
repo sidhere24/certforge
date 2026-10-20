@@ -359,6 +359,40 @@ CREATE TABLE IF NOT EXISTS referral_codes (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_codes_code ON referral_codes(code);
 CREATE INDEX IF NOT EXISTS idx_referral_codes_user ON referral_codes(user_id);
 
+-- Where a learner books the real exam.
+--
+-- One row per exam. book_url is the vendor's own booking page and is always
+-- present; affiliate_url is where a voucher reseller or testing centre takes
+-- the registration instead, and is null until an affiliate account exists.
+-- The pair is what makes the panel honest: the site works before there is any
+-- affiliate relationship, and the disclosure next to the link is true either way.
+CREATE TABLE IF NOT EXISTS exam_links (
+  exam_id       TEXT PRIMARY KEY REFERENCES exams(id) ON DELETE CASCADE,
+  vendor        TEXT,
+  book_url      TEXT NOT NULL,
+  voucher_url   TEXT,
+  affiliate_url TEXT,
+  network       TEXT,
+  affiliate_id  TEXT,
+  price_usd     INTEGER,
+  note          TEXT,
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Every click on a booking link, so the pages can be ranked by what actually
+-- sends a learner to a registration rather than by guesswork.
+CREATE TABLE IF NOT EXISTS exam_link_clicks (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  exam_id TEXT,
+  kind    TEXT NOT NULL DEFAULT 'book',    -- book | voucher
+  via     TEXT NOT NULL DEFAULT 'direct',  -- direct | affiliate
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  at      TEXT NOT NULL DEFAULT (datetime('now')),
+  referer TEXT,
+  ip      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_exam_link_clicks_exam ON exam_link_clicks(exam_id, at DESC);
+
 -- Discount applications per user per exam, tracking the discount amount and reason.
 CREATE TABLE IF NOT EXISTS discount_applications (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -19,6 +19,7 @@
 
 import { escapeHtml } from './util.js';
 import { reviewOptions } from './views.js';
+import { bookExamPanel } from './booking.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
 const DIFFICULTY_LABELS = {
@@ -158,5 +159,15 @@ export function publicExamSections({ course, tree, domains, samples, spread, ind
     keyFacts(course, spread, tree),
     skillsMeasured(domains),
     indexable && !signedIn ? sampleQuestionBlock(course, samples, notesComplete) : '',
+    // The last step of the journey: where the learner books the real exam.
+    // It carries the disclosure, so it is a page fact and not a footnote.
+    bookExamPanel({
+      exam_id: course.exam_id,
+      exam_code: course.exam_code,
+      exam_vendor: course.exam_vendor,
+    }, {
+      passMark: course.passing_score ? `${course.passing_score}` : null,
+      questions: spread.n,
+    }),
   ].filter(Boolean).join('\n');
 }
