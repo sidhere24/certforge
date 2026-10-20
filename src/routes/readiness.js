@@ -1,0 +1,367 @@
+// The mock exam, and the verdict.
+//
+// This is the product. Everything else on the site is free study material, and
+// study material is what the candidate would have got from a book. What a
+// candidate will pay for is the answer to one question: "am I ready to sit
+// this, and if not, what do I fix first?"
+//
+// A mock is a timed, blueprint-weighted set of questions - the same shape as
+// the real exam - scored against the vendor's own pass mark and broken down
+// by the exam's own domains. A verdict of "ready" is a claim about a person,
+// so it is only issued from a mock, and only when the score is at or above
+// the vendor's mark.
+//
+//   GET  /mock/:exam        the mock: one question at a time, on the clock
+//   POST /mock/:exam        grade it, and store the run
+//   GET  /mock/review/:id   the verdict: the score, the domains, the next step
+//   GET  /readiness         every exam this learner has a verdict for
+//   GET  /certificate/:id   the readiness certificate (printable)
+
+import { currentUser, requireUser } from '../auth.js';
+import { get, logActivity } from '../db.js';
+import {
+  completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool,
+  getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
+  questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession,
+} from '../queries.js';
+import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
+import { escapeHtml, redirect, sendHtml } from '../util.js';
+import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
+import { singleQuizForm, quizStickyHeader } from '../components.js';
+
+// The real exams run at about 1.2 to 1.5 minutes a question. 1.5 is the
+// honest number to practise against: it leaves no time to rush and then
+// learn that rushing is what cost the mark.
+const MINUTES_PER_QUESTION = 1.5;
+const MOCK_SIZE = 40;
+
+function examById(id) {
+  const key = String(id || '').trim();
+  return listExams().find((e) => e.id === key || e.short_code?.toUpperCase() === key.toUpperCase()) || null;
+}
+
+// The course that prepares for an exam, so the verdict can send the learner
+// to the material for the domain they are weak in.
+function courseFor(examId) {
+  return get(
+    `SELECT c.slug, c.title FROM courses c WHERE c.exam_id = ? AND c.published = 1
+      ORDER BY (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id=q.lesson_id
+                  JOIN modules m ON m.id=l.module_id WHERE m.course_id=c.id) DESC LIMIT 1`,
+    examId,
+  );
+}
+
+// The certificate is only issued for a mock that reached the vendor's mark.
+function certificateEligible(verdict) {
+  return verdict?.level === 'ready';
+}
+
+export function registerReadinessRoutes(router) {
+  // ---- the mock ------------------------------------------------------------
+  router.get('/mock/:exam', (req, res, { params }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+
+    const exam = examById(params.exam);
+    if (!exam) {
+      return sendHtml(res, layout({ title: 'Not found', user, active: 'examsim', content: emptyState('Unknown exam', 'That exam code is not in the catalogue.') }), 404);
+    }
+    const pool = examPool(exam.id).length;
+    if (!pool) {
+      return sendHtml(res, layout({ title: exam.short_code || exam.id, user, active: 'examsim', content: emptyState('No questions yet', 'No course has been imported for this exam.') }), 404);
+    }
+
+    const url = new URL(req.url, 'http://localhost');
+    // A reload must not reshuffle the set, so the drawn ids live in the
+    // session. ?new=1 is the deliberate "give me a different set" button.
+    let session = openPracticeSession(user.id, exam.id);
+    if (session && url.searchParams.get('new') === '1') {
+      discardPracticeSession(session.id);
+      session = null;
+    }
+    if (!session) {
+      const size = Math.min(MOCK_SIZE, pool);
+      const draw = drawPracticeQuestions(user.id, exam.id, size);
+      if (!draw.ids.length) {
+        return sendHtml(res, layout({ title: exam.id, user, active: 'examsim', content: emptyState('Nothing to draw', 'This exam pool is empty.') }), 404);
+      }
+      startPracticeSession(user.id, exam.id, draw.ids);
+      session = openPracticeSession(user.id, exam.id);
+    }
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    if (!questions.length) {
+      completePracticeSession(session.id);
+      return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+    }
+
+    const minutes = Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
+    const mark = passMark(exam);
+
+    const content = `
+      <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
+      ${pageHeader(
+        `${escapeHtml(exam.short_code || exam.id)} mock exam`,
+        `${questions.length} questions · ${minutes} minutes on the clock · weighted to the exam's own domains · scored against the ${mark.published ? "vendor's" : 'reference'} pass mark of ${mark.pct}%.`,
+      )}
+      ${quizStickyHeader(questions.length, minutes)}
+      <div class="notice" style="margin:1rem 0">
+        <strong>How this mock works.</strong> The questions are drawn in the shape of the real exam, you get ${MINUTES_PER_QUESTION} minutes a question, and the clock does not stop for a break.
+        The score is measured against ${mark.published ? "the vendor's own pass mark" : 'the reference pass mark'}${mark.published ? '' : ' (this vendor does not publish one)'}.
+        ${escapeHtml(mark.note)}
+      </div>
+      ${singleQuizForm({
+        action: `/mock/${encodeURIComponent(exam.id)}`,
+        questions,
+        hidden: `<input type="hidden" name="session" value="${session.id}">`,
+        submitLabel: 'Submit the mock',
+        timedMinutes: minutes,
+      })}
+      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Leave</a></p>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+
+    sendHtml(res, layout({ title: `Mock: ${exam.short_code || exam.id}`, user, active: 'examsim', content }));
+  });
+
+  // ---- grade ---------------------------------------------------------------
+  router.post('/mock/:exam', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const exam = examById(params.exam);
+    if (!exam) return redirect(res, '/readiness');
+
+    const sessionId = Number(body.session);
+    const session = openPracticeSession(user.id, exam.id);
+    if (!session || session.id !== sessionId) return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    const answers = questions.map((q) => {
+      const chosen = Number(body[`q${q.id}`]);
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        options: q.options,
+        optionReasons: q.optionReasons || [],
+        chosen: Number.isInteger(chosen) ? chosen : -1,
+        correct: q.correct_index,
+        explanation: q.explanation,
+      };
+    });
+
+    const score = answers.filter((a) => a.chosen === a.correct).length;
+    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: a.chosen === a.correct })));
+    const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
+    completePracticeSession(session.id);
+    logActivity(user.id, Math.max(5, Math.round(questions.length * MINUTES_PER_QUESTION)));
+
+    redirect(res, `/mock/review/${attemptId}`);
+  });
+
+  // ---- the verdict ---------------------------------------------------------
+  router.get('/mock/review/:id', (req, res, { params }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+
+    const attempt = getPracticeAttempt(Number(params.id), user.id);
+    if (!attempt) return redirect(res, '/readiness');
+    const exam = examById(attempt.exam_id);
+    if (!exam) return redirect(res, '/readiness');
+
+    const answers = JSON.parse(attempt.answers || '[]');
+    const topics = questionTopics(answers.map((a) => a.questionId));
+    const mark = passMark(exam);
+    const domains = domainBreakdown({ examId: exam.id, answers, topics });
+    const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
+    const verdict = readinessVerdict({ pct, passPct: mark.pct, domains });
+
+    const course = courseFor(exam.id);
+    const domainRows = domains.map((d) => {
+      const gap = Math.round((d.pct - mark.pct) * 10) / 10;
+      const short = d.pct < mark.pct;
+      return `<tr>
+        <td>${escapeHtml(d.label)}${d.weight ? ` <span class="muted small">${escapeHtml(String(d.weight))}</span>` : ''}</td>
+        <td class="mono">${d.correct}/${d.total}</td>
+        <td class="mono">${d.pct}%</td>
+        <td class="mono ${short ? 'is-short' : 'is-ok'}">${gap > 0 ? '+' : ''}${gap}</td>
+      </tr>`;
+    }).join('\n');
+
+    const content = `
+      <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
+      <div class="score-hero ${verdict.level === 'ready' ? 'is-pass' : 'is-fail'}">
+        <div class="score-value">${Math.round(pct)}<span>%</span></div>
+        <div>
+          <h1>${escapeHtml(exam.short_code || exam.id)} — ${escapeHtml(verdict.headline)}</h1>
+          <p class="muted">${escapeHtml(verdict.detail)}</p>
+          <p class="muted small">${escapeHtml(mark.note)}</p>
+          ${progressBar(pct)}
+        </div>
+      </div>
+
+      <section class="panel">
+        <h2>Where the marks are</h2>
+        <p class="muted small">Each domain of the exam, your score in it, and how far it is from the ${mark.pct}% mark. A gap of zero means that domain is exactly at the pass mark; a negative gap means it is short.</p>
+        ${domains.length ? `<table class="verdict-table">
+          <thead><tr><th>Domain</th><th>Score</th><th>Percent</th><th>Gap</th></tr></thead>
+          <tbody>${domainRows}</tbody>
+        </table>` : '<p class="muted">This attempt has no domain breakdown.</p>'}
+      </section>
+
+      <section class="panel">
+        <h2>What to do next</h2>
+        <ul class="verdict-actions">
+          ${verdict.level === 'ready'
+    ? `<li>Your score is at or above the pass mark, and ${verdict.weak.length ? `${verdict.weak.length} domain(s) are still below it` : 'every domain is at or above it'}. Book the exam while the preparation is warm.</li>`
+    : `<li>${escapeHtml(verdict.action)}${verdict.weak[0] ? `: <strong>${escapeHtml(verdict.weak[0].label)}</strong> is your weakest domain at ${verdict.weak[0].pct}%.` : '.'}</li>`}
+          ${verdict.weak.slice(0, 3).map((d) => `<li>${escapeHtml(d.label)}: ${d.correct} of ${d.total} right.</li>`).join('\n          ')}
+        </ul>
+        <div class="quiz-actions">
+          ${verdict.level === 'ready' && course
+    ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
+    : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
+          <a class="btn btn-ghost" href="/readiness">All exams</a>
+          ${certificateEligible(verdict) ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Every question</h2>
+        <p class="muted small">The answers, and why each option is what it is. Read the ones you got wrong.</p>
+        <ol class="review-list">
+          ${answers.map((a, i) => {
+    const ok = a.chosen === a.correct;
+    const t = topics.get(a.questionId);
+    return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
+              <div class="review-head">
+                <span class="q-index">Q${i + 1}</span>
+                ${badge(ok ? 'Correct' : 'Incorrect', ok ? 'ok' : 'bad')}
+                ${t?.domainLabel ? `<span class="muted small">${escapeHtml(t.domainLabel)}</span>` : ''}
+              </div>
+              <p class="review-prompt">${escapeHtml(a.prompt)}</p>
+              ${reviewOptions(a)}
+            </li>`;
+  }).join('\n')}
+        </ol>
+      </section>`;
+
+    sendHtml(res, layout({ title: `Verdict: ${exam.short_code || exam.id}`, user, active: 'examsim', content }));
+  });
+
+  // ---- every exam ----------------------------------------------------------
+  router.get('/readiness', (req, res) => {
+    const user = currentUser(req);
+    if (!user) {
+      return sendHtml(res, layout({
+        title: 'Readiness', user: null, active: 'examsim',
+        content: `<section class="hero">
+          <h1>Readiness</h1>
+          <p class="lead">A timed mock in the shape of the real exam, scored against the vendor's own pass mark. Sign in to take one.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/login?next=%2Freadiness">Sign in</a>
+            <a class="btn btn-ghost" href="/register">Create account</a>
+          </div>
+        </section>`,
+      }));
+    }
+
+    const rows = [];
+    for (const exam of listExams()) {
+      const pool = examPool(exam.id).length;
+      if (!pool) continue;
+      const mark = passMark(exam);
+      const best = bestMockFor(user.id, exam.id, pool);
+      rows.push({ exam, pool, mark, best });
+    }
+    rows.sort((a, b) => (b.best?.pct || -1) - (a.best?.pct || -1));
+
+    const cards = rows.map(({ exam, pool, mark, best }) => {
+      const verdict = best ? readinessVerdict({ pct: best.pct, passPct: mark.pct, domains: best.domains }) : null;
+      const level = verdict ? verdict.level : 'none';
+      return `<div class="course-card readiness-card is-${level}">
+        <div class="course-card-top">${badge(exam.short_code || exam.id, 'exam')}
+          <span class="muted small">${pool} questions</span></div>
+        <h3>${escapeHtml(exam.name || exam.id)}</h3>
+        ${verdict
+    ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
+             <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>`
+    : `<p class="muted">No mock yet. A mock is ${Math.min(40, pool)} questions on the clock, weighted to the exam's own domains.</p>`}
+        <div class="card-actions">
+          <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
+          ${best && verdict && certificateEligible(verdict) ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
+        </div>
+      </div>`;
+    }).join('\n');
+
+    const content = `
+      ${pageHeader('Readiness', 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down so the next hour of study is spent in the right place.')}
+      ${rows.length ? `<div class="grid-cards">${cards}</div>` : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}`;
+
+    sendHtml(res, layout({ title: 'Readiness', user, active: 'examsim', content }));
+  });
+
+  // ---- the certificate -----------------------------------------------------
+  router.get('/certificate/:id', (req, res, { params }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+
+    const attempt = getPracticeAttempt(Number(params.id), user.id);
+    if (!attempt) return redirect(res, '/readiness');
+    const exam = examById(attempt.exam_id);
+    if (!exam) return redirect(res, '/readiness');
+
+    const answers = JSON.parse(attempt.answers || '[]');
+    const topics = questionTopics(answers.map((a) => a.questionId));
+    const mark = passMark(exam);
+    const domains = domainBreakdown({ examId: exam.id, answers, topics });
+    const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
+    const verdict = readinessVerdict({ pct, passPct: mark.pct, domains });
+    if (!certificateEligible(verdict)) {
+      return sendHtml(res, layout({
+        title: 'No certificate yet', user, active: 'examsim',
+        content: `<section class="panel">
+          <h2>No certificate yet</h2>
+          <p class="muted">A readiness certificate is issued when a timed mock reaches the ${mark.pct}% pass mark. This attempt scored ${Math.round(pct)}%.</p>
+          <div class="quiz-actions"><a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Take another mock</a></div>
+        </section>`,
+      }));
+    }
+
+    const when = String(attempt.created_at || '').replace('T', ' ').slice(0, 16);
+    const domainRows = domains.map((d) => `<li><span>${escapeHtml(d.label)}</span><span class="mono">${d.pct}%</span></li>`).join('\n');
+
+    const content = `
+      <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
+      <section class="panel certificate" id="certificate">
+        <p class="cert-kicker">CertForge readiness certificate</p>
+        <h1>${escapeHtml(user.name || user.email || 'This learner')}</h1>
+        <p class="cert-line">sat a timed mock for <strong>${escapeHtml(exam.name || exam.short_code || exam.id)}</strong> (${escapeHtml(exam.short_code || exam.id)}) and scored</p>
+        <p class="cert-score">${Math.round(pct)}%</p>
+        <p class="cert-line">against a pass mark of <strong>${mark.pct}%</strong>. ${escapeHtml(mark.note)}</p>
+        <ul class="cert-domains">${domainRows}</ul>
+        <p class="cert-when">${escapeHtml(when)} · ${attempt.total} questions · ${Math.round(attempt.total * 1.5)} minutes on the clock</p>
+        <p class="cert-note">This certificate records a practice mock on CertForge. It is not issued by the certification vendor and it is not a credential.</p>
+        <div class="quiz-actions">
+          <button type="button" class="btn btn-ghost" onclick="window.print()">Print or save as PDF</button>
+          <a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>
+        </div>
+      </section>`;
+
+    sendHtml(res, layout({ title: `Readiness certificate: ${exam.short_code || exam.id}`, user, active: 'examsim', content }));
+  });
+}
+
+// The learner's best mock for an exam, with its domain breakdown.
+function bestMockFor(userId, examId, pool) {
+  const row = get(
+    `SELECT * FROM practice_attempts WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
+      ORDER BY (CAST(score AS REAL) / NULLIF(total, 0)) DESC, id DESC LIMIT 1`,
+    userId, examId,
+  );
+  if (!row) return null;
+  const answers = JSON.parse(row.answers || '[]');
+  const topics = questionTopics(answers.map((a) => a.questionId));
+  const domains = domainBreakdown({ examId, answers, topics });
+  return { attempt: row, answers, domains, pct: row.total ? (row.score / row.total) * 100 : 0 };
+}

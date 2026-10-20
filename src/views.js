@@ -55,7 +55,7 @@ export function icon(name, size = 18) {
 const NAV_GROUPS = [
   { label: '', items: [['/', 'Today', 'today', 'today']] },
   { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors']] },
-  { label: 'Practice', items: [['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
+  { label: 'Practice', items: [['/readiness', 'Readiness', 'readiness', 'cap'], ['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
   { label: 'Progress', items: [['/progress', 'Insights', 'insights', 'insights']] },
   { label: 'Account', items: [['/settings', 'Settings', 'settings', 'settings']] },
 ];
