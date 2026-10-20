@@ -21,9 +21,11 @@
 //    a swap check, which is enough for four options and four reasons.
 //
 //  Usage:
-//    node tools/repair-reasons.mjs                 (dry run over the library)
-//    node tools/repair-reasons.mjs --write         (apply)
-//    node tools/repair-reasons.mjs --file=<path>   (one file)
+//    node tools/repair-reasons.mjs --file=<path>   (dry run on one file)
+//    node tools/repair-reasons.mjs --file=<path> --write
+//
+//  One file at a time, on purpose: the assignment is a heuristic, and the
+//  report is the point.
 // ===========================================================================
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,7 +78,13 @@ let changed = 0;
 let questions = 0;
 let repaired = 0;
 
-const files = (ONLY ? [ONLY] : fs.readdirSync(COURSES).filter((f) => f.endsWith('.json')).map((f) => path.join(COURSES, f)));
+if (!ONLY) {
+  console.error('This tool works on one file at a time: the assignment it makes is a');
+  console.error('heuristic, and over a whole library it would rewrite questions that');
+  console.error('are already correct. Pass --file=<path> and read the report.');
+  process.exit(2);
+}
+const files = [ONLY];
 for (const file of files) {
   let def;
   try { def = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
