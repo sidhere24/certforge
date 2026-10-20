@@ -136,6 +136,27 @@ const FAQ = [
   },
 ];
 
+// How the price was worked out, said honestly.
+//
+// The page used to say "priced in your currency, worked out from where you
+// are" whatever the truth was - and with the site running without an edge in
+// front of it, there is no country to work out, so that was a claim the page
+// could not support. Now it says which of the three it was.
+function priceOrigin(band, source) {
+  const b = BANDS[band] || BANDS.A;
+  const money = `Priced in ${b.currency}`;
+  if (source === 'country') {
+    return `${money} for ${b.label}, from your country. You can change it if that is wrong.`;
+  }
+  if (source === 'language') {
+    return `${money} for ${b.label}, from your browser's language. We cannot see where you are, so if that is wrong, change it.`;
+  }
+  if (source === 'choice') {
+    return `${money}, the region you chose. Change it if that is wrong.`;
+  }
+  return `${money}. We cannot tell where you are, so this is the rest-of-the-world price. If you are in India or a lower-income country, change it - the price there is lower.`;
+}
+
 export function registerPricingRoutes(router) {
   // ---- the page ------------------------------------------------------------
   router.get('/pricing', (req, res) => {
@@ -146,8 +167,10 @@ export function registerPricingRoutes(router) {
     // what the price is worked out from next time, even if the country header
     // says something else.
     const chosen = String(url.searchParams.get('band') || '').toUpperCase();
-    const band = BANDS[chosen] ? chosen : bandForRequest(req);
-    if (BANDS[chosen] && chosen !== bandForRequest(req)) {
+    const resolved = bandForRequest(req);
+    const band = BANDS[chosen] ? chosen : resolved.band;
+    const bandSource = BANDS[chosen] ? 'choice' : resolved.source;
+    if (BANDS[chosen] && chosen !== resolved.band) {
       res.setHeader('Set-Cookie', `lms_band=${chosen}; Path=/; Max-Age=31536000; SameSite=Lax`);
     }
     const plan = String(url.searchParams.get('plan') || 'sprint');
@@ -165,7 +188,7 @@ export function registerPricingRoutes(router) {
 
     // Whether the band was worked out from the country header, or from a
     // choice the visitor made before. Only the second needs saying.
-    const detected = Boolean(String(req.headers['cf-ipcountry'] || '').trim());
+    const detected = false;
 
     const examNote = exam
       ? `<div class="notice" role="note">
@@ -205,9 +228,7 @@ export function registerPricingRoutes(router) {
       ${examNote}
       ${refBlock}
       <div class="price-region">
-        <p class="muted small">Priced in ${escapeHtml(BANDS[band].currency)}, worked out from where you are.
-          ${detected ? 'You can change it if that is wrong.' : 'If you are somewhere else, you can change it.'}
-        </p>
+        <p class="muted small">${priceOrigin(band, bandSource)}</p>
         <details class="region-switch">
           <summary>Wrong region?</summary>
           <div class="chip-row">${bandLinks}</div>
@@ -257,8 +278,8 @@ export function registerPricingRoutes(router) {
     const examId = url.searchParams.get('exam') || null;
     // A band in the URL is the visitor choosing, and it is remembered.
     const asked = String(url.searchParams.get('band') || '').toUpperCase();
-    const band = BANDS[asked] ? asked : bandForRequest(req);
-    if (BANDS[asked] && asked !== bandForRequest(req)) {
+    const band = BANDS[asked] ? asked : bandForRequest(req).band;
+    if (BANDS[asked] && asked !== bandForRequest(req).band) {
       res.setHeader('Set-Cookie', `lms_band=${asked}; Path=/; Max-Age=31536000; SameSite=Lax`);
     }
     if (!PLANS[plan] || plan === 'licence') return redirect(res, '/pricing');

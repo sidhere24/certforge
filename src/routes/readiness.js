@@ -275,7 +275,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
     if (freeLeft === 0) {
       // The price the learner would pay is the one in their own band.
-      const price = formatPrice('sprint', bandForRequest(req));
+      const price = formatPrice('sprint', bandForRequest(req).band);
       return sendHtml(res, layout({
         title: exam.short_code || exam.id, user, active: 'examsim',
         content: `<section class="panel">
@@ -440,7 +440,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         </div>
         ${certificateEligible(verdict) && !entitled ? `
         <div class="notice" role="note" style="margin-top:.8rem">
-          <strong>The readiness certificate is part of the Sprint Pack (${escapeHtml(formatPrice('sprint', bandForRequest(req)))} for this exam).</strong>
+          <strong>The readiness certificate is part of the Sprint Pack (${escapeHtml(formatPrice('sprint', bandForRequest(req).band))} for this exam).</strong>
           The verdict above is free, and so is everything else on this site. The certificate is the printable record of it, with the score and every domain.
           <a href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">See what it includes</a>.
         </div>` : ''}

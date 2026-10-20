@@ -56,11 +56,16 @@ export const BANDS = {
 // Band C: the low- and lower-middle-income countries, as listed by the World
 // Bank. Reviewed 2026-10. The list is short on purpose - a country that is
 // not on it is Band A, and the cost of that mistake is a price, not a bug.
+//
+// Kenya and Nigeria are on it because the payments note names them as the
+// two markets where a card-first provider leaves a learner unable to pay at
+// all. They are the reason Band C exists.
 const BAND_C_COUNTRIES = new Set([
-  'AF', 'BF', 'BI', 'BJ', 'BT', 'CD', 'CF', 'CG', 'CI', 'CM', 'CV', 'DJ', 'ER', 'ET',
-  'GH', 'GM', 'GN', 'GT', 'GW', 'HT', 'KM', 'LA', 'LR', 'LS', 'MG', 'ML', 'MR', 'MW',
-  'MZ', 'NE', 'NP', 'RW', 'SL', 'SO', 'SS', 'SY', 'SZ', 'TD', 'TG', 'TZ', 'UG', 'YE',
-  'ZM',
+  'AF', 'BF', 'BI', 'BJ', 'BW', 'BT', 'CD', 'CF', 'CG', 'CI', 'CM', 'CV', 'DJ', 'ER', 'ET',
+  'FJ', 'GH', 'GM', 'GN', 'GT', 'GW', 'GY', 'HT', 'KE', 'KM', 'KH', 'LA', 'LR', 'LS', 'LY',
+  'MG', 'MH', 'ML', 'MN', 'MR', 'MW', 'MZ', 'NE', 'NG', 'NI', 'NP', 'NR', 'PG', 'PW', 'RW',
+  'SB', 'SD', 'SL', 'SO', 'SR', 'SS', 'SV', 'SY', 'SZ', 'TD', 'TG', 'TL', 'TO', 'TV', 'TZ',
+  'UG', 'VU', 'WS', 'YE', 'ZM', 'ZW',
 ]);
 
 const BAND_B_COUNTRIES = new Set(['IN']);
@@ -121,21 +126,51 @@ export function bandForCountry(countryCode) {
   return 'A';
 }
 
-// The band for this request.
+// The band for this request, and how it was worked out.
 //
 // The order matters. A band the visitor chose themselves comes first, because
 // they may be somewhere else, behind a proxy, or simply reading for someone
-// in another country. After that the country header the edge sends, and
-// after that the default. The point is that the visitor never has to pick a
-// price to see a price.
+// in another country. After that the country header the edge sends. After
+// that the browser's own language preference, which is the only signal there
+// is when the site is running without an edge in front of it. And after that
+// the default.
+//
+// The source matters too: the page has to say how it decided, and it must not
+// claim to know where the visitor is when it only guessed.
 export function bandForRequest(req) {
   const cookie = String(req.headers.cookie || '');
   const chosen = cookie.match(/(?:^|;\s*)lms_band=([ABC])/i);
-  if (chosen) return chosen[1].toUpperCase();
+  if (chosen) return { band: chosen[1].toUpperCase(), source: 'choice' };
+
   const header = req.headers['cf-ipcountry'] || req.headers['x-vercel-ip-country'] || req.headers['x-country-code'];
   const fromHeader = bandForCountry(Array.isArray(header) ? header[0] : header);
-  if (fromHeader) return fromHeader;
-  return 'A';
+  if (fromHeader) return { band: fromHeader, source: 'country' };
+
+  const fromLanguage = bandForLanguage(req.headers['accept-language']);
+  if (fromLanguage) return { band: fromLanguage, source: 'language' };
+
+  return { band: 'A', source: 'default' };
+}
+
+// The browser's language preference, as a last signal before the default.
+//
+// It is a weak signal and it is treated as one: a browser set to en-IN is
+// read as India, and a browser set to en-US is read as the rest of the world.
+// It only decides the band, never the price within it.
+const LANGUAGE_BANDS = [
+  { match: /(^|,)\s*en-IN\b/i, band: 'B' },
+  { match: /(^|,)\s*(hi|bn|ta|te|mr|gu|kn|ml|pa|ur)(-|$|,)/i, band: 'B' },
+  { match: /(^|,)\s*en-(IN|BD|PK|NP|LK)(-|,|$)/i, band: 'C' },
+  { match: /(^|,)\s*(bn|si|ne|my|km|lo)(-|$|,)/i, band: 'C' },
+];
+
+export function bandForLanguage(header) {
+  const value = Array.isArray(header) ? header.join(',') : String(header || '');
+  if (!value) return null;
+  for (const rule of LANGUAGE_BANDS) {
+    if (rule.match.test(value)) return rule.band;
+  }
+  return null;
 }
 
 // The price of a plan in a band, in the smallest currency unit.
