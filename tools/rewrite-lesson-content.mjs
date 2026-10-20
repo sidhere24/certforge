@@ -267,14 +267,33 @@ function acceptTasks(tasks) {
   return problems;
 }
 
-// Insert a key-terms section into a lesson that does not have one.
+// Put a key-terms section into a lesson.
+//
+// If the lesson already has one, the new definitions are MERGED into it, not
+// substituted for it. Replacing it threw away the terms a previous pass had
+// already defined, and the lesson then failed the gate for the terms it had
+// just fixed.
 function mergeTermsSection(content, section) {
   const text = String(content || '');
   const clean = String(section || '').trim();
-  // If the lesson already has a key-terms section, replace it; otherwise put
-  // the new section before "In practice" if that is there, else at the end.
+  const termOf = (line) => {
+    const m = String(line).match(/\*\*(.+?)\*\*/);
+    return (m ? m[1] : String(line)).toLowerCase().replace(/^\d+[.)]\s*/, '').trim();
+  };
   const existing = text.match(/##\s+key terms[\s\S]*?(?=\n##\s|\n*$)/i);
-  if (existing) return text.replace(existing[0], `${clean}\n\n`);
+  if (existing) {
+    const lines = existing[0].split('\n').filter((l) => l.trim());
+    const heading = lines[0];
+    const have = new Map();
+    for (const l of lines.slice(1)) have.set(termOf(l), l);
+    for (const l of clean.split('\n')) {
+      if (!l.trim() || l.trim().startsWith('##')) continue;
+      const k = termOf(l);
+      if (k && !have.has(k)) have.set(k, l);
+    }
+    const merged = [heading, ...have.values()].join('\n');
+    return text.replace(existing[0], `${merged}\n\n`);
+  }
   const before = text.match(/\n##\s+(in practice|common mistakes|where to read more)/i);
   if (before) {
     const at = before.index;
