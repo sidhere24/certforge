@@ -68,7 +68,17 @@ bootstrapAdminFromEnv();
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    // A request path of "//" is a protocol-relative URL, and new URL() throws
+    // on it - which turned a junk request into a 500. A request should never
+    // be able to break the server that way.
+    const requestPath = String(req.url || '/');
+    const base = `http://${req.headers.host || 'localhost'}`;
+    let url;
+    try {
+      url = new URL(requestPath, base);
+    } catch {
+      url = new URL('/', base);
+    }
 
     // Issue (or refresh) the CSRF token cookie for every request; handlers embed it.
     res._csrfToken = ensureCsrf(req, res);
