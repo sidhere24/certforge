@@ -235,14 +235,20 @@ function acceptRewrite(lesson, exam, terms) {
 
 function acceptTerms(section, wanted) {
   const text = String(section || '');
-  if (!text.trim()) return ['the model returned nothing'];
-  if (!/^##\s+key terms/im.test(text.trim())) return ['the section has no "## Key terms" heading'];
-  const problems = [];
-  for (const t of wanted) {
-    if (!isDefined(text, t)) problems.push(`"${t}" is still not defined`);
+  if (!text.trim()) return ['the model returned nothing', 0, wanted.length];
+  if (!/^##\s+key terms/im.test(text.trim())) return ['the section has no "## Key terms" heading', 0, wanted.length];
+  if (text.length > 4000) return ['the section is too long', 0, wanted.length];
+  // A section that defines most of the terms asked for is worth keeping: the
+  // terms it did define are real improvements, and the ones it missed are
+  // picked up by the next pass. Rejecting the whole section over one term
+  // meant the lessons that use the most terms never got any of them.
+  const defined = wanted.filter((t) => isDefined(text, t));
+  const missing = wanted.filter((t) => !isDefined(text, t));
+  if (!defined.length) return [`none of the ${wanted.length} terms was defined`, 0, wanted.length];
+  if (missing.length > defined.length) {
+    return [`only ${defined.length} of ${wanted.length} terms defined`, defined.length, wanted.length];
   }
-  if (text.length > 4000) problems.push('the section is too long');
-  return problems;
+  return [];
 }
 
 function acceptTasks(tasks) {
@@ -413,7 +419,7 @@ for (const file of files) {
           lesson.content = mergeTermsSection(lesson.content, entry.content);
           changed = true;
           termsAdded += 1;
-          console.log(`  + defined ${undefinedNow.length} term(s) in ${lesson.title.slice(0, 44)}`);
+          console.log(`  + defined ${undefinedNow.length - stillMissing.length}/${undefinedNow.length} term(s) in ${lesson.title.slice(0, 44)}${stillMissing.length ? ` (still missing: ${stillMissing.slice(0, 3).join(', ')})` : ''}`);
         }
       } catch (e) {
         console.log(`  ! ${lesson.title.slice(0, 52)}: ${String(e.message).slice(0, 90)}`);
