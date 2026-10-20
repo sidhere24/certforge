@@ -206,6 +206,26 @@ a restatement of the title and not a teaser.
 `content.length / 350` minutes, plus one minute per question, rounded up,
 minimum 3.
 
+### R9 - An option reason is a sentence, not a fragment
+
+Every option carries a note saying why it is right or why it is wrong. That
+note is read on the quiz page, so it has to be a **complete sentence**.
+
+A length target is not a reason to cut a sentence in half. Four thousand
+notes were once truncated mid-clause - "Wrong: docker buildx build requires
+a local Docker engine and is not an Azure CLI command. This follows official"
+- because the writer was told to fit a character budget and obeyed it by
+stopping mid-sentence.
+
+- one complete sentence, ending in a full stop;
+- 60 to 160 characters, and if the thought needs more than that, it needs
+  two sentences or a shorter idea;
+- no dangling word, no unfinished clause, no citation trailer such as
+  "This follows official";
+- say **why**: what would have to be true for this option to be right, and
+  what is false about it here. "This is the wrong service" teaches nothing;
+  "this scales out rather than up, so it costs more at peak" does.
+
 ---
 
 ## 3. What the page does with it
