@@ -127,12 +127,13 @@ switch (cmd) {
   }
   case 'recover': {
     const dead = Object.entries(ledger.jobs)
-      .filter(([, j]) => j.state === 'claimed' && minutesSince(j.leaseUntil) > 0)
-      .map(([code, j]) => ({ code, model: j.model, attempts: j.attempts, progress: j.progress, file: j.file, leaseUntil: j.leaseUntil }));
+      .filter(([, j]) => (j.state === 'claimed' && minutesSince(j.leaseUntil) > 0) || j.state === 'failed')
+      .map(([code, j]) => ({ code, model: j.model, attempts: j.attempts, progress: j.progress, file: j.file, leaseUntil: j.leaseUntil, why: j.state === 'failed' ? 'the worker failed or was rate limited' : 'the worker stopped heartbeating' }));
     if (!dead.length) { console.log('  nothing to recover: every claimed job still holds a live lease'); break; }
     console.log(`  ${dead.length} job(s) were abandoned by a worker that stopped heartbeating:`);
     for (const d of dead) {
-      console.log(`    ${d.code.padEnd(22)} model ${String(d.model).padEnd(24)} attempts ${d.attempts}  ${d.progress || '(no progress recorded)'}`);
+      console.log(`    ${d.code.padEnd(22)} model ${String(d.model).padEnd(24)} attempts ${d.attempts}  ${d.why}`);
+      if (d.progress) console.log(`       progress: ${d.progress}`);
       if (d.file) console.log(`       the work is on disk: ${d.file}`);
     }
     console.log('\n  Re-dispatch these. If the model was the problem, use a different one.');
