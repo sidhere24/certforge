@@ -77,13 +77,25 @@ const broken = (r) => {
   // A note that ends mid-clause ("...the stated availability,") is also cut.
   if (/,\s*$/.test(s)) return true;
   const last = s.split(/\s+/).pop().replace(/[^a-z]/gi, '').toLowerCase();
-  const dangling = ['and', 'or', 'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'by', 'that', 'which', 'from', 'is', 'are', 'as', 'this', 'it', 'its', 'not', 'but', 'without', 'under', 'over', 'between', 'via', 'using', 'local', 'official', 'consistency', 'cost', 'instance', 'availability'];
+  // Words that cannot end a sentence because the sentence was cut. The list
+  // is deliberately short: "…for this." is a complete sentence, and an
+  // over-eager list rejects good rewrites.
+  const dangling = ['and', 'or', 'the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'by', 'that', 'which', 'from', 'is', 'are', 'but', 'without', 'under', 'over', 'between', 'via', 'using'];
   return dangling.includes(last);
 };
 
-const files = FILE
-  ? [FILE.replace(/^seed\/courses\//, '')]
-  : fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort();
+const bucketArg = process.argv.find((a) => a.startsWith('--bucket='));
+let files;
+if (bucketArg) {
+  const [n, m] = bucketArg.split('=')[1].split('/').map(Number);
+  const all = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort();
+  files = all.filter((_, i) => i % m === n);
+  console.log(`bucket ${n} of ${m}: ${files.length} file(s)`);
+} else {
+  files = FILE
+    ? [FILE.replace(/^seed\/courses\//, '')]
+    : fs.readdirSync(COURSES).filter((f) => f.endsWith('.json') && !f.includes('.baseline.') && !f.includes('.pristine.')).sort();
+}
 
 let fixed = 0;
 let questionsSent = 0;
