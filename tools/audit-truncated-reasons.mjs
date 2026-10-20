@@ -43,6 +43,10 @@ for (const f of files) {
 }
 
 console.log(`option reasons: ${total} | flagged as truncated: ${truncated} (${((truncated / total) * 100).toFixed(1)}%)\n`);
+if (!truncated) {
+  console.log('Every option reason ends as a complete sentence.');
+  process.exit(0);
+}
 console.log('worst files:');
 for (const p of perFile.sort((a, b) => Number(b.split(': ')[1].split('/')[0]) - Number(a.split(': ')[1].split('/')[0])).slice(0, 12)) console.log('  ' + p);
 console.log('\nexamples:');

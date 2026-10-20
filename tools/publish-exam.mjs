@@ -254,6 +254,27 @@ function syncCourse(def, slug) {
         run('UPDATE lessons SET content = ?, overview = COALESCE(?, overview), est_minutes = COALESCE(?, est_minutes) WHERE id = ?',
           lesson.content, lesson.overview || '', lesson.est_minutes ?? null, dbLesson.id);
       }
+      // The checklist. A task is the learner's homework, so a file that fixes
+      // one has to be able to push the fix to the live lesson. When the number
+      // of items is the same the text is rewritten where it is, so a learner
+      // who has ticked one off keeps the tick.
+      if (Array.isArray(lesson.tasks) && lesson.tasks.length) {
+        const existing = all('SELECT id FROM lesson_tasks WHERE lesson_id = ? ORDER BY position, id', dbLesson.id);
+        if (existing.length === lesson.tasks.length) {
+          lesson.tasks.forEach((text, i) => {
+            run('UPDATE lesson_tasks SET text = ? WHERE id = ?', String(text), existing[i].id);
+          });
+        } else {
+          if (existing.length) {
+            const ph = existing.map(() => '?').join(',');
+            run(`DELETE FROM task_progress WHERE task_id IN (${ph})`, ...existing.map((r) => r.id));
+            run(`DELETE FROM lesson_tasks WHERE lesson_id = ?`, dbLesson.id);
+          }
+          lesson.tasks.forEach((text, i) => {
+            run('INSERT INTO lesson_tasks(lesson_id, position, text) VALUES(?, ?, ?)', dbLesson.id, i + 1, String(text));
+          });
+        }
+      }
     }
   }
   return { touched, kept };
