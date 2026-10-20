@@ -22,7 +22,7 @@ import { reviewOptions } from './views.js';
 import { bookExamPanel } from './booking.js';
 import { passMark } from './readiness.js';
 import { get } from './db.js';
-import { courseSourceCoverage } from './queries.js';
+import { courseSourceCoverage, listCaseStudies } from './queries.js';
 import { contractFor } from './contracts.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
@@ -235,10 +235,35 @@ export function publicBookingSection(course, spread, signedIn = false, userId = 
 // The sections that sit between the course description and the curriculum.
 // `indexable` gates the sample questions; `signedIn` suppresses them for a learner
 // who is already inside the app and can reach the real quiz from any lesson.
+// The case studies for an exam, as a block on the exam's own page.
+//
+// A case study is a different shape of question from the rest of the bank:
+// one scenario, several questions hanging off it, the tabs open while you
+// answer. A learner who has only practised single questions has not
+// practised the exam. So the page that explains what the exam is should
+// also show that this exam uses this shape, and give the way in.
+function caseStudyBlock(examId) {
+  const studies = listCaseStudies(examId);
+  if (!studies.length) return '';
+  const cards = studies.map((cs) => `
+    <a class="course-card" href="/exam/case/${cs.id}">
+      <div class="course-card-top"><span class="badge badge-exam">${escapeHtml((cs.questions || []).length)} questions</span></div>
+      <h3>${escapeHtml(cs.title)}</h3>
+      <p class="muted">Timed case study, timed as the exam times it.</p>
+    </a>`).join('\n');
+  return `
+    <section class="panel">
+      <h2>Case studies</h2>
+      <p class="muted">This exam uses case studies: a scenario you read once, with tabs you can go back to, and several questions that all hang off it. Read the scenario before the question - the answer is in the tabs, not in your head. Each one here runs on the clock, the way the exam does.</p>
+      <div class="grid-cards">${cards}</div>
+    </section>`;
+}
+
 export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn, notesComplete = false }) {
   return [
     keyFacts(course, spread, tree),
     skillsMeasured(domains, contractFor(course.exam_id)),
+    caseStudyBlock(course.exam_id),
     indexable && !signedIn
       ? sampleQuestionBlock(course, samples, notesComplete, courseSourceCoverage(course.id))
       : '',
