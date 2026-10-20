@@ -976,8 +976,18 @@ function setupLessonNotes() {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
       const url = form.action;
-      const formData = new FormData(form);
-      await fetch(url, { method: 'POST', body: formData });
+      // The old code posted FormData, which the server cannot parse, so every
+      // save came back 403 - and the note still said "Saved". The learner's
+      // notes were being thrown away, silently.
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken(), accept: 'application/json' },
+        body: JSON.stringify({ notes: textarea.value, json: '1' }),
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        if (status) status.textContent = 'Not saved - press save';
+        return;
+      }
       if (status) status.textContent = 'Saved';
       setTimeout(() => { if (status) status.textContent = ''; }, 2000);
     }, 800);

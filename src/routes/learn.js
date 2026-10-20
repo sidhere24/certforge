@@ -402,25 +402,35 @@ export function registerLearnRoutes(router) {
     const card = findFlashcard(lesson.exam_id, cardCategory(lesson.module_title, lesson.title), term);
     if (card) {
       const result = reviewFlashcard(user.id, card.id, grade);
-      logActivity(user.id, 10);
+      // Rating a term is not studying for ten minutes. It was logging ten
+      // minutes of activity for every click, which inflated the streak and the
+      // daily goal.
+      logActivity(user.id, 1);
       const msg = grade === 3
         ? `Noted: you knew <strong>${escapeHtml(term)}</strong>. It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
         : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
-      redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
+      return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
     }
-    redirect(res, `/lessons/${lessonId}`);
+    return redirect(res, `/lessons/${lessonId}`);
   });
 
   router.post('/lessons/:id/notes', (req, res, { params, body }) => {
     const user = requireUser(req, res);
     if (!user) return;
     const lessonId = Number(params.id);
+    const notes = String(body.notes || '').slice(0, 20000);
     run(
       `INSERT INTO lesson_progress(user_id, lesson_id, notes, updated_at) VALUES(?, ?, ?, datetime('now'))
        ON CONFLICT(user_id, lesson_id) DO UPDATE SET notes = excluded.notes, updated_at = datetime('now')`,
-      user.id, lessonId, String(body.notes || '').slice(0, 20000),
+      user.id, lessonId, notes,
     );
     logActivity(user.id, 2);
+    // The autosave posts in the background; it must not be answered with a
+    // redirect to the whole lesson page.
+    if (String(req.headers.accept || '').includes('application/json') || body.json === '1') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, notes }));
+      return;
+    }
     redirect(res, safeLessonNext(body.next, lessonId) + '?ok=' + encodeURIComponent('Notes saved.'));
   });
 

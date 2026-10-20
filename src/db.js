@@ -16,6 +16,11 @@ export function getDb() {
   db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
+  // The web server and the content tools share this file, so a publish that
+  // lands while a page is loading used to answer the page with
+  // "database is locked". Ten seconds of patience is plenty.
+  db.exec('PRAGMA busy_timeout = 10000;');
+  db.exec('PRAGMA synchronous = NORMAL;');
   migrate(db);
   return db;
 }
