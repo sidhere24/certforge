@@ -104,7 +104,7 @@ Two of these (the library-wide lesson count, the whole-library card count) are t
 
 Every issue below is measured at the stated width on the running product. Line numbers refer to `public/styles.css` as it stands today unless another file is named.
 
-### 3.1 Horizontal overflow — three pages fail WCAG 1.4.10 Reflow (AA)
+### 3.1 Horizontal overflow — four pages fail WCAG 1.4.10 Reflow (AA)
 
 | Page | 360px | 390px | 430px | Cause |
 |---|---|---|---|---|
@@ -173,7 +173,6 @@ WCAG 2.5.8 (24px) is the AA floor and 44px is the practical floor for a phone. M
 | `.bottom-nav-item` | 51px tall, **10.88px** label | every page | `styles.css:741` — `font-size: .68rem` → `.78rem` (12.5px). "More pages" at 10.88px is not comfortably readable. |
 | `.region-switch summary` | **22px** | `/pricing` | `styles.css:1633` — 44px |
 | `.catalog-view button` | **26px** | `/catalog` (List/Cards) | `styles.css:856` — 44px |
-| `.chip.is-active` etc. on `/flashcards` | 30px | 46 chips | see `.chip` above |
 
 ### 3.4 Unreadable or unreachable
 
