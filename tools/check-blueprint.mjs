@@ -30,8 +30,8 @@ const clean = (s) => {
   let t = String(s || '');
   const wm = t.match(WEIGHT);
   if (wm) t = t.slice(0, wm.index);          // drop the weight and anything after it
-  t = t.replace(/^\s*domain\s+\d+\s*[:.\-]?\s*/i, '');
-  t = t.replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+\s*domain\s*\d+\s*[:.\-]?\s*/i, '');
+  t = t.replace(/^\s*domain\s+\d+(?:\.\d+)?\s*[:.\-]?\s*/i, '');
+  t = t.replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+(?:\.\d+)?\s*domain\s*\d+(?:\.\d+)?\s*[:.\-]?\s*/i, '');
   t = t.replace(/^\s*\d+\s*[.)]\s*/, '');     // leading numbering
   t = t.replace(/&/g, ' and ');
   t = t.replace(/[^\p{L}\p{N}]+/gu, ' ');
@@ -135,7 +135,10 @@ try {
     for (const d of contract.domains || []) {
       const want = d.weight ? String(d.weight).trim().replace(/[–—]/g, '-') : null;
       if (!want) continue;
-      const row = rows.find((r) => clean(r.label) === clean(d.name));
+      const row = rows.find((r) => {
+        const label = clean(r.label);
+        return label === clean(d.name) || label.startsWith(`${clean(d.name)} `);
+      });
       if (!row) continue;
       const got = row.weight ? String(row.weight).trim().replace(/[–—]/g, '-') : null;
       if (!got) continue;

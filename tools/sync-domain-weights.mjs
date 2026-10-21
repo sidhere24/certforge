@@ -22,8 +22,8 @@ const APPLY = process.argv.includes('--apply');
 const clean = (s) => String(s || '')
   .replace(/\s*\(\s*~?\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%\s*\)\s*$/, '')
   .replace(/\s*\(\s*~?\s*\d+(?:\.\d+)?\s*%\s*\)\s*$/, '')
-  .replace(/^\s*domain\s+\d+\s*[:.\-]?\s*/i, '')
-  .replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+\s*domain\s*\d+\s*[:.\-]?\s*/i, '')
+  .replace(/^\s*domain\s+\d+(?:\.\d+)?\s*[:.\-]?\s*/i, '')
+  .replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+(?:\.\d+)?\s*domain\s*\d+(?:\.\d+)?\s*[:.\-]?\s*/i, '')
   .replace(/^\s*\d+\s*[.)]\s*/, '')
   .replace(/&/g, ' and ')
   .replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -46,7 +46,10 @@ for (const [examId, contract] of Object.entries(contracts)) {
   for (const d of domains) {
     if (!d.weight) continue;
     const want = String(d.weight).trim().replace(/[–—]/g, '-');
-    const row = rows.find((r) => clean(r.label) === clean(d.name));
+    const row = rows.find((r) => {
+      const label = clean(r.label);
+      return label === clean(d.name) || label.startsWith(`${clean(d.name)} `);
+    });
     if (!row) { unmatched.push(`${examId}: "${d.name}"`); continue; }
     matched += 1;
     const got = row.weight ? String(row.weight).trim().replace(/[–—]/g, '-') : null;
