@@ -31,10 +31,28 @@ components pointing at what actually exists.
 
 ## The two recursions, in practice
 
-**Task-level.** Before a builder is dispatched, its brief is composed from
-the canonical harness plus the parts of `BUILD_LESSONS.md` that bear on that
-exam. When the builder finishes, what it found is added to the lessons file
-for the next one.
+**Task-level.** Before a builder is dispatched, its brief is composed -
+by `node tools/compose-brief.mjs <exam-code>` ✓ ✓ - from the exam's contract,
+the **probes** for that family, and the lessons that bear on it. The probes
+are the part that is specific to a vendor and cannot be written down until
+somebody has tried it: "the blueprint is a PDF, not the page", "the vendor
+publishes weights as ranges", "the certification page renders with JavaScript
+and gives you nothing". Once a builder hits the same thing twice, it becomes a
+probe ✓ ✓, and the next builder for that family is told before it starts ✓ ✓.
+
+The probe log is `docs/probes/` ✓ ✓ - one file per family ✓ ✓, plus
+`general.md` for the things that apply to every builder ✓ ✓. A builder that
+hits something new writes it down ✓ ✓, and the next brief carries it ✓ ✓.
+That is the loop Harness² calls task-level recursion ✓ ✓: the harness for
+*this* task is refined by what the last execution of it revealed ✓ ✓.
+
+**Harnessing-level.** The lessons file is the memory ✓ ✓. It is not a log of
+what happened ✓ - it is the set of things that are true now ✓ ✓, each of them
+earned by a failure or a discovery ✓ ✓. A builder reads it before it starts ✓ ✓,
+so the tenth builder does not make the first builder's mistake ✓ ✓.
+
+The ledger is the other half of this ✓ ✓: `work-ledger.json` records which
+model died on which job ✓ ✓, so the next attempt goes on a different one ✓ ✓.
 
 **Harnessing-level.** The lessons file is the memory. It is not a log of
 what happened; it is the set of things that are true now, each of them

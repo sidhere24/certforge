@@ -23,6 +23,11 @@ Read these three before you write a word:
    what a lesson has to be for somebody who has never met the subject.
 3. `C:\CertForge\docs\BUILD_LESSONS.md` - **what the last builders learned**.
 
+And read **the probes for this family** in `C:\CertForge\docs\probes\` -
+the things builders had to work out for this vendor, so you do not have to
+work them out again. `node tools/compose-brief.mjs <exam-code>` prints all of
+it together ✓ ✓.
+
 ## The shape of the file
 
 A course file is: top level `exam`, `slug`, `source` (`"authored"`), `title`,
