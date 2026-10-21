@@ -46,6 +46,20 @@ export const mailTransport = resolveTransport();
 // uses this to show the action link directly instead of pretending it was sent.
 export const mailIsDevOutbox = mailTransport === 'file';
 
+// Whether an action link may be shown in the page.
+//
+// A password-reset link is a full takeover of the account it points at, and
+// the outbox mode is the SHIPPED DEFAULT: a deployment with no mail provider
+// configured would otherwise answer an unauthenticated POST /forgot-password
+// with the admin's own reset link. So the link is only ever shown when the
+// operator has explicitly asked for it - on a laptop, with the database in
+// front of them - and never on a public deployment.
+//
+// The message still reaches the outbox file either way, so the operator can
+// read it there.
+export const devMailLinksMayBeShown =
+  mailIsDevOutbox && String(process.env.LMS_DEV_MAIL_LINKS || '').trim() === '1';
+
 function fromAddress() {
   return env('LMS_MAIL_FROM') || `CertForge LMS <no-reply@${env('LMS_SMTP_HOST') || 'localhost'}>`;
 }
