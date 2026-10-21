@@ -1238,9 +1238,11 @@ export function relatedQuestions(courseId, lessonId, limit = 3) {
 // ---- FIX 9: Last positioned lesson (continue studying) ----
 export function lastPositionedLesson(userId) {
   const enrolled = enrollmentsFor(userId);
-  const courseId = enrolled.length ? enrolled[0].id : (listCourses()[0]?.id || null);
-  if (!courseId) return null;
-  return nextLesson(userId, courseId);
+  // A learner with no enrolment has no lesson to continue. The card used to
+  // point at the first course in the library, which sent a brand new account
+  // to a page that said "Not enrolled" and nothing else.
+  if (!enrolled.length) return null;
+  return nextLesson(userId, enrolled[0].id);
 }
 
 // ---- FIX 9: Recent practice results ----

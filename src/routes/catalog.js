@@ -216,7 +216,9 @@ export function registerCatalogRoutes(router) {
           ${m.lessons.map((l) => `
             <li class="lesson-row${l.completed ? ' is-done' : ''}${currentLesson && l.id === currentLesson.id ? ' is-current' : ''}">
               <span class="lesson-check">${l.completed ? '✓' : '○'}</span>
-              <a class="lesson-link" href="${enrolled ? `/lessons/${l.id}` : `/courses/${encodeURIComponent(course.slug)}`}">${escapeHtml(l.title)}</a>
+              <a class="lesson-link" href="${enrolled
+    ? `/lessons/${l.id}`
+    : `/login?next=${encodeURIComponent(`/lessons/${l.id}`)}`}">${escapeHtml(l.title)}</a>
               ${currentLesson && l.id === currentLesson.id ? '<span class="lesson-here">you are here</span>' : ''}
               <span class="muted small">${l.est_minutes ? l.est_minutes + ' min' : ''}</span>
             </li>`).join('\n')}

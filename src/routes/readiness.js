@@ -26,6 +26,7 @@ import {
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
+import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
@@ -453,7 +454,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           ${verdict.weak.slice(0, 3).map((d) => `<li>${escapeHtml(d.label)}: ${d.correct} of ${d.total} right.</li>`).join('\n          ')}
         </ul>
         <div class="quiz-actions">
-          ${verdict.level === 'ready' && course
+          ${verdict.level === 'ready' && course && examIsBookable(exam.id)
     ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
