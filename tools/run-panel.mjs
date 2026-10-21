@@ -67,8 +67,8 @@ const run = async (file) => {
       // A reasoning model spends its budget thinking and can return an empty
       // answer. Give the reasoning its own allowance and leave the rest of
       // the budget for the answer, or the report comes back silent.
-      reasoning: { max_tokens: 12000, exclude: true },
-      max_tokens: 24000,
+      reasoning: { max_tokens: 16000, exclude: true },
+      max_tokens: 32000,
     }),
   });
   const data = await res.json();
