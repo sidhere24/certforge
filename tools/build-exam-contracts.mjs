@@ -63,10 +63,22 @@ for (const [id, c] of Object.entries(merged)) {
   const share = Number.isFinite(c.style?.scenarioShare) ? c.style.scenarioShare : null;
   const url = c.examUrl || null;
   if (!DRY) {
+    // A contract that does not record a number must not erase a number the
+    // registry already holds. Writing null over a good value is how the CISSP
+    // mock ended up 40 items in 60 minutes when the exam is 100 to 150 items
+    // in 180: the contract was written later, without the item count, and it
+    // overwrote the one the table had. The contract is the blueprint of
+    // record, so where it is silent the table keeps what it knows.
     run(
-      `UPDATE exams SET item_count = ?, duration_minutes = ?, item_types = ?, passing_scale = ?,
-              scenario_share = ?, exam_url = ? WHERE id = ?`,
-      items, minutes, types, scale, share, url, id,
+      `UPDATE exams SET
+              item_count = COALESCE(?, item_count),
+              duration_minutes = COALESCE(?, duration_minutes),
+              item_types = CASE WHEN ? = '[]' THEN item_types ELSE ? END,
+              passing_scale = COALESCE(?, passing_scale),
+              scenario_share = COALESCE(?, scenario_share),
+              exam_url = COALESCE(?, exam_url)
+        WHERE id = ?`,
+      items, minutes, types, types, scale, share, url, id,
     );
   }
   applied += 1;
