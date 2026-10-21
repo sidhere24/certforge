@@ -187,9 +187,13 @@ export function bootstrapAdminFromEnv() {
   }
   const existing = findUserByEmail(email);
   if (existing) {
-    if (existing.role !== 'admin' || existing.status !== 'active') {
-      run("UPDATE users SET role = 'admin', status = 'active' WHERE id = ?", existing.id);
-      console.log(`[admin] promoted existing account ${email} to administrator.`);
+    // The account exists. It is NOT promoted here: the operator set a
+    // password for this address, and re-promoting it on every boot undoes any
+    // revocation an administrator made. The account is only activated, and
+    // only if it was never active.
+    if (existing.status !== 'active') {
+      run("UPDATE users SET status = 'active' WHERE id = ?", existing.id);
+      console.log(`[admin] activated the existing account ${email}.`);
     }
     return existing.id;
   }
