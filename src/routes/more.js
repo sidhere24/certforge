@@ -6,6 +6,7 @@
 // This page is what "More" opens: every destination in the product, in one
 // list, with the ones that matter most first.
 import { currentUser } from '../auth.js';
+import { feedbackForm } from '../components.js';
 import { badge, emptyState, layout, pageHeader, assetVersion } from '../views.js';
 import { pageMeta } from './seo.js';
 
@@ -43,6 +44,11 @@ export function registerMoreRoutes(router) {
 
     const content = `
       ${pageHeader('Everything', 'Every part of the site, in one list.')}
+      <section class="panel">
+        <h2>Tell us what is wrong</h2>
+        <p class="muted small">A question with the wrong answer, a lesson that does not make sense, a page that does not work - say so here and it goes into the queue the people who write the content read.</p>
+        ${feedbackForm({ kind: 'site', label: 'Report a problem with the site', compact: true })}
+      </section>
       <div class="more-list">
         ${items.map((i) => `
           <a class="more-item" href="${i.href}">

@@ -106,8 +106,13 @@ export function listFeedback({ status = null, kind = null, limit = 200 } = {}) {
   ensureFeedbackSchema();
   const where = [];
   const params = [];
-  if (status && status !== 'all') { where.push('status = ?'); params.push(status); }
-  if (kind && kind !== 'all') { where.push('kind = ?'); params.push(kind); }
+  if (status === 'open') {
+    where.push("f.status IN ('new', 'acknowledged')");
+  } else if (status && status !== 'all') {
+    where.push('f.status = ?');
+    params.push(status);
+  }
+  if (kind && kind !== 'all') { where.push('f.kind = ?'); params.push(kind); }
   const sql = `SELECT f.*, u.email AS user_email, u.name AS user_name
     FROM feedback f LEFT JOIN users u ON u.id = f.user_id
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
