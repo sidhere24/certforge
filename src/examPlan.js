@@ -10,6 +10,16 @@ import { escapeHtml } from './util.js';
 
 const daysBetween = (from, to) => Math.round((to - from) / 86400000);
 
+// The count of whole days, from the start of today. Comparing against the
+// current time instead rounds a date fourteen days away down to thirteen, and
+// the learner who set "in two weeks" should not be told they have thirteen
+// days.
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
 // The plan for one learner and one course.
 export function studyPlan({ userId, course, domains = [], prefs = null, plan = null }) {
   const settings = prefs || getPrefs(userId);
@@ -32,7 +42,7 @@ export function studyPlan({ userId, course, domains = [], prefs = null, plan = n
     };
   }
 
-  const days = daysBetween(new Date(), new Date(`${examDate}T00:00:00`));
+  const days = daysBetween(startOfToday(), new Date(`${examDate}T00:00:00`));
   if (Number.isNaN(days)) return { examDate: null, days: null, panel: '' };
 
   // The domains that are still below the mark, each with the number of further
