@@ -25,7 +25,7 @@ import {
   questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
-import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
+import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
 import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -150,9 +150,12 @@ router.get('/c/:token', (req, res, { params }) => {
     <p class="cert-when">${escapeHtml(when)} · a timed, blueprint-weighted mock on CertForge</p>
     <p class="cert-note">This records a practice mock on CertForge. It is not issued by the certification vendor, it is not a credential, and it does not mean the real exam will be passed.</p>
     <div class="quiz-actions">
-      <a class="btn btn-primary" href="/catalog">Prepare for it</a>
+      ${cert.referralCode
+    ? `<a class="btn btn-primary" href="/?ref=${encodeURIComponent(cert.referralCode)}&exam=${encodeURIComponent(cert.exam_id)}">Get ${REFERRAL_SPRINT_PCT}% off your first Sprint Pack</a>`
+    : '<a class="btn btn-primary" href="/catalog">Prepare for it</a>'}
       <a class="btn btn-ghost" href="/pricing">See the plans</a>
     </div>
+    ${cert.referralCode ? '<p class="muted small">This result was shared by a CertForge learner, and the link carries their referral code.</p>' : ''}
   </section>`;
   sendHtml(res, layout({
     title: `Readiness certificate: ${cert.exam?.short_code || cert.exam_id}`,

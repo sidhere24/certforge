@@ -333,6 +333,9 @@ export function setOrderStatus(id, status, externalId = null) {
 // the price, a code has a ceiling on how many times it can be converted, and
 // one code cannot be used twice by the same learner for the same exam.
 export const REFERRAL_DISCOUNT_PCT = 15;
+// The Sprint Pack is the impulse purchase, and 20% of $29 puts it under the
+// $25 line a buyer is not thinking about.
+export const REFERRAL_SPRINT_PCT = 20;
 export const REFERRAL_MAX_DISCOUNT_SHARE = 0.30;
 export const REFERRAL_MAX_CONVERSIONS = 500;
 export const REFERRAL_TIER_SPRINT = 10;

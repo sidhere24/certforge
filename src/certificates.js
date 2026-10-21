@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 
 import { all, get, run } from './db.js';
+import { generateReferralCode } from './queries.js';
 
 function token() {
   // Readable, unambiguous, and long enough that it cannot be guessed.
@@ -37,15 +38,35 @@ export function listCertificates(userId) {
 }
 
 // One certificate by its token, with the exam's name.
+//
+// It also carries the sharer's referral code, because the certificate is the
+// thing a learner posts and every post of it is a referral. The code is
+// minted if the learner does not have one yet.
 export function certificateByToken(t) {
   if (!t) return null;
   const row = get('SELECT * FROM certificates WHERE token = ? AND published = 1', String(t).trim().toUpperCase());
   if (!row) return null;
   const exam = get('SELECT id, short_code, name, vendor FROM exams WHERE id = ?', row.exam_id);
-  return { ...row, exam };
+  let referralCode = null;
+  try {
+    referralCode = getReferralCodeFor(row.user_id);
+  } catch { /* no code yet, and no error worth breaking the page for */ }
+  return { ...row, exam, referralCode };
 }
 
 // The learner's certificate for one exam, if they have one.
 export function certificateFor(userId, examId) {
   return get('SELECT * FROM certificates WHERE user_id = ? AND exam_id = ? ORDER BY id DESC LIMIT 1', userId, examId);
+}
+
+// The live referral code for a learner, minted if they do not have one yet.
+// The certificate page carries it, so that every share of a result is a
+// referral.
+export function getReferralCodeFor(userId) {
+  const existing = get(
+    "SELECT code FROM referral_codes WHERE user_id = ? AND (expires_at IS NULL OR expires_at > datetime('now')) ORDER BY id DESC LIMIT 1",
+    userId,
+  );
+  if (existing) return existing.code;
+  return generateReferralCode(userId);
 }

@@ -1,6 +1,6 @@
 // The referral page.
 //
-// A referral is two-sided. The friend gets 15% off their first order and an
+// A referral is two-sided. The friend gets 20% off their first Sprint Pack and an
 // extra mock; the person who shared the link earns a credit towards their
 // next order, a free Sprint Pack at ten paid referrals and a free year at
 // twenty-five.
@@ -9,7 +9,7 @@
 // it, what it is worth, and what the sharer has earned so far.
 import { requireUser } from '../auth.js';
 import { generateReferralCode, referralSummary } from '../queries.js';
-import { REFERRAL_DISCOUNT_PCT, REFERRAL_TIER_SPRINT, REFERRAL_TIER_YEAR } from '../pricing.js';
+import { REFERRAL_DISCOUNT_PCT, REFERRAL_SPRINT_PCT, REFERRAL_TIER_SPRINT, REFERRAL_TIER_YEAR } from '../pricing.js';
 import { baseUrl } from './seo.js';
 import { escapeHtml, sendHtml } from '../util.js';
 import { layout, pageHeader } from '../views.js';
@@ -30,11 +30,11 @@ export function registerReferralRoutes(router) {
       'I am preparing for a certification exam with CertForge.',
       'The mock is the shape of the real exam and it is scored against the vendor\'s own pass mark,',
       'so you can see which domains you are weak in before you book.',
-      `Use my link and you get ${REFERRAL_DISCOUNT_PCT}% off your first order, plus an extra mock:`,
+      `Use my link and you get ${REFERRAL_SPRINT_PCT}% off your first Sprint Pack, plus an extra mock:`,
       link,
     ].join(' ');
 
-    const mailBody = `I am preparing for a certification exam with CertForge. The mock is the shape of the real exam, scored against the vendor's own pass mark, so you can see which domains you are weak in before you book.\n\nUse my link and you get ${REFERRAL_DISCOUNT_PCT}% off your first order, plus an extra mock:\n${link}\n`;
+    const mailBody = `I am preparing for a certification exam with CertForge. The mock is the shape of the real exam, scored against the vendor's own pass mark, so you can see which domains you are weak in before you book.\n\nUse my link and you get 20% off your first Sprint Pack, plus an extra mock:\n${link}\n`;
 
     const credits = summary.credits || [];
     const discountCredits = credits.filter((c) => c.kind === 'discount');
@@ -45,7 +45,7 @@ export function registerReferralRoutes(router) {
     const toYear = Math.max(0, REFERRAL_TIER_YEAR - summary.paidReferrals);
 
     const content = `
-      ${pageHeader('Refer a friend', 'Both of you get something out of it: they get their first order cheaper, and you get credit towards your next one.')}
+      ${pageHeader('Refer a friend', 'Both of you get something out of it: they get their first Sprint Pack cheaper, and you get credit towards your next one.')}
 
       <section class="panel">
         <h2>Your link</h2>
@@ -65,7 +65,7 @@ export function registerReferralRoutes(router) {
       <section class="panel">
         <h2>What they get</h2>
         <ul class="check-list">
-          <li><strong>${REFERRAL_DISCOUNT_PCT}% off</strong> their first order, whatever it is.</li>
+          <li><strong>20% off</strong> their first Sprint Pack, and 15% off anything else they buy.</li>
           <li><strong>An extra exam mock</strong> on the exam they buy, on top of the one they get.</li>
           <li>Free to sign up. The study material is free for life either way.</li>
         </ul>
