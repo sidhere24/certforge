@@ -10,7 +10,7 @@ import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
 import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { publicAccessNote, publicBookingSection, publicExamSections } from '../publicExam.js';
-import { breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
+import { baseUrl, breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
 // The text a search has to be able to hit: the exam code, the course title and
 // the vendor, reduced to letters and digits. "SC - 300", "sc 300" and "sc300"

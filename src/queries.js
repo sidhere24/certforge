@@ -1356,6 +1356,13 @@ export const MAX_ANSWER_SLOT_SHARE = 0.85;
 // precisely the pattern a duplicate-content penalty exists for. So: a real number
 // of questions, and answers spread across the slots.
 export function courseIsIndexable(courseId) {
+  // An unpublished course is not on the site. Its page can still be reached
+  // by a link, and if that page says "index,follow" the search engine is
+  // invited to index a draft - and, where the draft is a near-copy of the
+  // published course, to index two pages that compete with each other. The
+  // sitemap only lists published courses, so the robots meta has to agree.
+  const course = get('SELECT published FROM courses WHERE id = ?', courseId);
+  if (!course || !course.published) return false;
   const { n, share } = courseAnswerSpread(courseId);
   return n >= MIN_INDEXABLE_QUESTIONS && share < MAX_ANSWER_SLOT_SHARE;
 }
