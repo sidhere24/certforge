@@ -25,13 +25,19 @@ export function registerPeopleRoutes(router) {
     const url = new URL(req.url, 'http://localhost');
 
     // ---- the learners -------------------------------------------------------
+    // Counts are of learners. The operator is a learner of nothing, and the
+    // account that seeded the demo data enrolled in every course when it was
+    // created; counting those would report activity that nobody did.
     const learners = get(`
       SELECT
         (SELECT COUNT(*) FROM users WHERE role = 'learner') AS learners,
         (SELECT COUNT(*) FROM users WHERE role = 'learner' AND created_at >= datetime('now', ?)) AS new_week,
-        (SELECT COUNT(DISTINCT user_id) FROM activity WHERE day >= date('now', ?)) AS active_week,
-        (SELECT COUNT(DISTINCT user_id) FROM enrollments) AS enrolled,
-        (SELECT COUNT(DISTINCT user_id) FROM practice_attempts WHERE kind = 'mock') AS mocked,
+        (SELECT COUNT(DISTINCT a.user_id) FROM activity a JOIN users u ON u.id = a.user_id
+          WHERE u.role = 'learner' AND a.day >= date('now', ?)) AS active_week,
+        (SELECT COUNT(DISTINCT e.user_id) FROM enrollments e JOIN users u ON u.id = e.user_id
+          WHERE u.role = 'learner') AS enrolled,
+        (SELECT COUNT(DISTINCT p.user_id) FROM practice_attempts p JOIN users u ON u.id = p.user_id
+          WHERE u.role = 'learner' AND p.kind = 'mock') AS mocked,
         (SELECT COUNT(*) FROM certificates) AS certificates
     `, `-${DAY} day`, `-${DAY} day`);
 
