@@ -308,9 +308,13 @@ const claimWithoutNotes = indexable.filter((s) => claimsEveryOption(pageHtml.get
 ok('every option in a claimed-annotated sample carries its own note',
   claimWithoutNotes.length === 0, claimWithoutNotes.slice(0, 3).join(', '));
 
+// A placeholder is a course whose bank is cloned from another course's
+// questions. A retired exam is not a placeholder: it has a real bank, and its
+// page keeps working for the people who studied it, samples and all.
+const placeholders = noindex.filter((s) => !superseded.includes(s));
 ok('placeholder courses publish no sample questions',
-  noindex.every((s) => countSamples(pageHtml.get(s)) === 0),
-  noindex.filter((s) => countSamples(pageHtml.get(s)) !== 0).slice(0, 3).join(', '));
+  placeholders.every((s) => countSamples(pageHtml.get(s)) === 0),
+  placeholders.filter((s) => countSamples(pageHtml.get(s)) !== 0).slice(0, 3).join(', '));
 
 // Guards against a raw object or missing field being printed into a public page.
 const brokenValues = indexable.filter((s) => /\[object Object\]|>undefined<|>null</.test(pageHtml.get(s)));
