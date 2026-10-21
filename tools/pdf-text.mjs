@@ -1,122 +1,227 @@
-// A small PDF text reader, with no dependencies.
+// A PDF text reader with no dependencies.
 //
-// The GATE syllabus is published as PDF and the section headings are what a
-// contract's domains have to be, so the PDFs have to be readable. This pulls
-// the text out of a PDF: it finds the content streams, inflates them, and
-// reads the text-showing operators.
+// The vendor blueprints are published as PDF - the GATE syllabi, the college
+// board's bulletins, the exam bodies' brochures - and a contract cannot be
+// written from memory. So the PDFs have to be readable.
 //
-//   node tools/pdf-text.mjs <file.pdf> [--lines]
+// This handles the case that matters: a text PDF whose fonts are composite
+// (CID) fonts with a ToUnicode map. The earlier, simpler reader took the
+// bytes as text and produced nonsense for those; this one parses the objects,
+// reads each font's ToUnicode map, tracks which font is in use as it walks
+// the content stream, and decodes the character codes through it.
 //
-// It is not a general PDF reader. It handles the ordinary case - a text PDF
-// with FlateDecode streams and standard font encodings - which is what the
-// vendor documents are.
+//   node tools/pdf-text.mjs <file.pdf>
+//   node tools/pdf-text.mjs <file.pdf> --codes
 
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
-export function pdfText(buffer) {
-  const chunks = [];
+// --- the object layer --------------------------------------------------------
 
-  // The streams. A stream starts with "stream" and ends with "endstream"; the
-  // bytes in between are usually Flate-compressed.
-  const marker = Buffer.from('stream');
-  const endMarker = Buffer.from('endstream');
-  let at = 0;
-  while (at < buffer.length) {
-    const start = buffer.indexOf(marker, at);
-    if (start < 0) break;
-    let body = start + marker.length;
-    if (buffer[body] === 0x0d) body += 1;
-    if (buffer[body] === 0x0a) body += 1;
-    const end = buffer.indexOf(endMarker, body);
-    if (end < 0) break;
-    const raw = buffer.slice(body, end);
-    let text = null;
-    try {
-      text = zlib.inflateSync(raw).toString('latin1');
-    } catch {
-      try { text = zlib.inflateRawSync(raw).toString('latin1'); } catch { text = null; }
+function readObjects(buffer) {
+  const objects = new Map();
+  const text = buffer.toString('latin1');
+  const re = /(\d+)\s+(\d+)\s+obj\b/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const number = Number(m[1]);
+    // The object body runs to "endobj", but a stream inside it may contain
+    // those bytes, so the stream is skipped over when it is found.
+    let at = m.index + m[0].length;
+    const body = { start: at, end: at };
+    const streamAt = text.indexOf('stream', at);
+    const endObj = text.indexOf('endobj', at);
+    if (streamAt >= 0 && streamAt < endObj) {
+      let dataStart = streamAt + 6;
+      if (text[dataStart] === '\r') dataStart += 1;
+      if (text[dataStart] === '\n') dataStart += 1;
+      const dataEnd = text.indexOf('endstream', dataStart);
+      const raw = buffer.slice(dataStart, dataEnd);
+      const stream = { raw, dict: text.slice(at, streamAt) };
+      try {
+        stream.text = zlib.inflateSync(raw).toString('latin1');
+      } catch {
+        try { stream.text = zlib.inflateRawSync(raw).toString('latin1'); } catch { stream.text = null; }
+      }
+      body.stream = stream;
+      body.end = text.indexOf('endobj', dataEnd);
+    } else {
+      body.end = endObj;
     }
-    if (text) chunks.push(text);
-    at = end + endMarker.length;
+    body.text = text.slice(at, body.end < 0 ? text.length : body.end);
+    objects.set(number, body);
   }
+  return objects;
+}
 
-  // The text-showing operators, in document order.
-  const out = [];
-  for (const content of chunks) {
-    if (!/(Tj|TJ)/.test(content)) continue;
-    let line = '';
-    let lastY = null;
-    let lastX = null;
-    const re = /(-?[\d.]+)\s+(-?[\d.]+)\s+(?:Td|TD|Tm)|\[((?:[^\][\\]|\\.)*)\]\s*TJ|(\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|")/g;
-    let m;
-    while ((m = re.exec(content)) !== null) {
-      if (m[1] != null) {
-        // A positioning operator: a new line when the vertical position moves.
-        const y = Number(m[2]);
-        if (lastY != null && Math.abs(y - lastY) > 0.5) {
-          if (line.trim()) out.push(line.trim());
-          line = '';
-        }
-        lastY = y;
-        lastX = Number(m[1]);
-      } else if (m[3] != null) {
-        for (const piece of m[3].matchAll(/\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>/g)) {
-          line += decodePiece(piece[0]);
-        }
-      } else if (m[4] != null) {
-        line += decodePiece(m[4]);
-        if (m[0].endsWith("'")) {
-          if (line.trim()) out.push(line.trim());
-          line = '';
+// --- the ToUnicode maps ------------------------------------------------------
+
+// A map: { codes: Map<hexCode, string>, width: bytes }
+function parseCMap(text) {
+  const codes = new Map();
+  let width = null;
+  const noteWidth = (hex) => {
+    const clean = hex.replace(/\s+/g, '');
+    if (!width) width = Math.max(1, Math.floor(clean.length / 2));
+  };
+  const hexToString = (hex) => {
+    let out = '';
+    const clean = hex.replace(/\s+/g, '');
+    // The destination is UTF-16BE.
+    for (let i = 0; i + 3 < clean.length + 1; i += 4) {
+      const code = parseInt(clean.slice(i, i + 4), 16);
+      if (Number.isFinite(code)) out += String.fromCharCode(code);
+    }
+    return out;
+  };
+  for (const block of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const pair of block[1].matchAll(/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>/g)) {
+      noteWidth(pair[1]);
+      codes.set(pair[1].replace(/\s+/g, '').toLowerCase(), hexToString(pair[2]));
+    }
+  }
+  for (const block of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    for (const entry of block[1].matchAll(/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(\[[\s\S]*?\]|<[0-9A-Fa-f\s]+>)/g)) {
+      const lo = parseInt(entry[1].replace(/\s+/g, ''), 16);
+      const hi = parseInt(entry[2].replace(/\s+/g, ''), 16);
+      noteWidth(entry[1]);
+      const list = entry[3];
+      if (list.startsWith('[')) {
+        const items = [...list.matchAll(/<([0-9A-Fa-f\s]+)>/g)].map((x) => x[1]);
+        items.forEach((dst, i) => {
+          const code = (lo + i).toString(16).padStart(entry[1].replace(/\s+/g, '').length, '0');
+          codes.set(code.toLowerCase(), hexToString(dst));
+        });
+      } else {
+        const base = hexToString(list.slice(1, -1));
+        if (base.length !== 1) continue;
+        const start = base.charCodeAt(0);
+        for (let i = 0; i <= hi - lo; i += 1) {
+          const code = (lo + i).toString(16).padStart(entry[1].replace(/\s+/g, '').length, '0');
+          codes.set(code.toLowerCase(), String.fromCharCode(start + i));
         }
       }
     }
-    if (line.trim()) out.push(line.trim());
+  }
+  return { codes, width: width || 1 };
+}
+
+// --- the page layer ----------------------------------------------------------
+
+// The font resources of the document: name -> the ToUnicode map.
+function fontMaps(objects) {
+  const byNumber = new Map();
+  for (const [number, body] of objects) {
+    const text = body.text || '';
+    const toUnicode = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(text);
+    if (!toUnicode) continue;
+    const target = objects.get(Number(toUnicode[1]));
+    const stream = target?.stream;
+    if (!stream?.text) continue;
+    byNumber.set(number, parseCMap(stream.text));
   }
 
+  // The resource dictionaries, which map a font name to a font object.
+  const named = new Map();
+  for (const body of objects.values()) {
+    const text = body.text || '';
+    const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(text);
+    if (!fontDict) continue;
+    for (const entry of fontDict[1].matchAll(/\/([A-Za-z0-9#]+)\s+(\d+)\s+0\s+R/g)) {
+      const map = byNumber.get(Number(entry[2]));
+      if (map) named.set(entry[1], map);
+    }
+  }
+  return named;
+}
+
+// --- the content layer --------------------------------------------------------
+
+function decodeString(raw, width) {
+  let out = '';
+  const hex = raw.toString('latin1').replace(/\s+/g, '');
+  const step = width * 2;
+  for (let i = 0; i + step <= hex.length; i += step) {
+    const code = hex.slice(i, i + step).toLowerCase();
+    const mapped = raw.codes.get(code);
+    out += mapped != null ? mapped : '�';
+  }
   return out;
 }
 
-function decodePiece(piece) {
-  if (piece.startsWith('<')) {
-    const hex = piece.slice(1, -1).replace(/\s+/g, '');
-    let s = '';
-    for (let i = 0; i + 3 < hex.length + 1; i += 4) {
-      const code = parseInt(hex.slice(i, i + 4), 16);
-      if (Number.isFinite(code)) s += String.fromCharCode(code);
-    }
-    return s;
-  }
-  const body = piece.slice(1, -1);
+function decodeLiteral(raw) {
   let s = '';
+  const body = raw.slice(1, -1);
   for (let i = 0; i < body.length; i += 1) {
     const c = body[i];
     if (c !== '\\') { s += c; continue; }
     const next = body[i + 1];
     const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '(': '(', ')': ')', '\\': '\\' };
     if (escapes[next] != null) { s += escapes[next]; i += 1; continue; }
-    if (/[0-7]/.test(next)) {
-      const oct = body.slice(i + 1, i + 4).match(/^[0-7]{1,3}/)[0];
-      s += String.fromCharCode(parseInt(oct, 8));
-      i += oct.length;
-      continue;
-    }
     s += next;
     i += 1;
   }
   return s;
 }
 
-// The command line: read a file and print the text.
-if (process.argv[1] && process.argv[1].endsWith('pdf-text.mjs')) {
-  const file = process.argv[2];
-  const lines = pdfText(fs.readFileSync(file));
-  const deduped = [];
+// The text of a PDF, line by line.
+export function pdfText(buffer) {
+  const objects = readObjects(buffer);
+  const fonts = fontMaps(objects);
+  const lines = [];
+
+  for (const body of objects.values()) {
+    const stream = body.stream;
+    if (!stream?.text || !/(Tj|TJ)/.test(stream.text)) continue;
+    const content = stream.text;
+
+    let current = { codes: new Map(), width: 1 };
+    let line = '';
+    let lastY = null;
+
+    const push = () => {
+      const trimmed = line.trim();
+      if (trimmed) lines.push(trimmed);
+      line = '';
+    };
+
+    const re = /\/([A-Za-z0-9#]+)\s+[\d.]+\s+Tf|(-?[\d.]+)\s+(-?[\d.]+)\s+(?:Td|TD)|\[((?:[^\][\\]|\\.)*)\]\s*TJ|(\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|")/g;
+    let m;
+    while ((m = re.exec(content)) !== null) {
+      if (m[1] != null) {
+        const found = fonts.get(m[1]);
+        if (found) current = found;
+      } else if (m[2] != null) {
+        const y = Number(m[3]);
+        if (lastY != null && Math.abs(y - lastY) > 0.4) push();
+        lastY = y;
+      } else if (m[4] != null) {
+        for (const piece of m[4].matchAll(/\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>/g)) {
+          line += piece[0].startsWith('<')
+            ? decodeString(piece[0], current.width)
+            : decodeLiteral(piece[0]);
+        }
+      } else if (m[5] != null) {
+        line += m[5].startsWith('<')
+          ? decodeString(m[5], current.width)
+          : decodeLiteral(m[5]);
+        if (m[0].endsWith("'")) push();
+      }
+    }
+    push();
+  }
+
+  const out = [];
   for (const l of lines) {
     if (!l.trim()) continue;
-    if (deduped.length && deduped[deduped.length - 1] === l) continue;
-    deduped.push(l);
+    if (out.length && out[out.length - 1] === l.trim()) continue;
+    out.push(l.trim());
   }
-  console.log(deduped.join('\n'));
+  return out;
+}
+
+// The command line.
+if (process.argv[1] && process.argv[1].endsWith('pdf-text.mjs')) {
+  const file = process.argv[2];
+  console.log(pdfText(fs.readFileSync(file)).join('\n'));
 }
