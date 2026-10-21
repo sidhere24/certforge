@@ -65,8 +65,15 @@ console.log(`  questions with an out-of-range answer index: ${broken}`);
 db.close();
 
 console.log('\n=== 7. the live site ===');
+const SITE = process.env.SITE_URL || 'http://127.0.0.1:3000';
 for (const url of ['/', '/catalog', '/vendors', '/lessons/760', '/lessons/760/quiz', '/practice/SC-300', '/flashcards', '/exam', '/progress']) {
-  const out = run('curl', ['-s', '-o', 'NUL', '-w', '%{http_code}', `http://127.0.0.1:3000${url}`], { shell: true });
+  const out = run('curl', ['-s', '-o', 'NUL', '-w', '%{http_code}', `${SITE}${url}`], { shell: true });
   const code = String(out).trim().split('\n').pop();
   console.log(`  ${String(code).padStart(3)}  ${url}`);
 }
+
+console.log('\n=== 8. the blueprint of record ===');
+const bp = run(process.execPath, ['tools/check-blueprint.mjs']);
+const bpLines = bp.split('\n').filter((l) => /checked against|contract domain|weight drift|no contract/.test(l));
+console.log(bpLines.map((l) => `  ${l.trim()}`).join('\n') || '  (no summary)');
+
