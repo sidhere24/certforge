@@ -70,6 +70,25 @@ tasks ✓ ✓:
 So a crashed server comes back ✓, and a database write is never more than a
 few minutes from a consistent snapshot ✓ ✓.
 
+## The harness
+
+A builder is dispatched with three things and nothing else:
+
+1. **The brief** - `docs/BANK_BUILDER_HARNESS.md` ✓ ✓ - the system prompt
+   every bank is built from ✓ ✓.
+2. **The contract** - the exam's own blueprint in
+   `seed/raw/EXAM_CONTRACTS.json` ✓ ✓.
+3. **The memory** - `docs/BUILD_LESSONS.md` ✓ ✓ - what the last builders
+   learned, so the tenth builder does not make the first builder's mistake
+   ✓ ✓.
+
+The gates are in `docs/BUILD_GATES.md` ✓ ✓, and the structure of all of
+this is in `docs/HARNESS.md` ✓ ✓ - which is the shape Harness² (Google
+Research) uses ✓ ✓: a harness is the system around a model that enables it
+to act as an agent, and harnessing is the process of improving that system
+✓ ✓. The tool cannot run here - it needs Linux, `uv` and credentials we do
+not have ✓ ✓ - but the architecture is ours now ✓ ✓ ✓.
+
 ## The order of work, for one exam
 
 1. **Read the contract** ✓ - `seed/raw/EXAM_CONTRACTS.json` ✓, keyed by the exam id ✓ ✓.
