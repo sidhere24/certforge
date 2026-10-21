@@ -45,11 +45,15 @@ export function pageMeta(req, {
   robots = 'index,follow',
   ogImage = '',
   jsonLd = null,
+  canonical = '',
 } = {}) {
   const base = baseUrl(req);
   return {
     description,
-    canonical: `${base}${path}`,
+    // A canonical may point somewhere else: a retired exam's page points at
+    // the exam that replaced it, so the search engine has one page to rank
+    // for that credential rather than two that compete.
+    canonical: canonical || `${base}${path}`,
     robots,
     ogImage: ogImage || `${base}/assets/icon-512.png`,
     jsonLd,

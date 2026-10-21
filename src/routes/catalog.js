@@ -258,6 +258,16 @@ export function registerCatalogRoutes(router) {
     // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.
     const seoDescription = courseDescription(course);
 
+    // A retired exam, or one with a retirement date, keeps its page for the
+    // people who studied it — but it is not a page to rank. It says so, and
+    // its canonical points at the exam that replaced it, so the search engine
+    // has one page for that credential instead of two that compete.
+    const superseded = course.exam_status === 'retired' || course.exam_status === 'scheduled';
+    const robots = superseded ? 'noindex,follow' : (indexable ? 'index,follow' : 'noindex,follow');
+    const canonical = superseded && successorCourse
+      ? `${baseUrl(req)}/courses/${encodeURIComponent(successorCourse.slug)}`
+      : '';
+
     sendHtml(res, layout({
       title: course.title, user, active: 'library', content,
       meta: pageMeta(req, {
@@ -265,7 +275,8 @@ export function registerCatalogRoutes(router) {
         description: seoDescription,
         // A page carrying cloned placeholder questions stays out of the index; see
         // courseIsIndexable() in queries.js for the rule and the reasoning behind it.
-        robots: indexable ? 'index,follow' : 'noindex,follow',
+        robots,
+        canonical,
         jsonLd: [courseJsonLd(req, course), breadcrumbJsonLd(req, course)],
       }),
     }));
