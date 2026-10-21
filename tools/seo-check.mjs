@@ -214,10 +214,15 @@ for (let i = 0; i < slugs.length; i += 8) {
 
     if (desc.endsWith('…')) {
       if (!/\w…$/.test(desc)) danglingPunctuation.push(`${slug} ("…${desc.slice(-12)}")`);
-      // The text before the ellipsis must be a whole-word prefix of the source copy.
+      // The text before the ellipsis must be a whole-word prefix of the source
+      // copy. The page's meta tag is HTML-escaped and the database is not, so
+      // the two are compared after undoing the escaping.
       const clip = desc.slice(0, -1).trim();
       const raw = rawDescriptions.get(slug) || '';
-      if (raw && !raw.replace(/\s+/g, ' ').startsWith(clip)) midWordCut.push(`${slug} ("${clip.slice(-20)}…")`);
+      const unescaped = clip
+        .replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&rsquo;/g, "'").replace(/&mdash;/g, '—');
+      if (raw && !raw.replace(/\s+/g, ' ').startsWith(unescaped)) midWordCut.push(`${slug} ("${clip.slice(-20)}…")`);
     }
   });
 }
