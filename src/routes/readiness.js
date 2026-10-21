@@ -585,7 +585,8 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         <h3>${escapeHtml(exam.name || exam.id)}</h3>
         ${verdict
     ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
-             <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>`
+             <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>
+             ${best.best ? `<p class="muted small">Your best was ${Math.round(best.best.pct)}%.</p>` : ''}`
     : `<p class="muted">No mock yet. A mock is ${exam.item_count ? `${exam.item_count} questions in ${exam.duration_minutes} minutes, the exam's own shape` : `${Math.min(40, pool)} questions on the clock`}, weighted to the exam's own domains.</p>`}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
@@ -677,18 +678,37 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
   });
 }
 
-// The learner's best mock for an exam, with its domain breakdown.
+// The learner's latest mock for an exam, with its domain breakdown.
+//
+// The LATEST, not the best. The verdict answers "am I ready now", and the
+// honest answer is how the most recent timed mock went. Reporting the best
+// score ever recorded is the winner's curse applied to the product's central
+// question: it says "ready" on the strength of a day the learner has moved
+// on from. The best is still shown, as what they have managed once.
 function bestMockFor(userId, examId, pool) {
   const row = get(
     `SELECT * FROM practice_attempts WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
-      ORDER BY (CAST(score AS REAL) / NULLIF(total, 0)) DESC, id DESC LIMIT 1`,
+      ORDER BY id DESC LIMIT 1`,
     userId, examId,
   );
   if (!row) return null;
   const answers = JSON.parse(row.answers || '[]');
   const topics = questionTopics(answers.map((a) => a.questionId));
   const domains = domainBreakdown({ examId, answers, topics });
-  return { attempt: row, answers, domains, pct: row.total ? (row.score / row.total) * 100 : 0 };
+  const best = get(
+    `SELECT * FROM practice_attempts WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
+      ORDER BY (CAST(score AS REAL) / NULLIF(total, 0)) DESC, id DESC LIMIT 1`,
+    userId, examId,
+  );
+  return {
+    attempt: row,
+    answers,
+    domains,
+    pct: row.total ? (row.score / row.total) * 100 : 0,
+    best: best && best.id !== row.id
+      ? { pct: best.total ? (best.score / best.total) * 100 : 0, id: best.id }
+      : null,
+  };
 }
 
 // The exams this learner has enrolled in - the ones they are actually working

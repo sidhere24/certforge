@@ -208,7 +208,15 @@ export function publicBookingSection(course, spread, signedIn = false, userId = 
   // ready", the other says "here is where to book it".
   let verdictLine = '';
   if (signedIn && userId && course.exam_id) {
+    // The latest mock, not the best: "am I ready" is a question about now.
+    // The best score is still shown beside it.
     const best = get(
+      `SELECT id, score, total FROM practice_attempts
+        WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
+        ORDER BY id DESC LIMIT 1`,
+      userId, course.exam_id,
+    );
+    const topScore = get(
       `SELECT id, score, total FROM practice_attempts
         WHERE user_id = ? AND exam_id = ? AND kind = 'mock'
         ORDER BY (CAST(score AS REAL) / NULLIF(total, 0)) DESC, id DESC LIMIT 1`,
@@ -217,7 +225,10 @@ export function publicBookingSection(course, spread, signedIn = false, userId = 
     if (best && best.total) {
       const pct = Math.round((best.score / best.total) * 100);
       const mark = passMark({ vendor: course.exam_vendor, passing_score: course.passing_score });
-      verdictLine = `<p class="muted small">Your last mock: <strong>${pct}%</strong> against the ${mark.pct}% mark.
+      const top = topScore && topScore.total && topScore.id !== best.id
+        ? ` Your best was ${Math.round((topScore.score / topScore.total) * 100)}%.`
+        : '';
+      verdictLine = `<p class="muted small">Your last mock: <strong>${pct}%</strong> against the ${mark.pct}% mark.${top}
         <a href="/mock/review/${best.id}">See the verdict</a></p>`;
     }
   }

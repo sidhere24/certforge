@@ -41,12 +41,15 @@ function verdictPanel(userId) {
   );
   if (!rows.length) return '';
 
-  // One row per exam: the best attempt.
+  // One row per exam: the latest attempt, because "am I ready" is a question
+  // about now. The best score is kept beside it - it is what they have managed
+  // once, which is worth knowing, but it is not what the verdict says.
   const best = new Map();
   for (const r of rows) {
     const pct = r.total ? (r.score / r.total) * 100 : 0;
     const seen = best.get(r.exam_id);
-    if (!seen || pct > seen.pct) best.set(r.exam_id, { ...r, pct });
+    if (!seen) { best.set(r.exam_id, { ...r, pct, bestPct: pct }); continue; }
+    if (pct > seen.bestPct) best.set(r.exam_id, { ...seen, bestPct: pct });
   }
 
   const items = [...best.values()].slice(0, 4).map((r) => {
@@ -60,13 +63,14 @@ function verdictPanel(userId) {
       <span class="verdict-code">${escapeHtml(r.short_code || r.exam_id)}</span>
       <span class="verdict-head">${escapeHtml(verdict.headline)}</span>
       <span class="muted small">${Math.round(r.pct)}% against ${mark.pct}%</span>
+      ${r.bestPct > r.pct + 0.5 ? `<span class="muted small">your best was ${Math.round(r.bestPct)}%</span>` : ''}
       ${verdict.weak.length ? `<span class="muted small">weakest: ${escapeHtml(verdict.weak[0].label)}</span>` : ''}
     </li>`;
   }).join('\n');
 
   return `<section class="panel span-6" id="widget-verdict">
     <h2>Your verdicts</h2>
-    <p class="muted small">The best timed mock you have sat for each exam, measured against the vendor's own pass mark.</p>
+    <p class="muted small">Your most recent timed mock for each exam, measured against the vendor's own pass mark.</p>
     <ul class="verdict-list">${items}</ul>
     <div class="quiz-actions"><a class="btn btn-ghost btn-sm" href="/readiness">All exams and mocks</a></div>
   </section>`;
