@@ -257,6 +257,67 @@ database will ever need.
 
 ---
 
+## Step 8b — Shipping a change to a live site
+
+This is the part that matters once people are using the site: **the site stays
+up while you keep working on it.** You do not take it down, and you do not
+rebuild it from scratch.
+
+A change to CertForge is one of three things, and each has its own path:
+
+| what changed | what has to happen | how long the site is affected |
+|---|---|---|
+| **a course file** (a new bank, or a rewritten one) | the file is pulled onto the VM and published into the live database | not at all - the old bank keeps serving until the publish lands, and the publish is one transaction per lesson |
+| **the code** (a route, a template, a tool) | the container is rebuilt and restarted | a few seconds, during the restart |
+| **the database** (a migration, a manual edit) | the migration runs against the live database | seconds, inside a transaction |
+
+`deploy/update.sh` does all of it in the right order, and it takes a database
+snapshot before it starts:
+
+```bash
+cd /opt/certforge
+
+# just take the new code and restart
+./deploy/update.sh
+
+# and publish a new bank into the live database
+./deploy/update.sh --publish seed/courses/az-104.json
+
+# check the site without changing anything
+./deploy/update.sh --check
+```
+
+It pulls, rebuilds, restarts, publishes anything you named, and then checks
+`/healthz`. **If the health check fails, it puts the previous commit back and
+restarts** - so a bad deploy is a bad few seconds, not a broken site.
+
+### The rules for working on a live site
+
+- **Publish one bank at a time.** The publisher writes a course in a
+  transaction per lesson, but a batch that fails halfway leaves the site
+  serving two versions of a bank.
+- **Never publish a bank that has not passed the gates.** `tools/take-bank.mjs`
+  validates before it copies, and `tools/publish-pending.mjs` validates again
+  before it publishes - a bank that fails the strict validator is refused.
+- **`--replace` refuses to touch a course a learner has progress in** - it is
+  the safe flag. `--rebuild` keeps the lesson ids, so a learner's completed
+  lessons stay completed, but it does reset the "seen" flags for the questions
+  it rewrites - that is the one thing a publish costs a live learner.
+- **Do the content work off-peak, the code work any time.** A bank publish is
+  invisible until it lands, but a container restart is a few seconds of
+  downtime.
+- **Keep the snapshot.** `deploy/backup.sh` runs daily at 03:15 and
+  `update.sh` takes one before every deploy. Rolling the code back does not
+  roll the database back - that is what the snapshot is for.
+
+### Where the work happens
+
+The content pipeline is the same on the live server as it is here: a builder
+writes a course file, the gates run, and the file is published into the
+database. The bank files live in the repository, so a new bank reaches the
+live site with a `git pull` and a publish - there is no second copy of the
+content to keep in step.
+
 ## Step 8 — Email (optional, needed for real users)
 
 Out of the box the app writes mail to `data/outbox/` and shows the link on
