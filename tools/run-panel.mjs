@@ -64,7 +64,11 @@ const run = async (file) => {
       model,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.4,
-      max_tokens: 8000,
+      // A reasoning model spends its budget thinking and can return an empty
+      // answer. Give the reasoning its own allowance and leave the rest of
+      // the budget for the answer, or the report comes back silent.
+      reasoning: { max_tokens: 12000, exclude: true },
+      max_tokens: 24000,
     }),
   });
   const data = await res.json();
@@ -74,6 +78,10 @@ const run = async (file) => {
   }
   const answer = data.choices?.[0]?.message?.content || '';
   const cost = Number(data.usage?.cost ?? 0);
+  if (!answer.trim()) {
+    console.log(`${file.padEnd(34)} ${model.padEnd(38)} EMPTY  (${data.usage?.completion_tokens ?? 0} tokens, $${cost.toFixed(4)}) - the model reasoned and said nothing`);
+    return { file, model, cost, ok: false };
+  }
   const outFile = path.join(OUT, file.replace(/\.md$/, '.md'));
   fs.writeFileSync(outFile, `<!-- ${model} · ${new Date().toISOString()} · $${cost.toFixed(6)} -->\n\n${answer}`);
   console.log(
