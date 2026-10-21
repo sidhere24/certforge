@@ -250,6 +250,32 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       discardPracticeSession(session.id);
       session = null;
     }
+
+    // The free tier: one mock per exam per month. The check happens BEFORE a
+    // session is drawn, because a session that exists can be submitted - and
+    // a session that is drawn after the paywall is a free mock that the
+    // paywall never saw.
+    const mark = passMark(exam);
+    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+    const used = mocksInWindow(user.id, exam.id);
+    const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
+    if (freeLeft === 0 && !session) {
+      // The price the learner would pay is the one in their own band.
+      const price = formatPrice('sprint', bandForRequest(req).band);
+      return sendHtml(res, layout({
+        title: exam.short_code || exam.id, user, active: 'examsim',
+        content: `<section class="panel">
+          <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
+          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the readiness certificate for this exam.</p>
+          <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
+          <div class="quiz-actions">
+            <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
+            <a class="btn btn-ghost" href="/readiness">All exams</a>
+          </div>
+        </section>`,
+      }));
+    }
+
     if (!session) {
       // The size of the mock is the size of the real exam, when the vendor
       // publishes it. A mock of 40 questions for an exam of 65 is not a
@@ -277,27 +303,6 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const minutes = exam.duration_minutes
       ? Math.max(10, Math.min(180, exam.duration_minutes))
       : Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
-    const mark = passMark(exam);    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
-    const used = mocksInWindow(user.id, exam.id);
-    // The free tier: one mock per exam per month. The learner who has used
-    // it gets the paywall, not a dead button.
-    const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
-    if (freeLeft === 0) {
-      // The price the learner would pay is the one in their own band.
-      const price = formatPrice('sprint', bandForRequest(req).band);
-      return sendHtml(res, layout({
-        title: exam.short_code || exam.id, user, active: 'examsim',
-        content: `<section class="panel">
-          <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
-          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the readiness certificate for this exam.</p>
-          <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
-          <div class="quiz-actions">
-            <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
-            <a class="btn btn-ghost" href="/readiness">All exams</a>
-          </div>
-        </section>`,
-      }));
-    }
 
     const content = `
       <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
@@ -335,6 +340,15 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const sessionId = Number(body.session);
     const session = openPracticeSession(user.id, exam.id);
     if (!session || session.id !== sessionId) return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+
+    // The free tier is checked again here, not only where the session was
+    // drawn. A session can outlive the check that allowed it to be drawn, and
+    // the first mock of the month is the one that must be allowed through.
+    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+    if (!entitled && mocksInWindow(user.id, exam.id) >= 1) {
+      completePracticeSession(session.id);
+      return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+    }
 
     const ids = JSON.parse(session.question_ids || '[]');
     const questions = practiceQuestionsByIds(ids);
