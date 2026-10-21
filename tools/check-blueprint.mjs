@@ -23,7 +23,7 @@ const CONTRACTS = path.join(ROOT, 'seed', 'raw', 'EXAM_CONTRACTS.json');
 const STRICT = process.argv.includes('--strict');
 
 // A weight in a module title: "(16%)", "16%", "16-20%", "16 to 20%".
-const WEIGHT = /\(?\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%|\(?\s*\d+(?:\.\d+)?\s*%\s*\)?/i;
+const WEIGHT = /\(\s*(?:≤|<=)\s*\d+(?:\.\d+)?\s*%|\(\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%|\(\s*\d+(?:\.\d+)?\s*%|\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%|\d+(?:\.\d+)?\s*%/i;
 
 // "Domain 3: Security Architecture and Engineering (13%)" -> "security architecture and engineering"
 const clean = (s) => {
@@ -52,7 +52,7 @@ const weightOf = (s) => {
 // A tilde is the vendor's way of saying "about this much", and it is kept.
 const sameWeight = (a, b) => {
   if (!a || !b) return true;
-  const num = (w) => w.replace(/~/g, '').replace('%', '').split('-').map(Number);
+  const num = (w) => w.replace(/~/g, '').replace(/≤/g, '').replace(/<=/g, '').replace('%', '').split('-').map(Number);
   const [x] = num(a); const [y] = num(b);
   if (a.includes('-') && b.includes('-')) return num(a).join('-') === num(b).join('-');
   if (a.includes('-') || b.includes('-')) return false;

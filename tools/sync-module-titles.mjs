@@ -23,7 +23,7 @@ const APPLY = process.argv.includes('--apply');
 // A weight in a module title. Only a parenthesised weight is treated as the
 // weight: "Domain 3: Security Architecture (13%)". A bare number in a title
 // ("Windows Server 2019") is not a weight and must never be rewritten.
-const WEIGHT = /\(\s*\d+(?:\.\d+)?\s*(?:[-–—]|to)\s*\d+(?:\.\d+)?\s*%\s*\)|\(\s*\d+(?:\.\d+)?\s*%\s*\)/i;
+const WEIGHT = /\(\s*(?:≤|<=)\s*\d+(?:\.\d+)?\s*%\s*\)|\(\s*\d+(?:\.\d+)?\s*(?:[-–—]|to)\s*\d+(?:\.\d+)?\s*%\s*\)|\(\s*\d+(?:\.\d+)?\s*%\s*\)/i;
 
 const clean = (s) => String(s || '')
   .replace(/\s*\(\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%\s*\)/gi, ' ')
