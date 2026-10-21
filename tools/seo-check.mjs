@@ -110,7 +110,13 @@ const indexable = spreadRows.filter((r) => {
   const max = Math.max(Number(r.s0) || 0, Number(r.s1) || 0, Number(r.s2) || 0, Number(r.s3) || 0);
   return max / n < MAX_SLOT_SHARE;
 }).map((r) => r.slug);
-const noindex = slugs.filter((s) => !indexable.includes(s));
+// A retired exam, or one with a retirement date, is not a page to rank - even
+// when the bank behind it is real. Its page stays for the people who studied
+// it, says noindex, and points its canonical at the exam that replaced it.
+const superseded = spreadRows.filter((r) => r.exam_status === 'retired' || r.exam_status === 'scheduled')
+  .map((r) => r.slug);
+const indexableCourses = indexable.filter((s) => !superseded.includes(s));
+const noindex = slugs.filter((s) => !indexableCourses.includes(s));
 
 // Which exam a course belongs to, so the weights on a page can be checked
 // against the blueprint that exam publishes.
@@ -124,16 +130,18 @@ ok(`courses with a real question bank: ${indexable.length} of ${slugs.length}`,
   `${indexable.length} indexable, ${noindex.length} not`);
 
 const listed = new Set(locs.map((u) => decodeURIComponent(u.replace(BASE, ''))));
-const missing = indexable.filter((s) => !listed.has(`/courses/${s}`));
+const missing = indexableCourses.filter((s) => !listed.has(`/courses/${s}`));
 const leaked = noindex.filter((s) => listed.has(`/courses/${s}`));
-ok(`sitemap lists all ${indexable.length} indexable courses`, missing.length === 0, `${missing.length} missing, e.g. ${missing.slice(0, 3).join(', ')}`);
+ok(`sitemap lists all ${indexableCourses.length} indexable courses`, missing.length === 0, `${missing.length} missing, e.g. ${missing.slice(0, 3).join(', ')}`);
 ok('sitemap lists no page that is marked noindex', leaked.length === 0, `${leaked.length} leaked, e.g. ${leaked.slice(0, 3).join(', ')}`);
+ok('sitemap lists no retired or retiring exam', superseded.every((s) => !listed.has(`/courses/${s}`)),
+  superseded.filter((s) => listed.has(`/courses/${s}`)).slice(0, 3).join(', '));
 ok('lists the landing page', listed.has('/'));
 ok('lists the catalog', listed.has('/catalog'));
 ok('lists the vendors page', listed.has('/vendors'));
 // The landing page, the catalogue, the vendors, the pricing page and the
 // readiness page, plus every indexable course.
-const expectedTotal = indexable.length + 5;
+const expectedTotal = indexableCourses.length + 5;
 ok(`sitemap total is ${expectedTotal} URLs`, listed.size === expectedTotal, `${listed.size}`);
 
 // --- public pages: indexable, described, canonical, valid JSON-LD ------------
@@ -226,11 +234,11 @@ console.log('\nindexing policy on every course page');
 const robotsBySlug = new Map();
 for (const s of slugs) robotsBySlug.set(s, meta(pageHtml.get(s) || '', 'robots') || '');
 
-const wrongIndex = indexable.filter((s) => robotsBySlug.get(s) !== 'index,follow');
+const wrongIndex = indexableCourses.filter((s) => robotsBySlug.get(s) !== 'index,follow');
 const wrongNoindex = noindex.filter((s) => !(robotsBySlug.get(s) || '').startsWith('noindex'));
-ok(`all ${indexable.length} real courses are index,follow`, wrongIndex.length === 0,
+ok(`all ${indexableCourses.length} real courses are index,follow`, wrongIndex.length === 0,
   wrongIndex.slice(0, 3).map((s) => `${s}="${robotsBySlug.get(s)}"`).join(', '));
-ok(`all ${noindex.length} placeholder courses are noindex`, wrongNoindex.length === 0,
+ok(`all ${noindex.length} other courses are noindex`, wrongNoindex.length === 0,
   wrongNoindex.slice(0, 3).map((s) => `${s}="${robotsBySlug.get(s)}"`).join(', '));
 
 // --- the public sample questions --------------------------------------------
