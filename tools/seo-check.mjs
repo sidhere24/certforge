@@ -59,6 +59,11 @@ ok('refuses Google-Extended', /User-agent: Google-Extended\nDisallow: \//.test(r
 ok('never blocks Googlebot', !/User-agent: Googlebot\b/.test(robots.text));
 ok('never blocks Bingbot', !/User-agent: Bingbot\b/.test(robots.text));
 ok('never blocks the public course pages', !/^Disallow: \/courses$/m.test(robots.text));
+// The answer crawlers are how a candidate finds us when they ask an assistant
+// a question. They fetch a page on request; they do not train anything.
+const answerCrawlers = ['OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User'];
+const blockedAnswer = answerCrawlers.filter((b) => new RegExp(`User-agent: ${b}\\nDisallow:`, 'm').test(robots.text));
+ok('allows the AI answer crawlers', blockedAnswer.length === 0, blockedAnswer.join(', '));
 ok('hides the admin console', /^Disallow: \/admin$/m.test(robots.text));
 ok('hides the lesson player', /^Disallow: \/lessons\/$/m.test(robots.text));
 

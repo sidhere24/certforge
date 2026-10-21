@@ -1382,7 +1382,13 @@ export function indexableCourseSlugs() {
        JOIN modules m ON m.course_id = c.id
        JOIN lessons l ON l.module_id = m.id
        JOIN questions q ON q.lesson_id = l.id
+       LEFT JOIN exams e ON e.id = c.exam_id
       WHERE c.published = 1
+        -- A retired exam, or one with a retirement date, keeps its page for the
+        -- people who studied it, but it is not a page to rank - so it is not in
+        -- the sitemap either. The rule on the page and the rule here must be
+        -- the same rule.
+        AND (e.status IS NULL OR e.status = 'current')
       GROUP BY c.id
       ORDER BY c.position, c.id`,
   ).filter((r) => {

@@ -129,17 +129,46 @@ export function siteJsonLd(req) {
 
 // --- robots.txt -------------------------------------------------------------
 
-// AI training / indexing crawlers. Every one of these can be refused without any
-// effect on Google or Bing ranking.
-const AI_CRAWLERS = [
-  'GPTBot', 'ChatGPT-User', 'OAI-SearchBot',
-  'ClaudeBot', 'Claude-Web', 'anthropic-ai',
-  'Google-Extended',
-  'Applebot-Extended',
-  'CCBot',
-  'PerplexityBot', 'Perplexity-User',
+// Two kinds of AI crawler, and the difference matters.
+//
+// TRAINING crawlers collect the web to build a training set. Their content
+// ends up in a model that can answer anything and be paid for by somebody
+// else. Refusing them costs us nothing we want: the question banks are the
+// product, and a copy of them inside somebody else's model is a copy we did
+// not sell.
+//
+// ANSWER crawlers fetch a page when a person asks a question, so that the
+// answer can cite it. They are the way a candidate asking "what is on the
+// CISSP exam" finds us. They do not train anything, and the pages they fetch
+// are the public ones we want found: the exam pages, the domain outlines, the
+// pricing. Refusing them would make us invisible in exactly the place people
+// now look for an answer, for no protection we need - the question banks are
+// behind a sign-in and are never written into the HTML for an anonymous
+// visitor.
+//
+// So: training crawlers refused, answer crawlers allowed through the
+// `User-agent: *` rule below. Refusing Google-Extended does not affect
+// Google Search ranking.
+const AI_TRAINING_CRAWLERS = [
+  'GPTBot',            // OpenAI - training
+  'ClaudeBot',         // Anthropic - training
+  'anthropic-ai',      // Anthropic - training
+  'Google-Extended',   // Google - Gemini training and grounding
+  'Applebot-Extended', // Apple - training
+  'CCBot',             // Common Crawl - the training set for many
   'Bytespider', 'Amazonbot', 'FacebookBot', 'meta-externalagent',
   'Diffbot', 'ImagesiftBot', 'Omgilibot', 'YouBot', 'TimpiBot', 'PetalBot',
+];
+
+// Listed here so the choice is visible rather than implied. These are
+// deliberately NOT given a Disallow group, which is what allows them.
+const AI_ANSWER_CRAWLERS = [
+  'OAI-SearchBot',     // ChatGPT's search index
+  'ChatGPT-User',      // ChatGPT fetching a page a person asked about
+  'Claude-SearchBot',  // Claude's search index
+  'Claude-User',       // Claude fetching a page a person asked about
+  'PerplexityBot',     // Perplexity's index
+  'Perplexity-User',   // Perplexity fetching a page a person asked about
 ];
 
 // Paths that hold learner data or gated content. None of these can ever appear in a
@@ -157,16 +186,25 @@ function robotsTxt(base) {
   const lines = [
     '# CertForge LMS',
     '#',
-    '# Search engines: welcome. AI training crawlers: refused.',
+    '# Search engines: welcome. AI answer crawlers: welcome. AI training crawlers: refused.',
     '# Refusing Google-Extended does not affect Google Search ranking.',
+    '#',
+    '# The answer crawlers below fetch a page when somebody asks a question, so that the',
+    '# answer can cite it. They are allowed on purpose - that is how a candidate finds',
+    '# us when they ask an assistant which exam to take.',
+    '#',
+    '# The training crawlers collect the web to build a model. Those are refused: the',
+    '# question banks are the product, and they are behind a sign-in either way.',
     '',
     'User-agent: *',
     'Allow: /',
   ];
   for (const p of PRIVATE_PATHS) lines.push(`Disallow: ${p}`);
 
-  for (const bot of AI_CRAWLERS) lines.push('', `User-agent: ${bot}`, 'Disallow: /');
+  for (const bot of AI_TRAINING_CRAWLERS) lines.push('', `User-agent: ${bot}`, 'Disallow: /');
 
+  lines.push('', '# Answer crawlers: allowed (no Disallow group for these).');
+  for (const bot of AI_ANSWER_CRAWLERS) lines.push(`# User-agent: ${bot}`);
   lines.push('', `Sitemap: ${base}/sitemap.xml`, '');
   return lines.join('\n');
 }
