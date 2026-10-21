@@ -122,17 +122,29 @@ for (const p of pending) {
 }
 if (DRY) { console.log('\n(dry run - nothing was published)'); process.exit(0); }
 
-// Nothing goes live that has not passed the validator. A bank with a
-// corrupt answer set is worse than a bank that is a day late.
+// Nothing goes live that has not passed the validator and the teaching gate.
+// A bank with a corrupt answer set is worse than a bank that is a day late,
+// and so is a lesson a learner cannot learn from: the teaching gate checks
+// that the lesson defines the terms it uses and stays inside the length
+// ceiling, and a bank that fails it does not belong on the site.
 const files = [];
 for (const p of pending) {
   const full = path.join(ROOT, 'seed', 'courses', p.name);
   const v = spawnSync(process.execPath, ['tools/validate-content.mjs', full, '--strict'], { cwd: ROOT, encoding: 'utf8' });
-  if (/Result: OK/.test(v.stdout || '')) { files.push(path.join('seed', 'courses', p.name)); continue; }
-  console.log(`  ! ${p.name} does not pass the validator - not published:`);
-  for (const line of (v.stdout || '').split('\n').filter((l) => l.includes('[FAIL]'))) console.log(`      ${line.trim()}`);
+  if (!/Result: OK/.test(v.stdout || '')) {
+    console.log(`  ! ${p.name} does not pass the validator - not published:`);
+    for (const line of (v.stdout || '').split('\n').filter((l) => l.includes('[FAIL]'))) console.log(`      ${line.trim()}`);
+    continue;
+  }
+  const t = spawnSync(process.execPath, ['tools/check-teaching-content.mjs', `--file=${full}`, '--strict'], { cwd: ROOT, encoding: 'utf8' });
+  if (!/failing: 0/.test(t.stdout || '')) {
+    console.log(`  ! ${p.name} does not pass the teaching gate - not published:`);
+    for (const line of (t.stdout || '').split('\n').filter((l) => /failing:/.test(l) || /^   /.test(l)).slice(0, 6)) console.log(`      ${line.trim()}`);
+    continue;
+  }
+  files.push(path.join('seed', 'courses', p.name));
 }
-if (!files.length) { console.log('  nothing passed the validator, so nothing was published'); process.exit(0); }
+if (!files.length) { console.log('  nothing passed the gates, so nothing was published'); process.exit(0); }
 
 const res = spawnSync(process.execPath, ['tools/publish-many.mjs', ...files], { cwd: ROOT, encoding: 'utf8', timeout: 3600000 });
 const out = `${res.stdout || ''}${res.stderr || ''}`;
