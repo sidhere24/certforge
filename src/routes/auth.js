@@ -246,6 +246,7 @@ export function registerAuthRoutes(router) {
     }
 
     let devUrl = null;
+    const started = Date.now();
     if (isValidEmail(email)) {
       const user = findUserByEmail(email);
       // Only active accounts get a link; pending/suspended are ignored silently.
@@ -258,6 +259,13 @@ export function registerAuthRoutes(router) {
         logAudit({ actorId: user.id, actorEmail: user.email, action: 'password.reset_requested', target: email, ip });
       }
     }
+    // The page is the same for every address, but the work is not: an
+    // address with an account gets a token minted and a message written, and
+    // an address without one does not. That difference is measurable, so the
+    // response is held to the length of the longer path. Recovery must not
+    // tell an attacker which addresses have accounts.
+    const spent = Date.now() - started;
+    if (spent < 350) await new Promise((resolve) => { setTimeout(resolve, 350 - spent); });
     return sendHtml(res, neutralResetPage(devUrl));
   });
 

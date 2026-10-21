@@ -18,7 +18,7 @@
 //   GET  /certificate/:id   the readiness certificate (printable)
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logActivity, all, logAudit } from '../db.js';
+import { get, logActivity, all, logAudit, tx } from '../db.js';
 import {
   completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
@@ -357,6 +357,11 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     // The free tier is checked again here, not only where the session was
     // drawn. A session can outlive the check that allowed it to be drawn, and
     // the first mock of the month is the one that must be allowed through.
+    //
+    // The check and the save are one transaction. Two requests arriving at
+    // the same moment used to both read "no mocks yet" and both save, which
+    // is two free mocks in the month; BEGIN IMMEDIATE takes the write lock
+    // first, so the second one waits and then sees the first.
     const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
     if (!entitled && mocksInWindow(user.id, exam.id) >= 1) {
       completePracticeSession(session.id);
@@ -380,9 +385,22 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     });
 
     const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
-    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
-    const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
-    completePracticeSession(session.id);
+    // The attempt is written and the session closed in one transaction, with
+    // the quota check inside it, so that two simultaneous submissions cannot
+    // both pass the check and both be recorded.
+    const attemptId = tx(() => {
+      if (!entitled && mocksInWindow(user.id, exam.id) >= 1) {
+        completePracticeSession(session.id);
+        return null;
+      }
+      recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
+      const id = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
+      completePracticeSession(session.id);
+      return id;
+    });
+    if (!attemptId) {
+      return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+    }
     logActivity(user.id, Math.max(5, Math.round(questions.length * MINUTES_PER_QUESTION)));
 
     redirect(res, `/mock/review/${attemptId}`);

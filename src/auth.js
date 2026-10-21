@@ -363,7 +363,11 @@ export function upsertGoogleUser(payload, newUserStatus = 'pending') {
     );
     return get('SELECT * FROM users WHERE id = ?', user.id);
   }
-  const firstRun = countAdmins() === 0 && firstUserMayBeAdmin();
+  // The same rule as the password path: the first ACCOUNT on an empty
+  // database may be the administrator, and only when the operator has asked
+  // for it. "No admins yet" is not the same thing - a database with learners
+  // and no admin is a database somebody has to fix, not one to hand over.
+  const firstRun = countUsers() === 0 && firstUserMayBeAdmin();
   const status = firstRun ? 'active' : newUserStatus;
   const info = run(
     `INSERT INTO users(email, name, google_sub, avatar_url, role, status, approved_at)
