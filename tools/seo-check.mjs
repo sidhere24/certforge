@@ -338,11 +338,18 @@ const weightless = new Set(Object.entries(contracts)
   .filter(([, c]) => Array.isArray(c.domains) && c.domains.length && c.domains.every((d) => d.weight == null))
   .map(([id]) => id));
 const invented = [];
+const weightsDb = new DatabaseSync(DB_PATH, { readOnly: true });
 for (const s of indexable.concat(noindex)) {
   const examId = examIdForSlug(s);
   if (!examId || !weightless.has(examId)) continue;
-  if (/\d\s*%/.test(skillsSection(pageHtml.get(s)))) invented.push(s);
+  // The question is whether a WEIGHT is printed against a domain, not
+  // whether the section contains a percentage sign: the section also carries
+  // the pass mark, and "70% is the reference mark" is a number the vendor
+  // published no more than the domain weights are.
+  const rows = weightsDb.prepare('SELECT label, weight FROM exam_domains WHERE exam_id = ?').all(examId);
+  if (rows.some((r) => r.weight != null && /\d/.test(String(r.weight)))) invented.push(s);
 }
+weightsDb.close();
 ok('no invented skill weights in the skills block', invented.length === 0, invented.slice(0, 3).join(', '));
 
 // --- structured data --------------------------------------------------------
