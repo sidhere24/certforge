@@ -20,8 +20,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(process.cwd());
-const BRIEFS = path.join(ROOT, 'docs', 'panel2');
-const OUT = path.join(ROOT, 'docs', 'audits', '2');
+const BRIEFS = path.join(ROOT, 'docs', process.env.PANEL_DIR || 'panel2');
+const OUT = path.join(ROOT, 'docs', 'audits', process.env.PANEL_DIR || '2');
 const key = process.env.OPENROUTER_API_KEY;
 
 if (!key) { console.error('no OPENROUTER_API_KEY'); process.exit(2); }
