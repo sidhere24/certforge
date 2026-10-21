@@ -115,7 +115,7 @@ export function avatarHtml(user, { size = '' } = {}) {
   if (!user) return '';
   const cls = `avatar${size ? ` ${size}` : ''}`;
   if (user.avatar_url) {
-    return `<span class="${cls}"><img src="${escapeHtml(user.avatar_url)}" alt="" referrerpolicy="no-referrer"></span>`;
+    return `<span class="${cls}"><img src="${escapeHtml(user.avatar_url)}" alt="" width="32" height="32" referrerpolicy="no-referrer"></span>`;
   }
   const id = normalizeAvatar(user.avatar_id);
   return `<span class="${cls}" style="background:${avatarGradient(id)}" aria-hidden="true">${escapeHtml(initials(user.name || user.email))}</span>`;

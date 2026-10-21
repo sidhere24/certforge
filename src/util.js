@@ -41,7 +41,7 @@ export function renderInlineMarkdown(text) {
   s = s.replace(new RegExp(String.raw`!\[([^\]]*)\]${MD_URL}`, 'g'), (m, alt, src) => {
     const url = safeUrl(src);
     if (!url) return alt;
-    return `<img src="${url}" alt="${alt}" loading="lazy" class="prose-img">`;
+    return `<img src="${url}" alt="${alt}" loading="lazy" decoding="async" class="prose-img">`;
   });
   s = s.replace(new RegExp(String.raw`\[([^\]]+)\]${MD_URL}`, 'g'), (m, label, href) => {
     // A link inside the site: "/courses/ccnp-col". It is the same site, so it
@@ -66,7 +66,7 @@ function renderFigure(alt, src) {
   const caption = alt && alt.trim()
     ? `<figcaption>${renderInlineMarkdown(alt)}</figcaption>`
     : '';
-  return `<figure class="prose-figure"><img src="${url}" alt="${escapeHtml(alt)}"`
+  return `<figure class="prose-figure"><img src="${url}" alt="${escapeHtml(alt)}" width="960" height="540"`
     + ` loading="lazy">${caption}</figure>`;
 }
 
