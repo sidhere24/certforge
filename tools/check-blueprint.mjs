@@ -7,7 +7,8 @@
 // site serves a bank that claims to follow a blueprint it does not follow.
 //
 // This check compares the module titles of every built bank with the domains
-// of its contract and reports the difference.
+// of its contract: is every domain in the contract taught by a module, and
+// does the module carry the weight the vendor publishes?
 //
 // Usage:
 //   node tools/check-blueprint.mjs           (report)
@@ -21,19 +22,35 @@ const COURSES = path.join(ROOT, 'seed', 'courses');
 const CONTRACTS = path.join(ROOT, 'seed', 'raw', 'EXAM_CONTRACTS.json');
 const STRICT = process.argv.includes('--strict');
 
-// "Domain 3: Security Architecture and Engineering (13%)" -> "security architecture and engineering"
-const normalise = (s) => String(s || '')
-  .replace(/^\s*domain\s+\d+\s*[:.\-]\s*/i, '')
-  .replace(/\s*\(\s*\d+\s*%\s*\)\s*$/, '')
-  .replace(/\s*\(\s*\d+\s*-\s*\d+\s*%\s*\)\s*$/, '')
-  .replace(/[^\p{L}\p{N}]+/gu, ' ')
-  .trim()
-  .toLowerCase();
+// A weight in a module title: "(16%)", "16%", "16-20%", "16 to 20%".
+const WEIGHT = /\(?\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%|\(?\s*\d+(?:\.\d+)?\s*%\s*\)?/i;
 
-// The weight a module title carries, if any.
-const titleWeight = (s) => {
-  const m = String(s || '').match(/(\d+(?:\.\d+)?)\s*%/);
-  return m ? `${m[1]}%` : null;
+// "Domain 3: Security Architecture and Engineering (13%)" -> "security architecture and engineering"
+const clean = (s) => {
+  let t = String(s || '');
+  const wm = t.match(WEIGHT);
+  if (wm) t = t.slice(0, wm.index);          // drop the weight and anything after it
+  t = t.replace(/^\s*domain\s+\d+\s*[:.\-]?\s*/i, '');
+  t = t.replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+\s*domain\s*\d+\s*[:.\-]?\s*/i, '');
+  t = t.replace(/^\s*\d+\s*[.)]\s*/, '');     // leading numbering
+  t = t.replace(/[^\p{L}\p{N}]+/gu, ' ');
+  return t.trim().toLowerCase();
+};
+
+const weightOf = (s) => {
+  const m = String(s || '').match(WEIGHT);
+  if (!m) return null;
+  return m[0].replace(/[()\s]/g, '').replace(/[–—]/g, '-').replace(/to/i, '-').replace(/%$/, '%');
+};
+
+// Weights are compared as numbers: "25-30%" and "30%" are not the same claim.
+const sameWeight = (a, b) => {
+  if (!a || !b) return true;
+  const num = (w) => w.replace('%', '').split('-').map(Number);
+  const [x] = num(a); const [y] = num(b);
+  if (a.includes('-') && b.includes('-')) return num(a).join('-') === num(b).join('-');
+  if (a.includes('-') || b.includes('-')) return false;
+  return Math.abs(x - y) < 0.001;
 };
 
 const contracts = JSON.parse(fs.readFileSync(CONTRACTS, 'utf8'));
@@ -41,61 +58,81 @@ const files = fs.readdirSync(COURSES).filter((f) => f.endsWith('.json')).sort();
 
 let checked = 0;
 let drifted = 0;
-const report = [];
+const problems = [];
+const notes = [];
 
 for (const file of files) {
   let bank;
   try {
     bank = JSON.parse(fs.readFileSync(path.join(COURSES, file), 'utf8'));
   } catch (err) {
-    report.push({ file, problem: `not valid JSON: ${err.message}` });
+    problems.push({ file, problem: `not valid JSON: ${err.message}` });
     continue;
   }
   const examId = bank.exam;
   const contract = contracts[examId];
   if (!contract) {
-    report.push({ file, examId, problem: 'no contract for this exam' });
+    problems.push({ file, examId, problem: 'no contract for this exam' });
     continue;
   }
   checked += 1;
 
   const modules = bank.modules || [];
-  const moduleNames = modules.map((m) => normalise(m.title));
-  const domainNames = (contract.domains || []).map((d) => normalise(d.name));
+  const moduleNames = modules.map((m) => clean(m.title));
 
-  const missing = domainNames.filter((d) => d && !moduleNames.includes(d));
-  const extra = moduleNames.filter((m) => m && !domainNames.includes(m));
-
-  // Weights: the module title and the contract should carry the same number.
+  const missing = [];
   const weightDrift = [];
   for (const d of contract.domains || []) {
-    const want = d.weight ? String(d.weight).trim() : null;
+    const want = clean(d.name);
     if (!want) continue;
-    const hit = modules.find((m) => normalise(m.title) === normalise(d.name));
-    if (!hit) continue;
-    const got = titleWeight(hit.title);
-    if (got && got !== want) weightDrift.push(`${d.name}: contract ${want}, module ${got}`);
+    // A module teaches the domain when its name matches, or when the
+    // contract's name is contained in it ("asset security" in "asset security
+    // and information lifecycle").
+    const hit = modules.find((m, i) => moduleNames[i] === want
+      || moduleNames[i].includes(want) || want.includes(moduleNames[i]));
+    if (!hit) { missing.push(d.name); continue; }
+    const got = weightOf(hit.title);
+    const wantWeight = d.weight ? String(d.weight).trim().replace(/[–—]/g, '-') : null;
+    if (wantWeight && got && !sameWeight(wantWeight, got)) {
+      weightDrift.push(`${d.name}: contract ${wantWeight}, module ${got}`);
+    } else if (wantWeight && !got) {
+      notes.push(`${examId}: ${d.name} carries no weight in the module title (the contract says ${wantWeight}).`);
+    }
   }
 
-  if (missing.length || extra.length || weightDrift.length) {
+  const extra = modules
+    .map((m, i) => ({ title: m.title, name: moduleNames[i] }))
+    .filter(({ name }) => name && !(contract.domains || []).some((d) => {
+      const want = clean(d.name);
+      return want && (name === want || name.includes(want) || want.includes(name));
+    }))
+    .map(({ title }) => title);
+
+  if (missing.length || weightDrift.length) {
     drifted += 1;
-    report.push({ file, examId, missing, extra, weightDrift });
+    problems.push({ file, examId, missing, weightDrift, extra });
+  } else if (extra.length) {
+    notes.push(`${examId}: ${extra.length} module(s) beyond the contract: ${extra.slice(0, 3).join(' | ')}`);
   }
 }
 
-for (const r of report) {
-  if (r.problem) {
-    console.log(`  ${(r.file || '').padEnd(34)} ${r.problem}`);
+for (const p of problems) {
+  if (p.problem) {
+    console.log(`  ${(p.file || '').padEnd(36)} ${p.problem}`);
     continue;
   }
-  console.log(`  ${r.examId}  (${r.file})`);
-  for (const m of r.missing) console.log(`      contract domain with no module: ${m}`);
-  for (const e of r.extra) console.log(`      module not in the contract:     ${e}`);
-  for (const w of r.weightDrift) console.log(`      weight drift:                   ${w}`);
+  console.log(`  ${p.examId}  (${p.file})`);
+  for (const m of p.missing) console.log(`      contract domain with no module: ${m}`);
+  for (const w of p.weightDrift) console.log(`      weight drift:                   ${w}`);
+  if (p.extra?.length) console.log(`      modules beyond the contract:    ${p.extra.join(' | ')}`);
+}
+if (notes.length) {
+  console.log('\n  notes (not failures):');
+  for (const n of notes) console.log(`    - ${n}`);
 }
 
 console.log(`\n${checked} bank(s) checked against their contracts, ${drifted} with drift.`);
-if (STRICT && drifted) {
+if (STRICT && (drifted || problems.some((p) => p.problem))) {
   console.log('The blueprint and the bank do not agree.');
   process.exit(1);
 }

@@ -58,6 +58,15 @@ export function registerPeopleRoutes(router) {
       const exam = exams.get(r.exam_id) || {};
       const mark = passMark({ vendor: exam.vendor, passing_score: exam.passing_score, passing_scale: exam.passing_scale });
       const passPct = mark.pct;
+      const raw = Number(exam.passing_score);
+      const scale = Number(exam.passing_scale);
+      // A mark on a scale that is not 1000 is a scaled score, not a percentage
+      // of the questions, so the verdict is measured against the reference
+      // mark and the page has to say which number is which.
+      const scaled = Number.isFinite(scale) && scale > 0 && scale !== 1000;
+      const vendorMark = !Number.isFinite(raw) || raw <= 0 ? null
+        : scaled ? `${raw}/${scale}` : scale === 1000 ? `${raw}/${scale}` : `${raw}%`;
+      const isReference = !mark.published || scaled;
       const atOrAbove = all(`
         SELECT COUNT(*) n FROM practice_attempts
          WHERE kind = 'mock' AND exam_id = ? AND score * 100.0 / total >= ?`, r.exam_id, passPct)[0]?.n || 0;
@@ -74,6 +83,8 @@ export function registerPeopleRoutes(router) {
         avg: Math.round(r.avg_pct || 0),
         best: Math.round(r.best_pct || 0),
         passPct,
+        vendorMark,
+        isReference,
         published: mark.published,
         atOrAbove,
       };
@@ -95,22 +106,29 @@ export function registerPeopleRoutes(router) {
              COUNT(DISTINCT a.user_id) AS mockers
         FROM courses c
         LEFT JOIN enrollments e ON e.course_id = c.id
+             AND e.user_id IN (SELECT id FROM users WHERE role = 'learner')
         LEFT JOIN practice_attempts a ON a.exam_id = c.exam_id AND a.kind = 'mock'
+             AND a.user_id IN (SELECT id FROM users WHERE role = 'learner')
        WHERE c.published = 1
        GROUP BY c.exam_id, c.title
       ORDER BY learners DESC, mockers DESC, c.title LIMIT 12`);
 
     // ---- the business -------------------------------------------------------
+    // Money is reported in the currency it was taken in. Two currencies are
+    // two numbers; adding them together would be a number that means nothing.
     const money = get(`
       SELECT COUNT(*) AS orders,
              SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,
-             COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_minor ELSE 0 END), 0) AS revenue_minor,
              (SELECT COUNT(*) FROM entitlements) AS entitlements,
              (SELECT COUNT(*) FROM discount_applications) AS discounts
         FROM orders`);
+    const revenue = all(`
+      SELECT currency, COUNT(*) AS n, COALESCE(SUM(amount_minor), 0) AS minor
+        FROM orders WHERE status = 'paid' GROUP BY currency ORDER BY minor DESC`);
+    const oneCurrency = revenue.length === 1;
     const plans = all(`
-      SELECT plan, COUNT(*) n, COALESCE(SUM(amount_minor), 0) minor
-        FROM orders WHERE status = 'paid' GROUP BY plan ORDER BY n DESC`);
+      SELECT plan, currency, COUNT(*) n, COALESCE(SUM(amount_minor), 0) minor
+        FROM orders WHERE status = 'paid' GROUP BY plan, currency ORDER BY n DESC`);
 
     // ---- the feedback -------------------------------------------------------
     const feedback = feedbackCounts();
@@ -159,7 +177,9 @@ export function registerPeopleRoutes(router) {
             <td class="mono">${r.learners}</td>
             <td class="mono">${r.avg}%</td>
             <td class="mono">${r.best}%</td>
-            <td class="mono">${r.passPct}%${r.published ? '' : '<br><span class="muted small">reference</span>'}</td>
+            <td class="mono">${escapeHtml(r.vendorMark || '—')}${r.isReference
+              ? `<br><span class="muted small">${r.passPct}% reference</span>`
+              : `<br><span class="muted small">${r.passPct}% of the questions</span>`}</td>
             <td class="mono">${r.atOrAbove} of ${r.mocks}</td>
           </tr>`).join('\n')}</tbody>
         </table>` : '<p class="muted">No mocks have been taken yet.</p>'}
@@ -187,16 +207,19 @@ export function registerPeopleRoutes(router) {
         <div class="stat-row">
           <div class="stat"><div class="stat-value">${money?.orders || 0}</div><div class="stat-label">Orders</div></div>
           <div class="stat"><div class="stat-value">${money?.paid || 0}</div><div class="stat-label">Paid</div></div>
-          <div class="stat"><div class="stat-value">${((money?.revenue_minor || 0) / 100).toFixed(0)}</div><div class="stat-label">Revenue</div></div>
+          <div class="stat"><div class="stat-value">${oneCurrency
+            ? `${(revenue[0].minor / 100).toFixed(0)} <span class="muted small">${escapeHtml(revenue[0].currency || '')}</span>`
+            : `${revenue.length} currencies`}</div><div class="stat-label">Revenue</div></div>
           <div class="stat"><div class="stat-value">${money?.entitlements || 0}</div><div class="stat-label">Entitlements</div></div>
           <div class="stat"><div class="stat-value">${money?.discounts || 0}</div><div class="stat-label">Referral discounts</div></div>
         </div>
+        ${revenue.length > 1 ? '<p class="muted small">Revenue is held in the currency each order was paid in. The amounts are not added together, because a rupee and a dollar do not make a sum.</p>' : ''}
         ${plans.length ? `<table class="table compact">
           <thead><tr><th>Plan</th><th>Sold</th><th>Value</th></tr></thead>
           <tbody>${plans.map((p) => `<tr>
             <td class="small">${escapeHtml(p.plan || '—')}</td>
             <td class="mono">${p.n}</td>
-            <td class="mono">${(p.minor / 100).toFixed(2)}</td>
+            <td class="mono">${(p.minor / 100).toFixed(2)} <span class="muted small">${escapeHtml(p.currency || '')}</span></td>
           </tr>`).join('\n')}</tbody>
         </table>` : '<p class="muted">No orders yet.</p>'}
       </section>
