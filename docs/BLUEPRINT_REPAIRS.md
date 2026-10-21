@@ -51,6 +51,45 @@ The banks were right; the contracts were not.
 - CRISC: Governance 26%, Risk assessment 22%, Risk response and reporting
   32%, Technology and security 20%.
 
+### ISACA — the pass mark and the exam length were wrong on every exam
+
+ISACA's 2026 Certification Exams Candidate Guide says: *"ISACA uses and
+reports scores on a common scale from 200 to 800 ... Candidates must
+receive a score of 450 or higher to pass the exam"*, and for the exams
+themselves: *"4 hours (240 minutes), 150 multiple-choice questions"*.
+
+Our contracts said a pass mark of 700 out of 800 and a three-hour exam. Both
+wrong, on CISA, CISM and CRISC alike. The contracts now carry 450 of 800,
+240 minutes and 150 items.
+
+The domains and their weights were right, and came from ISACA's own exam
+content outline:
+
+- **CISA**: Information System Auditing Process 18%, Governance and
+  Management of IT 18%, Information Systems Acquisition, Development and
+  Implementation 12%, Information Systems Operations and Business Resilience
+  26%, Protection of Information Assets 26%.
+- **CISM**: Information Security Governance 17%, Information Security Risk
+  Management 20%, Information Security Program Development and Management
+  33%, Incident Management 30%.
+- **CRISC**: Governance 26%, Risk Assessment 22%, Risk Response and Reporting
+  32%, Technology and Security 20%.
+
+### EC-Council — the CEH had moved to v13
+
+The contract carried CEH v11's ten domains with no weights. The current
+version is v13, with nine domains that EC-Council weights on the
+certification page: Information Security and Ethical Hacking Overview 6%,
+Reconnaissance techniques 17%, System hacking phases and attack techniques
+15%, Network and perimeter hacking 24%, Web application hacking 14%,
+Wireless network hacking 5%, Mobile platform, IoT and OT hacking 10%, Cloud
+computing 5%, Cryptography 5%. The weights sum to 101% because each is
+rounded.
+
+EC-Council still hosts the retired version's "Exam Blueprint v5.0" PDF, and
+a search finds it first. It is the wrong document for a bank being built
+today.
+
 ### CompTIA — three exams had moved on
 
 - **CySA+** is now **V4, code CS0-004**, launched 23 June 2026: a maximum of
