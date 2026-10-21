@@ -1,6 +1,7 @@
 // Catalog: browse courses, view a course, enroll.
 
 import { countUsers, currentUser } from '../auth.js';
+import { feedbackForm } from '../components.js';
 import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll,
   examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
@@ -246,6 +247,12 @@ export function registerCatalogRoutes(router) {
       ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete })}
       <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
       ${publicBookingSection(course, spread, !!user, user?.id)}
+      ${feedbackForm({
+      kind: 'exam',
+      examId: course.exam_id || '',
+      label: 'Report a problem with this exam page',
+      compact: true,
+    })}
       ${publicAccessNote()}`;
 
     // Unique per exam, cut on a word boundary — see courseDescription() in seo.js.

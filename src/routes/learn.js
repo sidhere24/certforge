@@ -11,6 +11,7 @@ import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseKeyTerms } from '../terms.js';
 import { examIsBookable } from '../booking.js';
+import { feedbackForm } from '../components.js';
 
 // Give every heading in the rendered lesson an id, and collect them so the
 // page can show where the reader is.
@@ -305,7 +306,15 @@ export function registerLearnRoutes(router) {
         </div>
       </details>` : '';
 
-    const content = `
+    const reportForm = feedbackForm({
+    kind: 'lesson',
+    targetId: String(lesson.id),
+    examId: lesson.exam_id || '',
+    label: 'Report a problem with this lesson',
+    compact: true,
+  });
+
+  const content = `
       <div class="breadcrumb">
         <a href="/courses/${encodeURIComponent(lesson.course_slug)}">${escapeHtml(lesson.course_title)}</a>
         <span>/</span><span>${escapeHtml(lesson.module_title)}</span>
@@ -330,6 +339,7 @@ export function registerLearnRoutes(router) {
           ${interviewPanel}
           ${library}
           ${relatedHtml}
+      ${reportForm}
           <div class="lesson-nav">
             ${nav.prev ? `<a class="btn btn-ghost" href="/lessons/${nav.prev.id}">← ${escapeHtml(nav.prev.title)}</a>` : '<span></span>'}
             ${nav.next ? `<a class="btn btn-ghost" href="/lessons/${nav.next.id}">${escapeHtml(nav.next.title)} →</a>` : '<span></span>'}

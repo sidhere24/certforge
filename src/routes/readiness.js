@@ -32,6 +32,7 @@ import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, revie
 import { singleQuizForm, quizStickyHeader } from '../components.js';
 import { pageMeta } from './seo.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
+import { feedbackForm } from '../components.js';
 
 // The real exams run at about 1.2 to 1.5 minutes a question. 1.5 is the
 // honest number to practise against: it leaves no time to rush and then
@@ -472,6 +473,15 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
             </li>`;
   }).join('\n')}
         </ol>
+        <div class="feedback-ask">
+          ${feedbackForm({
+            kind: 'question',
+            label: 'Report a question from this mock',
+            compact: true,
+            options: answers.map((a, i) => ({ value: String(i + 1), text: `Question ${i + 1}` })),
+            note: 'Say which question in the picker above.',
+          })}
+        </div>
       </section>`;
 
     sendHtml(res, layout({ title: `Verdict: ${exam.short_code || exam.id}`, user, active: 'examsim', content }));

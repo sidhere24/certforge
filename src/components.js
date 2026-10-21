@@ -2,7 +2,50 @@
 // domain bars, habit matrix, streak chart and the focus timer.
 
 import { escapeHtml } from './util.js';
+import { FEEDBACK_REASONS } from './feedback.js';
 import { correctOptions } from './scoring.js';
+
+
+// The report form. A learner reports a question, a lesson, an exam or the
+// site, picks a reason, and writes a sentence.
+//
+// The form is a <details> so it does not shout on the page, and it is
+// labelled properly so a screen reader announces what it is.
+export function feedbackForm({
+  kind = 'site',
+  targetId = '',
+  examId = '',
+  label = 'Report a problem',
+  compact = false,
+  options = [],
+  note = '',
+} = {}) {
+  const reasons = FEEDBACK_REASONS[kind] || FEEDBACK_REASONS.site;
+  return `<details class="feedback-form${compact ? ' is-compact' : ''}">
+    <summary>${escapeHtml(label)}</summary>
+    <form method="post" action="/feedback" class="stack">
+      <input type="hidden" name="kind" value="${escapeHtml(kind)}">
+      ${targetId ? `<input type="hidden" name="target_id" value="${escapeHtml(String(targetId))}">` : ''}
+      ${examId ? `<input type="hidden" name="exam_id" value="${escapeHtml(String(examId))}">` : ''}
+      <label for="fb-reason-${escapeHtml(String(targetId || kind))}">What is wrong?</label>
+      <select id="fb-reason-${escapeHtml(String(targetId || kind))}" name="reason">
+        ${Object.entries(reasons).map(([value, text]) => `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`).join('\n        ')}
+      </select>
+      ${options.length ? `
+      <label for="fb-target-${escapeHtml(String(targetId || kind))}">Which one?</label>
+      <select id="fb-target-${escapeHtml(String(targetId || kind))}" name="target_id">
+        ${options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.text)}</option>`).join('\n        ')}
+      </select>` : ''}
+      <label for="fb-message-${escapeHtml(String(targetId || kind))}">What did you see?</label>
+      <textarea id="fb-message-${escapeHtml(String(targetId || kind))}" name="message" rows="${compact ? 3 : 4}" maxlength="2000" placeholder="The shorter and more specific, the faster it can be fixed…"></textarea>
+      <div class="quiz-actions">
+        <button class="btn btn-ghost btn-sm" type="submit">Send the report</button>
+      </div>
+      ${note ? `<p class="muted small">${escapeHtml(note)}</p>` : ''}
+      <p class="muted small">It goes to the people who write the questions, and it becomes part of the queue they read.</p>
+    </form>
+  </details>`;
+}
 
 export function jumpRow(items) {
   const cells = items.map((it) => `
