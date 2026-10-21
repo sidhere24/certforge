@@ -207,14 +207,14 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
   const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
   if (pct < mark.pct) return redirect(res, '/readiness');
 
-  // The certificate is the paid part of the Sprint Pack. The button on the
-  // verdict is hidden for a learner who does not hold it, but a hidden
-  // button is not a gate - so the gate is here as well, and it sends the
-  // learner to the price in their own currency.
-  if (!hasEntitlement(user.id, 'exam', exam.id) && !hasEntitlement(user.id, 'all', exam.id)) {
-    return redirect(res, `/pricing?plan=sprint&exam=${encodeURIComponent(exam.id)}`);
-  }
-
+  // The certificate is FREE, and that is the point of it.
+  //
+  // It is not a credential - it says so on its face - and nobody hires a
+  // candidate for a self-disclaiming practice receipt. What it IS good for
+  // is being the thing a learner posts: "78% on a full-length CISSP mock".
+  // Every one of those posts is a referral, and the referral is the only
+  // growth loop the product has. Charging $29 for it would turn the loop off
+  // and sell a PDF.
   const displayName = String(body.name || user.name || user.email || '').trim().slice(0, 60);
   const cert = createCertificate({
     userId: user.id,
@@ -488,15 +488,15 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
-          ${certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
-          ${certificateEligible(verdict) && entitled && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Share this result</a>` : ''}
+          ${certificateEligible(verdict) ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
+          ${certificateEligible(verdict) && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Share this result</a>` : ''}
           ${existingCert ? `<a class="btn btn-ghost" href="/c/${existingCert.token}">Your shared certificate</a>` : ''}
         </div>
         ${certificateEligible(verdict) && !entitled ? `
         <div class="notice" role="note" style="margin-top:.8rem">
-          <strong>The readiness certificate is part of the Sprint Pack (${escapeHtml(formatPrice('sprint', bandForRequest(req).band))} for this exam).</strong>
-          The verdict above is free, and so is everything else on this site. The certificate is the printable record of it, with the score and every domain.
-          <a href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">See what it includes</a>.
+          <strong>The certificate is free.</strong> It is not a credential and it says so on its face - it is the
+          printable record of a timed mock, with the score and every domain. It is the thing worth posting, and
+          every share of it carries your referral code.
         </div>` : ''}
       </section>
 
@@ -670,19 +670,11 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         </section>`,
       }));
     }
-    if (!hasEntitlement(user.id, 'exam', exam.id) && !hasEntitlement(user.id, 'all', exam.id)) {
-      return sendHtml(res, layout({
-        title: 'The certificate is part of the Sprint Pack', user, active: 'examsim',
-        content: `<section class="panel">
-          <h2>The readiness certificate is part of the Sprint Pack</h2>
-          <p class="muted">You reached the ${mark.pct}% pass mark on a timed mock, so the verdict stands and it is free. The printable certificate - the score, every domain, and the date - is what the ${escapeHtml(formatPrice('sprint', bandForRequest(req).band))} Sprint Pack buys, together with unlimited mocks on this exam.</p>
-          <div class="quiz-actions">
-            <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
-            <a class="btn btn-ghost" href="/mock/review/${attempt.id}">Back to the verdict</a>
-          </div>
-        </section>`,
-      }));
-    }
+    // The certificate is free. It is not a credential and it says so on its
+    // face; what it is good for is being the thing a learner posts, and
+    // every post of it carries the referral code. The Sprint Pack is sold on
+    // what it gives them - unlimited timed mocks and the verdict - not on a
+    // piece of paper.
 
     const when = String(attempt.created_at || '').replace('T', ' ').slice(0, 16);
     const domainRows = domains.map((d) => `<li><span>${escapeHtml(d.label)}</span><span class="mono">${d.pct}%</span></li>`).join('\n');

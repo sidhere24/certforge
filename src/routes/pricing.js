@@ -206,7 +206,8 @@ export function registerPricingRoutes(router) {
     // has to say the same number.
     const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
     const refInfo = usableReferral(code, user?.id);
-    const firstPurchase = user && examId ? referralPercent(user.id, examId).isFirstPurchase : true;
+    const firstPurchase = user && examId ? referralPercent(user.id, examId, plan).isFirstPurchase : true;
+    const referralPct = user && examId ? referralPercent(user.id, examId, plan).percent : (plan === 'sprint' ? 20 : 15);
     const refBlock = `
       <div class="panel band-panel">
         <h2>Referral code</h2>
@@ -219,10 +220,10 @@ export function registerPricingRoutes(router) {
           <button class="btn btn-ghost btn-sm" type="submit">Apply</button>
         </form>
         <p class="muted small">${refInfo
-    ? `Code <strong>${escapeHtml(code)}</strong> is applied: ${firstPurchase ? '15% off your first purchase' : '5% off this purchase'}.`
+    ? `Code <strong>${escapeHtml(code)}</strong> is applied: ${firstPurchase ? `${referralPct}% off your first purchase` : '5% off this purchase'}.`
     : code
       ? 'That code is not valid, or it has expired.'
-      : "Have a code? A learner's first purchase is 15% off and every one after that is 5%."}</p>
+      : `Have a code? A learner's first Sprint Pack is ${referralPct}% off, anything else 15% off, and every purchase after that is 5% off.`}</p>
       </div>`;
 
     const content = `
@@ -331,7 +332,7 @@ export function registerPricingRoutes(router) {
 
     if (refInfo) {
       const key = examId || plan;
-      const { percent: pct } = referralPercent(user.id, key);
+      const { percent: pct } = referralPercent(user.id, key, plan);
       percent = pct;
       // The discount is a percentage of what this learner is actually paying.
       // In Band C that is the progress-based quote, not the list price:

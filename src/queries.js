@@ -1583,6 +1583,9 @@ export function examDomains(examId) {
 // below that floor.
 export const BAND_PRICES_MINOR = Object.freeze({ A: 2900, B: 49900, C: 39900 });
 const FIRST_PURCHASE_PCT = 15;
+// The Sprint Pack is the impulse purchase, and 20% of $29 puts it under the
+// $25 line a buyer is not thinking about.
+const SPRINT_FIRST_PURCHASE_PCT = 20;
 const REPEAT_PURCHASE_PCT = 5;
 
 // No 0/O/1/I/L, so a code read aloud or copied by hand resolves to exactly one
@@ -1654,14 +1657,21 @@ export function getReferralInfo(userId) {
 // exams, because no payments table exists yet. When one lands, this should key
 // off *completed* purchases instead of quoted discounts.
 // The referral percentage this learner would get, without writing anything.
-// 10% on the first purchase, 5% after that.
-export function referralPercent(userId, examId) {
+//
+// 20% on a Sprint Pack and 15% on anything else for the first purchase, and
+// 5% after that. The Sprint Pack is the impulse purchase - one exam, $29,
+// "I am sitting in three weeks" - and 20% puts it under the $25 line. The
+// deeper plan is a considered purchase, and a big discount on it only trains
+// people to wait for a code.
+export function referralPercent(userId, examId, plan = null) {
   const prior = get(
     'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ?',
     userId,
   );
   const isFirstPurchase = !prior || prior.n === 0;
-  return { percent: isFirstPurchase ? FIRST_PURCHASE_PCT : REPEAT_PURCHASE_PCT, isFirstPurchase };
+  if (!isFirstPurchase) return { percent: REPEAT_PURCHASE_PCT, isFirstPurchase };
+  const first = plan === 'sprint' ? SPRINT_FIRST_PURCHASE_PCT : FIRST_PURCHASE_PCT;
+  return { percent: first, isFirstPurchase };
 }
 
 // Record a referral discount that was not computed from the band list price
