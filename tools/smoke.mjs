@@ -462,16 +462,16 @@ if (outboxToken) {
   const form = await req('GET', `/reset-password?token=${outboxToken}`);
   check('GET /reset-password accepts a valid token', form.status === 200 && form.text.includes('Choose a new password'));
 
-  const weak = await req('POST', '/reset-password', { form: { token: resetToken, password: 'short', confirm: 'short' } });
+  const weak = await req('POST', '/reset-password', { form: { token: outboxToken, password: 'short', confirm: 'short' } });
   check('reset rejects a too-short password', weak.status === 400);
 
-  const mismatch = await req('POST', '/reset-password', { form: { token: resetToken, password: 'newpassword123', confirm: 'different123' } });
+  const mismatch = await req('POST', '/reset-password', { form: { token: outboxToken, password: 'newpassword123', confirm: 'different123' } });
   check('reset rejects a mismatched confirmation', mismatch.status === 400);
 
-  const done = await req('POST', '/reset-password', { form: { token: resetToken, password: 'newpassword123', confirm: 'newpassword123' } });
+  const done = await req('POST', '/reset-password', { form: { token: outboxToken, password: 'newpassword123', confirm: 'newpassword123' } });
   check('POST /reset-password sets the password and signs in', done.status === 303);
 
-  const replay = await req('GET', `/reset-password?token=${resetToken}`);
+  const replay = await req('GET', `/reset-password?token=${outboxToken}`);
   check('a reset link cannot be reused', replay.status === 200 && replay.text.includes('no longer valid'));
 
   // The old password must be dead and the new one must work.

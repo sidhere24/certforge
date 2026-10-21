@@ -122,6 +122,32 @@ for (const file of files) {
   }
 }
 
+// The site's own claim about the blueprint lives in exam_domains, not in the
+// bank file: that is what the exam page prints and what the mock is drawn
+// from. If the contract and the live rows disagree, the site is showing a
+// weight the blueprint of record does not carry.
+let liveDrift = 0;
+try {
+  const { all } = await import('../src/db.js');
+  for (const [examId, contract] of Object.entries(contracts)) {
+    const rows = all('SELECT label, weight FROM exam_domains WHERE exam_id = ?', examId);
+    if (!rows.length) continue;
+    for (const d of contract.domains || []) {
+      const want = d.weight ? String(d.weight).trim().replace(/[–—]/g, '-') : null;
+      if (!want) continue;
+      const row = rows.find((r) => clean(r.label) === clean(d.name));
+      if (!row) continue;
+      const got = row.weight ? String(row.weight).trim().replace(/[–—]/g, '-') : null;
+      if (!got) continue;
+      const norm = (w) => w.replace(/~/g, '').replace(/%/g, '');
+      if (norm(got) !== norm(want)) {
+        liveDrift += 1;
+        notes.push(`${examId}: the site shows "${d.name}" at ${got} but the contract says ${want}`);
+      }
+    }
+  }
+} catch { /* the database may not be readable from here */ }
+
 for (const p of problems) {
   if (p.problem) {
     console.log(`  ${(p.file || '').padEnd(36)} ${p.problem}`);
