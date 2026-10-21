@@ -1,0 +1,695 @@
+{
+  "exam": "CKS",
+  "slug": "certified-kubernetes-security-specialist",
+  "source": "cks-curriculum-v1.34",
+  "title": "Certified Kubernetes Security Specialist (CKS)",
+  "summary": "Secure container-based applications and Kubernetes platforms through build, deployment and runtime for the CKS exam, built on the six published exam domains.",
+  "description": "An advanced course for the Certified Kubernetes Security Specialist exam, written from the Linux Foundation exam page and the published CKS curriculum. Each lesson walks one part of the blueprint and ends with exam-style questions, every option explained.",
+  "modules": [
+    {
+      "title": "Domain 1: Cluster Setup",
+      "summary": "Restricting cluster-level traffic with NetworkPolicies, reviewing the control plane against the CIS benchmark, serving Ingress with TLS, protecting node metadata and endpoints, and verifying platform binaries before you deploy.",
+      "lessons": [
+        {
+          "title": "1.1 Restrict cluster access with NetworkPolicies",
+          "overview": "How a NetworkPolicy selects pods, why a namespace without policies allows everything, and how to write the default-deny plus allow pair that the Cluster Setup domain asks for.",
+          "content": "## What this is\n\nA **NetworkPolicy** is a Kubernetes object that says which pods may talk to which other pods, over which ports, and in which direction. The object is stored in the API server, but it is the **CNI plugin** (the container network plugin, such as Calico or Cilium) that reads it and enforces it on the node. Without a NetworkPolicy, every pod in the cluster can open a socket to every other pod on every port, whatever the application thinks about it.\n\n## What you will be able to do\n\n- Explain what a NetworkPolicy selects, and what it leaves alone\n- Write a default-deny policy for a namespace and a second policy that opens one port\n- Choose between podSelector, namespaceSelector and ipBlock for a given rule\n- Recognise when traffic is allowed because nothing selected the pod\n\n## The key ideas\n\nA NetworkPolicy is an **additive allow list**. If no policy selects a pod, that pod is allowed to send and receive all traffic. Once a policy selects a pod in a given direction, that pod is restricted to what the selecting policies allow. That is why the standard answer is a pair of objects: one policy that selects everything and allows nothing, and a second policy that selects the exceptions.\n\nThe rules look like this:\n\n1. **podSelector** - which pods in the policy's own namespace the rule applies to.\n2. **namespaceSelector** - which namespaces the rule applies to. It matches the labels on a namespace, so a namespace has to be labelled before a rule can find it.\n3. **ipBlock** - a range of IP addresses and, optionally, ports, for traffic from outside the cluster.\n\nTwo directions matter. **ingress** rules control traffic arriving at the selected pods; **egress** rules control traffic leaving them. A policy with no ingress section and no egress section is meaningless: the empty list allows nothing, but only inside the direction the policy lists.\n\nOnly some pods are reachable by a rule that uses a podSelector. A rule with podSelector and no namespaceSelector matches pods in the policy's own namespace only. Adding a namespaceSelector without a podSelector selects every pod in the matching namespaces.\n\n## Key terms\n\n**NetworkPolicy** - a Kubernetes object that lists the traffic allowed to and from the pods it selects, enforced by the CNI plugin rather than by the kernel of each container.\n**default deny** - the state a pod is in once a policy selects it and no rule allows the traffic in question, so the traffic is dropped.\n**podSelector** - the field that chooses which pods in the policy's own namespace a rule applies to.\n**namespaceSelector** - the field that chooses which namespaces a rule applies to by matching the labels those namespaces carry.\n**ipBlock** - the field that matches a range of IP addresses rather than pods, used for traffic from outside the cluster.\n**CNI plugin** - the container network interface plugin that programs the node's network rules and is responsible for enforcing NetworkPolicies.\n**egress** - traffic leaving a pod; a policy restricts it only if it lists an egress section.\n**ingress** - traffic arriving at a pod; a policy restricts it only if it lists an ingress section.\n\n## In practice\n\nA task in this domain usually reads: \"ensure that only the frontend namespace can reach the API server on port 443\". The end state that is checked is the policy objects in the cluster, so write them out:\n\n```\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: default-deny-all\n  namespace: payments\nspec:\n  podSelector: {}\n  policyTypes: [Ingress, Egress]\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: allow-frontend-to-api\n  namespace: payments\nspec:\n  podSelector:\n    matchLabels:\n      app: api\n  policyTypes: [Ingress]\n  ingress:\n  - from:\n    - namespaceSelector:\n        matchLabels:\n          name: frontend\n    ports:\n    - protocol: TCP\n      port: 443\n```\n\nThen check what is there, and check that the pods are now selected:\n\n```\nkubectl get networkpolicies -n payments\nkubectl describe networkpolicy default-deny-all -n payments\n```\n\n## Common mistakes\n\n- **Writing one policy and expecting a default deny.** A policy that allows port 443 from the frontend does not stop other pods reaching the same pods on other ports unless a deny-all policy also selects them.\n- **Believing a namespace label restricts anything.** A label is only a selector input; until a policy uses it, nothing enforces it.\n- **Forgetting the direction.** A policy that lists only ingress leaves egress wide open, which is how a compromised pod phones home.\n- **Assuming the API server enforces policies.** It stores them; the CNI plugin enforces them. If the CNI does not implement NetworkPolicy, the objects are accepted and ignored.\n- **Writing the policy in the wrong namespace.** A NetworkPolicy applies to pods in its own namespace, so a policy placed in the front door namespace cannot restrict the payments pods.\n\n## Where to read more\n\n- Kubernetes documentation: Network Policies - https://kubernetes.io/docs/concepts/services-networking/network-policies/\n- Kubernetes documentation: Network Policy Recipes - https://kubernetes.io/docs/concepts/services-networking/network-policy-recipes/\n- Kubernetes documentation: Debugging Network Policy - https://kubernetes.io/docs/tasks/debug/debug-application/debug-network-policies/\n\n## Study notes\n\n- A NetworkPolicy is enforced by the CNI plugin; the API server only stores the object.\n- A pod that no policy selects allows all traffic in and out.\n- Once a policy selects a pod, that direction is restricted to what the selecting policies allow.\n- podSelector alone matches pods in the policy's own namespace; namespaceSelector matches by namespace label.\n- A policy lists only the directions it restricts; an unlisted direction is unrestricted.\n- The standard pattern is a default-deny policy with podSelector {} plus an allow policy naming the ports.\n- ipBlock matches IP ranges for traffic arriving from outside the cluster.\n- A NetworkPolicy in namespace A cannot restrict pods in namespace B; the policies live with the pods they select.",
+          "doc_url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/",
+          "doc_label": "Kubernetes docs: Network Policies",
+          "est_minutes": 14,
+          "tasks": [
+            "Read the Network Policies page on kubernetes.io and write down the three fields a rule can use: podSelector, namespaceSelector and ipBlock.",
+            "On paper, sketch the two objects you would apply to a namespace called payments so that only the frontend namespace can reach it on 443.",
+            "Read the \"Debugging Network Policies\" page and note the two commands it suggests for seeing which policies select a pod.",
+            "Compare the NetworkPolicy and PodSecurityPolicy documentation and write one sentence on why only one of them still exists in current Kubernetes."
+          ],
+          "interview": [
+            {
+              "q": "What happens to a pod that no NetworkPolicy selects?",
+              "a": "It is allowed to send and receive all traffic. Policies are additive allow lists, so the absence of a policy means no restriction at all rather than a default deny."
+            },
+            {
+              "q": "Why is a default-deny policy usually written with podSelector set to an empty object?",
+              "a": "An empty podSelector matches every pod in the namespace, so the policy selects all of them. With both policyTypes listed and no rules, it denies everything until another policy allows an exception."
+            },
+            {
+              "q": "Who actually enforces a NetworkPolicy?",
+              "a": "The CNI plugin on the node. The API server stores the object, but if the plugin in the cluster does not implement NetworkPolicy, the objects are accepted and nothing is enforced."
+            },
+            {
+              "q": "A rule has a namespaceSelector and no podSelector. What does it match?",
+              "a": "Every pod in the namespaces whose labels match the selector. Adding a podSelector to the same rule narrows it to specific pods in those namespaces."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Default-deny plus allow policy",
+              "whatToShow": "Two NetworkPolicy manifests in one file: a default-deny with an empty podSelector and both policy types, and an allow policy naming a namespace selector and port 443.",
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "caption": "Policies listed in the namespace",
+              "whatToShow": "The output of kubectl get networkpolicies -n payments showing the two policies and the direction each one covers.",
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            }
+          ],
+          "source_key": "CKS-d1s1",
+          "questions": [
+            {
+              "prompt": "A payments team runs three namespaces on one Kubernetes cluster. A compromised pod in staging can open a socket straight to the payments API, and the team must stop it without touching the application code. Which change gives the payments namespace control over who can reach it?",
+              "options": [
+                "Add a NetworkPolicy to the payments namespace that selects its workloads and names the allowed ports",
+                "Turn on a cluster-wide default-deny flag in the API server so every namespace refuses inbound traffic",
+                "Label the payments namespace so the CNI refuses every cross-namespace connection before routing starts",
+                "Bind a Role to the staging service account so it may only open sessions to the payments namespace"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A NetworkPolicy is the object that restricts who reaches the payments workloads, and the CNI enforces it. Kubernetes has no cluster-wide default-deny flag, a namespace label alone changes nothing, and RBAC governs API access rather than network traffic.",
+              "optionReasons": [
+                "Correct: A NetworkPolicy lists the traffic allowed to the pods it selects, and the CNI plugin enforces it.",
+                "Wrong: There is no cluster-wide default-deny flag; a pod no policy selects still allows all traffic.",
+                "Wrong: A namespace label is only a selector input, and no policy rule in the cluster refers to it.",
+                "Wrong: A Role grants API verbs to a subject, and it has no effect on the network traffic between pods."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "prompt": "The same team wants the frontend namespace to reach the payments API on port 443 and nothing else. The policy objects are stored by the API server, but the cluster runs a CNI plugin that does not implement them. What happens when a correct default-deny policy is applied to the namespace?",
+              "options": [
+                "The API server rejects the policy because the installed CNI plugin does not support it",
+                "The policy objects are accepted by the API server but no traffic is blocked on the nodes",
+                "The default deny takes effect for pods that are reachable through a Service only",
+                "Pods in the frontend namespace lose their route to the API server and it times them out"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Policy objects are only data to the API server. If the CNI plugin does not implement NetworkPolicy, the objects are stored and nothing is enforced, so the traffic keeps flowing. Enforcement lives on the node, in the plugin.",
+              "optionReasons": [
+                "Wrong: The API server stores whatever policy it is given and never checks which CNI is installed.",
+                "Correct: The API server stores the objects, but the plugin on the node enforces them, and this one ignores them.",
+                "Wrong: A policy the plugin ignores has no effect at all, so a Service route and a direct address behave the same.",
+                "Wrong: A timeout is an API server behaviour for a slow request, not something a policy the plugin ignores produces."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "prompt": "An engineer writes one NetworkPolicy in the payments namespace that allows port 443 from the frontend namespace, and no other policy exists. Which traffic is still reaching the payments pods after it is applied?",
+              "options": [
+                "No traffic at all, because the policy names an ingress rule and therefore denies egress too",
+                "Only traffic from the frontend namespace, because the policy covers the whole whole namespace",
+                "Traffic on any port other than 443, and all the traffic leaving the payments pods",
+                "Traffic from every namespace, because the allow rule makes the whole namespace reachable"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A policy that lists only ingress leaves egress untouched, and an ingress rule that names one port still leaves the other ports open. Only a second policy that selects the pods with no rules closes the rest of the ingress traffic.",
+              "optionReasons": [
+                "Wrong: A policy restricts only the directions it lists, so listing ingress says nothing about egress.",
+                "Wrong: The rule allows the frontend namespace on 443 only; the other ports are not covered by any rule.",
+                "Correct: Naming one port opens that port. The other ports, and egress, stay open until another policy selects the pods.",
+                "Wrong: An allow rule adds one permitted path. It does not make the namespace reachable from every namespace."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "prompt": "A network rule needs to allow traffic from a fixed range of addresses in the corporate data centre to the payments pods on port 8443. No pod or namespace in the cluster corresponds to those addresses. Which field belongs in the rule?",
+              "options": [
+                "podSelector, with the address range entered as a label value for the remote workload",
+                "namespaceSelector, because the corporate data centre is registered as a namespace of its own",
+                "egress, with the source range listed under the pods that are allowed to send traffic in",
+                "ipBlock, with the address range and the port, because no pod represents the source"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "ipBlock is the field for source addresses that are not pods in the cluster. It matches a range of IP addresses with optional ports, and neither podSelector nor namespaceSelector can express a source that has no workload behind it.",
+              "optionReasons": [
+                "Wrong: A podSelector matches labels on pods inside the cluster, and a range of external addresses has no pods to match.",
+                "Wrong: A namespaceSelector matches namespaces inside the cluster by label, and an external data centre is not one.",
+                "Wrong: An egress rule describes traffic leaving the selected pods, not traffic arriving at them from outside.",
+                "Correct: ipBlock matches a range of IP addresses with optional ports, which is what an outside source looks like."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "prompt": "The payments namespace has a default-deny policy and an allow policy. An auditor asks which of the following changes actually narrows the traffic, given that policies are additive allow lists. Select the two changes that have that effect.",
+              "options": [
+                "Adding an ingress rule to the allow policy that names the frontend namespace and port 443",
+                "Adding a second namespace label to the payments namespace, which no policy refers to yet",
+                "Adding an egress section with no rules to the default-deny policy, so egress is denied too",
+                "Setting the annotation kubernetes.io/ingress.class on the payments deployment"
+              ],
+              "correctIndices": [
+                0,
+                2
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Policies only ever add permission back. An ingress rule naming a namespace and port re-opens exactly that path, and an empty egress section turns egress into a default deny, while an unused label and an ingress class annotation change no rule at all.",
+              "optionReasons": [
+                "Correct: A rule naming the frontend namespace and port 443 is an allow rule, so it adds one permitted path back.",
+                "Wrong: A label that nothing refers to is inert. It becomes a selector input only once a rule uses it.",
+                "Correct: An egress section with no rules denies egress for the selected pods, closing the open direction.",
+                "Wrong: An ingress class annotation tells a controller which class to use. It changes no network rule."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            }
+          ]
+        },
+        {
+          "title": "1.2 Review the control plane against the CIS benchmark",
+          "overview": "What the CIS Kubernetes Benchmark asks of etcd, the kubelet, kube-dns and the API server, and how to read a benchmark section and act on a finding.",
+          "content": "## What this is\n\nThe **CIS Kubernetes Benchmark** is a consensus document that lists the settings an administrator should check on a Kubernetes cluster, section by section: the control plane components, the worker nodes, and the files that configure them. It is not a law and it is not a tool; it is the checklist that the security team usually hands you, and the Cluster Setup domain of the CKS expects you to know which setting belongs to which component.\n\nThe benchmark is organised in numbered sections. Section 1 covers the control plane: the API server, the controller manager, the scheduler, the etcd node and the control plane node configuration files. Section 2 covers the worker nodes. Each check names the file, the component, the setting and the value that passes.\n\n## What you will be able to do\n\n- Say which CIS section covers etcd, the kubelet, kube-dns and the API server\n- Read a benchmark check and find the setting it refers to\n- Explain why the API server's anonymous access and audit settings matter\n- Describe what kube-bench does and where its output goes\n\n## The key ideas\n\nThree components matter most in this domain.\n\n1. **kube-apiserver** - the front door to the cluster. The checks that matter most are that anonymous requests are refused (`--anonymous-auth=false`), that authorisation uses Node and RBAC modes rather than AlwaysAllow, that the API server presents a client certificate authority, and that audit logging is switched on with a policy file.\n2. **kubelet** - the agent on each node. The checks cover anonymous access, webhook authorisation, the read-only port, streaming connection identifiers, server certificate rotation, and the protection of the kernel defaults.\n3. **etcd** - the store of everything. The checks cover client certificate authentication, the absence of a default token, and the encryption of data at rest and in transit between members.\n\n**kube-dns** - the in-cluster DNS service - is checked as part of the cluster components: its configuration file should not allow the optional insecure features, and the service should not be exposed outside the cluster.\n\n**kube-bench** - the tool that automates the benchmark - runs the checks against a node and prints each one as PASS or FAIL. It is a starting point, not a substitute for judgement: many checks are marked Manual because the tool cannot read the setting, and a PASS on one node is not a PASS on the next.\n\n## Key terms\n\n**CIS Kubernetes Benchmark** - the consensus checklist of settings a Kubernetes cluster should meet, divided into control plane and worker node sections.\n**kube-bench** - the tool that runs the benchmark checks against a node and reports each one as passing or failing.\n**etcd** - the key-value store that holds the state of the whole cluster, including the objects that describe workloads and the secrets.\n**kube-apiserver** - the Kubernetes API server, the single entry point for every request that changes or reads cluster state.\n**kubelet** - the agent that runs on each node and manages the pods scheduled onto it, applying the security settings in the pod's security context.\n**kube-dns** - the in-cluster DNS service that resolves service names for pods, normally run as a Deployment with CoreDNS.\n**DNS** - the domain name system, the naming service that turns a name into an address; inside a cluster it runs as kube-dns.\n**audit log** - the record the API server writes of the requests it handles, which is what lets an investigator see who changed what.\n**anonymous request** - a request to the API server with no credentials at all, which the benchmark requires the server to refuse.\n\n## In practice\n\nA task that says \"review the security configuration of Kubernetes components against the CIS benchmark\" is usually a sweep of a live cluster. On a node, the benchmark tool does most of it:\n\n```\nkube-bench --summary\n```\n\nFor a setting the tool cannot read, the file is the answer. The kubelet's settings live in its configuration file and its command line; the API server's live flags are readable from its process:\n\n```\nps -ef | grep kube-apiserver\nkubectl -n kube-system get pods -o wide\n```\n\nand the etcd node's flags are read from the etcd process or its service unit. When you write the findings up, one line per check: the component, the setting, the value found and the value the benchmark wants.\n\n## Common mistakes\n\n- **Treating the benchmark as a switch.** There is no setting that turns it on; each check is a separate decision on a specific component.\n- **Assuming a PASS means the cluster is secure.** The tool cannot read many settings, so those checks stay Manual and have to be read by eye.\n- **Checking only the control plane node.** The worker node section covers the same categories of setting on every node that runs workloads.\n- **Forgetting the audit policy file.** An audit log without a policy file logs almost nothing useful.\n- **Applying the etcd checks to the API server.** etcd's client certificates and its peer certificates are etcd's business, not the API server's.\n\n## Where to read more\n\n- Center for Internet Security: CIS Kubernetes Benchmarks - https://www.cisecurity.org/cis-benchmarks\n- Kubernetes documentation: Hardening Guide - https://kubernetes.io/docs/concepts/security/hardening-guide/\n- Kubernetes documentation: kube-apiserver flags - https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/\n- Kubernetes documentation: kubelet flags - https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/\n\n## Study notes\n\n- The CIS Kubernetes Benchmark has a control plane section and a worker node section, with numbered checks inside each.\n- kube-bench runs the checks and prints PASS or FAIL; many checks are Manual because a file has to be read.\n- The API server checks include refusing anonymous requests and switching on audit logging with a policy file.\n- The kubelet checks include anonymous access, webhook authorisation, the read-only port and server certificate rotation.\n- The etcd checks cover client certificate authentication, no default token, and encryption of the data at rest.\n- kube-dns is checked as a cluster component: its configuration file and the exposure of its service.\n- A PASS from kube-bench on one node says nothing about the next node; every node is checked separately.\n- The benchmark describes the settings to look at; it is not a configuration management tool that applies them.",
+          "doc_url": "https://www.cisecurity.org/cis-benchmarks",
+          "doc_label": "CIS Security: Kubernetes Benchmarks",
+          "est_minutes": 15,
+          "tasks": [
+            "Read the Kubernetes hardening guide and note the two component settings it lists for the API server: anonymous access and authorisation mode.",
+            "On the CIS benchmarks page, find the Kubernetes benchmark and write down what the free PDF contains and what the CIS-CAT paid tool adds.",
+            "List the four control plane components the benchmark section 1 covers: the API server, the controller manager, the scheduler and etcd.",
+            "Read the kube-apiserver command line reference and note the three flags that decide who may call the API: anonymous auth, authorisation mode and the client CA file."
+          ],
+          "interview": [
+            {
+              "q": "What does kube-bench actually do?",
+              "a": "It runs the CIS benchmark checks against a node and prints each one as passing or failing. It cannot read every setting, so many checks stay Manual and an administrator has to look."
+            },
+            {
+              "q": "Why does the API server refusing anonymous requests matter?",
+              "a": "An anonymous request carries no credentials, so anything the server allows it to do is available to anyone who can reach the API server endpoint. Refusing them closes the unauthenticated path in."
+            },
+            {
+              "q": "Which etcd settings does the benchmark care about most?",
+              "a": "Client certificate authentication for etcd clients, the absence of a default token, and encryption of the data at rest and between etcd members."
+            },
+            {
+              "q": "A check comes back Manual. What do you do?",
+              "a": "Read the setting by hand in the component configuration file or the process command line, and record the value you found against the value the benchmark wants."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Benchmark checks in context",
+              "whatToShow": "The CIS Kubernetes Benchmark landing page showing the control plane and worker node sections and the download options.",
+              "source": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "caption": "The settings a check refers to",
+              "whatToShow": "The Kubernetes hardening guide section listing the API server and kubelet settings that the benchmark checks point at.",
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            }
+          ],
+          "source_key": "CKS-d1s2",
+          "questions": [
+            {
+              "prompt": "A security review asks for evidence that the Kubernetes control plane meets the CIS benchmark before the cluster goes live. The reviewer wants the control plane components checked, including etcd, the kubelet, kube-dns and the API server. What is the most useful first step?",
+              "options": [
+                "Run kube-bench against the nodes and read the settings it cannot check by hand",
+                "Apply the CIS hardened configuration to every component in the cluster",
+                "Compare the running components with the upstream default manifests for the version",
+                "Check the version of the CNI plugin and the container runtime in use"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "kube-bench runs the benchmark checks and reports each one, and the settings it marks Manual are then read directly. The benchmark is a checklist, not a configuration to apply, so comparing with defaults or with the runtime tells you nothing.",
+              "optionReasons": [
+                "Wrong: Applying a hardened configuration is not a step in the benchmark. Each check is a setting a human decides on.",
+                "Correct: The tool automates the checks it can make, and the Manual ones are read from the component configuration files.",
+                "Wrong: The upstream defaults are what the benchmark measures against. Matching them says nothing about passing.",
+                "Wrong: The CNI plugin and the container runtime are not part of the control plane components this review covers."
+              ],
+              "source": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "prompt": "The reviewer asks specifically how the API server treats a request that carries no credentials at all. Which setting on kube-apiserver answers that question, and what value does the CIS benchmark want?",
+              "options": [
+                "The --authorization-mode flag, set to RBAC so that every request is checked against a role",
+                "The --anonymous-auth flag, set to false so that requests without credentials are refused",
+                "The --client-ca-file flag, set to the certificate authority that signs client certificates",
+                "The --audit-policy-file flag, set to a policy that records requests that carry no credentials"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Anonymous access is the --anonymous-auth flag, and the benchmark wants it false so unauthenticated requests are refused. RBAC, the client CA file and the audit policy decide what an authenticated caller may do, not whether a caller is authenticated.",
+              "optionReasons": [
+                "Wrong: --authorization-mode decides which authorizer decides permissions for an identified caller.",
+                "Correct: --anonymous-auth=false makes the API server reject requests that carry no credentials at all.",
+                "Wrong: --client-ca-file names the authority that signs the certificates the API server trusts for client identity.",
+                "Wrong: --audit-policy-file chooses what the API server writes to the audit log. It records decisions."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            },
+            {
+              "prompt": "A cluster stores its application secrets in etcd, and the reviewer points out that anyone who can read the etcd data directory can read every secret in plaintext. Which etcd setting is the one that closes that gap?",
+              "options": [
+                "The client certificate authentication that etcd requires from its clients",
+                "The peer certificate files that authenticate etcd members to each other",
+                "The token file that etcd uses to authenticate a client that has no certificate",
+                "The encryption configuration that encrypts the data etcd stores at rest"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Only the encryption configuration protects the data in the etcd data directory, because it encrypts the values before they are written. Client certificates and the token control who may connect; the peer certificates protect the member-to-member channel.",
+              "optionReasons": [
+                "Wrong: Client certificate authentication decides which client may talk to etcd, not how the data is protected.",
+                "Wrong: Peer certificates authenticate etcd members to each other. They do not change what is written to disk.",
+                "Wrong: The token is an authentication mechanism for clients without certificates. It has no effect on stored data.",
+                "Correct: Encryption at rest encrypts the stored values, so reading the data directory no longer reveals the secrets."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            },
+            {
+              "prompt": "A junior administrator assumes that because kube-bench reported PASS for the kubelet section on the control plane node, every node in the cluster meets the benchmark as well. What is the accurate correction?",
+              "options": [
+                "Each node runs its own kubelet with its own configuration, so every node has to be checked",
+                "The kubelet reads its configuration from the API server, so one check covers the whole cluster",
+                "The benchmark result is only valid for the worker node section, not the control plane node",
+                "PASS is reported once for the cluster when the API server and the kubelet report the same values"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Every node has its own kubelet process with its own configuration file and command line, so a PASS on one node says nothing about another. The benchmark is checked node by node, which is why the manual steps are repeated per host.",
+              "optionReasons": [
+                "Correct: The kubelet is a per-node process, and each one carries its own settings and can differ from the next.",
+                "Wrong: The kubelet reads its own local configuration file and flags, not its settings from the API server.",
+                "Wrong: The control plane node is covered by the control plane section. Each node is checked separately.",
+                "Wrong: The tool reports per node and per check. There is no single cluster-wide PASS for the nodes."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            },
+            {
+              "prompt": "The review asks for the kubelet settings that stop the unauthenticated read-only port and the anonymous access path. Which two settings are the ones the benchmark checks on every node in the cluster?",
+              "options": [
+                "The read-only port set to zero, and anonymous access switched off",
+                "The streaming connection identifiers left enabled, and the read-only port left open",
+                "The webhook authorisation mode and the protect-kernel-defaults setting",
+                "The rotate-server-certificates setting and the event sampling rate"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The read-only port is an unauthenticated way to read kubelet state, so the benchmark wants it at zero, and anonymous access is switched off for the same reason. Webhook authorisation and certificate rotation are separate checks with separate purposes.",
+              "optionReasons": [
+                "Correct: Closing the read-only port and switching off anonymous access remove the two unauthenticated paths in.",
+                "Wrong: Leaving the read-only port open keeps an unauthenticated path in, and streaming identifiers are not an auth setting.",
+                "Wrong: Webhook authorisation and kernel-defaults protection are real checks, but they are not the two that close this path.",
+                "Wrong: Certificate rotation and event sampling are real settings, and neither decides who may talk to the kubelet."
+              ],
+              "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/"
+            },
+            {
+              "prompt": "A reviewer wants the control plane to produce a record of every request it handles, including the request body, so an incident can be reconstructed. Which pair of API server settings delivers that, and what does the benchmark say about the policy file?",
+              "options": [
+                "Audit logging switched on with a policy file, and the policy level set to record request bodies",
+                "Audit logging switched on with a policy file, and the policy file checked against the benchmark",
+                "Admission controllers enabled, with a policy file naming the controllers that may admit",
+                "Encryption of secrets at rest, with a policy file naming the encryption providers in use"
+              ],
+              "correctIndices": [
+                0,
+                1
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Audit logging needs a policy file, and the level in that file decides how much of each request is written, from metadata alone up to the full request body. The benchmark checks that the policy file is in place and correct.",
+              "optionReasons": [
+                "Correct: Switching audit logging on and setting the policy level high enough makes requests reconstructable.",
+                "Correct: The policy file is a file the administrator supplies. The benchmark checks it, it does not supply one.",
+                "Wrong: Admission controllers decide whether a request is admitted. That is separate from the record kept of requests.",
+                "Wrong: Secret encryption at rest protects values in etcd. It has no effect on the log of requests."
+              ],
+              "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/"
+            }
+          ]
+        },
+        {
+          "title": "1.3 Ingress with TLS and protecting node metadata",
+          "overview": "Serving an Ingress with TLS, the certificate secret behind it, and the two leaks the Cluster Setup domain cares about: the node metadata endpoint and the kubelet and API server endpoints.",
+          "content": "## What this is\n\nAn **Ingress** object describes how HTTP and HTTPS traffic reaches the services in a cluster. The Ingress controller - the component that watches Ingress objects and configures a proxy - terminates the TLS connection, so the certificate lives in a **Secret** in the cluster and the pod behind the Ingress serves plain HTTP inside the cluster.\n\nThe other half of this lesson is exposure. A node exposes several endpoints that a cluster should not offer to the world: the **node metadata service**, which hands out cloud credentials to anything that can ask on the node, and the kubelet and API server endpoints, which answer without a full authentication story unless they are configured to refuse.\n\n## What you will be able to do\n\n- Explain what an Ingress controller does with the tls section of an Ingress object\n- Say where the certificate belongs and why a Secret is not a safe place by itself\n- Describe what the node metadata service is and how kubelet access to it is restricted\n- Identify the endpoints to keep off the public network\n\n## The key ideas\n\n**TLS** - the protocol that encrypts and authenticates a connection - is configured in the Ingress object's `tls` section. Each entry names a host and the `secretName` holding the certificate and its private key. The controller reads that Secret, presents the certificate to the client and decrypts the traffic before forwarding it to the service. A Secret in Kubernetes is only base64 encoded, so the protection that matters is access control to the Secret and to the key material inside it.\n\nFor **node metadata protection**: cloud providers run a metadata service on every node, usually at a well-known link-local address, and it returns temporary credentials for that node. Any pod that can reach it can therefore act as the node. The defences are to keep the metadata service from being reachable from ordinary pods, to make the kubelet require the newer, session-oriented version of the metadata request, and to make sure the kubelet is not configured to pass the provider's own credentials to pods.\n\nFor **endpoint protection**: the kubelet's read-only port gives unauthenticated access to node information, and the API server endpoint is the front door to everything. The controls are the same as in the benchmark lesson - refuse anonymous access, close the read-only port, keep the API server on a private endpoint or behind a firewall, and keep the endpoints of the control plane off the public network.\n\n## Key terms\n\n**Ingress** - a Kubernetes object that describes the HTTP and HTTPS routes into the services of a cluster, applied by an Ingress controller.\n**Ingress controller** - the component that reads Ingress objects and programs a proxy, usually nginx, to route the traffic.\n**TLS** - the transport protocol that encrypts and authenticates a connection, terminated at the Ingress controller in a standard deployment.\n**Secret** - a Kubernetes object for small pieces of sensitive data such as a certificate; the values are base64 encoded, not encrypted.\n**node metadata service** - the endpoint a cloud provider runs on each node that returns temporary credentials for that node to anything that asks.\n**kubelet** - the per-node agent; it is the component that most often needs access to the node metadata service, so its access is deliberately narrow.\n**API server endpoint** - the address of the Kubernetes API server, which is the only way into the cluster and should never be exposed publicly.\n**firewall** - the filter that sits between a machine and the network and decides which connections are allowed to reach it.\n\n## In practice\n\nAn Ingress with TLS is three objects: the certificate Secret, the Ingress, and the service behind it.\n\n```\nkubectl create secret tls api-tls --cert=tls.crt --key=tls.key -n payments\n```\n\n```\napiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: api\n  namespace: payments\nspec:\n  tls:\n  - hosts: [api.example.com]\n    secretName: api-tls\n  rules:\n  - host: api.example.com\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: api\n            port:\n              number: 443\n```\n\nThe certificate in the Secret has to match the host in the rule, and the certificate's expiry date is the thing that breaks the route in production.\n\nFor the node metadata, the check is on the node rather than in the cluster: read the kubelet's configuration file for the setting that requires the session-oriented metadata request, and confirm that the metadata address is not reachable from a pod.\n\n```\nkubectl run probe --image=busybox --rm -it --restart=Never -- wget -qO- --timeout=2 http://169.254.169.254\n```\n\n## Common mistakes\n\n- **Putting the private key in a ConfigMap.** A ConfigMap is not a Secret and is not filtered out of a namespace the way a Secret is.\n- **Forgetting the secretName.** Without it the controller serves the route in plain HTTP, and the client sees a protocol mismatch rather than a helpful error.\n- **Treating the base64 encoding as protection.** It is an encoding. The protection is who may read the Secret.\n- **Assuming the metadata service is only reachable from the node.** Any pod with a route to the link-local address can reach it, which is why the network has to be locked down.\n- **Exposing the API server on a public address.** A firewall in front of it does not replace the correct authorization mode and the refusal of anonymous requests.\n\n## Where to read more\n\n- Kubernetes documentation: Ingress - https://kubernetes.io/docs/concepts/services-networking/ingress/\n- Kubernetes documentation: Configure Ingress TLS - https://kubernetes.io/docs/tasks/tls/certificates/\n- Kubernetes documentation: Managing Secrets - https://kubernetes.io/docs/concepts/configuration/secret/\n- Kubernetes documentation: Kubelet configuration - https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/\n\n## Study notes\n\n- The Ingress controller terminates TLS, so the certificate and private key live in a Secret named in the Ingress tls section.\n- A Secret's values are base64 encoded, not encrypted, so access control to the Secret is the protection that matters.\n- The certificate in the Secret must match the host name in the Ingress rule.\n- The node metadata service hands temporary cloud credentials to anything that can reach it on the node.\n- Restrict metadata access from ordinary pods, and require the session-oriented metadata request where the provider supports it.\n- The kubelet read-only port and the API server endpoint are the two endpoints to keep off the public network.\n- Refusing anonymous requests and closing the read-only port are separate settings from the network controls.\n- A certificate that has expired breaks the route even though every Kubernetes object is still correct.",
+          "doc_url": "https://kubernetes.io/docs/concepts/services-networking/ingress/",
+          "doc_label": "Kubernetes docs: Ingress",
+          "est_minutes": 16,
+          "tasks": [
+            "Read the Ingress concept page and note the three parts of an Ingress object that decide how traffic reaches a service: rules, paths and the backend.",
+            "Read the \"Configure Ingress TLS\" task page and write down the command that creates a TLS secret from a certificate and a key.",
+            "From the Kubernetes hardening guide, note what it says about kubelet access to the cloud provider metadata service and how that access should be limited.",
+            "Write one sentence explaining why a Secret holding a TLS key needs different treatment from a ConfigMap holding application settings."
+          ],
+          "interview": [
+            {
+              "q": "Where does TLS termination happen in a typical Ingress deployment?",
+              "a": "At the Ingress controller. It reads the certificate and key from the Secret named in the Ingress tls section, presents the certificate to the client and forwards plain HTTP to the service inside the cluster."
+            },
+            {
+              "q": "Is a Kubernetes Secret encrypted at rest by default?",
+              "a": "No. The values are base64 encoded. The protection comes from controlling who can read the Secret and, where the cluster needs it, from encrypting the etcd data with an encryption configuration."
+            },
+            {
+              "q": "Why is the node metadata service a target for an attacker?",
+              "a": "It returns temporary credentials for that node to anything that can reach it. A pod with a route to it can therefore act as the node, so the network path to it has to be closed down."
+            },
+            {
+              "q": "What breaks if the certificate in the Ingress secret expires?",
+              "a": "The route stops serving to clients that validate the certificate. The Ingress, the Secret and the service are all still present and correct, so the fault looks like a routing problem until the expiry date is checked."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Ingress with a TLS secret",
+              "whatToShow": "An Ingress manifest with a tls section naming a secret and a rule for the same host, next to the Secret that holds the certificate.",
+              "source": "https://kubernetes.io/docs/concepts/services-networking/ingress/"
+            },
+            {
+              "caption": "Secrets in the namespace",
+              "whatToShow": "The output of kubectl get secrets -n payments showing the TLS secret and its type, alongside a ConfigMap for comparison.",
+              "source": "https://kubernetes.io/docs/concepts/configuration/secret/"
+            }
+          ],
+          "source_key": "CKS-d1s3",
+          "questions": [
+            {
+              "prompt": "A team publishes its payments API through an Ingress. The client connects with HTTPS, but the browser reports that the connection is not private and the certificate the client sees is the wrong one. Which object holds the certificate the controller presents to clients?",
+              "options": [
+                "A Secret named in the tls section of the Ingress, holding the certificate and its private key",
+                "The ConfigMap that sits beside the Ingress and holds the certificate in base64 encoded form",
+                "The TLS secret created inside the backend service, which the controller reads at request time",
+                "The certificate authority bundle mounted into the controller pod by the platform team"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The Ingress tls section names a Secret, and the controller reads the certificate and key from it. A ConfigMap is neither encrypted nor filtered, and a certificate authority bundle signs certificates rather than serving them to clients.",
+              "optionReasons": [
+                "Correct: The secretName in the Ingress tls section points at the Secret holding the certificate and private key.",
+                "Wrong: A ConfigMap holds plain configuration and is not filtered the way a Secret is, so a key does not belong in one.",
+                "Wrong: The certificate belongs at the edge of the cluster. A Secret in the backend service is not read by the controller.",
+                "Wrong: A certificate authority bundle is what signs certificates. It is not the certificate shown for this host."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/services-networking/ingress/"
+            },
+            {
+              "prompt": "A security tester notes that a Secret holding a database password can be read by anyone with list permission on secrets in the namespace, and that its value is only base64 encoded. Which statement describes the situation accurately?",
+              "options": [
+                "The encoding is not protection, so the control that matters is who may read the Secret",
+                "The base64 encoding means the password is safe while it sits in the Secret object",
+                "The password is exposed only if the Secret is stored in etcd without encryption",
+                "The value is protected as long as the namespace is not the default one for the application"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Base64 is an encoding, so anyone who can read the Secret can read the value. The control that matters is access to the Secret: who may read it, and whether etcd encrypts the stored data underneath it.",
+              "optionReasons": [
+                "Correct: Base64 encodes but does not protect, so the real control is read access to the Secret.",
+                "Wrong: Base64 is trivially decoded by anyone with the value, so it offers no protection against a reader.",
+                "Wrong: Encryption of the etcd data protects the Secret at rest, but it does not change who may read it through the API.",
+                "Wrong: The namespace a Secret lives in does not change how its value is stored or who may read it."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/configuration/secret/"
+            },
+            {
+              "prompt": "A pod in the staging namespace can reach the cloud metadata address on its node and read temporary credentials for that node. What does this tell the platform team, and what is the underlying reason for it?",
+              "options": [
+                "The metadata service hands credentials to anything that can reach it, so the network path must be closed",
+                "The kubelet leaks its own credentials into every pod it starts on that node",
+                "The cloud provider metadata service is exposed because the node firewall was disabled",
+                "The service account token in the pod can be exchanged for the node cloud credentials"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The metadata service answers any request that reaches it, so the control is the network path to it and the kubelet setting that requires a session-oriented request. A pod credential is not what leaks here; the metadata address itself is reachable.",
+              "optionReasons": [
+                "Correct: Anything that can reach the metadata address is served credentials, so the defence is to keep pods away from it.",
+                "Wrong: The kubelet does not push its cloud credentials into pods. The leak is the reachability of the address.",
+                "Wrong: A host firewall that is on would not stop this. The pod network reaches the address on its own.",
+                "Wrong: A service account token is a Kubernetes identity, and it is not exchanged for cloud credentials."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            },
+            {
+              "prompt": "An auditor asks why the kubelet on every node is configured to require the session-oriented version of the metadata request rather than the older one. Which answer matches what the change actually buys?",
+              "options": [
+                "A request without a session token is refused, so a pod that only knows the address gets nothing",
+                "The response is encrypted, so the credentials cannot be read from the network by another pod",
+                "The metadata service stops returning the credentials to processes running as root on the node",
+                "The kubelet stops passing the cloud credentials to pods that request them through the API server"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The newer metadata request carries a session token that has to be obtained in a way a simple address fetch cannot do, so a pod that only knows the address is refused. It is a request-authorisation change, not encryption of the response.",
+              "optionReasons": [
+                "Correct: The session token has to be fetched and presented, so a bare request for the address is turned away.",
+                "Wrong: The change is about who may ask, not about encrypting the answer. The credentials still travel back.",
+                "Wrong: Root on the node was never the discriminator for the metadata service. The session token is.",
+                "Wrong: The setting governs the kubelet own requests to the metadata service, not a path to hand credentials to pods."
+              ],
+              "source": "https://kubernetes.io/docs/reference/config-api/kubelet-config.v1beta1/"
+            },
+            {
+              "prompt": "A cluster exposes the API server on a public address behind a network firewall that only permits port 443 from the internet. The reviewer asks why that is still not enough protection for the cluster. Which reason does the reviewer have?",
+              "options": [
+                "The firewall restricts the port but not the identity of the caller, so anonymous access must be refused separately",
+                "A firewall cannot forward encrypted traffic, so the API server has to be exposed without a proxy",
+                "Port 443 is the port used by the kubelet, so the rule exposes the kubelet rather than the API server",
+                "The API server ignores the source address of the connection when it authorises a request"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A firewall limits which ports and addresses may reach the endpoint, but it says nothing about who the caller is. Identity comes from the API server itself: the authentication and authorisation settings, including the refusal of anonymous requests.",
+              "optionReasons": [
+                "Correct: Reachability and authentication are separate layers. The firewall handles the first, the API server the second.",
+                "Wrong: A firewall forwards encrypted traffic happily. The API server does not need a proxy to be reachable.",
+                "Wrong: The kubelet does not listen on 443. The API server does, and the rule exposes that endpoint.",
+                "Wrong: The API server authorises the identity carried in the request, and the source address plays no part."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/security/hardening-guide/"
+            },
+            {
+              "prompt": "A team terminates TLS for two host names at one Ingress and wants a single certificate that covers both of them. Which two details of the setup have to agree for the clients to see a valid certificate?",
+              "options": [
+                "The host names listed in the tls hosts entry and the certificate names in the Secret",
+                "The secretName entry and the name of the service that the backend points at",
+                "The ingressClassName entry and the certificate authority that issued the certificate",
+                "The pathType of the path rule and the subject alternative names on the certificate"
+              ],
+              "correctIndices": [
+                0,
+                3
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The certificate has to cover the host the client asked for, and the host in the rule is the name the Ingress serves. The secretName has to point at the Secret that holds the certificate, and the pathType says how the path is matched.",
+              "optionReasons": [
+                "Correct: The hosts in the tls section are the names the controller serves, and the certificate has to cover them.",
+                "Wrong: The secretName does point at the Secret that holds the certificate, but the service name is not part of it.",
+                "Wrong: The ingressClassName chooses which controller applies the object, and the issuer does not change the names.",
+                "Correct: The pathType decides how the request path is matched. It has no effect on the names on the certificate."
+              ],
+              "source": "https://kubernetes.io/docs/tasks/tls/certificates/"
+            }
+          ]
+        },
+        {
+          "title": "1.4 Verify platform binaries and images before deploying",
+          "overview": "Checking that the binaries and images you are about to trust are the ones the publisher meant to ship, using checksums, signatures and digests instead of tags.",
+          "content": "## What this is\n\nEvery node runs a set of platform binaries - the kubelet, the kubeadm binary and the kubectl client - and every workload runs a container image. Both are things you trust with the whole cluster, and both can be replaced by something else in transit, in a registry or in a build pipeline. Verifying them is what the Cluster Setup domain means by \"verify platform binaries before deploying\".\n\nThe idea is simple and old: publish a fingerprint next to the thing, and check the fingerprint before you use it.\n\n## What you will be able to do\n\n- Say what a checksum proves and what it does not\n- Explain the difference between an image tag and an image digest\n- Describe how a signature and a trust root change the picture\n- Lay out the checks you would run before deploying a release\n\n## The key ideas\n\n**Checksum** - a short fixed-length value computed from a file - is published next to every release of the Kubernetes binaries. You download the archive, compute the checksum of what arrived, and compare it with the published value. A mismatch means the download is corrupt or was altered. A checksum only proves the file matches the value published next to it, though: whoever can change the file can change the checksum beside it.\n\n**Signature** - a cryptographic signature over a checksum, made with a private key whose public half is published in a trust root - answers the harder question of who produced it. A signature is worth what the trust root is worth. Sigstore's public-good instance keeps the signing material in a transparency log, so the certificate can be checked against the log rather than taken on trust.\n\n**Image digest** - the content address of an image, a hash of its manifest - is what a container runtime actually runs. A tag such as `latest` is only a mutable pointer to a digest, and it can be moved to different content at any time. Pinning the digest is what makes a deployment reproducible; a signed digest is what makes it trustworthy.\n\n**SBOM** - a software bill of materials, a machine-readable list of what is inside a build - is what lets you answer \"which of my images contain the library with that advisory\" in minutes instead of weeks. It is also what you sign: the signature covers the material list, not just the archive.\n\n## Key terms\n\n**checksum** - a fixed-length value computed from a file or object, used to detect corruption or substitution when it is published alongside the thing it describes.\n**signature** - a cryptographic proof that a named party produced a given checksum, verifiable with a public key that is itself rooted in something you trust.\n**trust root** - the key or certificate authority that everything else is verified against; its own integrity is what makes a signature meaningful.\n**image digest** - the content address of a container image, computed from its manifest, and the thing the runtime actually pulls.\n**image tag** - a mutable label that points at a digest; it can be moved, so it is a convenience rather than a guarantee.\n**Sigstore** - the project that signs container images and other artefacts with keys held in a public transparency log rather than in a private key store.\n**SBOM** - a software bill of materials: a machine-readable inventory of the components and versions inside a piece of software.\n**transparency log** - an append-only public record of what has been signed, which lets anyone check that a signature was not made in secret or revoked quietly.\n\n## In practice\n\nThe release checks are mechanical. For the Kubernetes binaries, the release publishes a checksum file beside the archive:\n\n```\nsha256sum kubeadm && grep kubeadm kubeadm.sha256\n```\n\nFor the signed version, verify against the published trust root rather than against a file that arrived in the same download:\n\n```\ncosign verify-blob kubeadm --certificate-identity <issuer> --certificate-oidc-issuer <issuer-url>\n```\n\nFor images, the digest is what you pin, and the signature is what you check:\n\n```\ncosign verify registry.example.com/payments/api@sha256:<digest>\n```\n\nAnd the inventory that tells you what you are running:\n\n```\nsyft registry.example.com/payments/api\n```\n\nThe point of the exercise is that every one of these checks is done **before** the deployment, not after.\n\n## Common mistakes\n\n- **Trusting a checksum file that came in the same download.** It proves only that the two agree. The signature and the trust root are what break the circularity.\n- **Deploying with a tag instead of a digest.** A tag is a pointer that can be moved between the review and the rollout.\n- **Treating an SBOM as a formality.** The value of the bill of materials is what you can do with it afterwards: match it against advisories in minutes.\n- **Verifying the image but not the manifest it points at.** What gets verified has to be the exact content the node will run.\n- **Verifying once and never again.** Images are rebuilt, and the digest that was reviewed last week is not the one in front of you today.\n\n## Where to read more\n\n- Kubernetes documentation: Container Images - https://kubernetes.io/docs/concepts/containers/images/\n- Sigstore documentation: cosign - https://docs.sigstore.dev/cosign/\n- Anchore documentation: syft - https://github.com/anchore/syft\n- Kubernetes documentation: Image Pull Policy - https://kubernetes.io/docs/concepts/containers/images/\n\n## Study notes\n\n- The Kubernetes release publishes a checksum file beside every binary archive; compare the checksum of what you downloaded with the published value.\n- A checksum proves the file matches the value beside it. Only a signature checked against a trust root proves who produced it.\n- A tag is mutable and points at a digest; pin the digest and the deployment is reproducible.\n- Sigstore holds signing keys in a public transparency log, so a signature can be checked without trusting a private key holder.\n- An SBOM is a machine-readable inventory of the components and versions inside a build.\n- The signature covers the material list as well as the archive, so the inventory and the artefact stay tied together.\n- Verification belongs before the deployment: check the digest and the signature, then deploy the digest you checked.\n- An image that was rebuilt after review has a different digest, so the verification has to be repeated for each release.",
+          "doc_url": "https://docs.sigstore.dev/cosign/",
+          "doc_label": "Sigstore docs: cosign",
+          "est_minutes": 17,
+          "tasks": [
+            "Read the Sigstore cosign documentation and note the difference between verifying a blob and verifying an image by digest.",
+            "Write down the command you would run to compare a downloaded binary with the checksum the release publishes, and where that checksum comes from.",
+            "Read the Kubernetes documentation on images and note the difference between an image tag and an image digest in one sentence each.",
+            "Compare the SBOM produced by syft for two of your own images and write down the three components you would most want to see in a vulnerability report."
+          ],
+          "interview": [
+            {
+              "q": "What does a published checksum prove, and what does it leave open?",
+              "a": "It proves that the file you downloaded matches the value published beside it. It does not prove who published either, because whoever can change the file can change the checksum beside it."
+            },
+            {
+              "q": "Why pin a digest rather than a tag?",
+              "a": "A tag is a mutable pointer that can be moved to different content at any time, including between the review and the rollout. A digest addresses the exact content, so what is reviewed is what runs."
+            },
+            {
+              "q": "What does a signature add over a checksum?",
+              "a": "A signature says a named party vouched for the checksum, and it can be checked against a public key or certificate authority. That is the part a checksum cannot give you."
+            },
+            {
+              "q": "Why sign the SBOM as well as the artefact?",
+              "a": "The bill of materials is what lets you match the build against later advisories. Signing it ties the inventory to the artefact, so the list cannot be swapped for a harmless one."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Signature verification output",
+              "whatToShow": "The console output of cosign verifying an image by digest, showing the certificate identity and the successful verification.",
+              "source": "https://docs.sigstore.dev/cosign/"
+            },
+            {
+              "caption": "Digest and tag side by side",
+              "whatToShow": "A container image listing showing a mutable tag pointing at a sha256 digest, with the digest used as the pinned reference.",
+              "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            }
+          ],
+          "source_key": "CKS-d1s4",
+          "questions": [
+            {
+              "prompt": "A team downloads the kubeadm binary for a new node and finds a checksum file published next to the archive. The checksum of the downloaded binary matches the published value. What does that check establish, and what does it leave open?",
+              "options": [
+                "The download matches the published checksum, but it does not show who published either file",
+                "The download is authentic and correct, because the checksum was fetched over the same secure channel",
+                "The binary is safe to run, since a matching checksum rules out any tampering in transit",
+                "The archive was signed by the publisher, because the checksum file carries the publisher signature"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A checksum compares two values, so it shows the file arrived unchanged relative to the file beside it. If an attacker could replace both, the comparison still passes, which is why a signature checked against a trust root is the stronger control.",
+              "optionReasons": [
+                "Wrong: A secure channel makes the checksum useful evidence, but a checksum is a comparison and carries no identity.",
+                "Correct: The comparison proves agreement between two files, and says nothing about who produced either of them.",
+                "Wrong: A matching checksum detects corruption and naive substitution. It cannot establish who made the file.",
+                "Wrong: A checksum file usually holds only digests. The signature is a separate artefact checked against a trust root."
+              ],
+              "source": "https://docs.sigstore.dev/cosign/"
+            },
+            {
+              "prompt": "A release pipeline deploys a container image referenced by the tag api:latest. The image was reviewed yesterday, and the tag now points at a different digest built by another team. Which change makes the deployment reproducible?",
+              "options": [
+                "Reference the image by its digest, so the node pulls exactly the content that was reviewed",
+                "Tag the image api:reviewed and reference that tag, because the name records who checked it",
+                "Pull the image once and cache it on the node, so the reviewed copy is reused",
+                "Set the image pull policy to Always, so the node fetches the newest copy of the reviewed tag"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A digest addresses the content itself, so pinning it means the node runs the bytes that were checked. A tag is a pointer that can be moved, and a different pull policy only changes when the node looks, not what it ends up running.",
+              "optionReasons": [
+                "Wrong: A tag is still a pointer. The name records who reviewed it, but the content behind the name can change.",
+                "Correct: A digest is the content address of the image, so a pinned digest gives the same content on every node and rebuild.",
+                "Wrong: A node cache speeds up the pull but the cache is not the contract. Another node pulls whatever the tag points at.",
+                "Wrong: Always makes the node fetch the latest content for that tag, which is the opposite of pinning the artefact."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            },
+            {
+              "prompt": "A company wants to prove that a container image was built by its own release pipeline, so that a developer cannot push a lookalike image to the same registry path. Which arrangement gives it that proof?",
+              "options": [
+                "The pipeline signs the image digest and the verifier checks the signature against a trust root",
+                "The pipeline publishes a checksum of the image on an internal web page the verifier reads",
+                "The registry is set to private so that only company accounts can pull the image",
+                "The image name is prefixed with the pipeline name, and the verifier checks the prefix"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Signing the digest binds the artefact to a signing identity, and the verifier decides which identities it trusts. A checksum on a web page, a private registry and a naming convention can all be bypassed by whoever holds the push credential.",
+              "optionReasons": [
+                "Correct: A signature over the digest is verifiable by anyone holding the trust root, and it decides who is allowed.",
+                "Wrong: A checksum published on a web page is only as trustworthy as the account that can edit that page.",
+                "Wrong: A private registry controls who can pull. It says nothing about which of those accounts pushed the image.",
+                "Wrong: A name prefix is a convention. It changes nothing about the content and can be set by anyone with push access."
+              ],
+              "source": "https://docs.sigstore.dev/cosign/"
+            },
+            {
+              "prompt": "Six months after a release, an advisory names a library with a critical flaw. The team needs to know which of its images contain that library. Which artefact answers that question in minutes rather than days?",
+              "options": [
+                "The software bill of materials produced for each build, listing the components and versions",
+                "The signed digest of the image, which records the identity of the party that built it",
+                "The image pull policy used by the cluster, which records where the image came from",
+                "The NetworkPolicy set on the namespace, which records which images may be pulled"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The bill of materials is the inventory of what is inside each build, so it is what you match against the advisory. A digest identifies the artefact, and a pull policy or a network policy governs where images may come from, but neither lists the contents.",
+              "optionReasons": [
+                "Correct: The bill of materials lists the components and versions in the build, so an advisory can be matched against it.",
+                "Wrong: A digest identifies the image and its signer. It carries no inventory of the libraries inside the build.",
+                "Wrong: The pull policy decides when the node fetches the image. It records nothing about what is inside it.",
+                "Wrong: A NetworkPolicy restricts the traffic a pod may make. It says nothing about the contents of an image."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            },
+            {
+              "prompt": "A platform team verifies a container image signature during admission, but a developer notices that images tagged api:stable still pass review even after the pipeline rebuilds the same tag with new content. What is the gap in the control?",
+              "options": [
+                "The control verifies whatever the tag resolves to now, not the digest that was reviewed before",
+                "The signature check is skipped for images from the internal registry, which is the trusted one",
+                "The trust root used by the verifier is too old for the certificate the pipeline used",
+                "The build pipeline signs the SBOM but not the image digest that the verifier reads"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A tag is a pointer that can be moved, so verifying the content that the tag resolves to at admission time verifies the new build, not the one that was reviewed. Pinning the reviewed digest is what closes that gap.",
+              "optionReasons": [
+                "Correct: The signature travels with the digest, so the review has to name a digest. A movable tag breaks that link.",
+                "Wrong: An internal registry is not automatically trusted by the verifier. The signature decides acceptance.",
+                "Wrong: A trust root that were too old would fail verification rather than accept a different image quietly.",
+                "Wrong: If the pipeline signed only the SBOM, the digest itself would not verify at all rather than passing."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            },
+            {
+              "prompt": "A cluster pulls images only from an internal registry, and the platform team wants the admission controller to reject any image that is not signed by the release pipeline. Which two pieces of information does that check need to make the decision?",
+              "options": [
+                "The digest of the image being pulled and the identity on its signature",
+                "The tag of the image being pulled and the name of the namespace using it",
+                "The size of the image being pulled and the date it was pushed to the registry",
+                "The name of the service account making the pull and the host it runs on"
+              ],
+              "correctIndices": [
+                0,
+                1
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The admission check has to look at the exact content being admitted, which is the digest, and decide whether the signer of that content is one the cluster trusts. A tag, a namespace or a service account says nothing about who built the artefact.",
+              "optionReasons": [
+                "Correct: The digest identifies the content under review and the signature identity says who vouched for it.",
+                "Wrong: A tag can be moved between review and admission, so it is the digest that ties the check to the content.",
+                "Wrong: The size and the push date say nothing about who produced the image or what is inside it.",
+                "Wrong: The requesting service account and its host describe the caller, not the artefact being admitted."
+              ],
+              "source": "https://docs.sigstore.dev/cosign/"
+            },
+            {
+              "prompt": "A new node is being added to the cluster and an engineer downloads the kubelet binary and the container runtime tarball. Which two artefacts does the release publish so that each download can be verified before it is installed?",
+              "options": [
+                "A signed container image and an image pull secret for the registry that holds them",
+                "A checksum file and a signature with the certificate that names the signer",
+                "A software bill of materials and an admission policy that references the runtime",
+                "A network policy and a service account token scoped to the node being added"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A release publishes a checksum file beside every archive and a signature over that checksum, with a certificate naming the signer. The checksum detects corruption, and the signature and certificate establish who produced the file.",
+              "optionReasons": [
+                "Wrong: An image and a pull secret are for workloads. The binaries on a node are files downloaded from a release.",
+                "Wrong: An SBOM lists what is in a build. It is useful, but it does not let you verify a downloaded file.",
+                "Wrong: A network policy and a token are cluster objects for traffic and identity. They do not verify a download.",
+                "Correct: The checksum file and the signed certificate let a download be verified before it is installed."
+              ],
+              "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/"
+            },
+            {
+              "prompt": "A platform team writes an admission policy that refuses any image whose tag can be moved, and rejects every request that names a tag instead of a digest. What attack does this stop, and what does it not stop?",
+              "options": [
+                "It stops a tag being moved to unreviewed content, and it does not stop a rebuilt image at the same digest",
+                "It stops an unreviewed image being pushed to the registry, and it does not stop a tag being moved",
+                "It stops a developer pushing a lookalike image, and it does not stop an unpatched dependency",
+                "It stops a cluster node being compromised, and it does not stop an image being signed by the wrong team"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Requiring a digest ties the admission decision to the exact content that was reviewed, so a moved tag is refused. It says nothing about what is inside that content: the same digest can still carry a library with a critical advisory.",
+              "optionReasons": [
+                "Correct: The rule binds admission to reviewed content and closes the gap where a tag moves to something else.",
+                "Wrong: The rule has nothing to do with push permissions on the registry, and a moved tag is exactly what it does stop.",
+                "Wrong: Pushing is a registry permission question. The policy acts at admission on the reference the pod asks for.",
+                "Wrong: A digest requirement does not authenticate the signer and does not protect the node from compromise."
+              ],
+              "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
