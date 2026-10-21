@@ -200,9 +200,10 @@ export function registerPricingRoutes(router) {
         </div>`
       : '';
 
-    // A referral code. The first purchase with a code is 10% off and every
+    // A referral code. The first purchase with a code is 15% off and every
     // one after that is 5%, and the code is remembered so the learner does
-    // not have to type it twice.
+    // not have to type it twice. The share text promises 15%, so the page
+    // has to say the same number.
     const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
     const refInfo = usableReferral(code, user?.id);
     const firstPurchase = user && examId ? referralPercent(user.id, examId).isFirstPurchase : true;
@@ -218,10 +219,10 @@ export function registerPricingRoutes(router) {
           <button class="btn btn-ghost btn-sm" type="submit">Apply</button>
         </form>
         <p class="muted small">${refInfo
-    ? `Code <strong>${escapeHtml(code)}</strong> is applied: ${firstPurchase ? '10% off your first purchase' : '5% off this purchase'}.`
+    ? `Code <strong>${escapeHtml(code)}</strong> is applied: ${firstPurchase ? '15% off your first purchase' : '5% off this purchase'}.`
     : code
       ? 'That code is not valid, or it has expired.'
-      : "Have a code? A learner's first purchase is 10% off and every one after that is 5%."}</p>
+      : "Have a code? A learner's first purchase is 15% off and every one after that is 5%."}</p>
       </div>`;
 
     const content = `

@@ -398,7 +398,7 @@ export function settleOrder(orderId) {
       || null;
     if (examForReward) {
       grantEntitlement({
-        userId: codeRow.user_id, scope: 'exam', examId: examForReward, orderId: order.id, source: 'referral', externalId: code, days: 365,
+        userId: codeRow.user_id, scope: 'exam', examId: examForReward, orderId: order.id, source: 'referral', externalId: code, days: null,
       });
     } else {
       // Nobody to give it to yet: a year of everything instead, so the

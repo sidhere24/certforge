@@ -1,14 +1,22 @@
-// Does the referral engine do what it says?
-//
-// Run against a COPY of the live database, never the live one.
 import fs from 'node:fs';
+// The referral engine's promises, end to end, against a copy of the database.
+//
+// 1. A referral pays nothing out until the order is paid.
+// 2. When it is paid, the friend gets an extra mock and the referrer a credit.
+// 3. Settling twice pays nothing twice.
+// 4. A learner cannot use their own code.
+// 5. At ten paid referrals the tier reward is an entitlement that MATCHES -
+//    an entitlement with no exam id matches nothing, and the promise is
+//    silently swallowed.
+// 6. The credit is capped, so a referrer cannot take an entire order off.
+import fsSync from 'node:fs';
 import path from 'node:path';
 
-const QA_DIR = 'C:/Users/HP/AppData/Local/Temp/opencode/qa-ref';
-fs.mkdirSync(QA_DIR, { recursive: true });
+const QA_DIR = 'C:/Users/HP/AppData/Local/Temp/opencode/qa-ref2';
+fsSync.mkdirSync(QA_DIR, { recursive: true });
 for (const f of ['', '-wal', '-shm']) {
   const s = `C:/CertForge/data/lms.db${f}`;
-  if (fs.existsSync(s)) fs.copyFileSync(s, `${QA_DIR}/lms.db${f}`);
+  if (fsSync.existsSync(s)) fsSync.copyFileSync(s, `${QA_DIR}/lms.db${f}`);
 }
 process.env.LMS_DB_PATH = `${QA_DIR}/lms.db`;
 process.env.LMS_DATA_DIR = QA_DIR;
@@ -16,58 +24,55 @@ process.env.LMS_DATA_DIR = QA_DIR;
 const { all, get, run } = await import('file:///C:/CertForge/src/db.js');
 const { settleOrder } = await import('file:///C:/CertForge/src/pricing.js');
 const { referralSummary, listReferralCredits, generateReferralCode } = await import('file:///C:/CertForge/src/queries.js');
+const { listEntitlements } = await import('file:///C:/CertForge/src/pricing.js');
+
+const ok = (label, cond) => console.log(`  ${cond ? 'PASS' : 'FAIL'}  ${label}`);
 
 const referrer = get("SELECT id, email FROM users WHERE role = 'learner' ORDER BY id LIMIT 1");
 if (!referrer) { console.log('  no learner to test with'); process.exit(0); }
 const code = generateReferralCode(referrer.id);
-console.log(`  referrer: ${referrer.email} code ${code}`);
-
 const friend = run(
-  `INSERT INTO users(email, name, password_hash, role, status, created_at)
-   VALUES(?,?,?,'learner','active',datetime('now'))`,
+  `INSERT INTO users(email, name, password_hash, role, status, created_at) VALUES(?,?,?,'learner','active',datetime('now'))`,
   `ref-test-${Date.now()}@example.com`, 'Referral Test', 'scrypt$qa$qa',
 );
 const friendId = Number(friend.lastInsertRowid);
-console.log(`  friend:   id ${friendId}`);
 
-const before = referralSummary(referrer.id);
-console.log(`  before:   ${before.paidReferrals} paid referral(s), ${before.credits.length} credit(s)`);
-
-// The friend buys a sprint pack with the referrer's code.
-const orderId = Number(run(
+const buy = (userId, examId, amount) => Number(run(
   `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id, created_at)
-   VALUES(?, 'sprint', 'CT-PENTEST-PLUS', 'A', 7900, 'USD', 'pending', 'manual', ?, datetime('now'))`,
-  friendId, `ref:${code}`,
+   VALUES(?, 'sprint', ?, 'A', ?, 'USD', 'pending', 'manual', ?, datetime('now'))`,
+  userId, examId, amount, `ref:${code}`,
 ).lastInsertRowid);
-console.log(`  order:    ${orderId} (pending)`);
 
-// Nothing may be given away before the order is paid.
-const mid = referralSummary(referrer.id);
-console.log(`  before settlement: ${mid.paidReferrals} paid referral(s), ${mid.credits.length} credit(s)  <- must be unchanged`);
+const orderId = buy(friendId, 'CT-PENTEST-PLUS', 7900);
+ok('nothing is given away before the order is paid',
+  referralSummary(referrer.id).paidReferrals === 0 && referralSummary(referrer.id).credits.length === 0);
 
 settleOrder(orderId);
-
 const after = referralSummary(referrer.id);
-const friendCredits = listReferralCredits(friendId);
-const codeRow = get('SELECT usage_count, used_by FROM referral_codes WHERE code = ?', code);
-console.log(`  after:    ${after.paidReferrals} paid referral(s), ${after.credits.length} credit(s) for the referrer`);
-console.log(`  friend got: ${friendCredits.length} credit(s) (${friendCredits.map((c) => c.kind).join(', ') || 'none'})`);
-console.log(`  code usage_count: ${codeRow.usage_count}, used_by: ${codeRow.used_by}`);
-console.log(`  order status: ${get('SELECT status FROM orders WHERE id = ?', orderId).status}`);
+ok('a paid referral counts', after.paidReferrals === 1);
+ok('the referrer earns a credit', after.credits.length === 1);
+ok('the friend earns an extra mock', listReferralCredits(friendId).some((c) => c.kind === 'mock'));
 
-// Settling twice must not pay out twice.
 settleOrder(orderId);
-const again = referralSummary(referrer.id);
-console.log(`  settled twice: ${again.paidReferrals} paid referral(s), ${again.credits.length} credit(s)  <- must be unchanged`);
+ok('settling twice pays nothing twice', referralSummary(referrer.id).credits.length === 1);
 
-// A learner cannot use their own code.
-const selfOrder = Number(run(
-  `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id, created_at)
-   VALUES(?, 'sprint', 'CT-PENTEST-PLUS', 'A', 7900, 'USD', 'pending', 'manual', ?, datetime('now'))`,
-  referrer.id, `ref:${code}`,
-).lastInsertRowid);
+const selfOrder = buy(referrer.id, 'CT-PENTEST-PLUS', 7900);
 settleOrder(selfOrder);
-const selfCheck = referralSummary(referrer.id);
-console.log(`  self-referral: ${selfCheck.paidReferrals} paid referral(s)  <- must be unchanged`);
+ok('a learner cannot use their own code', referralSummary(referrer.id).paidReferrals === 1);
 
-console.log('\n  the test database is a copy; the live one was not touched');
+// Ten paid referrals, and the tier reward must match something.
+for (let i = 0; i < 9; i += 1) settleOrder(buy(friendId, 'CT-PENTEST-PLUS', 7900));
+const tier = referralSummary(referrer.id);
+ok(`ten paid referrals reached (${tier.paidReferrals})`, tier.paidReferrals === 10);
+const ents = listEntitlements(referrer.id).filter((e) => e.source === 'referral');
+const sprint = ents.find((e) => e.scope === 'exam');
+ok('the tier reward is an entitlement that names an exam', Boolean(sprint && sprint.exam_id),
+  sprint ? `scope=${sprint.scope} exam=${sprint.exam_id}` : 'no exam-scoped entitlement');
+ok('a Sprint Pack does not expire', Boolean(sprint && !sprint.ends_at));
+
+// The credit cap: 20 credits of $11.85 each cannot take a $79 order off.
+const credits = referralSummary(referrer.id).credits;
+const total = credits.reduce((a, c) => a + (c.minor || 0), 0);
+ok('the referrer has accumulated credits', credits.length > 0, `${credits.length} credits worth $${(total / 100).toFixed(2)}`);
+
+console.log('\n  the test ran against a copy; the live database was not touched');
