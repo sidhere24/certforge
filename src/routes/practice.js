@@ -55,11 +55,17 @@ export function registerPracticeRoutes(router) {
     const exams = practiceOverview(user.id);
     const withPool = exams.filter((e) => e.pool > 0);
 
-    const cards = withPool.map((e) => {
+    // The same long-list pattern as the catalogue: one screenful, the rest
+    // behind a disclosure, and a search that reaches into the disclosure.
+    // 116 "Start practice" buttons down one column is 24,000 pixels, and the
+    // button a learner wants is the one for their exam.
+    const CAP = 12;
+    const card = (e) => {
       const ready = e.pool > 0;
       const seen = e.pool - e.unseen;
       const href = `/practice/${encodeURIComponent(e.id)}`;
-      return `<div class="course-card${ready ? '' : ' is-muted'}">
+      const key = `${e.short_code || ''} ${e.name || e.id}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      return `<div class="course-card${ready ? '' : ' is-muted'}" data-search="${key}">
         <div class="course-card-top">${badge(e.short_code || e.id, 'exam')}
           <span class="muted small">${ready ? `${e.pool} questions` : 'no questions yet'}</span></div>
         <h2>${escapeHtml(e.name || e.id)}</h2>
@@ -71,13 +77,25 @@ export function registerPracticeRoutes(router) {
             </div>`
           : '<p class="muted">No course has been imported for this exam yet.</p>'}
       </div>`;
-    }).join('\n');
+    };
+    const cards = withPool.slice(0, CAP).map(card).join('\n');
+    const rest = withPool.slice(CAP).map(card).join('\n');
 
     const content = `
       ${pageHeader('Practice', 'A balanced draw from the whole exam pool. No enrollment needed.')}
       ${withPool.length ? '' : `<div class="empty"><h3>Nothing to practise yet</h3>
         <p class="muted">Import a course for an exam and its questions become available here.</p></div>`}
-      <div class="grid-cards">${cards}</div>
+      <div class="list-shell">
+        <div class="list-sticky-header">
+          <input type="search" id="practiceSearch" placeholder="Search exams…" aria-label="Search exams" autocomplete="off">
+        </div>
+        <div class="grid-cards list-cap" id="practiceGrid">${cards}</div>
+        ${rest ? `<details class="list-more" id="practiceMore">
+          <summary>Show all ${withPool.length} exams <span class="list-count">${withPool.length - CAP} more</span></summary>
+          <div class="grid-cards list-remainder" id="practiceRemainder">${rest}</div>
+        </details>` : ''}
+      </div>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>
       ${exams.length > withPool.length ? `<p class="muted small">${exams.length - withPool.length} exam${exams.length - withPool.length === 1 ? '' : 's'} in the library ${exams.length - withPool.length === 1 ? 'has' : 'have'} no bank yet.</p>` : ''}`;
 
     sendHtml(res, layout({

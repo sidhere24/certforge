@@ -71,6 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupQuizTimer();
   setupOnboarding();
   setupCatalog();
+  setupPracticeSearch();
   setupLessonNotes();
   setupWidgetToggles();
   setupReferral();
@@ -898,6 +899,37 @@ function setupOnboarding() {
       const inRemainder = remainder
         ? Array.from(remainder.querySelectorAll('.onboarding-exam-item'))
           .some((i) => i.style.display !== 'none')
+        : false;
+      more.hidden = shown === 0;
+      if (inRemainder) more.open = true;
+      const count = more.querySelector('.list-count');
+      if (count) count.textContent = `${shown} shown`;
+    }
+  });
+}
+
+// ---- the practice picker's search ----
+function setupPracticeSearch() {
+  const search = document.getElementById('practiceSearch');
+  if (!search) return;
+  const remainder = document.getElementById('practiceRemainder');
+  const more = document.getElementById('practiceMore');
+  const cards = Array.from(document.querySelectorAll('#practiceGrid .course-card'))
+    .concat(remainder ? Array.from(remainder.querySelectorAll('.course-card')) : []);
+  if (!cards.length) return;
+
+  const normalise = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  search.addEventListener('input', () => {
+    const q = normalise(search.value);
+    let shown = 0;
+    for (const card of cards) {
+      const key = card.dataset.search || normalise(card.textContent);
+      card.hidden = Boolean(q) && !key.includes(q);
+      if (!card.hidden) shown += 1;
+    }
+    if (more) {
+      const inRemainder = remainder
+        ? Array.from(remainder.querySelectorAll('.course-card')).some((c) => !c.hidden)
         : false;
       more.hidden = shown === 0;
       if (inRemainder) more.open = true;
