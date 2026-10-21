@@ -12,9 +12,16 @@ function dueLabel(review, now) {
   if (!review) return { text: 'New', due: true };
   const due = review.due_at ? new Date(review.due_at).getTime() : 0;
   if (due <= now) return { text: 'Due now', due: true };
+  // "Due today" means before midnight - not "within a day". A card that comes
+  // back tomorrow is not due today, and treating everything inside 24 hours
+  // as due is what made the second day's session identical to the first: the
+  // twenty cards were graded, scheduled for tomorrow, and then handed back
+  // because they were "due today".
+  const endOfToday = new Date(now);
+  endOfToday.setHours(23, 59, 59, 999);
+  if (due <= endOfToday.getTime()) return { text: 'Due today', due: true };
   const days = Math.ceil((due - now) / 86400000);
-  if (days > 1) return { text: `Due ${formatDate(review.due_at)}`, due: false };
-  return { text: 'Due today', due: true };
+  return { text: `Due ${formatDate(review.due_at)}`, due: false };
 }
 
 // How many cards of one exam are due right now.
@@ -60,11 +67,24 @@ export function registerFlashcardRoutes(router) {
       const status = dueLabel(review, now);
       return { card: c, review, status, isMastered: (review?.level ?? -1) >= 2 };
     });
-    const due = withStatus.filter((c) => c.status.due && !c.isMastered);
+    // The due cards come first, and the one that has been waiting longest
+    // comes first of all. The order matters: a card that fell due yesterday
+    // and a card that fell due a minute ago are not the same card, and a
+    // learner who is told "come back tomorrow" has to find that tomorrow
+    // looks different from today.
+    const dueAt = (c) => (c.review?.due_at ? new Date(c.review.due_at).getTime() : 0);
+    const due = withStatus
+      .filter((c) => c.status.due && !c.isMastered)
+      .sort((a, b) => dueAt(a) - dueAt(b));
     const rest = withStatus.filter((c) => !c.status.due && !c.isMastered);
     const masteredCards = withStatus.filter((c) => c.isMastered);
-    const session = [...due, ...rest].slice(0, SESSION);
-    const cards = session.length ? session : masteredCards.slice(0, SESSION);
+    // Only what is DUE. The deck used to fill the session to twenty with cards
+    // that were not due yet, so tomorrow looked exactly like today and the
+    // promise to "come back for the rest" was a promise the deck could not
+    // keep. A spaced-repetition deck shows what is due, and says when the
+    // next thing is.
+    const session = due.slice(0, SESSION);
+    const cards = session;
 
     // The exam list used to be every exam in the registry - eighty-odd chips
     // in one row, most of them with nothing behind them. It is now grouped by
@@ -128,13 +148,31 @@ export function registerFlashcardRoutes(router) {
 
     // The counts are about what is on screen, so they follow the filter.
     const masteredInView = cards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;
+    // When nothing is due, the honest sentence is when the next card is.
+    const nextDue = withStatus
+      .filter((c) => !c.isMastered && c.review?.due_at)
+      .map((c) => new Date(c.review.due_at).getTime())
+      .sort((a, b) => a - b)[0];
+    const nextDueText = nextDue
+      ? (() => {
+        const hours = Math.max(1, Math.round((nextDue - Date.now()) / 3600000));
+        if (hours < 24) return `the next card is due in about ${hours} hour${hours === 1 ? '' : 's'}`;
+        const days = Math.round(hours / 24);
+        return `the next card is due in about ${days} day${days === 1 ? '' : 's'}`;
+      })()
+      : '';
+
     const summary = user && cards.length ? `
       <div class="panel">
         <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${masteredInView}/${cards.length}</span></div>
         ${progressBar(cards.length ? (masteredInView / cards.length) * 100 : 0)}
         <p class="muted small" style="margin-top:.5rem">${dueCount} card${dueCount === 1 ? '' : 's'} due across all exams. Grade each card and it returns when you are about to forget it.</p>
-        <p class="muted small">This session shows ${cards.length} of ${allCards.length} card${allCards.length === 1 ? '' : 's'} - the ones that are due first. Come back tomorrow for the rest.</p>
-      </div>` : '';
+        <p class="muted small">This session is the ${cards.length} card${cards.length === 1 ? '' : 's'} that are due now, of ${allCards.length} in the deck. ${nextDueText ? `${nextDueText.charAt(0).toUpperCase()}${nextDueText.slice(1)}.` : 'Everything here is due.'}</p>
+      </div>` : (user && nextDueText ? `
+      <div class="panel">
+        <p class="muted small">Nothing is due right now. ${nextDueText.charAt(0).toUpperCase()}${nextDueText.slice(1)} - the deck will not show you a card before then, because showing you the same twenty every day is not spaced repetition.</p>
+        <div class="panel-row"><span class="muted">Mastered</span><span class="mono">${masteredInView}/${allCards.length}</span></div>
+      </div>` : '');
 
     const content = `
       ${pageHeader('Recall', 'Spaced-repetition drills. Click a card to flip, then grade your recall.')}
