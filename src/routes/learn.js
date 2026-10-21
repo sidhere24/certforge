@@ -373,7 +373,7 @@ export function registerLearnRoutes(router) {
             <h2>My notes</h2>
             <form method="post" action="/lessons/${lesson.id}/notes" class="stack" id="notesForm">
               <input type="hidden" name="next" value="/lessons/${lesson.id}">
-              <textarea name="notes" id="lessonNotes" rows="8" placeholder="Cmdlets, KQL, SKU constraints, gotchas…" aria-label="Lesson notes">${escapeHtml(progress.notes || '')}</textarea>
+              <textarea name="notes" id="lessonNotes" rows="8" placeholder="Your notes, your gotchas, what you want to remember from this lesson." aria-label="Lesson notes">${escapeHtml(progress.notes || '')}</textarea>
               <button class="btn btn-ghost" type="submit">Save notes</button>
               <span class="muted small" id="notesStatus" role="status" aria-live="polite"></span>
             </form>

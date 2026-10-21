@@ -56,10 +56,19 @@ PREVIOUS_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo none)
 log "the site is on $PREVIOUS_COMMIT"
 
 # 1. Take the backup before touching anything. If the update goes wrong, this
-#    is the database we go back to.
+#    is the database we go back to. The snapshot's name is remembered, because
+#    a rollback that restores the code and not the database is not a rollback:
+#    the database is a bind-mounted volume, so it survives the container
+#    restart, and a publish that wrote a bad bank into it stays there.
+SNAPSHOT=""
 if [ -x "$APP_DIR/deploy/backup.sh" ]; then
   log "taking a database snapshot first"
-  "$APP_DIR/deploy/backup.sh" || log "the snapshot failed - continuing, but there is no point to go back to"
+  if "$APP_DIR/deploy/backup.sh"; then
+    SNAPSHOT="$(find "$APP_DIR/backups" -maxdepth 1 -name 'lms-*.db' -type f 2>/dev/null | sort | tail -n1)"
+    [ -n "$SNAPSHOT" ] && log "the snapshot is $SNAPSHOT"
+  else
+    log "the snapshot failed - continuing, but there is no point to go back to"
+  fi
 fi
 
 # 2. Take the new code. The content files are in the repository, so a new
@@ -96,20 +105,37 @@ for file in "${PUBLISH_FILES[@]:-}"; do
   fi
 done
 
-if [ "$PUBLISH_FAILED" = "1" ]; then
-  log "a publish failed - rolling back to $PREVIOUS_COMMIT"
-  # `git checkout <commit>` leaves the repository on a DETACHED HEAD, and the
-  # next `git pull --ff-only` then fails with "not currently on a branch" -
-  # so one rollback bricked every later deploy. `git reset --hard` moves the
-  # branch back to the commit and keeps the branch.
+rollback() {
+  # Put the previous code back. `git reset --hard` moves the branch rather
+  # than checking a commit out, which would leave the repository on a
+  # detached HEAD and break the next `git pull --ff-only`.
+  log "rolling back to $PREVIOUS_COMMIT"
   git reset --hard "$PREVIOUS_COMMIT" || log "the reset failed - the working tree needs a hand"
   $COMPOSE up -d --build
   sleep 3
+  # And the database back. The code rollback alone leaves whatever the
+  # publish wrote in the live database, and a bad bank that is still there
+  # after a "successful" rollback is the worst outcome of the three.
+  if [ -n "$SNAPSHOT" ] && [ -f "$SNAPSHOT" ]; then
+    log "restoring the database from $SNAPSHOT"
+    if docker compose exec -T lms sh -c "rm -f /app/data/lms.db /app/data/lms.db-wal /app/data/lms.db-shm" \
+       && docker compose cp "$SNAPSHOT" lms:/app/data/lms.db; then
+      log "the database is back to the snapshot"
+    else
+      log "the database could NOT be restored - the live data may be wrong and needs a hand"
+    fi
+  else
+    log "there is no snapshot to restore the database from"
+  fi
   if health_check; then
     log "rolled back; the site is serving the previous version"
   else
     log "the site did not come back after the rollback - it needs a hand"
   fi
+}
+
+if [ "$PUBLISH_FAILED" = "1" ]; then
+  rollback
   exit 1
 fi
 
@@ -118,14 +144,7 @@ fi
 sleep 3
 if ! health_check; then
   log "the health check failed - rolling back to $PREVIOUS_COMMIT"
-  git reset --hard "$PREVIOUS_COMMIT" || log "the reset failed - the working tree needs a hand"
-  $COMPOSE up -d --build
-  sleep 3
-  if health_check; then
-    log "rolled back; the site is serving the previous version"
-  else
-    log "the site did not come back after the rollback - it needs a hand"
-  fi
+  rollback
   exit 1
 fi
 

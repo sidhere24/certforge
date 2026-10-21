@@ -422,14 +422,17 @@ function deleteLesson(lessonId) {
       `DELETE FROM case_studies WHERE question_id IN (${ph})`,
     ]) { try { run(sql, ...qIds); } catch { /* table may not exist */ } }
   }
+  // The lesson's own rows go: its tasks, its labs, its questions.
+  //
+  // The LEARNER's rows do not. A learner who was 80% through a course and
+  // had three quiz attempts on a lesson that a rebuild removed keeps that
+  // history - it is the only record that they did the work, and it is
+  // theirs. The lesson row itself has to go (the questions are gone), but
+  // the progress that pointed at it is not ours to delete.
   for (const sql of [
     'DELETE FROM lesson_tasks WHERE lesson_id = ?',
     'DELETE FROM lesson_labs WHERE lesson_id = ?',
     'DELETE FROM questions WHERE lesson_id = ?',
-    'DELETE FROM lesson_progress WHERE lesson_id = ?',
-    'DELETE FROM quiz_attempts WHERE lesson_id = ?',
-    'DELETE FROM practice_attempts WHERE lesson_id = ?',
-    'DELETE FROM question_flags WHERE lesson_id = ?',
   ]) { try { run(sql, lessonId); } catch { /* table may not exist */ } }
   run('DELETE FROM lessons WHERE id = ?', lessonId);
 }

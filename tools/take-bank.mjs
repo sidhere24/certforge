@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 // Take a finished bank from the scratch folder into the library.
@@ -6,6 +7,13 @@ import { spawnSync } from 'node:child_process';
 // The exam code and the slug come from the contract, so a builder cannot
 // file a bank under the wrong exam by accident. The title, the summary and
 // the description come from the builder's own file.
+//
+// A bank that fails a gate does NOT go into the library. The file is
+// validated in the scratch folder first, and only a file that passes both
+// the validator and the teaching check is copied in. The seam where a broken
+// bank reaches the site is here, and it is now closed: a builder in a hurry,
+// or a script that runs take-bank and then publishes, cannot publish a bank
+// the gates rejected.
 //
 // Usage: node tools/take-bank.mjs <scratch.json> [...]
 const contracts = JSON.parse(fs.readFileSync('C:/CertForge/seed/raw/EXAM_CONTRACTS.json', 'utf8'));
@@ -33,14 +41,25 @@ for (const file of files) {
     }
   }
 
-  fs.writeFileSync(target, `${JSON.stringify(def, null, 2)}\n`);
+  // Validate what the builder handed over, in the scratch folder, before it
+  // becomes part of the publishable library.
   const questions = (def.modules || []).flatMap((m) => m.lessons || []).flatMap((l) => l.questions || []);
   const multi = questions.filter((q) => Array.isArray(q.correctIndices) && q.correctIndices.length > 1).length;
-  const v = spawnSync(process.execPath, ['tools/validate-content.mjs', target, '--strict'], { cwd: 'C:/CertForge', encoding: 'utf8' });
-  const t = spawnSync(process.execPath, ['tools/check-teaching-content.mjs', `--file=${target}`, '--strict'], { cwd: 'C:/CertForge', encoding: 'utf8' });
+
+  const scratch = file.replace(/\\/g, '/');
+  const v = spawnSync(process.execPath, ['tools/validate-content.mjs', scratch, '--strict'], { cwd: 'C:/CertForge', encoding: 'utf8' });
+  const t = spawnSync(process.execPath, ['tools/check-teaching-content.mjs', `--file=${scratch}`, '--strict'], { cwd: 'C:/CertForge', encoding: 'utf8' });
   const vOk = /Result: OK/.test(v.stdout || '');
   const tOk = /failing: 0/.test(t.stdout || '');
-  console.log(`${name.padEnd(22)} ${def.exam.padEnd(12)} ${String(questions.length).padStart(4)}Q ${String(multi).padStart(3)} multi | validator ${vOk ? 'OK' : 'FAILED'} | teaching ${tOk ? 'pass' : 'FAILED'}`);
-  if (!vOk) console.log((v.stdout || '').split('\n').slice(-6).join('\n'));
-  if (!tOk) console.log((t.stdout || '').split('\n').slice(-4).join('\n'));
+
+  if (!vOk || !tOk) {
+    console.log(`${name.padEnd(22)} ${String(def.exam).padEnd(12)} ${String(questions.length).padStart(4)}Q ${String(multi).padStart(3)} multi | REJECTED - not taken in`);
+    if (!vOk) for (const line of (v.stdout || '').split('\n').filter((l) => l.includes('[FAIL]'))) console.log(`      ${line.trim()}`);
+    if (!tOk) for (const line of (t.stdout || '').split('\n').filter((l) => /failing:/.test(l) || /^   /.test(l)).slice(0, 4)) console.log(`      ${line.trim()}`);
+    console.log(`      the file is still in the scratch folder; it is not in seed/courses and cannot be published`);
+    continue;
+  }
+
+  fs.writeFileSync(target, `${JSON.stringify(def, null, 2)}\n`);
+  console.log(`${name.padEnd(22)} ${String(def.exam).padEnd(12)} ${String(questions.length).padStart(4)}Q ${String(multi).padStart(3)} multi | validator OK | teaching pass`);
 }
