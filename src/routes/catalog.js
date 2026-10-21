@@ -105,6 +105,13 @@ function progressState(c, prog) {
 const chip = (id, label, count, active) =>
   `<button class="chip${active ? ' is-active' : ''}" type="button" data-vendor="${id}" aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(label)}<i class="chip-n">${count}</i></button>`;
 
+// The one thing a signed-in learner came back for, pinned above the list.
+function continueCardFor(userId) {
+  const lesson = lastPositionedLesson(userId);
+  if (!lesson) return '';
+  return continueCard(lesson);
+}
+
 // The library header. The counts are read from the same rows the page prints, so
 // the headline number and the list can never disagree.
 function libraryHeader(courses) {
@@ -148,20 +155,35 @@ export function registerCatalogRoutes(router) {
     const courses = listCourses();
 
     // Progress is per signed-in learner, fetched once per course.
-    const rows = courses
-      .map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null))
-      .join('\n');
+    //
+    // The list is capped at one screenful and the rest sits behind a "show
+    // all". A candidate standing on a platform has to find one exam out of
+    // 122 and start; a page that is 24,000 pixels tall is a page they leave.
+    const CAP = 20;
+    const allRows = courses.map((c) => courseRow(c, user ? courseProgress(user.id, c.id) : null));
+    const rows = allRows.slice(0, CAP).join('\n');
+    const rest = allRows.slice(CAP).join('\n');
+    const pinned = user ? continueCardFor(user.id) : '';
 
     const content = `
       ${libraryHeader(courses)}
       ${!user && countUsers() > 0 ? flashBlock('', 'Sign in to enroll and track your progress.') : ''}
-      <div class="catalog-search">
-        <input type="search" id="catalogSearch" placeholder="Search by exam code, name, or topic…" aria-label="Search courses" autocomplete="off">
-      </div>
-      ${catalogToolbar(courses)}
-      <div id="catalogView" data-view="list">
-        <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Progress</span></div>
-        <div class="catalog-list" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
+      <div class="list-shell catalog-shell">
+        <div class="list-sticky-header">
+          <div class="catalog-search">
+            <input type="search" id="catalogSearch" placeholder="Search by exam code, name, or topic…" aria-label="Search courses" autocomplete="off">
+          </div>
+          ${catalogToolbar(courses)}
+        </div>
+        ${pinned ? `<div class="list-pinned">${pinned}</div>` : ''}
+        <div id="catalogView" data-view="list">
+          <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Progress</span></div>
+          <div class="catalog-list list-cap" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
+          ${rest ? `<details class="list-more" id="catalogMore">
+            <summary>Show all ${allRows.length} courses <span class="list-count">${allRows.length - CAP} more</span></summary>
+            <div class="catalog-list list-remainder" id="catalogRemainder">${rest}</div>
+          </details>` : ''}
+        </div>
       </div>
       <p class="muted small" id="catalogEmpty" hidden></p>
       <p class="muted small" style="margin-top:1rem">Starter templates for exams without a written question bank are listed too, but they are kept out of search results until their questions are real.</p>
