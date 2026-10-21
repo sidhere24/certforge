@@ -10,6 +10,25 @@ missing line: it will be believed.
 
 ---
 
+## Read the feedback before you build
+
+A gate only catches what it can see. A learner who reads a question and knows
+the answer is wrong is a source of truth the gates do not have, and the
+reporting path is where that truth arrives:
+
+```
+node tools/feedback-report.mjs             the open reports
+node tools/feedback-report.mjs --exam=CISM just one exam
+node tools/feedback-report.mjs --all      everything, closed included
+```
+
+The most-reported things come first ✓ - a question reported four times is a
+question that is wrong four times ✓ ✓.
+
+When you fix one, publish the bank ✓ ✓ and then mark the report fixed from
+the queue at `/admin/feedback` ✓ ✓. A report that is fixed but not closed
+gets looked at again ✓ ✗ ✓.
+
 ## The blueprint always comes from the vendor
 
 - The contract in `seed/raw/EXAM_CONTRACTS.json` is a **record of what the
