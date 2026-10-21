@@ -494,7 +494,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           ${verdict.level === 'ready'
     ? `<li>Your score is at or above the pass mark, and ${verdict.weak.length ? `${verdict.weak.length} ${verdict.weak.length === 1 ? 'domain is' : 'domains are'} still below it` : 'every domain is at or above it'}. Book the exam while the preparation is warm.</li>`
     : `<li>${escapeHtml(verdict.action)}${verdict.weak[0] ? `: <strong>${escapeHtml(verdict.weak[0].label)}</strong> is your weakest domain at ${verdict.weak[0].pct}%.` : '.'}</li>`}
-          ${verdict.weak.slice(0, 3).map((d) => `<li>${escapeHtml(d.label)}: ${d.correct} of ${d.total} right.</li>`).join('\n          ')}
+          ${verdict.weak.slice(0, 3).map((d) => `<li>${escapeHtml(d.label)}: ${d.correct} of ${d.total} right${d.questionsToPass ? ` — <strong>${d.questionsToPass} more right</strong> and this domain is over the mark` : ' — over the mark'}.</li>`).join('\n          ')}
         </ul>
         <div class="quiz-actions">
           ${verdict.level === 'ready' && course && examIsBookable(exam.id)

@@ -19,6 +19,7 @@ import {
 import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion } from '../views.js';
 import { pageMeta, siteJsonLd } from './seo.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
+import { studyPlan } from '../examPlan.js';
 
 const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
 
@@ -64,7 +65,7 @@ function verdictPanel(userId) {
       <span class="verdict-head">${escapeHtml(verdict.headline)}</span>
       <span class="muted small">${Math.round(r.pct)}% against ${mark.pct}%</span>
       ${r.bestPct > r.pct + 0.5 ? `<span class="muted small">your best was ${Math.round(r.bestPct)}%</span>` : ''}
-      ${verdict.weak.length ? `<span class="muted small">weakest: ${escapeHtml(verdict.weak[0].label)}</span>` : ''}
+      ${verdict.weak.length ? `<span class="muted small">weakest: ${escapeHtml(verdict.weak[0].label)}${verdict.weak[0].questionsToPass ? ` — ${verdict.weak[0].questionsToPass} more right and it is over the mark` : ''}</span>` : ''}
     </li>`;
   }).join('\n');
 
@@ -390,6 +391,16 @@ function renderToday(req, res, user) {
 
   const habits = habitMatrix(user.id, 7);
 
+  // The dated plan: what has to be done, and by when. It is built from the
+  // exam date the learner has already set, the domains that are below the
+  // mark, and the lessons those domains still owe them.
+  const examPlanPanel = studyPlan({
+    userId: user.id,
+    course,
+    domains,
+    prefs,
+  }).panel;
+
   const firstStep = steps.length ? steps[0] : null;
   // Goal gradient: nearest unmastered domain with incomplete lessons.
   let milestone = '';
@@ -469,6 +480,7 @@ function renderToday(req, res, user) {
   const content = `
     ${pageHeader(`Welcome back, ${user.name || user.email}`, 'Your cockpit for today.')}
     ${url.searchParams.get('err') ? `<div class="flash flash-err">${escapeHtml(url.searchParams.get('err'))}</div>` : ''}
+    ${examPlanPanel}
     ${microbreak}
     ${freezePanel}
     ${widgetToggles}

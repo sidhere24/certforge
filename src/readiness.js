@@ -162,11 +162,18 @@ export function domainBreakdown({ examId, answers, topics }) {
 
   const rows = [...byLabel.values()].filter((d) => d.total > 0);
   if (unplaced.total) rows.push(unplaced);
-  return rows.map((d) => ({
-    ...d,
-    pct: d.total ? Math.round((d.correct / d.total) * 100) : 0,
-    gap: null,
-  }));
+  return rows.map((d) => {
+    const pct = d.total ? Math.round((d.correct / d.total) * 100) : 0;
+    return {
+      ...d,
+      pct,
+      gap: null,
+      // The number that is actually actionable: how many more questions in
+      // this domain have to be right to reach the pass mark. "67%" is a
+      // percentage; "2 more right in Domain 2" is a piece of work.
+      questionsToPass: null,
+    };
+  });
 }
 
 // The verdict.
@@ -180,6 +187,15 @@ export function readinessVerdict({ pct, passPct, domains }) {
   const gap = Math.round((rounded - passPct) * 10) / 10;
   const list = [...(domains || [])].sort((a, b) => a.pct - b.pct);
   const weak = list.filter((d) => d.pct < passPct);
+  // The actionable number. A domain score is a percentage of a handful of
+  // questions - five to nine items in a forty question mock - so "67%" reads
+  // as a measurement when it is really a coin toss. "Two more right and this
+  // domain is over the mark" is the thing a learner can act on, and it is
+  // true of the same five to nine questions.
+  const withPlan = list.map((d) => {
+    const needed = d.total ? Math.ceil((passPct / 100) * d.total) : 0;
+    return { ...d, questionsToPass: Math.max(0, needed - d.correct) };
+  });
 
   if (rounded >= passPct) {
     return {
@@ -188,6 +204,7 @@ export function readinessVerdict({ pct, passPct, domains }) {
       gap,
       passPct,
       weak,
+      plan: withPlan,
       detail: `You scored ${rounded}% against a pass mark of ${passPct}%.`,
       action: 'Book the exam',
     };
@@ -199,6 +216,7 @@ export function readinessVerdict({ pct, passPct, domains }) {
       gap,
       passPct,
       weak,
+      plan: withPlan,
       detail: `You scored ${rounded}% against a pass mark of ${passPct}% - ${Math.abs(gap)} points short, which is about one question in forty.`,
       action: weak.length ? `Fix ${weak[0].label}` : 'Practise again',
     };
@@ -209,6 +227,7 @@ export function readinessVerdict({ pct, passPct, domains }) {
     gap,
     passPct,
     weak,
+    plan: withPlan,
     detail: `You scored ${rounded}% against a pass mark of ${passPct}% - ${Math.abs(gap)} points short.`,
     action: weak.length ? `Start with ${weak[0].label}` : 'Practise again',
   };
