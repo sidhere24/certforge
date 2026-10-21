@@ -145,22 +145,31 @@ export function lessonTasks(lessonId) {
 //
 // exam_domains.sections holds SECTION KEYS ("d1s1"), not question ids, so the
 // domain a question belongs to is found through the lesson that teaches it.
-let domainKeyCache = null;
-function domainLabelByKey() {
-  if (domainKeyCache) return domainKeyCache;
-  domainKeyCache = new Map();
-  for (const d of all('SELECT label, sections FROM exam_domains')) {
-    let keys = [];
-    try { keys = JSON.parse(d.sections || '[]'); } catch { keys = []; }
-    for (const k of keys) if (!domainKeyCache.has(String(k))) domainKeyCache.set(String(k), d.label);
+//
+// The keys are the same in every bank - "d1s1" is domain one, section one,
+// whatever the exam - so this map is built PER EXAM. A map built from every
+// exam labels a question with whichever exam's domain was read first, and a
+// CISSP question ends up carrying an Azure domain's name.
+const domainKeyCaches = new Map();
+function domainLabelByKey(examId) {
+  const key = examId || '';
+  if (domainKeyCaches.has(key)) return domainKeyCaches.get(key);
+  const map = new Map();
+  if (examId) {
+    for (const d of all('SELECT label, sections FROM exam_domains WHERE exam_id = ?', examId)) {
+      let keys = [];
+      try { keys = JSON.parse(d.sections || '[]'); } catch { keys = []; }
+      for (const k of keys) if (!map.has(String(k))) map.set(String(k), d.label);
+    }
   }
-  return domainKeyCache;
+  domainKeyCaches.set(key, map);
+  return map;
 }
 
 export function questionTopic(questionId) {
   const row = get(
     `SELECT q.lesson_id, l.title AS lesson_title, l.source_key,
-            c.title AS course_title, c.slug AS course_slug
+            c.title AS course_title, c.slug AS course_slug, c.exam_id
        FROM questions q
        JOIN lessons l ON l.id = q.lesson_id
        JOIN modules m ON m.id = l.module_id
@@ -169,7 +178,7 @@ export function questionTopic(questionId) {
     questionId,
   );
   if (!row) return null;
-  const domainLabel = row.source_key ? domainLabelByKey().get(String(row.source_key)) : null;
+  const domainLabel = row.source_key ? domainLabelByKey(row.exam_id).get(String(row.source_key)) : null;
   return {
     lessonId: row.lesson_id,
     lessonTitle: row.lesson_title,
