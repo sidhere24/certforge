@@ -224,7 +224,12 @@ export function publicBookingSection(course, spread, signedIn = false, userId = 
     );
     if (best && best.total) {
       const pct = Math.round((best.score / best.total) * 100);
-      const mark = passMark({ vendor: course.exam_vendor, passing_score: course.passing_score });
+      const mark = passMark({
+        vendor: course.exam_vendor,
+        passing_score: course.passing_score,
+        passing_scale: course.exam_passing_scale,
+        item_count: course.exam_item_count,
+      });
       const top = topScore && topScore.total && topScore.id !== best.id
         ? ` Your best was ${Math.round((topScore.score / topScore.total) * 100)}%.`
         : '';

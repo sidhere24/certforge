@@ -44,7 +44,7 @@ export function registerPeopleRoutes(router) {
     // ---- the readiness signal ----------------------------------------------
     // Per exam: how many mocks, how many learners, and how many of those
     // mocks reached that exam's own published pass mark.
-    const examRows = all('SELECT id, short_code, name, vendor, passing_score, passing_scale FROM exams');
+    const examRows = all('SELECT id, short_code, name, vendor, passing_score, passing_scale, item_count FROM exams');
     const exams = new Map(examRows.map((e) => [e.id, e]));
     const mockRows = all(`
       SELECT exam_id,
@@ -56,7 +56,7 @@ export function registerPeopleRoutes(router) {
     let ready = 0; let close = 0; let notYet = 0; let judged = 0;
     const readiness = mockRows.map((r) => {
       const exam = exams.get(r.exam_id) || {};
-      const mark = passMark({ vendor: exam.vendor, passing_score: exam.passing_score, passing_scale: exam.passing_scale });
+      const mark = passMark({ vendor: exam.vendor, passing_score: exam.passing_score, passing_scale: exam.passing_scale, item_count: exam.item_count });
       const passPct = mark.pct;
       const raw = Number(exam.passing_score);
       const scale = Number(exam.passing_scale);

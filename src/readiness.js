@@ -43,6 +43,21 @@ export function passMark(exam) {
   const vendor = String(exam?.vendor || '').trim();
   const raw = Number(exam?.passing_score);
   const scale = Number(exam?.passing_scale);
+  const items = Number(exam?.item_count);
+
+  // A mark that is out of the questions themselves is a percentage of the
+  // paper: PRINCE2 Foundation is 36 marks out of 60 questions, and 36 of 60
+  // questions right is 60%. That is not a scaled score, and treating it as one
+  // would measure the candidate against a 70% reference when the vendor's bar
+  // is 60%.
+  if (Number.isFinite(scale) && scale > 0 && scale === items && Number.isFinite(raw)) {
+    return {
+      pct: Math.round((raw / scale) * 1000) / 10,
+      published: true,
+      note: `The vendor scores the exam out of ${scale} marks and the pass mark is ${raw} - ${Math.round((raw / scale) * 100)}% of the paper.`,
+      source: raw,
+    };
+  }
 
   // The exam's own recorded scale wins: it came from the vendor's published
   // number, and it settles the cases where a vendor's rule of thumb (a

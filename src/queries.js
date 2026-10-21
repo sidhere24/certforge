@@ -27,6 +27,7 @@ export function listCourses({ publishedOnly = true } = {}) {
   }
   const rows = all(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
+            e.passing_scale AS exam_passing_scale, e.item_count AS exam_item_count,
             e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
             e.vendor AS exam_vendor,
             (SELECT COUNT(*) FROM modules m WHERE m.course_id = c.id) AS module_count,
@@ -60,7 +61,9 @@ export function listCourses({ publishedOnly = true } = {}) {
 
 export function getCourseBySlug(slug) {
   return get(
-    `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score, e.description AS exam_description,
+    `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
+            e.passing_scale AS exam_passing_scale, e.item_count AS exam_item_count,
+            e.description AS exam_description,
             e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
             e.vendor AS exam_vendor
        FROM courses c LEFT JOIN exams e ON e.id = c.exam_id WHERE c.slug = ?`,
