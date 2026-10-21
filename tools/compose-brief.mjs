@@ -111,9 +111,20 @@ ${(contract.domains || []).map((d) => `  ${d.weight ? `${d.weight.padEnd(8)}` : 
 }
 
 // The probes for this family: what builders had to work out.
+//
+// The family is the vendor, because that is how the people who hit a problem
+// file it: "the Linux Foundation's exam guide is a PDF" is a note about the
+// Linux Foundation, not about one exam. Where a file is named after the
+// vendor it is used; the code prefix is the fallback.
 if (fs.existsSync(PROBE_DIR)) {
-  const family = wanted.split('-')[0].toLowerCase();
-  const files = fs.readdirSync(PROBE_DIR).filter((f) => f.toLowerCase().includes(family) || f === 'general.md');
+  const vendor = String(contract?.vendor || '').toLowerCase();
+  const prefix = wanted.split('-')[0].toLowerCase();
+  const files = fs.readdirSync(PROBE_DIR).filter((f) => {
+    const name = f.toLowerCase();
+    if (name === 'general.md') return true;
+    if (vendor && name.includes(vendor.replace(/\s+/g, '').replace(/[^a-z0-9]/g, ''))) return true;
+    return name.includes(prefix);
+  });
   if (files.length) {
     console.log('WHAT THE LAST BUILDERS HAD TO WORK OUT FOR THIS FAMILY');
     for (const f of files) {
