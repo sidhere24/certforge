@@ -36,6 +36,10 @@ it is what this build is actually good at.
 | 11 | **The deploy is safe.** The rollback used `git checkout <commit>`, which leaves a detached HEAD and bricks every later pull; it is now `git reset --hard`. A failed publish now rolls back instead of stopping. | One bad deploy should not end the pipeline |
 | 12 | **The landing page is 55ms instead of 2.2s.** `listCourses()` was called 33 times for one page; it is called once and cached for five seconds. | The site could serve eight requests a second |
 | 13 | **Practice no longer prints a readiness verdict.** An untimed practice set said "Ready-ish" against a flat 70%, which contradicted the rule the money depends on. | The claim |
+| 14 | **The verdict answers about now.** It reported the learner's *best* mock ever — the winner's curse applied to the product's central question. It now reports the **latest** mock, with the best score beside it. | "Am I ready" is a question about now |
+| 15 | **Every weight on every exam page comes from the blueprint of record.** About thirty exams were showing a weight that came from nowhere — a flat "20%", a flat "5%" — because the bank carried none and the publisher invented one. | A number a candidate plans their revision around |
+| 16 | **The Google Security Operations Engineer contract was a different exam.** It carried five domains with no weights; the vendor's guide publishes six, weighted. | The vendor's blueprint wins |
+| 17 | **317 missing possessives** ("the organisation own directory") and six multiple-response items with "Correct:" against the wrong option, found by the builders and fixed in place. | What a learner reads |
 
 # The list, in order
 
