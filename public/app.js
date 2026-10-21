@@ -877,15 +877,33 @@ function setupQuizTimer() {
 function setupOnboarding() {
   const search = document.getElementById('onboardingSearch');
   if (!search) return;
-  const items = document.querySelectorAll('.onboarding-exam-item');
+  // The list is split across a cap and a disclosure, so both halves are
+  // searched - otherwise a learner typing the name of an exam in the hidden
+  // half is told it does not exist.
+  const remainder = document.getElementById('onboardingRemainder');
+  const more = document.getElementById('onboardingMore');
+  const items = Array.from(document.querySelectorAll('.onboarding-exam-item'))
+    .concat(remainder ? Array.from(remainder.querySelectorAll('.onboarding-exam-item')) : []);
   if (!items.length) return;
 
   search.addEventListener('input', () => {
     const query = search.value.toLowerCase();
+    let shown = 0;
     items.forEach((item) => {
       const text = item.textContent.toLowerCase();
       item.style.display = text.includes(query) ? '' : 'none';
+      if (item.style.display !== 'none') shown += 1;
     });
+    if (more) {
+      const inRemainder = remainder
+        ? Array.from(remainder.querySelectorAll('.onboarding-exam-item'))
+          .some((i) => i.style.display !== 'none')
+        : false;
+      more.hidden = shown === 0;
+      if (inRemainder) more.open = true;
+      const count = more.querySelector('.list-count');
+      if (count) count.textContent = `${shown} shown`;
+    }
   });
 }
 
@@ -893,9 +911,14 @@ function setupOnboarding() {
 function setupCatalog() {
   const search = document.getElementById('catalogSearch');
   // /catalog has one grid; /vendors has several lists inside one view wrapper.
+  // The catalogue splits its rows across a cap and a disclosure, so the rows
+  // are collected from both.
   const grid = document.getElementById('catalogGrid') || document.getElementById('catalogView');
   if (!search || !grid) return;
-  const rows = Array.from(grid.querySelectorAll('.crow'));
+  const more = document.getElementById('catalogMore');
+  const remainder = document.getElementById('catalogRemainder');
+  const rows = Array.from(grid.querySelectorAll('.crow'))
+    .concat(remainder ? Array.from(remainder.querySelectorAll('.crow')) : []);
   if (!rows.length) return;
 
   const chips = Array.from(document.querySelectorAll('.catalog-tools .chip[data-vendor]'));
@@ -924,6 +947,17 @@ function setupCatalog() {
       const matchesQuery = !q || rowSearch(row).includes(q);
       row.hidden = !(matchesVendor && matchesQuery);
       if (!row.hidden) shown += 1;
+    }
+    // A search that matches rows in the hidden half has to open the
+    // disclosure, or the learner is told there is nothing when there is.
+    if (more) {
+      const inRemainder = remainder
+        ? Array.from(remainder.querySelectorAll('.crow')).some((r) => !r.hidden)
+        : false;
+      more.hidden = shown === 0;
+      more.open = inRemainder || more.open;
+      const count = more.querySelector('.list-count');
+      if (count) count.textContent = `${shown} shown`;
     }
     // Never leave the learner staring at an empty list with no explanation.
     const empty = document.getElementById('catalogEmpty');

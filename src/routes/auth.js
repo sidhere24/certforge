@@ -512,14 +512,21 @@ export function registerAuthRoutes(router) {
     if (!user) return;
     const { onboardingExamList } = queries;
     const exams = onboardingExamList();
-    const examItems = exams.map((e) => `
+    // The list is capped at one screenful and the rest sits behind a
+    // disclosure. 126 radio buttons in one column, with the Continue button
+    // 12,000 pixels below them, is how a new learner loses interest in the
+    // first minute.
+    const CAP = 12;
+    const examItem = (e) => `
       <label class="onboarding-exam-item">
         <input type="radio" name="exam_id" value="${escapeHtml(e.id)}" required>
         <div>
           <div style="font-weight:600">${escapeHtml(e.name)}</div>
           <div class="muted small">${escapeHtml(e.short_code || '')}${e.level ? ` · ${escapeHtml(e.level)}` : ''}</div>
         </div>
-      </label>`).join('\n');
+      </label>`;
+    const examItems = exams.slice(0, CAP).map(examItem).join('\n');
+    const examRest = exams.slice(CAP).map(examItem).join('\n');
 
     const content = `
       <div class="onboarding-wizard">
@@ -529,13 +536,19 @@ export function registerAuthRoutes(router) {
         ${onboardingSteps(1)}
         <div class="step-card">
           <h2>Step 1: Choose your certification track</h2>
-          <p class="muted">Select the exam you're preparing for.</p>
+          <p class="muted">Select the exam you're preparing for. Search for it if it is not in the first few.</p>
           <div class="onboarding-search">
             <input type="search" id="onboardingSearch" placeholder="Search exams…" aria-label="Search exams">
           </div>
           <form method="post" action="/onboarding/exam" id="onboardingExamForm">
-            <div id="onboardingExamList">${examItems}</div>
-            <button class="btn btn-primary" type="submit">Continue</button>
+            <div id="onboardingExamList" class="list-cap">${examItems}</div>
+            ${examRest ? `<details class="list-more" id="onboardingMore">
+              <summary>Show all ${exams.length} exams <span class="list-count">${exams.length - CAP} more</span></summary>
+              <div class="list-remainder" id="onboardingRemainder">${examRest}</div>
+            </details>` : ''}
+            <div class="list-sticky-action">
+              <button class="btn btn-primary" type="submit">Continue</button>
+            </div>
           </form>
         </div>
       </div>

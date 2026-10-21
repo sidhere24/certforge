@@ -1,10 +1,10 @@
 // Catalog: browse courses, view a course, enroll.
 
 import { countUsers, currentUser } from '../auth.js';
-import { feedbackForm } from '../components.js';
+import { continueCard, feedbackForm } from '../components.js';
 import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll,
-  examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, listCourses, sampleQuestions,
+  examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, lastPositionedLesson, listCourses, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
