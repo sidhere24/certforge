@@ -1,6 +1,14 @@
 MODEL: qwen/qwen3.8-omni-flash
 FILES: src/pricing.js;src/routes/pricing.js;src/routes/referral.js;src/queries.js;src/routes/people.js;src/db.js;docs/audits/GROWTH.md
 
+
+---
+
+**You have no tools.** You cannot run code, open files or browse. Everything
+you are allowed to see is the material inlined below, and the reports
+referenced by name. Write the report from that material. Do not emit tool
+calls, do not describe steps you would take, and do not apologise for the
+limits - produce the deliverable with what you have.
 # Your job
 
 You are the **growth and unit-economics lead** on a panel. The referral engine

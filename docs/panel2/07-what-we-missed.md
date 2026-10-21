@@ -1,6 +1,14 @@
 MODEL: qwen/qwen3.8-max-prime
-FILES: docs/PANEL_PLAN.md;docs/audits/PRODUCT.md;docs/audits/UX.md;docs/audits/GROWTH.md;docs/audits/ARCHITECTURE.md;docs/audits/SECURITY.md;docs/audits/LEARNING.md;docs/COVERAGE_AUDIT.md
+FILES: docs/PANEL_PLAN.md;docs/COVERAGE_AUDIT.md;tools/publish-exam.mjs;tools/take-bank.mjs;tools/compose-brief.mjs;tools/build-status.mjs;deploy/update.sh;src/db.js;src/routes/learn.js;src/routes/more.js;src/routes/study.js
 
+
+---
+
+**You have no tools.** You cannot run code, open files or browse. Everything
+you are allowed to see is the material inlined below, and the reports
+referenced by name. Write the report from that material. Do not emit tool
+calls, do not describe steps you would take, and do not apologise for the
+limits - produce the deliverable with what you have.
 # Your job
 
 You are the **"what did we miss" reviewer** on a panel. Six audits have been

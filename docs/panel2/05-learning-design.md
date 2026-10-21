@@ -1,6 +1,14 @@
 MODEL: inclusionai/ling-3.1-flash
 FILES: docs/CONTENT_TEACHING_SPEC.md;src/routes/flashcards.js;src/queries.js;src/routes/learn.js;src/routes/quiz.js;src/components.js;docs/audits/LEARNING.md
 
+
+---
+
+**You have no tools.** You cannot run code, open files or browse. Everything
+you are allowed to see is the material inlined below, and the reports
+referenced by name. Write the report from that material. Do not emit tool
+calls, do not describe steps you would take, and do not apologise for the
+limits - produce the deliverable with what you have.
 # Your job
 
 You are the **learning scientist** on a panel. The first learning audit found
