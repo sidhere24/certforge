@@ -147,6 +147,18 @@ export function countAdmins() {
   return get('SELECT COUNT(*) AS n FROM users WHERE role = \'admin\'').n;
 }
 
+// Whether the first account on an empty database becomes an administrator.
+//
+// Off unless the operator asks for it. On a public deployment an empty
+// database is a fresh install waiting to be claimed, and whoever claims it -
+// by registering, or by signing in with Google - should not walk away with
+// the console. The administrator is created from LMS_ADMIN_EMAIL and
+// LMS_ADMIN_PASSWORD; this is the shortcut for a laptop, and it is opt-in.
+export function firstUserMayBeAdmin() {
+  return ['1', 'true', 'yes']
+    .includes(String(process.env.LMS_FIRST_USER_IS_ADMIN || '').toLowerCase());
+}
+
 export function countPendingUsers() {
   return get('SELECT COUNT(*) AS n FROM users WHERE status = \'pending\'').n;
 }
@@ -347,7 +359,7 @@ export function upsertGoogleUser(payload, newUserStatus = 'pending') {
     );
     return get('SELECT * FROM users WHERE id = ?', user.id);
   }
-  const firstRun = countAdmins() === 0;
+  const firstRun = countAdmins() === 0 && firstUserMayBeAdmin();
   const status = firstRun ? 'active' : newUserStatus;
   const info = run(
     `INSERT INTO users(email, name, google_sub, avatar_url, role, status, approved_at)

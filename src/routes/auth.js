@@ -9,14 +9,15 @@
 
 import {
   clearLoginFailures, consumeToken, countUsers, createSession, currentUser, destroySession,
-  dummyVerify, findUserByEmail, findUserById, googleClientId, googleEnabled, isLocked, isValidEmail,
+  dummyVerify, findUserByEmail, findUserById, firstUserMayBeAdmin, googleClientId, googleEnabled,
+  isLocked, isValidEmail,
   issueToken, lockoutMinutesRemaining, markEmailVerified, peekToken, pendingVerification,
   recordLoginFailure, registerUser, requireUser, setPassword, upsertGoogleUser,
   verifyGoogleCredential, verifyPassword,
 } from '../auth.js';
 import { all, get, logAudit } from '../db.js';
 import { clientIp, LIMITS, rateLimit, resetLimit } from '../ratelimit.js';
-import { absoluteUrl, mailIsDevOutbox, sendMail } from '../mail.js';
+import { absoluteUrl, devMailLinksMayBeShown, mailIsDevOutbox, sendMail } from '../mail.js';
 import { getRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { onboardingProgress, onboardingSteps } from '../components.js';
@@ -29,6 +30,10 @@ const MAX_NAME = 120;
 // Set LMS_REQUIRE_EMAIL_VERIFICATION=1 on a public deployment to enforce it.
 const requireVerification = ['1', 'true', 'yes']
   .includes(String(process.env.LMS_REQUIRE_EMAIL_VERIFICATION || '').toLowerCase());
+
+// Whether the first account on an empty database becomes an administrator is
+// decided by firstUserMayBeAdmin() in ../auth.js, so the password route and
+// the Google sign-in route cannot disagree about it.
 
 function authForm({ mode, next, ok, err, notice }) {
   const isRegister = mode === 'register';
@@ -44,7 +49,11 @@ function authForm({ mode, next, ok, err, notice }) {
     : '';
 
   const firstRunNotice = firstRun && isRegister
-    ? `<div class="notice">You are creating the first account — it will be an <strong>administrator</strong>.</div>`
+    ? (firstUserMayBeAdmin()
+      ? `<div class="notice">You are creating the first account — it will be an <strong>administrator</strong>.</div>`
+      : `<div class="notice">You are creating the first account. An administrator still has to be set up
+           (set <code>LMS_ADMIN_EMAIL</code> and <code>LMS_ADMIN_PASSWORD</code> on the server, or ask the
+           operator to promote you).</div>`)
     : '';
   const approvalNotice = !firstRun && isRegister && registrationMode === 'approval'
     ? `<div class="notice">New accounts are reviewed before they can sign in.</div>`
@@ -160,8 +169,13 @@ async function deliverVerification(user) {
 
 // Shown instead of a real email when no mail provider is configured, so account
 // recovery still works on a laptop with nothing set up.
+//
+// It is only shown when the operator has asked for it with
+// LMS_DEV_MAIL_LINKS=1. A reset link is a takeover of the account it points
+// at, and on a public deployment with no mail provider - the shipped default
+// - the link must never be in the HTTP response.
 function devLinkNotice(url) {
-  if (!mailIsDevOutbox || !url) return '';
+  if (!devMailLinksMayBeShown || !url) return '';
   return `<div class="notice">
       <strong>Email is not configured yet</strong>, so the link is shown here instead of being sent.
       It was also written to <code>data/outbox/</code>. Set <code>LMS_MAIL_API_URL</code> or
@@ -237,7 +251,10 @@ export function registerAuthRoutes(router) {
       // Only active accounts get a link; pending/suspended are ignored silently.
       if (user && user.status === 'active') {
         const result = await deliverResetLink(user);
-        devUrl = mailIsDevOutbox ? result.url : null;
+        // The link is only ever handed back to the browser on a machine whose
+        // operator asked for it. Everywhere else it goes to the outbox file
+        // and nowhere else.
+        devUrl = devMailLinksMayBeShown ? result.url : null;
         logAudit({ actorId: user.id, actorEmail: user.email, action: 'password.reset_requested', target: email, ip });
       }
     }
@@ -327,7 +344,7 @@ export function registerAuthRoutes(router) {
 
     const result = await deliverVerification(findUserById(user.id));
     logAudit({ actorId: user.id, actorEmail: user.email, action: 'email.verification_sent', ip: clientIp(req) });
-    if (mailIsDevOutbox) {
+    if (devMailLinksMayBeShown) {
       return sendHtml(res, layout({ title: 'Confirmation link', user, active: 'settings', content: `
         ${pageHeader('Confirmation link', 'Email is not configured, so the link is shown here.')}
         ${devLinkNotice(result.url)}
@@ -379,16 +396,23 @@ export function registerAuthRoutes(router) {
     const next = safeNext(body.next);
     const fail = (msg, status = 400) => sendHtml(res, authForm({ mode: 'register', next, err: msg }), status);
 
-    const firstRun = countUsers() === 0;
+    const empty = countUsers() === 0;
+    // The first account on an empty database is NOT an administrator unless
+    // the operator has said so. On a public deployment an empty database is
+    // a fresh install waiting to be claimed, and whoever claims it should not
+    // walk away with the whole console. The administrator is created from
+    // LMS_ADMIN_EMAIL and LMS_ADMIN_PASSWORD; the first-run shortcut is opt-in.
+    const firstRun = empty && firstUserMayBeAdmin();
     const registrationMode = getRegistrationMode();
-    if (!firstRun && registrationMode === 'closed') {
+    if (!empty && registrationMode === 'closed') {
       return fail('Registration is closed. Ask an administrator to create your account.', 403);
     }
     if (!isValidEmail(email)) return fail('Please enter a valid email address.');
     if (password.length < 8) return fail('Password must be at least 8 characters.');
     if (password.length > 200) return fail('Password must be 200 characters or fewer.');
 
-    const status = firstRun ? 'active' : (registrationMode === 'open' ? 'active' : 'pending');
+    const status = empty ? (registrationMode === 'approval' ? 'pending' : 'active')
+      : (registrationMode === 'open' ? 'active' : 'pending');
     try {
       const userId = registerUser({ email, name, password, role: firstRun ? 'admin' : 'learner', status });
       logAudit({
