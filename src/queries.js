@@ -43,7 +43,7 @@ export function listCourses({ publishedOnly = true } = {}) {
   // course id 12" is not. Within a vendor, the biggest bank comes first, and
   // the legacy cross-track sampler goes last because it is a sampler.
   const order = VENDOR_ORDER;
-  return rows.sort((a, b) => {
+  rows.sort((a, b) => {
     const va = order.indexOf(a.exam_vendor || 'Other');
     const vb = order.indexOf(b.exam_vendor || 'Other');
     const ra = va < 0 ? 999 : va;
@@ -55,6 +55,9 @@ export function listCourses({ publishedOnly = true } = {}) {
     if ((b.question_count || 0) !== (a.question_count || 0)) return (b.question_count || 0) - (a.question_count || 0);
     return String(a.title).localeCompare(String(b.title));
   });
+  // The cache is written HERE, after the sort. A `return` before this line
+  // would leave the cache empty and every request would pay for the query
+  // again - which is the bug the panel found.
   courseCache = { key, at: now, rows };
   return rows.map((r) => ({ ...r }));
 }
@@ -199,7 +202,7 @@ export function questionTopics(questionIds) {
   const ph = ids.map(() => '?').join(',');
   const rows = all(
     `SELECT q.id AS question_id, q.lesson_id, l.title AS lesson_title, l.source_key,
-            c.title AS course_title, c.slug AS course_slug
+            c.title AS course_title, c.slug AS course_slug, c.exam_id
        FROM questions q
        JOIN lessons l ON l.id = q.lesson_id
        JOIN modules m ON m.id = l.module_id
@@ -207,9 +210,11 @@ export function questionTopics(questionIds) {
       WHERE q.id IN (${ph})`,
     ...ids,
   );
-  const domains = domainLabelByKey();
   for (const r of rows) {
-    const domainLabel = r.source_key ? domains.get(String(r.source_key)) : null;
+    // The label comes from this question's own exam - the section keys are
+    // shared between exams, so a map from all of them would label a question
+    // with a domain from whichever exam was read first.
+    const domainLabel = r.source_key ? domainLabelByKey(r.exam_id).get(String(r.source_key)) : null;
     map.set(r.question_id, {
       lessonId: r.lesson_id,
       lessonTitle: r.lesson_title,
@@ -726,7 +731,14 @@ export function nextSession(userId, courseId, n = 3) {
     courseId,
   );
   const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
-  const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
+  // Only this exam's domains. The section keys are shared between exams, so
+  // a map built from all of them labels a lesson with a domain from whichever
+  // exam happened to be read first.
+  const examRow = get('SELECT exam_id FROM courses WHERE id = ?', courseId);
+  const examId = examRow?.exam_id || null;
+  const domains = examId
+    ? all('SELECT * FROM exam_domains WHERE exam_id = ? ORDER BY position, id', examId)
+    : [];
   const idsByDomain = new Map();
   const keyToLabel = new Map();
   for (const d of domains) {
@@ -1156,9 +1168,10 @@ export function earnedBadges(userId) {
   // 7-day streak
   if (streak(userId) >= 7) earned.add('streak-7');
 
-  // 100 questions answered
+  // 100 questions answered. The threshold is the badge's name: a badge that
+  // says "100 questions" and is handed out after one is a lie on the page.
   const qCount = get('SELECT COUNT(*) AS n FROM quiz_attempts WHERE user_id = ?', userId)?.n || 0;
-  if (qCount >= 1) earned.add('questions-100');
+  if (qCount >= 100) earned.add('questions-100');
 
   // First perfect score
   const perfect = get('SELECT 1 AS x FROM quiz_attempts WHERE user_id = ? AND score = total LIMIT 1', userId);
@@ -1171,9 +1184,10 @@ export function earnedBadges(userId) {
   // 50-day streak
   if (streak(userId) >= 50) earned.add('streak-50');
 
-  // 500 questions (approximate from quiz_attempts count + practice_attempts count)
+  // 500 questions. The badge is named for the number, so the number is what
+  // it waits for.
   const practiceCount = get('SELECT COUNT(*) AS n FROM practice_attempts WHERE user_id = ?', userId)?.n || 0;
-  if (qCount + practiceCount >= 5) earned.add('questions-500');
+  if (qCount + practiceCount >= 500) earned.add('questions-500');
 
   // 1000 minutes logged
   const totalMinutes = get('SELECT COALESCE(SUM(minutes), 0) AS n FROM activity WHERE user_id = ?', userId)?.n || 0;

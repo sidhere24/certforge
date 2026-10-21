@@ -383,9 +383,30 @@ export function settleOrder(orderId) {
     `ref:${code}`,
   ).n;
   if (paidReferrals === REFERRAL_TIER_SPRINT) {
-    grantEntitlement({
-      userId: codeRow.user_id, scope: 'exam', examId: null, orderId: order.id, source: 'referral', externalId: code, days: 365,
-    });
+    // A free Sprint Pack is for one exam, so the entitlement has to name it.
+    // An entitlement with no exam matches nothing (hasEntitlement compares
+    // the exam id), so the tier would have been written and never honoured.
+    const examForReward = get(
+      `SELECT exam_id FROM practice_attempts WHERE user_id = ? AND exam_id IS NOT NULL ORDER BY id DESC LIMIT 1`,
+      codeRow.user_id,
+    )?.exam_id
+      || get(
+        `SELECT c.exam_id FROM enrollments e JOIN courses c ON c.id = e.course_id
+          WHERE e.user_id = ? AND c.exam_id IS NOT NULL ORDER BY e.id LIMIT 1`,
+        codeRow.user_id,
+      )?.exam_id
+      || null;
+    if (examForReward) {
+      grantEntitlement({
+        userId: codeRow.user_id, scope: 'exam', examId: examForReward, orderId: order.id, source: 'referral', externalId: code, days: 365,
+      });
+    } else {
+      // Nobody to give it to yet: a year of everything instead, so the
+      // reward is never silently swallowed.
+      grantEntitlement({
+        userId: codeRow.user_id, scope: 'all', orderId: order.id, source: 'referral', externalId: code, days: 365,
+      });
+    }
   } else if (paidReferrals === REFERRAL_TIER_YEAR) {
     grantEntitlement({
       userId: codeRow.user_id, scope: 'all', orderId: order.id, source: 'referral', externalId: code, days: 365,

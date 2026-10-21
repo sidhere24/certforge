@@ -20,9 +20,9 @@
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit } from '../db.js';
 import {
-  completePracticeSession, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
+  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
-  questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession,
+  questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
@@ -256,10 +256,15 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     // session is drawn, because a session that exists can be submitted - and
     // a session that is drawn after the paywall is a free mock that the
     // paywall never saw.
+    //
+    // A referral earns an extra mock, and it is a credit like any other:
+    // it is spent here, when the mock it pays for is drawn.
     const mark = passMark(exam);
     const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
     const used = mocksInWindow(user.id, exam.id);
-    const freeLeft = entitled ? Infinity : Math.max(0, 1 - used);
+    const mockCredits = unspentReferralCredits(user.id, 'mock')
+      .filter((c) => !c.exam_id || c.exam_id === exam.id);
+    const freeLeft = entitled ? Infinity : Math.max(0, 1 - used) + mockCredits.length;
     if (freeLeft === 0 && !session) {
       // The price the learner would pay is the one in their own band.
       const price = formatPrice('sprint', bandForRequest(req).band);
@@ -290,6 +295,13 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       const ids = withMultipleResponseItems(exam, draw.ids, size);
       startPracticeSession(user.id, exam.id, ids);
       session = openPracticeSession(user.id, exam.id);
+
+      // If this mock was paid for by a referral credit, the credit is spent
+      // here - at the moment the mock it pays for is drawn. A credit that is
+      // never spent is a promise the site does not keep.
+      if (!entitled && mockCredits.length && used >= 1) {
+        consumeReferralCredit(mockCredits[0].id);
+      }
     }
 
     const ids = JSON.parse(session.question_ids || '[]');

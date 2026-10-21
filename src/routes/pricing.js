@@ -311,10 +311,16 @@ export function registerPricingRoutes(router) {
 
     // What the learner has earned by referring people, spent first. It is
     // money we already gave away, so it comes off before anything else.
+    //
+    // The cap matters: without it, a referrer with twenty-five paid
+    // referrals could apply every credit they had earned to one order and
+    // take the whole thing off, on top of the free year the tier gives them.
     const credits = unspentReferralCredits(user.id, 'discount');
+    const creditCeiling = Math.round(amount * 0.5);
     for (const credit of credits) {
+      if (creditApplied >= creditCeiling) break;
       if (credit.exam_id && examId && credit.exam_id !== examId) continue;
-      const value = Math.min(credit.minor, amount);
+      const value = Math.min(credit.minor, amount - creditApplied, creditCeiling - creditApplied);
       if (value <= 0) continue;
       if (consumeReferralCredit(credit.id)) {
         amount -= value;
