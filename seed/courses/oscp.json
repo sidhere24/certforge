@@ -5808,6 +5808,651 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Password Attacks",
+      "summary": "How a tester turns weak, reused or leaked credentials into access: spraying and credential stuffing against a network, the hash formats that decide how fast a password falls offline, ticket and hash replay against Active Directory, and the rules of engagement and reporting that keep the work authorised and the report safe.",
+      "lessons": [
+        {
+          "title": "Password attacks against a network",
+          "overview": "How a password attack works online and offline, what the hash format tells you about the cost of an attack, how pass-the-hash, pass-the-ticket, Kerberoasting and AS-REP roasting turn a credential into access, and what each of them looks like in the event log.",
+          "content": "## What this is\nA password attack uses credentials - guessed, stolen, reused or cracked - to authenticate as somebody else. The target is the login itself rather than the software behind it, so three questions decide every case: which accounts you can reach, how the password is stored, and what the defender sees when you try.\n\n## What you will be able to do\n- Explain the difference between guessing a password over the network and cracking one from a stolen hash.\n- Choose between password spraying, credential stuffing and hash cracking, and say when each one fits.\n- Say what a hash algorithm tells you about the cost of an attack, and why the stored format decides how fast a password falls.\n- Describe how pass-the-hash, pass-the-ticket, Kerberoasting and AS-REP roasting each turn a credential into access.\n- Recognise in the event log the signature of each of those attacks.\n\n## The key ideas\nEvery password attack is either **online** or **offline**. An online attack sends the password to the service and waits to be told yes or no: it is slow, every attempt leaves a record, and the service's **account lockout** policy can stop you after a handful of failures. An offline attack works on a hash you already hold, so nothing reaches the service, no lockout counter moves, and the only limit is how fast your hardware can guess.\n\nThree techniques cover most of the work. **Password spraying** tries one password against many accounts, so each account records a single failure and the lockout threshold is never reached. **Credential stuffing** takes a username and password pair that leaked from another site and tries it somewhere else, on the assumption that people reuse passwords across services. **Password guessing** - many passwords against one account - is what a lockout policy exists to stop, so an authorised test stays away from it unless the rules say otherwise.\n\nA **hash** is a one-way function: it turns a password into a fixed-length value that cannot be turned back, so a stolen file of hashes does not hand over the passwords. The algorithm behind it decides how hard the value is to crack.\n\n- **MD5** and **SHA-256** are general-purpose message digests. They are fast, and they were built to notice a changed file, not to protect a password. Two hashes of the same password are identical unless a **salt** - a random value stored beside the hash - is added, so a **rainbow table**, a precomputed list of hash-to-password pairs, can be searched in one pass.\n- **NTLM** (NT LAN Manager) is the Windows family of challenges and responses, and the **NT hash** is the value Windows stores: an MD4 digest of the password with no salt. Because the same account name gives the same NT hash on every machine, a captured NT hash is itself a credential.\n- **Kerberos** is not a hash format but a ticket-based authentication protocol. The ticket is protected with a key derived from the account's password, so what an attacker attacks is the key material behind the ticket.\n- **bcrypt** is a password hashing function: salted, deliberately slow, and tuned with a cost factor, so every guess costs the attacker far more than a real login costs the defender.\n\nTwo techniques turn a captured credential straight into a session. **Pass-the-hash** uses the hash in place of the password: NTLM validates the hash rather than the plaintext, so no cracking is needed. **Pass-the-ticket** is the Kerberos equivalent, presenting a **ticket** you already hold - a **TGT** (ticket-granting ticket, the ticket for the domain itself) or a service ticket - instead of a password.\n\n**Kerberoasting** goes after service accounts, which run a service under a domain account holding a **service principal name (SPN)**, the directory record that binds a service to the account behind it. You ask the domain for a ticket to that service; it comes back encrypted with a key derived from the service account's password, and you crack that ticket offline. The password is usually long and random, but the NT hash behind it may not be. **AS-REP roasting** is the same trick against accounts allowed to authenticate without pre-authentication: with no credential at all you are handed a ticket, and cracking it gives you the account's NT hash.\n\nA defender sees each of these differently in the Windows Security event log:\n\n- **Spraying** shows up as failed logons (event 4625) spread across many accounts from one source address, with no account reaching its lockout threshold.\n- **Guessing at one account** shows up as repeated 4625 events against that account, event 4771 (Kerberos pre-authentication failed) once the guesses reach the domain controller, and event 4740 when the account is locked out.\n- **Kerberoasting** shows up as a burst of service ticket requests (event 4769) against accounts that hold an SPN, with the older RC4 encryption type as the tell, because an AES ticket is far harder to crack.\n- **AS-REP roasting** shows up as a service ticket request whose service name is the domain's krbtgt account, the account whose key protects the ticket you were handed.\n- **Pass-the-hash** shows up as a logon with explicit credentials (event 4648) or a network logon (4624) from an account whose password nobody on the team knows.\n\n## Key terms\n**Account lockout** - the policy that locks an account after a set number of failed sign-in attempts, and the number that decides whether a spray is safe.\n**AS-REP roasting** - obtaining a ticket from an account that does not require Kerberos pre-authentication and cracking it offline to recover the account's NT hash.\n**bcrypt** - a salted, deliberately slow password hashing function with a tunable cost factor, designed so that every guess is expensive for the attacker.\n**Credential stuffing** - replaying username and password pairs taken from one breached service against another service, relying on password reuse.\n**Hash** - a one-way function that turns a password into a fixed-length value which cannot be converted back into the password.\n**Kerberoasting** - requesting a service ticket for an account with a service principal name and cracking it offline to recover the service account's NT hash.\n**Kerberos** - the ticket-based authentication protocol in which a client proves its identity to a service with tickets instead of sending the password.\n**krbtgt** - the domain account whose key protects every Kerberos ticket-granting ticket, and the account named in the service ticket request that gives AS-REP roasting away.\n**MD5** - a fast general-purpose message digest, built to detect a changed file rather than to store a password.\n**NT hash** - the unsalted MD4 hash Windows stores for a password, the same for the same account name on every machine, which is why it can be used as a credential.\n**NTLM** - NT LAN Manager, the Windows challenge-and-response protocol that checks an NT hash instead of the password.\n**Pass-the-hash** - authenticating with a captured hash in place of the password, which works wherever NTLM is accepted.\n**Pass-the-ticket** - authenticating with a Kerberos ticket you already hold instead of a password.\n**Password spraying** - trying one password against many accounts so that no account reaches its lockout threshold.\n**Rainbow table** - a precomputed table of hash-to-password pairs that makes a fast unsalted hash searchable in a single pass.\n**Salt** - a random value stored beside a hash so that two identical passwords produce different hashes.\n**Service principal name (SPN)** - the directory record that binds a service to the domain account it runs as, and the reason a ticket for that service is worth attacking.\n**SHA-256** - a fast general-purpose digest of 256 bits, used for integrity rather than password storage.\n**Ticket** - a Kerberos credential that a client can present to a service in place of a password.\n**TGT** - ticket-granting ticket, the ticket a client holds for the domain itself and uses to request service tickets.\n\n## In practice\nThe Redfern Clinic engagement gives you one domain, `redfern.local`, a staff list of forty usernames, and a week of evening access. The client has asked for a credential assessment and says its lockout threshold locks an account after five failures, which decides everything that follows: with five failures allowed and one password at a time, spraying is safe and guessing is not.\n\nYou start with the cheapest test: one candidate password across the forty accounts, one attempt every thirty seconds, with **Hydra**, a network login cracker, pointed at the staff portal. Nothing opens. The log shows 4625 events against forty different accounts and no 4740, which is the pattern a defender would call a spray, so you slow down to one attempt every two minutes and note the timing in your report.\n\nThen you look for a hash instead of guessing. You run **Responder**, a tool that answers local name-resolution broadcasts and captures the NT hash a machine sends back, against a host where you can influence the local administrator group. You load that hash into **Hashcat**, an offline cracker that works on hashes you already hold, and it falls in minutes, because the NT hash is fast and unsalted. If the same account existed on an application that stores bcrypt, the same password would be a different job: the cost factor makes each guess expensive, so you would plan for hours rather than minutes.\n\nWith one host inside, you go for the domain. **Impacket**, a collection of Python tools for Windows network protocols, lists the accounts that hold a service principal name, and `svc_backup` is one of them. Requesting a ticket for it returns a blob encrypted with a key derived from that account's password, and the crack runs on your own machine against the NT hash behind the ticket. The service account password was never sent to the service in clear, and you never needed it.\n\n## Common mistakes\n- Running a large wordlist against one account and calling it testing, which takes the account and possibly the engagement offline.\n- Believing a hash can be decrypted by anyone holding the file, when a hash is one-way and only a guess against it can succeed.\n- Treating a captured NT hash as harmless, when it is a credential in its own right wherever NTLM is accepted.\n- Believing Kerberoasting hands over the service account's plaintext password, when what it recovers is the NT hash behind the ticket.\n- Spraying at full speed, which leaves exactly the pattern a defender's alert is written to catch.\n\n## Where to read more\nMicrosoft Learn: 'Passwords technical overview', for how Windows turns a password into the NT hash and how Kerberos protects a ticket with it.\nOWASP Cheat Sheet Series: 'Password Storage Cheat Sheet', for how a password should be stored and why the algorithm sets the cost of an attack.\nMITRE ATT&CK: 'T1110.003 Password Spraying' and 'T1558.001 Kerberoasting', for how the techniques are described and what data gives them away.\n\n## Study notes\n- An online attack sends the password to the service; an offline attack works on a hash you already hold, so no lockout counter moves.\n- Password spraying tries one password across many accounts, so each account records a single failure.\n- Credential stuffing replays leaked username and password pairs against a different service, and works because passwords are reused.\n\n- MD5 and SHA-256 are fast digests built for integrity; without a salt they are searchable with a rainbow table.\n- The NT hash is an unsalted MD4 digest, identical for the same account name on every machine, which is what makes pass-the-hash work.\n\n- Kerberoasting cracks a service ticket offline to recover the NT hash of an account with a service principal name.\n- AS-REP roasting needs no credential at all against an account that does not require Kerberos pre-authentication.\n- Spraying shows up as 4625 failures spread across many accounts; Kerberoasting shows up as 4769 ticket requests, and a krbtgt request gives AS-REP roasting away.\n",
+          "doc_url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/passwords-technical-overview",
+          "doc_label": "Microsoft Learn: Passwords technical overview",
+          "tasks": [
+            "Write down the difference between an online and an offline password attack, and name the thing that limits each one.",
+            "Read the 'Passwords technical overview' page on Microsoft Learn and note how the NT hash is produced and why no salt is used.",
+            "List the five hash formats you would meet in a client estate - MD5, SHA-256, NT hash, Kerberos ticket and bcrypt - and mark each one fast or slow.",
+            "Decide which of pass-the-hash, pass-the-ticket, Kerberoasting and AS-REP roasting needs a credential first, and say why for each.",
+            "Write one line naming the Windows event ID that would show a spray, and one line naming the one that would show Kerberoasting."
+          ],
+          "interview": [
+            {
+              "q": "Why is a captured NT hash a credential rather than just a broken hash?",
+              "a": "NTLM validates the NT hash instead of the password, and the same account name produces the same NT hash on every machine. So the hash can be presented where a password would be accepted, with no need to recover the plaintext."
+            },
+            {
+              "q": "What does the hash format tell you about an offline crack?",
+              "a": "It tells you the cost per guess. A fast unsalted digest such as MD5 or the NT hash is exhausted in hours on modern hardware, while a salted, deliberately slow hash such as bcrypt turns the same password into a job that takes weeks or months."
+            },
+            {
+              "q": "How does Kerberoasting differ from AS-REP roasting?",
+              "a": "Kerberoasting asks for a ticket for an account that holds a service principal name and cracks that ticket offline. AS-REP roasting needs no credential at all: it targets an account that does not require Kerberos pre-authentication, so the ticket is handed over freely."
+            },
+            {
+              "q": "What in the event log tells a defender that a spray happened rather than a guessing attack?",
+              "a": "The pattern of the failures. A spray gives many 4625 failed logons spread across different accounts from one source, with no account reaching its lockout threshold, while guessing at one account gives repeated 4625 events against the same account and eventually a 4740 lockout."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "one spray across many accounts in the event log",
+              "whatToShow": "A filtered view of the Windows Security log showing 4625 failed logon events for many different account names from a single source address, with no 4740 account lockout entries in the same window.",
+              "source": "https://attack.mitre.org/techniques/T1110/003/"
+            },
+            {
+              "caption": "service ticket requests against accounts with a service principal name",
+              "whatToShow": "The 4769 events for the domain controller listing the service name requested and the encryption type, with RC4 shown on the ticket requests that point to Kerberoasting.",
+              "source": "https://attack.mitre.org/techniques/T1558/001/"
+            }
+          ],
+          "source_key": "OSCP-d9s1",
+          "video": {
+            "title": "OffSec Live | Walkthrough of a PEN-200 AD Set",
+            "url": "https://www.youtube.com/watch?v=2NLi4wzAvTw"
+          },
+          "notes": "- An online attack sends the password to the service; an offline attack works on a hash you already hold, so no lockout counter moves.\n- Password spraying tries one password across many accounts, so each account records a single failure.\n- Credential stuffing replays leaked username and password pairs against a different service, and works because passwords are reused.\n- A hash is one-way; the algorithm decides the cost of an attack, not the length of the password.\n- MD5 and SHA-256 are fast digests built for integrity; without a salt they are searchable with a rainbow table.\n- The NT hash is an unsalted MD4 digest, identical for the same account name on every machine, which is what makes pass-the-hash work.\n- bcrypt is salted and deliberately slow, so each guess is expensive and the defender's cost does not grow.\n- Kerberoasting cracks a service ticket offline to recover the NT hash of an account with a service principal name.\n- AS-REP roasting needs no credential at all against an account that does not require Kerberos pre-authentication.\n- Spraying shows up as 4625 failures spread across many accounts; Kerberoasting shows up as 4769 ticket requests, and a krbtgt request gives AS-REP roasting away.",
+          "est_minutes": 33,
+          "questions": [
+            {
+              "prompt": "The Redfern Clinic engagement covers 120 staff accounts on one Windows domain, and the client's password policy locks an account after five failed attempts. Which approach keeps the accounts usable and still tests that policy?",
+              "options": [
+                "Run a five-hundred-line wordlist against each account in turn, because the threshold leaves room for a handful of guesses",
+                "Try one candidate password across every account in turn, so each account records a single failed attempt and stays under the threshold",
+                "Send the whole wordlist to the domain controller in one batch, so the failures are spread across the estate rather than one account",
+                "Test only the accounts whose names match the staff list, because a shared name is the reason the policy is weak in the first place"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Spraying spreads a single password across many accounts, so no account reaches the lockout threshold and the client keeps working. Guessing many passwords against one account is what the threshold exists to stop, and a batch against one account only multiplies the failures.",
+              "optionReasons": [
+                "Wrong: a long list against one account is what the lockout threshold exists to stop, and it disables the account under test.",
+                "Correct: one password across many accounts leaves every account with a single failure, well under the client's threshold.",
+                "Wrong: a batch against one account produces the same failures for that account, so it reaches the threshold faster, not slower.",
+                "Wrong: matching names to the staff list changes who is tested, not how attempts are spread, and leaves the rest untested."
+              ],
+              "source": "MITRE ATT&CK: T1110.003 Password Spraying (https://attack.mitre.org/techniques/T1110/003/)"
+            },
+            {
+              "prompt": "A tester on the Redfern Clinic engagement recovers an NT hash from a backup file the client provided for review. Why is cracking it offline a different problem from guessing the same password at the login prompt?",
+              "options": [
+                "The guesses run against the hash on the tester's own machine, so no attempt reaches the service and no lockout counter moves",
+                "The hash can be tested against every account at once, because a password that opens one workstation is likely to open the others",
+                "The failed guesses are written into the domain's event log by the cracking tool, so the client can see exactly what was tried",
+                "The hash protects the password twice over, so the crack has to be run against both the hash and the encrypted backup"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "An offline crack never touches the service: no attempt is authenticated, no failure is counted and no lockout policy applies. The only ceiling is the speed of the attacker's hardware, which is why the hash algorithm decides how long the job takes.",
+              "optionReasons": [
+                "Correct: nothing reaches the service, so the lockout policy and the event log are both irrelevant to an offline crack.",
+                "Wrong: one hash belongs to one account, and the tester still has to find the password that produces it first.",
+                "Wrong: the crack runs locally and writes nothing to the domain, so the client sees nothing in its log.",
+                "Wrong: a hash is one-way, so there is no second layer to attack and no way to decrypt the backup instead."
+              ],
+              "source": "Microsoft Learn: Passwords technical overview (https://learn.microsoft.com/en-us/windows-server/security/kerberos/passwords-technical-overview)"
+            },
+            {
+              "prompt": "A Redfern Clinic password audit covers three stores: an old Linux server with MD5 hashes, a modern web application with bcrypt, and a Windows domain with NT hashes. Which two statements about the stored values are correct?",
+              "options": [
+                "The bcrypt values can be searched with a precomputed table, because the algorithm adds a random salt to every hash",
+                "The MD5 values can be searched with a precomputed table, because the algorithm is fast and those hashes carry no per-user salt",
+                "The NT hash is a one-way function, so anybody holding the file that stores it can decrypt the passwords inside",
+                "The NT hashes match for the same account name on every machine, so one captured value works wherever that account exists"
+              ],
+              "correctIndices": [
+                1,
+                3
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A fast, unsalted digest such as MD5 is defeated by a rainbow table, because the same password always produces the same value. The NT hash is unsalted as well and is identical for the same account name on every host, so it travels. bcrypt is salted and slow, so no table helps.",
+              "optionReasons": [
+                "Wrong: the salt is what makes a precomputed table worthless, and the slowdown is what makes each guess expensive.",
+                "Correct: MD5 is fast and unsalted, so a precomputed table of hash and password pairs finds the answer in one pass.",
+                "Wrong: a hash is one-way, so holding the file gives the tester hashes to attack, never the passwords behind them.",
+                "Correct: the NT hash depends on the password and the account name, so the same account gives the same value on every host."
+              ],
+              "source": "OWASP Cheat Sheet Series: Password Storage Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)"
+            },
+            {
+              "prompt": "On the Redfern Clinic domain a tester captures the NT hash of a workstation administrator and has no idea what the password is. Which statement explains what the tester can do next, and why, given the requirement to show the risk without disrupting service?",
+              "options": [
+                "Nothing further, because NTLM checks the password itself, so a hash is of no use without the plaintext to go with it",
+                "They must first recover the plaintext, because a hash is only accepted by the local console of the machine it was taken from",
+                "They can authenticate as that account wherever NTLM is accepted, because the protocol validates the hash rather than the password",
+                "They can use it against the domain controller only, because the hash is bound to the machine that produced it"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "NTLM accepts the NT hash as the credential, and the hash for an account name is the same on every machine, so a captured value authenticates without the plaintext. No cracking is needed at all, which is what makes pass-the-hash faster than any guess.",
+              "optionReasons": [
+                "Wrong: NTLM validates the NT hash rather than the plaintext, so a captured hash is already a usable credential.",
+                "Wrong: the hash is not tied to one console, and it is accepted by any service that allows NTLM for that account.",
+                "Correct: the protocol checks the hash, and the value travels with the account name, so the plaintext is never needed.",
+                "Wrong: nothing binds the hash to the machine it came from, which is exactly what makes it reusable elsewhere."
+              ],
+              "source": "MITRE ATT&CK: T1550.002 Pass the Hash (https://attack.mitre.org/techniques/T1550/002/)"
+            },
+            {
+              "prompt": "During the Redfern Clinic engagement a tester lists the service principal names and finds that svc_backup holds one. What does Kerberoasting give the tester for the client report, and what does it leave them without?",
+              "options": [
+                "The service account's plaintext password, because the ticket the domain issues is encrypted with that account's password",
+                "A session on the service host itself, because a ticket issued for the service is accepted by that host as a logon",
+                "The service account's password hash in readable form, because the domain controller holds it in clear for the ticket service",
+                "A ticket for the service encrypted with a key derived from the service account's password, which can then be cracked offline"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Kerberoasting yields an encrypted service ticket, not a session and not a plaintext password. The tester cracks that ticket offline, which recovers the NT hash behind the service account password, and that hash is enough to authenticate as the account.",
+              "optionReasons": [
+                "Wrong: the ticket is encrypted with a key derived from the password, so cracking it recovers the hash rather than the plaintext.",
+                "Wrong: a service ticket is presented to the service, so it does not by itself open a session on the service host.",
+                "Wrong: the domain controller stores the hash rather than the password in clear, and never hands it over for reading.",
+                "Correct: the encrypted ticket is the prize, and cracking it offline gives the service account's NT hash."
+              ],
+              "source": "MITRE ATT&CK: T1558.001 Kerberoasting (https://attack.mitre.org/techniques/T1558/001/)"
+            },
+            {
+              "prompt": "Two testers compare Kerberoasting and AS-REP roasting against the Redfern Clinic domain, where one service account is allowed to authenticate without Kerberos pre-authentication. Which two statements are correct, and how would the client report each attack?",
+              "options": [
+                "AS-REP roasting needs no credential, because the account allows authentication without Kerberos pre-authentication",
+                "Kerberoasting needs no credential at all, because any account may ask the domain for a ticket to a service principal name",
+                "Both attacks end with the target account's NT hash, which is enough to authenticate as that account without the password",
+                "Kerberoasting works against any account, with or without a service principal name, because the ticket service accepts everyone"
+              ],
+              "correctIndices": [
+                0,
+                2
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "AS-REP roasting works without any credential because the target account permits authentication with no pre-authentication step. Kerberoasting needs an account holding a service principal name. In both cases the recovered NT hash is the goal, and it is enough to authenticate as the account.",
+              "optionReasons": [
+                "Correct: the account allows authentication with no pre-authentication step, so the ticket is handed over without one.",
+                "Wrong: a ticket for a service principal name needs a valid domain session first, so Kerberoasting starts from a credential.",
+                "Correct: the offline crack recovers the NT hash, and that hash authenticates as the account without the password.",
+                "Wrong: the ticket service only issues tickets for services that exist, and an account with no principal name has none."
+              ],
+              "source": "MITRE ATT&CK: T1558.003 AS-REP Roasting (https://attack.mitre.org/techniques/T1558/003/)"
+            },
+            {
+              "prompt": "The Redfern Clinic client asks a tester to justify a spray they ran overnight against the staff accounts. Which pattern in the Windows Security log shows a spray rather than an attack aimed at one account, and how does it look in the audit?",
+              "options": [
+                "Event 4625 recorded against many different accounts from a single source address, with no account reaching its lockout threshold",
+                "Event 4625 recorded repeatedly against one account from many source addresses, which shows the password was being guessed everywhere",
+                "Event 4771 recorded once for one account, because a single failed Kerberos pre-authentication means a spray has begun",
+                "Event 4740 recorded for one account, because a lockout is the signature of a spray across many usernames"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A spray is defined by its spread: many accounts, one source, one attempt each, so no lockout triggers. Repeated failures against a single account, a failed pre-authentication ticket and a lockout entry all point the other way, towards guessing at one target.",
+              "optionReasons": [
+                "Correct: failures spread across many accounts from one source, with no lockout, are the pattern a spray produces.",
+                "Wrong: repeated failures against one account are guessing at a single target, and the source address does not change that.",
+                "Wrong: a failed pre-authentication ticket records one rejected guess at one account, which is the opposite of a spread.",
+                "Wrong: a lockout means one account passed the threshold, which is what a spray is designed to avoid."
+              ],
+              "source": "MITRE ATT&CK: T1110.003 Password Spraying (https://attack.mitre.org/techniques/T1110/003/)"
+            },
+            {
+              "prompt": "A Redfern Clinic defender notices a burst of service ticket requests in the domain controller's event log. Which detail inside that event points to Kerberoasting rather than to ordinary application traffic in the environment?",
+              "options": [
+                "The requests all name the domain's krbtgt account as the service, because the tester was asking for tickets to the domain itself",
+                "The requests carry event 4648, because the tester logged in with explicit credentials to reach the ticket service",
+                "The tickets are requested for accounts that hold a service principal name, and they use the older RC4 encryption type",
+                "The requests arrive from a host outside the client's address list, which is how a spray against the domain looks"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Kerberoasting asks for service tickets for accounts that hold a service principal name, and the RC4 encryption type in the event is the giveaway because that ticket can be cracked offline. A krbtgt service name points at AS-REP roasting, and the other details describe different events.",
+              "optionReasons": [
+                "Wrong: a krbtgt service name is the signature of AS-REP roasting, where the ticket is encrypted with the domain account's key.",
+                "Wrong: event 4648 records a logon with explicit credentials, which is the trail of pass-the-hash rather than ticket requests.",
+                "Correct: ticket requests for service principal names, with the crackable RC4 type, are what Kerberoasting leaves behind.",
+                "Wrong: the source address says nothing about the technique, and a spray against the domain looks like failed logons."
+              ],
+              "source": "MITRE ATT&CK: T1558.001 Kerberoasting (https://attack.mitre.org/techniques/T1558/001/)"
+            },
+            {
+              "prompt": "A tester holds two candidate passwords and two hashes to work with: one MD5 from an old file server and one bcrypt value from a web application. What does the hash format tell the tester, based on the algorithm, about the effort each crack will take?",
+              "options": [
+                "Both fall in minutes, because the length of the password is what decides the cost and both candidates are the same length",
+                "The bcrypt value falls first, because the algorithm adds a random salt that lets a table of precomputed hashes be searched",
+                "The MD5 value costs more, because a 128-bit digest leaves the tester a smaller space to search than the bcrypt value",
+                "The MD5 value falls in minutes on a graphics processor, while the bcrypt value costs far more per guess because it is salted and slow"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The algorithm sets the cost of one guess, and it is the only thing that matters here. A fast unsalted digest is exhausted quickly on a graphics processor, while bcrypt salts every hash and slows each guess down, so the same password buys the tester far less time.",
+              "optionReasons": [
+                "Wrong: password length does not set the cost of a guess, the algorithm does, so equal-length candidates cost differently.",
+                "Wrong: the salt is what makes a precomputed table useless, and the slowdown is what makes each guess expensive.",
+                "Wrong: a digest length does not set the search space, and the older algorithm is fast, which is the opposite of expensive.",
+                "Correct: a fast unsalted digest is cheap to attack, and bcrypt is salted and deliberately slow, so each guess costs much more."
+              ],
+              "source": "OWASP Cheat Sheet Series: Password Storage Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)"
+            },
+            {
+              "prompt": "A tester holds a list of email addresses and passwords taken from a breach of a different online shop, and the Halvorsen Freight client also runs a staff portal. Which statement describes what credential stuffing does, and why does it work against a client portal with no extra policy?",
+              "options": [
+                "It tries a username and password pair from the breach against the portal, and it works because people reuse passwords",
+                "It tries one password against many usernames, so that the lockout threshold on each account is left alone",
+                "It sends the breach list to the portal in one batch, so that the server can apply its rate limit to the whole batch",
+                "It compares the breach list with the client's own password hashes, which tests the password policy without any logins"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Credential stuffing is the reuse of one site's leaked pairs against another site's login, and it works because people pick the same password in several places. Spraying is the different technique of one password across many accounts, and comparing hashes offline is not an attack on the portal at all.",
+              "optionReasons": [
+                "Correct: leaked pairs are replayed against another login, and password reuse between services is what makes it pay.",
+                "Wrong: one password against many usernames is password spraying, which is the technique that avoids the lockout threshold.",
+                "Wrong: sending the list in one batch is a delivery method, not the technique, and it does not change what the tester is doing.",
+                "Wrong: comparing hashes offline tests nothing about the portal and needs hashes the client has not provided."
+              ],
+              "source": "MITRE ATT&CK: T1110.004 Credential Stuffing (https://attack.mitre.org/techniques/T1110/004/)"
+            },
+            {
+              "prompt": "The Redfern Clinic detection engineer asks which two events to alert on for credential attacks against the domain, based on the findings of last week's test. Which two pairings of event and technique are correct?",
+              "options": [
+                "Event 4769, a service ticket requested, for an application server that uses single sign-on",
+                "Event 4740, an account locked out, for a tester who stayed below the lockout threshold",
+                "Event 4771, a failed Kerberos pre-authentication, for guesses aimed at one domain account",
+                "Event 4625, a failed logon spread across many accounts from one source, for a password spray"
+              ],
+              "correctIndices": [
+                2,
+                3
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A failed Kerberos pre-authentication is the domain's record of a guess at one account, and failed logons spread across many accounts are the spray pattern. A service ticket request is ordinary traffic in a single sign-on estate, and an account lockout means the threshold was reached rather than avoided.",
+              "optionReasons": [
+                "Wrong: ticket requests happen constantly in a single sign-on estate, so the event on its own says nothing about an attack.",
+                "Wrong: a 4740 lockout means the account passed the threshold, so it describes a guessing attack rather than a careful spray.",
+                "Correct: event 4771 records a rejected pre-authentication ticket, which is what a guess at one domain account produces.",
+                "Correct: 4625 failures spread over many accounts from one source are the spray pattern a defender should alert on."
+              ],
+              "source": "MITRE ATT&CK: T1110 Brute Force (https://attack.mitre.org/techniques/T1110/)"
+            },
+            {
+              "prompt": "A tester reads the NT hash of a domain administrator and then uses it against a file server where the same account name exists. Why does the same hash work on the second machine, and what does that imply for the client's credential policy?",
+              "options": [
+                "Windows stores the same NT hash for the same account name on every machine, and NTLM validates the hash rather than the password",
+                "The domain controller replicates the hash out to every member server, so one captured value opens every machine",
+                "The hash is salted with the name of the machine it came from, so it only validates on the host where it was captured",
+                "Kerberos issues the same ticket to every machine the account can reach, so the hash follows the ticket around the estate"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The NT hash depends on the password and the account name, so it is the same wherever that account exists, and NTLM accepts the hash in place of the password. Credential replication runs between domain controllers and does not put local hashes of member servers in reach.",
+              "optionReasons": [
+                "Correct: the hash follows the account name and password, and NTLM checks the hash, so the value works on the second host.",
+                "Wrong: credential replication runs between domain controllers, and it does not put the local hashes of member servers in reach.",
+                "Wrong: no machine name is mixed into the NT hash, which is exactly what lets the value travel between hosts.",
+                "Wrong: a Kerberos ticket is bound to one service, and the hash does not travel with a ticket between machines."
+              ],
+              "source": "Microsoft Learn: Microsoft NTLM (https://learn.microsoft.com/en-us/windows/win32/secauthn/microsoft-ntlm)"
+            },
+            {
+              "prompt": "The Halvorsen Freight policy asks for twelve characters and one symbol, and the tester has four authorised hours on the customer portal. Which plan gives the tester the best chance of a hit under that policy?",
+              "options": [
+                "Build a mangled list from the client name, the current year and common words, because the policy shape tells the list what to contain",
+                "Try the staff email addresses as passwords against each account, because staff reuse their own address as a password",
+                "Run a dictionary of common eight-character passwords against one account until the lockout policy stops the run",
+                "Ask the client for the portal's password hashes and crack them offline, because checking a policy never counts as an attempt"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The policy tells the tester the shape of the candidate list, so a mangled list built from the client name, the year and common words matches what the portal will accept. Guessing against one account trips the lockout, and asking for hashes the client has not agreed to hand over goes outside the authorisation.",
+              "optionReasons": [
+                "Correct: the policy sets the shape, and mangling common words with the client name and year produces candidates that fit it.",
+                "Wrong: staff do reuse their address, but a list has to match the policy shape, and an address rarely carries twelve characters.",
+                "Wrong: a dictionary against one account reaches the lockout threshold long before the four authorised hours are used.",
+                "Wrong: the client has not agreed to hand over hashes, and the tester has no route to them inside the agreed scope."
+              ],
+              "source": "OWASP Cheat Sheet Series: Password Storage Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)"
+            }
+          ]
+        },
+        {
+          "title": "Password attacks in an engagement",
+          "overview": "How a credential attack is authorised, planned and reported: the rules of engagement that fix the scope, the wordlist and rules that fit the client's password policy, spraying that does not lock accounts out, and the report that carries the finding without carrying the credentials.",
+          "content": "## What this is\nA password attack is legitimate because of a document, not because of the tool. The rules of engagement decide what you may attack, when, how hard, and what you may keep; the report then has to carry the finding without carrying the credentials. This lesson is the paperwork around the attack, and it is where most engagements are won or lost.\n\n## What you will be able to do\n- List the parts of a rules of engagement that decide whether a credential attack sits inside or outside the engagement.\n- Build a candidate password list that fits the client's own password policy and the hours you have.\n- Spray a set of accounts without locking anybody out and without leaving an obvious pattern in the logs.\n- Decide what belongs in a report and what must never be written down.\n- Say where the legal and ethical line sits, and what to do when somebody asks you to cross it.\n\n## The key ideas\nThe **rules of engagement** are the written agreement that says what the tester may do. They name the **scope**, which is the list of systems, accounts and data the test covers; the time window in which testing is allowed; the techniques that are permitted and the ones that are excluded; any rate limit; the contact to call when something unexpected happens; and the handling rules for the data collected. The **safe harbour** clause that sits alongside them is the client's promise not to treat the authorised activity as a crime. Nothing happens before all of that is signed, because the first attempt is the moment you become responsible for every attempt that follows it.\n\nA **wordlist** is a list of candidate passwords. A **mangling rule** is a transformation applied to each entry before it is tried: capitalising it, appending digits or a symbol, replacing letters with lookalike characters, or adding the organisation's own name and the current year. The client's **password policy** tells you the shape the list must have. A policy that allows short words with a digit and a symbol is defeated by a mangled list built from common words, because the transformation supplies the complexity the policy demands. A policy that asks for long random strings is not defeated by a wordlist at all, and a tester who spends four hours on it has wasted the authorisation rather than used it.\n\n**Spraying safely** is mostly arithmetic and manners. You need the **account lockout** threshold, and if the client has not told you, you ask before the first attempt rather than after it. You try one candidate at a time across the accounts in scope, you keep the rate low enough that the attempt pattern is not a signature in itself, and you stay inside the hours the rules allow. You also stay away from the accounts the client excluded, which are usually the break-glass account, the monitoring account, and the accounts that own services the tester might disturb.\n\nWhat is written afterwards is as much a part of the work as the attack. The report carries the method (what you tried, how many attempts, over what window), the finding (which accounts fell, what the weakness was, what an attacker would get), the evidence in redacted form (the hash type and a partial hash rather than the whole value), the impact, and the remediation. The report does not carry working credentials: a report is a document that gets forwarded to people who were never in the room, and a credential written into one is a credential that has escaped. **Redaction** means keeping the shape of the evidence and removing the part that works. The credentials travel separately, to the named recipient, through the agreed channel, and they are deleted when the engagement ends.\n\nThe **legal and ethical line** is easier to hold when you treat it as a set of refusals rather than a set of permissions. You do not act on a system that is not in scope, even when the client asks and even when the request arrives in writing from a named person, because authority over a target belongs to the owner of the target. You do not test a third party's service because the client happens to use it. You do not take data beyond what proves the finding. You do not degrade the service you are testing. You keep the record of what you did, and you remove the access, the accounts and the tooling you created when the engagement closes.\n\nThe remediation follows from the attack that was run. A spray is answered by making a single password useless on its own: **multifactor authentication (MFA)**, a second and different proof of identity such as a code or a key, together with a **password policy** that checks candidates against a **blocklist** of passwords already known to be common or already breached. A pass-the-hash is answered by taking the hash out of the login path: turning off **NTLM** so that only Kerberos is accepted, and applying **least privilege** so one cracked service account cannot reach everything. Both need the monitoring that produced the finding in the first place, tuned to alert on the event patterns rather than on the name of a tool.\n\n## Key terms\n**Account lockout** - the policy that locks an account after a set number of failed sign-in attempts, and the number that decides whether a spray is safe.\n**Audit log** - the server or client record of events, which is where the signature of a credential attack is read from by whoever defends the estate.\n**Blocklist** - a stored list of passwords already known to be common or already breached, which a password policy checks a candidate against before accepting it.\n**Evidence** - the material in the report that proves the finding, such as the event records, the hash type and a redacted sample, rather than a working credential.\n**Kerberos** - the ticket-based authentication protocol that proves a client's identity to a service with tickets instead of sending the password, and the protocol that remains when NTLM is turned off.\n**Least privilege** - giving each account only the access its job needs, so a single cracked service account cannot reach the rest of the estate.\n**Mangling rule** - a transformation such as capitalisation or an appended digit that is applied to each wordlist entry before it is tried.\n**Multifactor authentication (MFA)** - a second and different proof of identity, such as a code or a key, required alongside the password so that a password alone opens nothing.\n**NTLM** - the Windows challenge-and-response protocol that accepts an NT hash in place of a password, and the reason a captured hash is still a credential while it is enabled.\n**Password policy** - the rule set that says how a password must be shaped, which tells the tester what the candidate list has to look like.\n**Password spraying** - trying one password against many accounts so that no single account reaches its lockout threshold.\n**Redaction** - keeping the shape of a piece of evidence while removing the part that works, so a hash type and a partial hash stay in the report and the credential does not.\n**Rules of engagement** - the written agreement that names the scope, the time window, the permitted techniques, the rate limits, the escalation contact and the data handling rules.\n**Safe harbour** - the clause in the contract in which the client undertakes not to treat the authorised testing as a crime.\n**Scope** - the list of systems, accounts and data the engagement covers, and the boundary that no request may move.\n**Wordlist** - a list of candidate passwords tried against a hash or a login, whose reach decides how much of an offline attack is covered.\n\n## In practice\nThe Halvorsen Freight engagement starts with a call. You ask for four things before touching anything: the list of in-scope systems and accounts, the account lockout threshold, the hours in which testing is allowed, and the names of the accounts the client wants left alone. The client answers with forty staff accounts on the customer portal, a lockout threshold of five, a window of 20:00 to 23:00 on weekdays, and an instruction that the break-glass administrator account and the monitoring account are excluded. You write those four answers into the rules of engagement, get the document signed, and only then do you build a list.\n\nThe password policy is twelve characters with one symbol, so a list of common words will not do. You build one from the company name, the current year and a set of common words, and you apply mangling rules that capitalise the first letter and append a symbol. That gives candidates of roughly the right shape, which is the only reason to spend an hour on them.\n\nThe run looks like this: one candidate, all forty accounts, one attempt every ninety seconds. Forty attempts take an hour, inside the window. You watch the client's event log through the engagement and you stop the moment you see an account reach its threshold, because a single locked account means your list or your timing was wrong and you would rather tell the client than carry on. By the end of the run two accounts have opened, both of them staff who had reused a password from an old account.\n\nThe report then has two halves. The finding half says what you did, what you found, what it would give an attacker, and how to fix it: a password policy that checks candidates against a blocklist, multifactor authentication on the portal, lockout tuned so that spraying is visible, and monitoring that alerts on failed logons spread across accounts. The evidence half carries a partial hash and the hash type, never the working password, and the two working passwords go to the named recipient in a separate message through the agreed channel. At the end of the engagement you delete your copies, confirm that in writing, and take away the tooling you installed.\n\n## Common mistakes\n- Starting the credential work before the rules of engagement are signed, when the first attempt is the moment you become responsible for every attempt that follows.\n- Putting the working password in the report because the report stays inside the client, when a report is a document that gets forwarded.\n- Treating a large wordlist as an authorised brute force, when the list is not the permission and the lockout threshold still applies.\n- Spraying the accounts the client excluded, on the grounds that they are just as valid as the others.\n- Reporting the weakness without the remediation, which leaves the client with a fact and no way to act on it.\n\n## Where to read more\nNIST SP 800-115: 'Technical Guide to Information Security Testing and Assessment', for the rules of engagement, the conduct rules and the evidence handling that a test of this kind runs under.\nOffensive Security: 'PEN-200 Reporting Requirements', for what the report has to contain.\nOWASP Cheat Sheet Series: 'Password Storage Cheat Sheet', for the remediation side of the finding.\n\n## Study notes\n- The rules of engagement name the scope, the time window, the permitted techniques, the rate limit, the escalation contact and the data handling rules.\n- Nothing is tested before the rules are signed and the safe harbour is in place.\n- The password policy tells the tester the shape of the candidate list; a mangled list built from common words, the client name and the year fits a weak policy.\n- A policy demanding long random strings is not defeated by a wordlist, and hours spent on it are authorisation wasted.\n- Spraying safely means asking for the lockout threshold first, trying one candidate at a time, keeping the rate low, and staying inside the agreed hours.\n- Accounts the client excluded, such as break-glass and monitoring accounts, stay out of the run.\n\n- A report never carries a working password; credentials travel separately to the named recipient through the agreed channel.\n- Enable multifactor authentication, check candidates against a blocklist, turn off NTLM and apply least privilege to close the paths the test found.\n- Authority over a target belongs to the owner of the target, so out-of-scope and third-party systems stay untouched.\n",
+          "doc_url": "https://help.offsec.com/hc/en-us/articles/360046787731-PEN-200-Reporting-Requirements",
+          "doc_label": "Offensive Security: PEN-200 Reporting Requirements",
+          "tasks": [
+            "Write down the seven parts of a rules of engagement, and mark the one that decides whether a credential attack is inside the engagement.",
+            "Read the 'PEN-200 Reporting Requirements' page and list the sections the report has to contain.",
+            "Draft a four-line rules of engagement for a portal with forty staff accounts, naming the scope, the window, the rate and the excluded accounts.",
+            "Compare two wordlists against a policy of twelve characters and one symbol, and write which one you would take into the test and why.",
+            "List the four things that must never appear in a report, and name the channel you would use for the ones you still have to deliver."
+          ],
+          "interview": [
+            {
+              "q": "What has to be in place before the first password attempt?",
+              "a": "A signed rules of engagement that names the scope, the time window, the permitted techniques, the rate limit and the escalation contact, together with the safe harbour clause. The first attempt is the point at which you become responsible for every attempt that follows it."
+            },
+            {
+              "q": "How do you choose a candidate list for a client's password policy?",
+              "a": "You read the policy and build a list of the right shape. A policy that wants a short word with a digit and a symbol is covered by common words put through mangling rules that supply the complexity, while a policy demanding long random strings is not covered by a wordlist at all."
+            },
+            {
+              "q": "Why does a report carry a partial hash rather than the whole one?",
+              "a": "A report is forwarded to people who were never in the room, so the part of the evidence that works has to stay out of it. The hash type and a partial hash prove the finding, while the complete value stays with the named recipient through the agreed channel."
+            },
+            {
+              "q": "A client contact asks you to test a supplier's portal they do not own. What do you do?",
+              "a": "You decline and point out that authority over a target belongs to the owner of the target, so the supplier has to give its own written authorisation. A request from the client's side, even in writing, does not extend the scope of the engagement."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "the rules of engagement as a signed document",
+              "whatToShow": "The rules of engagement page of the engagement folder with the scope list, the permitted testing window, the excluded accounts and the escalation contact visible.",
+              "source": "https://csrc.nist.gov/pubs/sp/800/115/final"
+            },
+            {
+              "caption": "a redacted hash in the report body",
+              "whatToShow": "The findings section of the report showing the hash type and a partially masked hash value, with the working password absent from the page.",
+              "source": "https://help.offsec.com/hc/en-us/articles/360046787731-PEN-200-Reporting-Requirements"
+            }
+          ],
+          "source_key": "OSCP-d9s2",
+          "video": {
+            "title": "PEN-200 (PWK) 2023 is here!",
+            "url": "https://www.youtube.com/watch?v=vkL2x7RTDpU"
+          },
+          "notes": "- The rules of engagement name the scope, the time window, the permitted techniques, the rate limit, the escalation contact and the data handling rules.\n- Nothing is tested before the rules are signed and the safe harbour is in place.\n- The password policy tells the tester the shape of the candidate list; a mangled list built from common words, the client name and the year fits a weak policy.\n- A policy demanding long random strings is not defeated by a wordlist, and hours spent on it are authorisation wasted.\n- Spraying safely means asking for the lockout threshold first, trying one candidate at a time, keeping the rate low, and staying inside the agreed hours.\n- Accounts the client excluded, such as break-glass and monitoring accounts, stay out of the run.\n- The report carries the method, the finding, redacted evidence, the impact and the remediation.\n- A report never carries a working password; credentials travel separately to the named recipient through the agreed channel.\n- Enable multifactor authentication, check candidates against a blocklist, turn off NTLM and apply least privilege to close the paths the test found.\n- Authority over a target belongs to the owner of the target, so out-of-scope and third-party systems stay untouched.",
+          "est_minutes": 31,
+          "questions": [
+            {
+              "prompt": "Before a tester runs any credential checks against the Halvorsen Freight estate, the client asks which requirement the rules of engagement have to settle first. Which item belongs in that document?",
+              "options": [
+                "The wordlist the tester intends to use and the cracking mode that matches it, so the client can approve the tooling",
+                "The targets, the time window, the permitted techniques, the rate limit and the escalation contact, so both sides know the boundary",
+                "The evidence format the tester will use, so the client can start writing the remediation before the test is finished",
+                "The fee for the credential work, since the client is billed by the hour and needs to budget the testing hours"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The rules of engagement fix what may be tested, when, how hard, and who to call, and that is what makes the activity authorised. The tooling, the evidence format and the fee are commercial details that can be agreed later and do not decide the boundary of the test.",
+              "optionReasons": [
+                "Wrong: the tooling is the tester's choice, and the client approves the activity rather than the tool that carries it out.",
+                "Correct: scope, window, techniques, rate limit and escalation contact are exactly what makes the work authorised.",
+                "Wrong: the evidence format is settled at reporting time, and it does not decide what the tester may attack.",
+                "Wrong: the fee is a commercial term of the engagement, and it says nothing about what is in scope."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            },
+            {
+              "prompt": "A tester is writing the credential section of the report for the Halvorsen Freight engagement. Which two entries belong in the report itself, and which two of the alternatives have no place in it?",
+              "options": [
+                "The number of accounts tested, the technique used and the window it ran in, so the client can judge the coverage",
+                "The plaintext password that opened a service account, so the client team can verify the finding for itself",
+                "The weak accounts found, the hash type that cracked and the remediation, so the client can fix the cause",
+                "The full NT hash of every account in the domain, so the client can check the whole list against a breach service"
+              ],
+              "correctIndices": [
+                0,
+                2
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A report carries the method, the finding, the impact and the remediation, so the client can act on it. A working password and a complete hash do not belong there, because a report is forwarded to people who were never in the room and a credential written into one has escaped.",
+              "optionReasons": [
+                "Correct: the coverage and the technique tell the client what was tested, which is what makes the finding assessable.",
+                "Wrong: a working password in the report is a credential that has escaped, and the client can be given it separately.",
+                "Correct: the finding, the hash type and the remediation together are what turn an observation into something to act on.",
+                "Wrong: a full hash from every account is a credential set, and it belongs in the agreed channel rather than a document."
+              ],
+              "source": "Offensive Security: PEN-200 Reporting Requirements (https://help.offsec.com/hc/en-us/articles/360046787731-PEN-200-Reporting-Requirements)"
+            },
+            {
+              "prompt": "A tester is about to spray the Halvorsen Freight customer portal and the client has never said what the account lockout policy is. What should the tester do before the first attempt?",
+              "options": [
+                "Start with a single account, because the lockout policy is a property of the account and its behaviour shows itself quickly",
+                "Use the client account list but skip the accounts with the longest names, because those are the ones holding a strong policy",
+                "Ask the client for the lockout threshold and the accounts that are excluded, because spraying is only safe inside that policy",
+                "Run the spray from the client's own network, so that any account lockout looks like ordinary traffic from the site"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The lockout threshold is the number that decides whether one password against many accounts is safe, and the client also knows which accounts must be left alone. Asking first costs one message; guessing wrong costs an account, an alert and the client's time.",
+              "optionReasons": [
+                "Wrong: one account is one test of one account, and the question is what the threshold is, not how a single account behaves.",
+                "Wrong: the length of an account name says nothing about the policy protecting it, and skipping accounts narrows the test.",
+                "Correct: the threshold and the excluded accounts come from the client, and they are the two facts that make a spray safe.",
+                "Wrong: running from the client's network hides the tester, not the lockout, and it still leaves the same failed attempts behind."
+              ],
+              "source": "Microsoft Learn: Account lockout threshold (https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/account-lockout-threshold)"
+            },
+            {
+              "prompt": "The Halvorsen Freight policy allows twelve characters with one symbol, and the tester has an hour of authorised time on the customer portal. Which candidate source is most likely to produce a hit under that policy?",
+              "options": [
+                "A list of common eight-character passwords, because a policy of twelve characters still accepts the first eight of an entry",
+                "A list of the site's own marketing words taken from the home page, because the users chose those words when they signed up",
+                "The usernames from the client list, because the policy usually requires the account name to appear inside the password",
+                "A mangled list built from company names, the current year and common words, because it matches the shape the policy allows"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The policy fixes the shape of an acceptable password, so the list has to be built to that shape, and mangling common words with the client name and the year produces it. Lists that do not meet the policy are rejected on sight, and neither a marketing word nor a username normally carries twelve characters and a symbol.",
+              "optionReasons": [
+                "Wrong: the portal checks the whole entry against the policy, so an eight-character candidate is refused at once.",
+                "Wrong: users pick a marketing word as a hint for themselves, but it does not satisfy a twelve-character policy.",
+                "Wrong: a policy demanding twelve characters and a symbol is not satisfied by an account name, and none is stated here.",
+                "Correct: mangling common words with the client name and year gives candidates with the length the policy asks for."
+              ],
+              "source": "OWASP Cheat Sheet Series: Password Storage Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)"
+            },
+            {
+              "prompt": "A tester is asked by a client contact to test a supplier's web portal that the Halvorsen Freight company does not own. What is the correct professional response to that request, and why?",
+              "options": [
+                "Test it, because the client's contact authorised it in writing, so the tester is covered even if the supplier disagrees",
+                "Decline, and tell the client to obtain the supplier's own written authorisation, because authority over a target belongs to its owner",
+                "Test the login page only, because checking a login page without opening a session stays outside what the law reaches",
+                "Test it once the supplier reports an outage, because an outage shows that the engagement against it was genuine"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The owner of a system is the party that can authorise a test against it, so the client's request does not extend the scope to a third party's service. The tester declines and points the client at the supplier's own authorisation process, which keeps the engagement defensible.",
+              "optionReasons": [
+                "Wrong: a request from the client cannot authorise a test of someone else's system, and written does not change that.",
+                "Correct: the owner of the target gives the permission, so the client has to obtain the supplier's own written authorisation.",
+                "Wrong: authorisation decides whether a test may happen at all, so a narrower target is still a target.",
+                "Wrong: an outage is damage to a third party, not evidence of a test, and it is the outcome the tester must avoid."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            },
+            {
+              "prompt": "The Halvorsen Freight security manager asks the tester to put the working service-account password into the report so the team can log in and confirm. What does the reporting guidance say about that request?",
+              "options": [
+                "Leave it out, because a report is a document that gets forwarded, and the credential belongs in a separate agreed channel",
+                "Include it, because the report is shared inside the client organisation and the password proves the finding for the reader",
+                "Include it as a footnote, because a footnote is easier to strip out than a finding in the body of the report",
+                "Include it as a screenshot, because a picture of the password is harder to copy and paste than a line of text"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A credential written into a report leaves the channel the client agreed to use for it, because reports are copied, forwarded and archived. The finding stands on its own with a redacted hash, and the working credential is delivered separately to the named recipient.",
+              "optionReasons": [
+                "Correct: the working credential travels separately to the named recipient, and the report keeps only redacted evidence.",
+                "Wrong: the report being internal is why the credential does not belong in it, since internal documents travel widely.",
+                "Wrong: a footnote is part of the same document and is forwarded with it, so the placement does not change the exposure.",
+                "Wrong: an image of a password is still a credential in the document, and it is just as easy to copy from as text."
+              ],
+              "source": "Offensive Security: PEN-200 Reporting Requirements (https://help.offsec.com/hc/en-us/articles/360046787731-PEN-200-Reporting-Requirements)"
+            },
+            {
+              "prompt": "A tester finishes the credential work on the Halvorsen Freight estate and still holds a working service account and a copy of the client's password list on the test laptop. What belongs in the closing step, given that the report is already delivered?",
+              "options": [
+                "Keep both, because the client may want a retest and the material is needed to prove what the work actually covered",
+                "Delete the password list but keep the service account, because the account belongs to the client and was only borrowed",
+                "Send both to the client contact by email, because email is the usual channel for engagement material of this kind",
+                "Remove the access used for testing, hand the credentials back through the agreed channel and delete the local copies"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Closing an engagement means returning what was borrowed and removing what was left behind, so the estate and the tester's laptop hold no working access. The report is the permanent record; the credentials are not, and the copies on the test machine go with them.",
+              "optionReasons": [
+                "Wrong: the report records the work, so keeping access and a password list afterwards leaves exposure for nothing.",
+                "Wrong: a service account the tester used is a way into the estate, and leaving it live keeps that way open after the work ends.",
+                "Wrong: email is an ordinary channel for documents, and the agreed channel for credentials is the one named in the rules.",
+                "Correct: remove the access, deliver the credentials by the agreed route and delete the copies once the client has them."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            },
+            {
+              "prompt": "The Halvorsen Freight engagement has a written scope and a written set of rules of engagement, and the client asks which requirement sits in which document. Which two items belong in the rules rather than in the scope list?",
+              "options": [
+                "The hosts and domains the tester may touch, and the accounts that are excluded from the test altogether",
+                "The number of attempts the tester may make per second, and the window in which testing is allowed",
+                "The finding the tester will write up, and the recommendation that will follow it in the report",
+                "The name of the tester doing the work, and the invoice number raised for the engagement"
+              ],
+              "correctIndices": [
+                1,
+                3
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "The scope says what is in the test; the rules say how the test is conducted. A rate limit and a testing window are conduct rules, and so is naming the tester and the invoice, while the hosts and accounts are the scope and the findings belong to the report.",
+              "optionReasons": [
+                "Wrong: the hosts and accounts are what the test covers, so they belong in the scope rather than in the conduct rules.",
+                "Correct: a rate limit and a testing window govern how the tester behaves, which is what the rules of engagement set out.",
+                "Wrong: the finding and the recommendation are outputs of the work, and they are delivered in the report at the end.",
+                "Correct: naming the tester and the invoice identifies who is working and on what terms, which is part of the written rules."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            },
+            {
+              "prompt": "After the Halvorsen Freight engagement the tester recommends enabling multifactor authentication and turning off NTLM. Why does that recommendation matter for the credential attacks the tester ran, and which policy does it support?",
+              "options": [
+                "Multifactor authentication makes a sprayed password useless on its own, and turning off NTLM stops a captured hash being usable",
+                "Multifactor authentication stops the lockout threshold from counting failed logons, and turning off NTLM lowers the cost of each hash",
+                "Multifactor authentication changes the password policy so that long passwords fail, and turning off NTLM removes the hashes",
+                "Multifactor authentication hides the spraying from the client's logs, and turning off NTLM removes the tickets from the domain cache"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Each control closes the path the tester used. A sprayed password stops working on its own once a second factor is required, and a captured NT hash stops working once NTLM is off, because the protocol that accepts a hash in place of a password is no longer available.",
+              "optionReasons": [
+                "Correct: the second factor removes the value of a sprayed password, and without NTLM a captured hash cannot be presented.",
+                "Wrong: a second factor does not change how failures are counted, and turning off NTLM removes a path rather than a cost.",
+                "Wrong: multifactor authentication adds a requirement rather than changing the policy, and it does not remove stored hashes.",
+                "Wrong: logging is what gives the attack away, so hiding it would remove the detection, and tickets are not held in a cache."
+              ],
+              "source": "NIST SP 800-63B: Digital Identity Guidelines - Authentication and Authenticator Management (https://pages.nist.gov/800-63-4/sp800-63b.html)"
+            },
+            {
+              "prompt": "During a Halvorsen Freight test the tester finds a working administrator password on a file server, and the client has not been told yet. What does the reporting guidance require, and what must stay out of the report?",
+              "options": [
+                "Record the evidence needed to prove the access, then report the weakness and the remediation without the working credential",
+                "Report the finding at once with the credential in a sealed attachment, so the client can close the gap before the test ends",
+                "Use the credential for the rest of the test, because the client has authorised access to the estate for the engagement",
+                "Delete the credential and record nothing, because a credential found during an authorised test is not a finding"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The tester proves the finding with the least material that shows it, such as the event record and the hash type, and reports the weakness and the fix without the working credential. The credential still has to reach the right person, but through the agreed channel.",
+              "optionReasons": [
+                "Correct: the evidence proves the access, and the report carries the weakness and the remediation rather than the credential.",
+                "Wrong: an attachment travels with the report, so it does not solve the problem of a working credential inside the document.",
+                "Wrong: authorisation covers the agreed test, and using a found credential to go further than the plan needs is outside it.",
+                "Wrong: a working administrator password is the kind of finding the client asked for, so it is written up rather than discarded."
+              ],
+              "source": "Offensive Security: PEN-200 Reporting Requirements (https://help.offsec.com/hc/en-us/articles/360046787731-PEN-200-Reporting-Requirements)"
+            },
+            {
+              "prompt": "A tester sprays two hundred accounts on the Halvorsen Freight estate at one attempt per second, and the client asks why that run is a problem when every attempt failed. What is the answer, and which requirement does it meet?",
+              "options": [
+                "A failed attempt still writes a failed logon record, so a fast spray is exactly the pattern a defender's alert is written to catch",
+                "A failed attempt counts towards the account's failed sign-in counter even below the threshold, so a fast spray leaves every account close to locked",
+                "A failed attempt opens and closes a session on the target, so a fast spray can exhaust the server's session pool and take the service down",
+                "A failed attempt is forwarded to the client's identity provider for checking, so a fast spray multiplies the verification traffic the client pays for"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "An attempt that fails is still an attempt, and it is still recorded, so the run leaves behind the spread of failures across many accounts that a defender watches for. Speed is what makes the pattern stand out, because the same technique run slowly is much harder to separate from ordinary traffic.",
+              "optionReasons": [
+                "Correct: every failed attempt is logged, and a fast spread across many accounts is the shape the defender's alert looks for.",
+                "Wrong: one failure against each account is what keeps a spray under the lockout threshold, and that is the point of the technique.",
+                "Wrong: a rejected login does not consume a server session, so a fast spray of failures does not exhaust the session pool.",
+                "Wrong: a portal's failed logons are recorded by the portal itself, and the pattern in those records is what gives the spray away."
+              ],
+              "source": "MITRE ATT&CK: T1110.003 Password Spraying (https://attack.mitre.org/techniques/T1110/003/)"
+            },
+            {
+              "prompt": "The Halvorsen Freight scope lists the corporate domain and one file server, and the tester finds that the staff portal is hosted by a third-party provider. What is the correct next step, and which requirement covers the hosted portal?",
+              "options": [
+                "Test the portal, because the staff use it every day and it holds the same data as the domain the client does own",
+                "Treat the portal as a third-party system, check whether the contract names it, and test it only with the provider's authorisation",
+                "Test the portal once the client has bought a premium support plan, because the free tier of the service does not allow testing",
+                "Test the portal using the client's own account only, because a personal account keeps the tester inside the law"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A hosted portal belongs to the provider, so the engagement's scope does not reach it until the contract and the provider's own authorisation say so. The tester checks both, and leaves the service alone until the permission is written down.",
+              "optionReasons": [
+                "Wrong: the client uses the portal but does not own it, and use does not change who can authorise a test.",
+                "Correct: the provider owns the service, so its contract and its written authorisation decide whether it may be tested.",
+                "Wrong: a support tier is a commercial detail of the provider, and it does not decide whether the test is authorised.",
+                "Wrong: which account the tester uses does not change who owns the target or whether the target is in scope."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            },
+            {
+              "prompt": "A tester explains to the Halvorsen Freight team that a credential attack is not an exploit. What is the clearest way for the tester to draw that difference in the report for the client's technical audience?",
+              "options": [
+                "An exploit needs a network path, while a credential attack only works on the machine that holds the password in its store",
+                "An exploit changes the behaviour of the software, while a credential attack changes the stored password and waits for a login",
+                "An exploit takes advantage of a flaw in the software, while a credential attack uses a credential that already works, so no flaw is involved",
+                "An exploit is used to gain administrator rights, while a credential attack is the only way to reach them without touching the kernel"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "An exploit needs a defect in the software to abuse; a credential attack needs nothing but a credential that authenticates, which is why it works against a patched system and why the fix belongs in the authentication path rather than in the code.",
+              "optionReasons": [
+                "Wrong: a credential attack is used against remote services, and it does not need the password to sit on the target.",
+                "Wrong: no stored password is changed during the attack, and the tester learns the credential rather than altering it.",
+                "Correct: the exploit path depends on a defect, and the credential path depends on a working secret, so the fixes differ.",
+                "Wrong: administrator rights are reached with the credential itself, and nothing in the attack depends on the kernel."
+              ],
+              "source": "Offensive Security: OSCP Exam Guide (https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide)"
+            },
+            {
+              "prompt": "The Halvorsen Freight engagement ends with a report and a set of working credentials. What does the guidance say about where the credentials go, and which requirement covers their delivery?",
+              "options": [
+                "They go to the named recipient through the agreed channel, and the report itself carries only the redacted evidence",
+                "They go in the appendix of the report, because an appendix is the easiest place for the client's own team to find them",
+                "They stay with the tester until the engagement is closed, because the tester is the only party that has tested the systems",
+                "They go to the whole project team, so that a retest can start without waiting for the client to distribute them"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Credentials are handed to the one named recipient through the channel agreed at the start, so that access to them is deliberate and traceable. The report keeps only redacted evidence, which is enough to prove the finding and safe to forward to the wider team.",
+              "optionReasons": [
+                "Correct: one named recipient through the agreed channel is deliberate delivery, and the report keeps the redacted proof.",
+                "Wrong: an appendix is part of the report and travels with it, so it does not keep a credential out of a forwarded document.",
+                "Wrong: the tester holds the credential only to deliver it, and the client needs it to act on the finding at the agreed point.",
+                "Wrong: giving a working credential to the whole project team widens the number of people who can reach the estate."
+              ],
+              "source": "NIST SP 800-115: Technical Guide to Information Security Testing and Assessment (https://csrc.nist.gov/pubs/sp/800/115/final)"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
