@@ -624,13 +624,19 @@ export function run(sql, ...params) {
 }
 export function tx(fn) {
   const database = getDb();
-  database.exec('BEGIN');
+  // BEGIN IMMEDIATE, not BEGIN. A deferred transaction takes the write lock
+  // when it first writes, and if another connection has taken it in the
+  // meantime SQLite fails the whole transaction at once with
+  // SQLITE_BUSY_SNAPSHOT (517) - a failure that ignores busy_timeout, so the
+  // ten seconds of patience above never applies. Taking the write lock up
+  // front makes the transaction wait instead of failing.
+  database.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
     database.exec('COMMIT');
     return result;
   } catch (err) {
-    database.exec('ROLLBACK');
+    try { database.exec('ROLLBACK'); } catch { /* the transaction was already gone */ }
     throw err;
   }
 }

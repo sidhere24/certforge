@@ -80,18 +80,45 @@ $COMPOSE up -d --build
 # 4. Publish any bank that was named. This is the step that puts a new exam
 #    into the live database - the course file in the repository is not the
 #    course the site serves.
+#
+#    A publish that fails has to roll the whole update back, not just stop.
+#    The old version of this script stopped at the first failed publish, so
+#    the site was left running the new code with a half-published bank and
+#    never reached the health check that would have rolled it back.
+PUBLISH_FAILED=0
 for file in "${PUBLISH_FILES[@]:-}"; do
   [ -z "$file" ] && continue
   log "publishing $file into the live database"
-  docker compose exec -T lms node tools/publish-exam.mjs --file="$file" --rebuild
+  if ! docker compose exec -T lms node tools/publish-exam.mjs --file="$file" --rebuild; then
+    log "the publish of $file failed"
+    PUBLISH_FAILED=1
+    break
+  fi
 done
+
+if [ "$PUBLISH_FAILED" = "1" ]; then
+  log "a publish failed - rolling back to $PREVIOUS_COMMIT"
+  # `git checkout <commit>` leaves the repository on a DETACHED HEAD, and the
+  # next `git pull --ff-only` then fails with "not currently on a branch" -
+  # so one rollback bricked every later deploy. `git reset --hard` moves the
+  # branch back to the commit and keeps the branch.
+  git reset --hard "$PREVIOUS_COMMIT" || log "the reset failed - the working tree needs a hand"
+  $COMPOSE up -d --build
+  sleep 3
+  if health_check; then
+    log "rolled back; the site is serving the previous version"
+  else
+    log "the site did not come back after the rollback - it needs a hand"
+  fi
+  exit 1
+fi
 
 # 5. Check it. If the site is not answering, put the previous code back and
 #    restart.
 sleep 3
 if ! health_check; then
   log "the health check failed - rolling back to $PREVIOUS_COMMIT"
-  git checkout "$PREVIOUS_COMMIT" 2>/dev/null || true
+  git reset --hard "$PREVIOUS_COMMIT" || log "the reset failed - the working tree needs a hand"
   $COMPOSE up -d --build
   sleep 3
   if health_check; then

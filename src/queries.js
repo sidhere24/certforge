@@ -6,7 +6,25 @@ import { all, get, run } from './db.js';
 import { VENDOR_ORDER } from './vendor.js';
 import { streak as streakCount } from './streak.js';
 
+// The course list, with the counts every page shows.
+//
+// It is not a cheap query: three correlated counts over every course's
+// modules, lessons and questions. The landing page used to ask for it five
+// times and once per vendor - thirty-three identical queries for one page,
+// and the whole site measured at eight requests a second because of it.
+//
+// So it is cached for a few seconds. A publish lands in a different process
+// and the cache expires on its own, so the site is never more than a few
+// seconds behind a publish.
+const COURSE_CACHE_MS = 5000;
+let courseCache = null;
+
 export function listCourses({ publishedOnly = true } = {}) {
+  const key = publishedOnly ? 'published' : 'all';
+  const now = Date.now();
+  if (courseCache && courseCache.key === key && now - courseCache.at < COURSE_CACHE_MS) {
+    return courseCache.rows.map((r) => ({ ...r }));
+  }
   const rows = all(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,
             e.status AS exam_status, e.retires_on AS exam_retires_on, e.successor AS exam_successor,
@@ -36,6 +54,8 @@ export function listCourses({ publishedOnly = true } = {}) {
     if ((b.question_count || 0) !== (a.question_count || 0)) return (b.question_count || 0) - (a.question_count || 0);
     return String(a.title).localeCompare(String(b.title));
   });
+  courseCache = { key, at: now, rows };
+  return rows.map((r) => ({ ...r }));
 }
 
 export function getCourseBySlug(slug) {
