@@ -343,7 +343,17 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Leave</a></p>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-    sendHtml(res, layout({ title: `Mock: ${exam.short_code || exam.id}`, user, active: 'examsim', content }));
+    // Focus mode. A timed mock is the one place on the site where the chrome
+    // is in the way: the navigation, the page header and the "leave" link are
+    // all things the learner does not want mid-exam, and on a phone they
+    // cost a quarter of the screen. The body class collapses them.
+    sendHtml(res, layout({
+      title: `Mock: ${exam.short_code || exam.id}`,
+      user,
+      active: 'examsim',
+      content,
+      bodyClass: 'is-focus',
+    }));
   });
 
   // ---- grade ---------------------------------------------------------------
