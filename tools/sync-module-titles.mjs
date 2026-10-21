@@ -20,7 +20,10 @@ const COURSES = path.join(ROOT, 'seed', 'courses');
 const CONTRACTS = path.join(ROOT, 'seed', 'raw', 'EXAM_CONTRACTS.json');
 const APPLY = process.argv.includes('--apply');
 
-const WEIGHT = /\(?\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%|\(?\s*\d+(?:\.\d+)?\s*%\s*\)?/i;
+// A weight in a module title. Only a parenthesised weight is treated as the
+// weight: "Domain 3: Security Architecture (13%)". A bare number in a title
+// ("Windows Server 2019") is not a weight and must never be rewritten.
+const WEIGHT = /\(\s*\d+(?:\.\d+)?\s*(?:[-–—]|to)\s*\d+(?:\.\d+)?\s*%\s*\)|\(\s*\d+(?:\.\d+)?\s*%\s*\)/i;
 
 const clean = (s) => String(s || '')
   .replace(/\s*\(\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s*%\s*\)/gi, ' ')
@@ -61,7 +64,10 @@ for (const file of files) {
     const got = has ? (title.match(WEIGHT) || [''])[0].replace(/[()\s]/g, '').replace(/[–—]/g, '-').replace(/to/i, '-') : null;
     const same = got && got.replace(/%$/, '') === want.replace(/%$/, '');
 
-    if (has && same) continue;
+    // A title with no weight makes no claim, so it is left alone. A title
+    // with the wrong weight makes a claim we cannot check, so it is fixed.
+    if (!has) continue;
+    if (same) continue;
 
     // Rewrite the weight in place, keeping the shape of the title.
     let next;

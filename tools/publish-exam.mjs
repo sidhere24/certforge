@@ -80,10 +80,20 @@ function ensureExam(code) {
     if (entry.vendor && existing.vendor !== entry.vendor) {
       run('UPDATE exams SET vendor = ? WHERE id = ?', entry.vendor, entry.id);
     }
+    // Nor is the name: a credential gets renamed, and the site has to say the
+    // name the vendor uses now.
+    const row = get('SELECT name, description FROM exams WHERE id = ?', entry.id);
+    const name = entry.name || entry.code || entry.id;
+    if (name && row.name !== name) {
+      run('UPDATE exams SET name = ? WHERE id = ?', name, entry.id);
+    }
+    if (entry.description && row.description !== entry.description) {
+      run('UPDATE exams SET description = ? WHERE id = ?', entry.description, entry.id);
+    }
     // A pass mark means nothing without the scale it is on.
     if (entry.passingScale != null) {
-      const row = get('SELECT passing_score, passing_scale FROM exams WHERE id = ?', entry.id);
-      if (row.passing_scale !== entry.passingScale || row.passing_score !== (entry.passingScore ?? null)) {
+      const mark = get('SELECT passing_score, passing_scale FROM exams WHERE id = ?', entry.id);
+      if (mark.passing_scale !== entry.passingScale || mark.passing_score !== (entry.passingScore ?? null)) {
         run('UPDATE exams SET passing_score = ?, passing_scale = ? WHERE id = ?', entry.passingScore ?? null, entry.passingScale, entry.id);
       }
     }

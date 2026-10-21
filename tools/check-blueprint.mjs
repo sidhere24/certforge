@@ -33,20 +33,26 @@ const clean = (s) => {
   t = t.replace(/^\s*domain\s+\d+\s*[:.\-]?\s*/i, '');
   t = t.replace(/^\s*(?:[A-Za-z+]*\s*)?core\s*\d+\s*domain\s*\d+\s*[:.\-]?\s*/i, '');
   t = t.replace(/^\s*\d+\s*[.)]\s*/, '');     // leading numbering
+  t = t.replace(/&/g, ' and ');
   t = t.replace(/[^\p{L}\p{N}]+/gu, ' ');
-  return t.trim().toLowerCase();
+  // A vendor writes "Information System Auditing Process" and another writes
+  // "Information Systems Auditing Process" for the same domain, so the
+  // comparison is blind to a trailing plural.
+  return t.trim().toLowerCase().split(' ').map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)).join(' ');
 };
 
+// The weight a module title carries, if any.
 const weightOf = (s) => {
   const m = String(s || '').match(WEIGHT);
   if (!m) return null;
-  return m[0].replace(/[()\s]/g, '').replace(/[–—]/g, '-').replace(/to/i, '-').replace(/%$/, '%');
+  return m[0].replace(/[()\s]/g, '').replace(/[–—]/g, '-').replace(/to/i, '-');
 };
 
 // Weights are compared as numbers: "25-30%" and "30%" are not the same claim.
+// A tilde is the vendor's way of saying "about this much", and it is kept.
 const sameWeight = (a, b) => {
   if (!a || !b) return true;
-  const num = (w) => w.replace('%', '').split('-').map(Number);
+  const num = (w) => w.replace(/~/g, '').replace('%', '').split('-').map(Number);
   const [x] = num(a); const [y] = num(b);
   if (a.includes('-') && b.includes('-')) return num(a).join('-') === num(b).join('-');
   if (a.includes('-') || b.includes('-')) return false;
