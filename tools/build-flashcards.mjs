@@ -129,9 +129,16 @@ for (const c of db.prepare('SELECT id, exam_id, category, front, back FROM flash
 
 const upd = db.prepare('UPDATE flashcards SET back = ? WHERE id = ?');
 const ins = db.prepare('INSERT INTO flashcards(exam_id, category, front, back) VALUES(?, ?, ?, ?)');
+// A card belongs to an exam, and the exam has to be in the registry. A bank
+// that has been withdrawn from the registry leaves cards behind that the
+// foreign key will not accept, and one of those cards must not stop the
+// whole deck from being built.
+const knownExams = new Set(db.prepare('SELECT id FROM exams').all().map((r) => r.id));
+let skipped = 0;
 let added = 0;
 let updated = 0;
 for (const c of cards) {
+  if (!knownExams.has(c.exam_id)) { skipped += 1; continue; }
   const key = `${c.exam_id}|${c.category}|${c.front}`;
   const found = byKey.get(key);
   if (found) {
@@ -141,6 +148,7 @@ for (const c of cards) {
     added += 1;
   }
 }
+if (skipped) console.log(`cards skipped: ${skipped} (their exam is not in the registry)`);
 
 // Cards that are no longer in the deck go, but only when nobody has reviewed
 // them - a card with somebody's schedule on it stays.
