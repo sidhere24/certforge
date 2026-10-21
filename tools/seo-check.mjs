@@ -84,6 +84,7 @@ const slugs = db.prepare('SELECT slug FROM courses WHERE published = 1 ORDER BY 
 const spreadRows = db.prepare(`
   SELECT c.slug,
          c.exam_id,
+         e.status AS exam_status,
          COUNT(*) AS n,
          SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
          SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -93,6 +94,7 @@ const spreadRows = db.prepare(`
     JOIN modules m ON m.course_id = c.id
     JOIN lessons l ON l.module_id = m.id
     JOIN questions q ON q.lesson_id = l.id
+    LEFT JOIN exams e ON e.id = c.exam_id
    WHERE c.published = 1
    GROUP BY c.id
    ORDER BY c.position, c.id`).all();
