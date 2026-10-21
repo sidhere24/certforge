@@ -267,8 +267,11 @@ export function registerPracticeRoutes(router) {
       <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
         <div class="score-value">${attempt.score}<span>/${attempt.total}</span></div>
         <div>
-          <h1>${escapeHtml(exam?.short_code || attempt.exam_id)} — ${passed ? 'Ready-ish' : 'Not yet'}</h1>
-          <p class="muted">${Math.round(pct)}% correct${passed ? '' : ' · 70% is the practice pass mark'}${exam ? ` · ${exam.unseen} of ${exam.pool} questions still unseen` : ''}</p>
+          <h1>${escapeHtml(exam?.short_code || attempt.exam_id)} — practice</h1>
+          <p class="muted">${Math.round(pct)}% correct${exam ? ` · ${exam.unseen} of ${exam.pool} questions still unseen` : ''}</p>
+          <p class="muted small">This was untimed practice, so it says what you got right, not whether you are
+            ready. The readiness verdict comes from a timed mock in the shape of the real exam, and it is the
+            timed mock that the Sprint Pack unlocks.</p>
           ${progressBar(pct)}
         </div>
       </div>

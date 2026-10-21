@@ -145,11 +145,11 @@ console.log(`\nCertForge LMS smoke test → ${BASE}\n`);
 
 // --- public pages ---
 let r = await req('GET', '/');
-check('GET / landing renders', r.status === 200 && r.text.includes('Study smarter'));
+check('GET / landing renders', r.status === 200 && r.text.includes('Free to learn'));
 check('landing advertises a CSRF token', csrf.length > 0);
 
 r = await req('GET', '/catalog');
-check('GET /catalog lists the course', r.status === 200 && r.text.includes('Multi-Track Suite'));
+check('GET /catalog lists the exams', r.status === 200 && /courses/.test(r.text) && /questions/.test(r.text));
 
 r = await req('GET', '/assets/styles.css');
 check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css'));
@@ -345,10 +345,12 @@ check('a reload shows the same set, not a reshuffle', JSON.stringify(drawnSmall)
 r = await req('GET', '/practice/NOPE-999');
 check('unknown exam code → 404', r.status === 404);
 
-// The multi-track suite carries the per-option notes, so grade a run from it to
-// prove the notes travel through the practice route as well as the lesson quiz.
-r = await req('GET', '/practice/ALL');
-check('practice draws from the multi-track suite', r.status === 200 && r.text.includes('class="question"'));
+// A published course carries the per-option notes, so grade a run from it to
+// prove the notes travel through the practice route as well as the lesson
+// quiz. (The multi-track sampler is unpublished, so it is not a place a
+// learner can practise from.)
+r = await req('GET', '/practice/SC-900');
+check('practice draws a set of questions', r.status === 200 && r.text.includes('class="question"'));
 const drawn = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
 const practiceSession = /name="session" value="(\d+)"/.exec(r.text);
 
@@ -359,7 +361,7 @@ pd.close();
 const pform = { session: practiceSession[1] };
 for (const id of drawn) pform[`q${id}`] = String(rightById.get(id));
 
-r = await req('POST', '/practice/ALL', { form: pform });
+r = await req('POST', '/practice/SC-900', { form: pform });
 check('POST practice grades and redirects to review', r.status === 303 && String(r.location).includes('/practice/review/'));
 const practiceReview = String(r.location);
 
@@ -436,13 +438,28 @@ const unknown = await req('POST', '/forgot-password', { form: { email: `ghost-${
 check('recovery does not reveal whether an account exists',
   unknown.status === 200 && unknown.text.includes('Check your email'));
 
-// With no mail provider configured the link is rendered on screen, so the whole
-// recovery flow is testable offline.
+// With no mail provider configured the message goes to the outbox file, and
+// the link is NOT rendered on screen: on a public deployment an
+// unauthenticated POST would otherwise hand anybody the reset link for the
+// administrator's own account. The token is read from the outbox instead.
 const resetToken = /reset-password\?token=([A-Za-z0-9_-]+)/.exec(r.text)?.[1];
-check('a reset link is issued', Boolean(resetToken));
+check('the reset link is not rendered in the response', !resetToken);
+let outboxToken = null;
+try {
+  const outbox = path.join(ROOT, 'data', 'outbox');
+  const files = fs.existsSync(outbox) ? fs.readdirSync(outbox).filter((f) => f.endsWith('.txt') || f.endsWith('.eml')).sort() : [];
+  // The newest message first: the file names are timestamps, and an older
+  // token has already been used or has expired.
+  for (const f of files.slice(-10).reverse()) {
+    const text = fs.readFileSync(path.join(outbox, f), 'utf8');
+    const m = /reset-password\?token=([A-Za-z0-9_-]+)/.exec(text);
+    if (m) { outboxToken = m[1]; break; }
+  }
+} catch { /* no outbox on this box */ }
+check('a reset link was written to the outbox', Boolean(outboxToken));
 
-if (resetToken) {
-  const form = await req('GET', `/reset-password?token=${resetToken}`);
+if (outboxToken) {
+  const form = await req('GET', `/reset-password?token=${outboxToken}`);
   check('GET /reset-password accepts a valid token', form.status === 200 && form.text.includes('Choose a new password'));
 
   const weak = await req('POST', '/reset-password', { form: { token: resetToken, password: 'short', confirm: 'short' } });
