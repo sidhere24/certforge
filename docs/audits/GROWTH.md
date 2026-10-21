@@ -329,7 +329,7 @@ names the domain to fix first.
 verdict moves.
 ```
 
-*Implementation note:* the current landing builds this table from hard-coded scores `[72, 91, 58, 84]` in `dashboard.js:203`. That is fine for a screenshot but it must be labelled "An example", which the current caption already does. Do not let it become a claim about a real learner's result.
+*Implementation note:* the current landing builds this table from hard-coded scores `[72, 91, 58, 84]` in `dashboard.js:203` against the first four domains of the example exam. The domain labels above are SC-300's real ones from `exam_domains` (weights 20-25, 25-30, 20-25, 20-25) and the mark is its real 700/1000 = 70%. That is fine for a screenshot but the table must be labelled "An example", which the current caption already does. Do not let it become a claim about a real learner's result.
 
 ### 3.7 Free vs paid
 
@@ -719,7 +719,7 @@ Changed behaviour:
 
 **What the sharer sees.** Not "referral programme" — a gift they are giving. The share page leads with the friend's benefit, then the sharer's. The ladder shows them exactly what is left. The status list shows them the names and the states, which is the thing that actually makes people share again (Miro, Typeform and Dropbox all put the list in the product).
 
-**What the friend sees.** A short page that says who sent it (first name only, because the sharer chose to give it), what they get, one button, and one honest sentence: *"The study material is free whether you use this code or not. The code is what takes 15% off the verdict."* Never a countdown, never "expires in 4:59", never a fake scarcity. A discount that is 30% off with a fake timer is a discount nobody believes.
+**What the friend sees.** A short page that says who sent it (first name only, because the sharer chose to give it), what they get, one button, and one honest sentence: *"The study material is free whether you use this code or not. The code is what takes 15% off the verdict."* Never a countdown, never "expires in 4:59", never a fake scarcity. A 15% discount with a fake timer is a discount nobody believes.
 
 **What makes the friend pass it on.** The friend only becomes a sharer if two things happen:
 1. They get a **result** worth showing — the readiness certificate at `/c/:token` already exists, is public, is indexable and already carries the honest wording. That page needs one addition: a "Give a friend 15% off" button, and a line naming who sent the code.
@@ -749,10 +749,10 @@ Your link:  https://certforge.example/r/REFXXXXXX
 **The share text** (editable, three presets, prefilled in the box):
 
 *WhatsApp / SMS:*
-> Preparing for the SC-300? I used CertForge — 25,000+ questions built on Microsoft's own exam objectives, and a timed mock scored against Microsoft's real pass mark. The study material is free. Use my code REFXXXXXX for 15% off your first order: https://certforge.example/r/REFXXXXXX
+> Preparing for the SC-300? I used CertForge — every question is written from Microsoft's published exam objectives, and the mock is scored against Microsoft's real pass mark, not a round number we invented. The study material is free. Use my code REFXXXXXX for 15% off your first order: https://certforge.example/r/REFXXXXXX
 
 *LinkedIn / X:*
-> I'm sitting the SC-300 this month. CertForge wrote 25,000+ practice questions from Microsoft's published exam objectives, and their mock is scored against Microsoft's own pass mark — the lessons and the questions are free. If you're preparing too, my code REFXXXXXX gets you 15% off your first order: https://certforge.example/r/REFXXXXXX
+> I'm sitting the SC-300 this month. CertForge has 25,000+ practice questions across 122 certification exams, written from the vendors' published exam objectives, and the mock is scored against the vendor's own pass mark. The lessons and the questions are free. If you're preparing too, my code REFXXXXXX gets you 15% off your first order: https://certforge.example/r/REFXXXXXX
 
 *Email subject / short:*
 > 15% off your first CertForge order
@@ -816,7 +816,7 @@ All prices are from `src/pricing.js` (`PRICES_MINOR`): Sprint Pack $29 / ₹499 
 | 4 | Rohan sits his free mock on 4 October: 47% against SC-300's 70% mark → *"Not yet — start with Implement and govern access."* He sits the bonus mock on 6 October: 72% → *"Ready to book."* | free |
 | 5 | Rohan buys the Sprint Pack for SC-300 on 6 October. List $29.00. Referral discount 15% = $4.35. | **Rohan pays $24.65** |
 | 6 | The order is marked paid. The entitlement is granted. The attribution moves to `paid`, and Priya is issued one credit worth 15% off her next order, capped at $12. | — |
-| 7 | Priya buys the SC-300 Sprint Pack for AZ-104 on 8 October. List $29.00. Her credit: 15% = $4.35. | **Priya pays $24.65** |
+| 7 | Priya buys the Sprint Pack for AZ-104 on 8 October. List $29.00. Her credit: 15% = $4.35. | **Priya pays $24.65** |
 
 **What CertForge kept:** $49.30 on $58.00 of list price. The programme gave away $8.70 — 15% of each order — and it produced one order that would not otherwise have happened ($29) plus one that probably would have anyway ($29). Cost of the referral: **$4.35 of incremental discount on a $29 order**, plus $4.35 of discount on a repeat order that was probably going to happen. **Effective CAC: $4.35.**
 
@@ -871,7 +871,7 @@ There is no analytics of any kind: no events table, no Search Console, no signup
 - **No code changes**, as instructed. Every implementation note above is a specification, and every figure in it was measured rather than estimated.
 - **No new pricing.** The Sprint Pack at $29 / ₹499 / ₹399 and All-Access at $79 / ₹4,999 are unchanged. The referral percentages I propose (15% to the friend, 15% to the referrer) are a change to the *scheme*, not to the *prices*, and the scheme has never been used, so the published 10%/5% promise has never been broken.
 - **No market sizing.** I did not estimate TAM, and I did not find published search volumes for the queries in §1.2. The demand claims in this report are supported by the vendors' own pages, dated public pricing, and real forum threads, all listed in §9 — not by a volume figure I could not verify.
-- **I did not design the interview product.** §2.3 says what it would take; designing it is a learning-design job, and §5 of `docs/audit/LEARNING_DESIGN.md` and the existing `interview` field are the place to start.
+- **I did not design the interview product.** §2.3 says what it would take; designing it is a learning-design job, and `docs/audit/LEARNING_DESIGN.md` plus the existing `interview` field are the place to start.
 
 ---
 
