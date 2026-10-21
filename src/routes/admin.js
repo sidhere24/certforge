@@ -170,6 +170,13 @@ export function registerAdminRoutes(router) {
 
     const content = `
       ${pageHeader('Admin', 'Manage content and people.', '<a class="btn btn-primary" href="/admin/courses/new">New course</a>')}
+      <div class="panel">
+        <p class="muted small">
+          <a href="/admin/people">The learners dashboard</a> - who is using the site, how ready they are, and what they are telling us is wrong.
+          &nbsp;·&nbsp; <a href="/admin/feedback">The feedback queue</a>
+          &nbsp;·&nbsp; <a href="/admin/orders">Orders</a>
+        </p>
+      </div>
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       <div class="stat-row">
         <div class="stat"><div class="stat-value">${counts.courses}</div><div class="stat-label">Courses</div></div>
