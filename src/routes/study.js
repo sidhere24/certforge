@@ -5,7 +5,7 @@ import { currentUser, requireUser } from '../auth.js';
 import { all, logActivity, run } from '../db.js';
 import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
-  generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo,
+  generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo, referralPercent,
 } from '../queries.js';
 import { accents, avatars, avatarHtml, designs, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
 import { listEntitlements } from '../pricing.js';
@@ -223,8 +223,9 @@ export function registerStudyRoutes(router) {
 
       <section class="panel">
         <h2>Referrals</h2>
-        <p class="muted small">Share your code. A learner's first purchase gets <strong>10% off</strong>;
-        every purchase after that gets <strong>5% off</strong>.</p>
+        <p class="muted small">Share your code. A learner's first purchase gets <strong>15% off</strong> and an
+        extra mock; every purchase after that gets <strong>5% off</strong>. You earn credit towards your own
+        next order from every friend who pays.</p>
         <div class="row">
           <label style="flex:2">Your referral code
             <input type="text" id="referral-code" value="${escapeHtml(refCode)}" placeholder="No code yet" readonly>
@@ -232,6 +233,7 @@ export function registerStudyRoutes(router) {
           <button type="button" class="btn btn-primary" id="referral-generate" style="align-self:flex-end">${refCode ? 'Copy code' : 'Generate my code'}</button>
         </div>
         <p class="muted small" id="referral-note">${refCode ? escapeHtml(refUsesLabel) : 'Generate a code to start sharing.'}</p>
+        <p><a class="btn btn-ghost" href="/referral">Open your referral page — your link, the words to send with it, and what you have earned</a></p>
       </section>
 
       <section class="panel">
@@ -391,7 +393,13 @@ export function registerStudyRoutes(router) {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, code }));
   });
 
-  // ---- discount applications ----
+  // ---- discount quote ----
+  //
+  // This is a QUOTE, not a discount. It used to write a discount row, which
+  // meant any signed-in learner could mint a discount for any exam id with
+  // no code and no payment - and, worse, burn their own first-purchase rate
+  // by asking what it would cost. The discount is applied and recorded when
+  // an order is created, and nowhere else.
   router.post('/settings/discount', (req, res, { body }) => {
     const user = currentUser(req);
     if (!user) {
@@ -403,12 +411,21 @@ export function registerStudyRoutes(router) {
       res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'examId required' }));
       return;
     }
+    const exam = get('SELECT id FROM exams WHERE id = ?', String(examId));
+    if (!exam) {
+      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Unknown exam' }));
+      return;
+    }
     const wanted = band || 'A';
     if (!BAND_PRICES_MINOR[wanted]) {
       res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: `Unknown price band: ${wanted}` }));
       return;
     }
-    const info = applyDiscount(user.id, examId, wanted);
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, ...info }));
+    const { percent, isFirstPurchase } = referralPercent(user.id, examId);
+    const baseMinor = BAND_PRICES_MINOR[wanted];
+    const discountMinor = Math.min(Math.round((baseMinor * percent) / 100), Math.round(baseMinor * 0.30));
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      ok: true, percent, isFirstPurchase, baseMinor, discountMinor, finalMinor: baseMinor - discountMinor,
+    }));
   });
 }

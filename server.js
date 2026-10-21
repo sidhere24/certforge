@@ -33,6 +33,7 @@ import { registerReadinessRoutes } from './src/routes/readiness.js';
 import { registerPricingRoutes } from './src/routes/pricing.js';
 import { registerFeedbackRoutes } from './src/routes/feedback.js';
 import { registerPeopleRoutes } from './src/routes/people.js';
+import { registerReferralRoutes } from './src/routes/referral.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -57,6 +58,7 @@ registerPracticeRoutes(router);
 registerAdminRoutes(router);
 registerStudyRoutes(router);
 registerBookingRoutes(router);
+registerReferralRoutes(router);
 registerReadinessRoutes(router);
 registerPricingRoutes(router);
   registerFeedbackRoutes(router);
@@ -86,6 +88,20 @@ const server = http.createServer(async (req, res) => {
 
     // Issue (or refresh) the CSRF token cookie for every request; handlers embed it.
     res._csrfToken = ensureCsrf(req, res);
+
+    // Remember a referral code that arrived in the link.
+    //
+    // Somebody who clicks a friend's link, reads the landing page and only
+    // then signs up has to arrive at the checkout with the code still
+    // attached. Without this the code had to be typed in by hand, which is
+    // why the referral scheme had never run: there was no way to use it.
+    const ref = String(url.searchParams.get('ref') || '').trim().toUpperCase();
+    if (/^[A-Z0-9]{4,16}$/.test(ref)) {
+      const existing = String(req.headers.cookie || '').match(/(?:^|;\s*)lms_ref=([A-Za-z0-9]+)/);
+      if (!existing || existing[1].toUpperCase() !== ref) {
+        res.setHeader('Set-Cookie', `lms_ref=${ref}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax`);
+      }
+    }
 
     // Static assets
     if (url.pathname.startsWith('/assets/')) {

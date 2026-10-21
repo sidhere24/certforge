@@ -2,7 +2,7 @@
 
 import { approveUser, requireAdmin, setUserStatus } from '../auth.js';
 import { all, get, logAudit, recentAudit, run } from '../db.js';
-import { grantEntitlement, PLANS, setOrderStatus } from '../pricing.js';
+import { grantEntitlement, PLANS, setOrderStatus, settleOrder } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
@@ -634,7 +634,10 @@ export function registerAdminRoutes(router) {
     if (!user) return;
     const order = get('SELECT * FROM orders WHERE id = ?', Number(params.id));
     if (!order) return redirect(res, '/admin/orders');
-    setOrderStatus(order.id, 'paid', order.external_id);
+    // Settling the order is what pays for it, and it is what triggers
+    // everything a referral promises - the friend's extra mock, the
+    // referrer's credit, the tiers. The order cannot be settled twice.
+    const settled = settleOrder(order.id);
     grantEntitlement({
       userId: order.user_id,
       orderId: order.id,
@@ -649,7 +652,10 @@ export function registerAdminRoutes(router) {
       actorEmail: user.email,
       action: 'admin.order_granted',
       target: `order:${order.id}`,
-      meta: { userId: order.user_id, plan: order.plan, examId: order.exam_id },
+      meta: {
+        userId: order.user_id, plan: order.plan, examId: order.exam_id,
+        referral: settled?.referral?.code || null,
+      },
     });
     redirect(res, `/admin/orders?ok=${encodeURIComponent('Order granted.')}`);
   });

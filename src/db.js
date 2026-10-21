@@ -362,6 +362,30 @@ CREATE TABLE IF NOT EXISTS referral_codes (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_codes_code ON referral_codes(code);
 CREATE INDEX IF NOT EXISTS idx_referral_codes_user ON referral_codes(user_id);
 
+-- What a referral earns, and what it costs us.
+--
+-- A referral is two-sided: the friend gets their first order cheaper, and the
+-- person who shared the link earns a credit towards their next order. The
+-- credit is money we have already given away, so it is stored as a row and
+-- consumed once - a learner cannot use the same credit twice, and the
+-- referrer's rewards are counted from PAID orders, not from orders that were
+-- created and never settled.
+--
+-- kind: 'discount' - money off a future order.
+--       'mock'    - one extra exam mock on an exam.
+CREATE TABLE IF NOT EXISTS referral_credits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,
+  exam_id     TEXT,
+  minor       INTEGER NOT NULL DEFAULT 0,
+  source_code TEXT,
+  order_id    INTEGER,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  consumed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_referral_credits_user ON referral_credits(user_id, consumed_at);
+
 -- Where a learner books the real exam.
 --
 -- One row per exam. book_url is the vendor's own booking page and is always

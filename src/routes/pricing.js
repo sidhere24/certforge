@@ -11,7 +11,8 @@
 import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit } from '../db.js';
 import {
-  applyDiscount, getReferralCode, recordDiscountApplication, recordReferralCodeUse, referralPercent,
+  consumeReferralCredit, getReferralCode, recordDiscountApplication, referralPercent,
+  unspentReferralCredits,
 } from '../queries.js';
 import {
   BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements,
@@ -299,30 +300,40 @@ export function registerPricingRoutes(router) {
     // The referral discount. It applies only when a usable code was given:
     // the price on the page is the price, and a code is what changes it.
     //
-    // The discount is recorded, so the NEXT purchase is 5% rather than 10%.
+    // The discount is recorded, so the NEXT purchase is 5% rather than 15%.
     // Without that record the learner would get the first-purchase rate for
     // ever, which is the one way a discount scheme always loses money.
     const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
     const refInfo = usableReferral(code, user.id);
     let discountMinor = 0;
     let percent = 0;
+    let creditApplied = 0;
+
+    // What the learner has earned by referring people, spent first. It is
+    // money we already gave away, so it comes off before anything else.
+    const credits = unspentReferralCredits(user.id, 'discount');
+    for (const credit of credits) {
+      if (credit.exam_id && examId && credit.exam_id !== examId) continue;
+      const value = Math.min(credit.minor, amount);
+      if (value <= 0) continue;
+      if (consumeReferralCredit(credit.id)) {
+        amount -= value;
+        creditApplied += value;
+      }
+    }
+
     if (refInfo) {
       const key = examId || plan;
-      if (plan === 'sprint' && examId) {
-        // The sprint pack's price IS the band list price, so the existing
-        // quote does the arithmetic and records the row.
-        const quote = applyDiscount(user.id, examId, band);
-        percent = quote.percent;
-        discountMinor = quote.baseMinor - quote.finalMinor;
-        amount = quote.finalMinor;
-      } else {
-        const { percent: pct, isFirstPurchase } = referralPercent(user.id, key);
-        percent = pct;
-        discountMinor = Math.round((amount * pct) / 100);
-        amount = amount - discountMinor;
-        recordDiscountApplication(user.id, key, band, discountMinor);
-      }
-      recordReferralCodeUse(refInfo.code, user.id);
+      const { percent: pct } = referralPercent(user.id, key);
+      percent = pct;
+      // The discount is a percentage of what this learner is actually paying.
+      // In Band C that is the progress-based quote, not the list price:
+      // applying the percentage to the list price made the referral code
+      // MORE expensive, which is the opposite of what a referral is for.
+      const baseMinor = amount;
+      discountMinor = Math.min(Math.round((baseMinor * pct) / 100), Math.round(baseMinor * 0.30));
+      amount = baseMinor - discountMinor;
+      recordDiscountApplication(user.id, key, band, discountMinor);
     }
 
     const orderId = createOrder({
@@ -332,7 +343,7 @@ export function registerPricingRoutes(router) {
     logAudit({
       actorId: user.id, actorEmail: user.email, action: 'pricing.order_created',
       target: `order:${orderId}`,
-      meta: { plan, examId, band, amount, listPrice, discountMinor, percent, referral: refInfo ? refInfo.code : null },
+      meta: { plan, examId, band, amount, listPrice, discountMinor, percent, creditApplied, referral: refInfo ? refInfo.code : null },
     });
 
     // The confirmation. It is the only thing that tells the learner their

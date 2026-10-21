@@ -25,6 +25,7 @@
 // same thing the grant button does, and the code below is what both call.
 
 import { all, get, run } from './db.js';
+import { grantReferralCredit, recordReferralCodeUse } from './queries.js';
 
 // The price bands. The country list is a data table with a review date,
 // because the World Bank re-groups countries and a country that graduates out
@@ -313,6 +314,86 @@ export function setOrderStatus(id, status, externalId = null) {
     status, externalId, status, id,
   );
   return get('SELECT * FROM orders WHERE id = ?', id);
+}
+
+// ---- settling an order ------------------------------------------------------
+//
+// An order is settled when it is paid. Everything that a referral promises is
+// triggered here and nowhere else, so an order that was created and never
+// paid gives nothing away.
+//
+// The referral is two-sided:
+//   - the friend gets 15% off the order they just paid for, which was
+//     already applied when the order was created, and one extra mock;
+//   - the person who shared the link gets a credit worth 15% of that order
+//     towards their next one, and a free Sprint Pack at ten paid referrals
+//     and a free year at twenty-five.
+//
+// The caps are the scheme's cost control: a referral discount never exceeds
+// the price, a code has a ceiling on how many times it can be converted, and
+// one code cannot be used twice by the same learner for the same exam.
+export const REFERRAL_DISCOUNT_PCT = 15;
+export const REFERRAL_MAX_DISCOUNT_SHARE = 0.30;
+export const REFERRAL_MAX_CONVERSIONS = 500;
+export const REFERRAL_TIER_SPRINT = 10;
+export const REFERRAL_TIER_YEAR = 25;
+
+export function settleOrder(orderId) {
+  const order = get('SELECT * FROM orders WHERE id = ?', orderId);
+  if (!order) return null;
+  if (order.status === 'paid') return { order, referral: null };
+
+  const paid = setOrderStatus(orderId, 'paid');
+  const result = { order: paid, referral: null };
+
+  const ref = String(order.external_id || '');
+  if (!ref.startsWith('ref:')) return result;
+
+  const code = ref.slice(4).trim().toUpperCase();
+  const codeRow = get('SELECT * FROM referral_codes WHERE code = ?', code);
+  if (!codeRow) return result;
+  // A code past its conversion ceiling is not a referral any more.
+  if ((codeRow.usage_count || 0) >= REFERRAL_MAX_CONVERSIONS) return result;
+  // A learner cannot use their own code.
+  if (codeRow.user_id === order.user_id) return result;
+
+  recordReferralCodeUse(code, order.user_id);
+
+  // The friend: one extra mock on the exam they bought.
+  if (order.exam_id) {
+    grantReferralCredit({
+      userId: order.user_id, kind: 'mock', examId: order.exam_id, sourceCode: code, orderId: order.id,
+    });
+  }
+
+  // The referrer: a credit worth a share of the order they brought us.
+  const creditMinor = Math.min(
+    Math.round((order.amount_minor * REFERRAL_DISCOUNT_PCT) / 100),
+    Math.round(order.amount_minor * REFERRAL_MAX_DISCOUNT_SHARE),
+  );
+  if (creditMinor > 0) {
+    grantReferralCredit({
+      userId: codeRow.user_id, kind: 'discount', examId: order.exam_id, minor: creditMinor, sourceCode: code, orderId: order.id,
+    });
+  }
+
+  // The tiers, counted from paid orders only.
+  const paidReferrals = get(
+    "SELECT COUNT(*) n FROM orders WHERE status = 'paid' AND external_id = ?",
+    `ref:${code}`,
+  ).n;
+  if (paidReferrals === REFERRAL_TIER_SPRINT) {
+    grantEntitlement({
+      userId: codeRow.user_id, scope: 'exam', examId: null, orderId: order.id, source: 'referral', externalId: code, days: 365,
+    });
+  } else if (paidReferrals === REFERRAL_TIER_YEAR) {
+    grantEntitlement({
+      userId: codeRow.user_id, scope: 'all', orderId: order.id, source: 'referral', externalId: code, days: 365,
+    });
+  }
+
+  result.referral = { code, creditMinor, paidReferrals };
+  return result;
 }
 
 // ---- entitlements ----------------------------------------------------------

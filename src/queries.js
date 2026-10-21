@@ -1534,7 +1534,7 @@ export function examDomains(examId) {
 // the checkout floor rule still applies, so a referral must never take a sale
 // below that floor.
 export const BAND_PRICES_MINOR = Object.freeze({ A: 2900, B: 49900, C: 39900 });
-const FIRST_PURCHASE_PCT = 10;
+const FIRST_PURCHASE_PCT = 15;
 const REPEAT_PURCHASE_PCT = 5;
 
 // No 0/O/1/I/L, so a code read aloud or copied by hand resolves to exactly one
@@ -1666,4 +1666,74 @@ export function applyDiscount(userId, examId, band = 'A') {
 
 export function getDiscountInfo(userId, examId) {
   return get('SELECT * FROM discount_applications WHERE user_id = ? AND exam_id = ?', userId, examId);
+}
+
+// ---- referral credits --------------------------------------------------------
+//
+// What a referral earns. The credit is a row rather than a number on the
+// user so that it can be consumed exactly once, and so that the history is
+// visible to the operator.
+
+export function grantReferralCredit({ userId, kind, examId = null, minor = 0, sourceCode = null, orderId = null }) {
+  const info = run(
+    `INSERT INTO referral_credits(user_id, kind, exam_id, minor, source_code, order_id)
+     VALUES(?, ?, ?, ?, ?, ?)`,
+    userId, kind, examId, Math.max(0, Math.round(minor)), sourceCode, orderId ?? null,
+  );
+  return Number(info.lastInsertRowid);
+}
+
+export function listReferralCredits(userId) {
+  return all('SELECT * FROM referral_credits WHERE user_id = ? ORDER BY id DESC', userId);
+}
+
+export function unspentReferralCredits(userId, kind = null) {
+  if (kind) {
+    return all(
+      'SELECT * FROM referral_credits WHERE user_id = ? AND kind = ? AND consumed_at IS NULL ORDER BY id',
+      userId, kind,
+    );
+  }
+  return all(
+    'SELECT * FROM referral_credits WHERE user_id = ? AND consumed_at IS NULL ORDER BY id',
+    userId,
+  );
+}
+
+// Consumed once. The WHERE clause carries the check, so two checkouts racing
+// for the same credit cannot both take it.
+export function consumeReferralCredit(id) {
+  const info = run(
+    "UPDATE referral_credits SET consumed_at = datetime('now') WHERE id = ? AND consumed_at IS NULL",
+    id,
+  );
+  return Number(info.changes || 0) > 0;
+}
+
+// How a referral is doing, and what it has earned.
+//
+// The count is of PAID orders that used this learner's code. An order that
+// was created and never settled is not a referral: it costs us nothing and
+// it must not count towards a reward.
+export function referralSummary(userId) {
+  const code = get(
+    "SELECT * FROM referral_codes WHERE user_id = ? AND (expires_at IS NULL OR expires_at > datetime('now')) ORDER BY id DESC LIMIT 1",
+    userId,
+  );
+  const paid = code
+    ? get(
+      // The referrer's own orders never count: a learner using their own
+      // code is not a referral, and must not earn themselves a tier.
+      "SELECT COUNT(*) n, COALESCE(SUM(amount_minor), 0) total FROM orders WHERE status = 'paid' AND external_id = ? AND user_id != ?",
+      `ref:${code.code}`, userId,
+    )
+    : { n: 0, total: 0 };
+  const credits = listReferralCredits(userId);
+  return {
+    code: code || null,
+    paidReferrals: paid?.n || 0,
+    referredValueMinor: paid?.total || 0,
+    credits: credits.filter((c) => !c.consumed_at),
+    spentCredits: credits.filter((c) => c.consumed_at).length,
+  };
 }
