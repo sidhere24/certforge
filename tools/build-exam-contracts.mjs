@@ -5,6 +5,14 @@
 // seed/raw/EXAM_CONTRACTS.json and copies the facts onto the exam rows, so
 // the mock can be sized from the vendor's own published numbers.
 //
+// THE MERGED FILE IS THE SOURCE OF TRUTH. A part file that names an exam the
+// merged file already carries is stale - the parts are written once, early -
+// and the merged file is corrected afterwards, when a vendor's page is read
+// again. So a part may add an exam the merged file does not have; it may not
+// overwrite one it does. (An earlier version of this tool rebuilt the merged
+// file from the parts alone and silently reverted a day's corrections to the
+// ISACA, ISC2 and CompTIA blueprints.)
+//
 // Usage:
 //   node tools/build-exam-contracts.mjs           (merge and apply)
 //   node tools/build-exam-contracts.mjs --dry-run
@@ -19,12 +27,16 @@ const RAW = path.join(ROOT, 'seed', 'raw');
 const MERGED = path.join(RAW, 'EXAM_CONTRACTS.json');
 const DRY = process.argv.includes('--dry-run');
 
+// The merged file, as it stands. Parts are layered on top of it.
+const merged = fs.existsSync(MERGED) ? JSON.parse(fs.readFileSync(MERGED, 'utf8')) : {};
+
 // every per-vendor file, including any left over from an earlier run
 const parts = fs.readdirSync(RAW)
   .filter((f) => /^EXAM_CONTRACTS\..+\.json$/.test(f))
   .sort();
 
-const merged = {};
+let added = 0;
+let skipped = 0;
 for (const f of parts) {
   let data;
   try {
@@ -34,12 +46,16 @@ for (const f of parts) {
     continue;
   }
   let n = 0;
+  let kept = 0;
   for (const [id, contract] of Object.entries(data)) {
     if (!contract || typeof contract !== 'object') continue;
+    if (merged[id]) { kept += 1; continue; }
     merged[id] = contract;
     n += 1;
   }
-  console.log(`  ${f}: ${n} exam(s)`);
+  added += n;
+  skipped += kept;
+  console.log(`  ${f}: ${n} exam(s) added, ${kept} already in the merged file`);
 }
 
 if (!Object.keys(merged).length) {
@@ -47,7 +63,7 @@ if (!Object.keys(merged).length) {
   process.exit(0);
 }
 
-if (!DRY) fs.writeFileSync(MERGED, JSON.stringify(merged, null, 2) + '\n');
+if (!DRY) fs.writeFileSync(MERGED, `${JSON.stringify(merged, null, 2)}\n`);
 console.log(`\nmerged: ${Object.keys(merged).length} exams -> ${path.relative(ROOT, MERGED)}${DRY ? ' (dry run)' : ''}`);
 
 let applied = 0;
