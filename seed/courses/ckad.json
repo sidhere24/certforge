@@ -277,6 +277,48 @@
                 "Correct: The image name grammar requires lowercase names with valid separators, which is the rule the reference breaks."
               ],
               "source": "Kubernetes Docs: Images"
+            },
+            {
+              "prompt": "A developer writes an image reference as myregistry.io:5000/project/service:v1.2.3 for a private registry. Which statement about the kubelet's behavior is correct?",
+              "options": [
+                "The kubelet pulls the image using the exact registry URL and tag provided in the manifest.",
+                "The kubelet rewrites the registry URL to match the node's default search path.",
+                "If the tag is omitted, the kubelet defaults to latest and ignores the manifest reference.",
+                "The kubelet caches the image locally and never contacts the registry again."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The kubelet uses the manifest's imagePullPolicy and the full image reference to pull or verify the container image. The registry URL and tag are used exactly as specified.",
+              "optionReasons": [
+                "Correct: the kubelet contacts the registry at the exact URL given with the specified tag (or imagePullPolicy determines frequency).",
+                "Wrong: the kubelet does not rewrite registry URLs; it uses the reference as-is.",
+                "Wrong: latest is only the default when no tag is specified, not when the tag is omitted from a full reference, and the manifest reference is authoritative.",
+                "Wrong: IfNotPresent avoids pulling when cached, but Always pulls, and the cache is per-node; the kubelet does not ignore the registry permanently."
+              ],
+              "source": "https://www.cncf.io/training/certification/ckad/"
+            },
+            {
+              "prompt": "Which of the following image reference formats are invalid or will cause a pull failure? (Select two)",
+              "options": [
+                "nginx:1.27-alpine",
+                "registry.io/project/image:v1.2.3",
+                "my_registry/project/image:tag",
+                "DOCKERHUB/app:1.0"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Image names must be lowercase and registry hostnames must be valid DNS names; uppercase letters in repository paths violate naming rules.",
+              "optionReasons": [
+                "Correct: lowercase tag and repository, valid format.",
+                "Correct: fully-qualified URL with port and nested path is valid.",
+                "Wrong: underscores in registry hostnames are invalid DNS names and will cause resolution/pull failures.",
+                "Wrong: uppercase letters in the repository or image name violate Docker naming conventions (must be lowercase)."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                2,
+                3
+              ]
             }
           ],
           "video": {
@@ -555,6 +597,63 @@
                 "Correct: Setting ttlSecondsAfterFinished makes the controller delete the finished Job and its Pods after a delay."
               ],
               "source": "Kubernetes Docs: Workloads"
+            },
+            {
+              "prompt": "A team needs a workload that runs exactly once per node, survives node reboots, and keeps running continuously. Which resource fits?",
+              "options": [
+                "DaemonSet",
+                "Deployment",
+                "StatefulSet",
+                "CronJob"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "DaemonSet ensures one Pod per node (or selected nodes) and runs continuously, which matches the requirement of surviving reboots and staying active.",
+              "optionReasons": [
+                "Correct: DaemonSet schedules one Pod per matching node continuously.",
+                "Wrong: Deployment manages replicas but does not guarantee one per node.",
+                "Wrong: StatefulSet provides ordered, stable identity but not one-per-node scheduling.",
+                "Wrong: CronJob runs periodically, not continuously."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "A developer writes a Job manifest and sets spec.template.spec.restartPolicy to Always. What happens?",
+              "options": [
+                "The Job completes successfully.",
+                "The API server rejects the manifest.",
+                "The Pods restart indefinitely and the Job never completes.",
+                "The kubelet ignores the restartPolicy and uses Never."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A Job requires restartPolicy OnFailure or Never; Always is invalid for Job Pod templates and the API server rejects the manifest.",
+              "optionReasons": [
+                "Wrong: Always restartPolicy is not permitted for Jobs.",
+                "Correct: the API server validates the manifest and rejects Always.",
+                "Wrong: the Pods are never created because the manifest is rejected.",
+                "Wrong: the kubelet does not override this; the validation catches it at admission."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf"
+            },
+            {
+              "prompt": "A CronJob must not create overlapping Jobs if a previous run exceeds the scheduled interval. Which field controls this?",
+              "options": [
+                "spec.concurrencyPolicy",
+                "spec.suspend",
+                "spec.jobTemplate.spec.parallelism",
+                "spec.startingDeadlineSeconds"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "spec.concurrencyPolicy (Forbid, Replace, or Allow) determines whether a new Job is created when the previous one is still running.",
+              "optionReasons": [
+                "Correct: concurrencyPolicy controls overlapping execution.",
+                "Wrong: suspend stops scheduling entirely.",
+                "Wrong: parallelism controls concurrent Pods within a Job, not overlapping Jobs.",
+                "Wrong: startingDeadlineSeconds limits how late a missed schedule can be started."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- A Pod is the smallest deployable unit, but bare Pods are not replaced when they fail.\n- A ReplicaSet maintains a specified number of replica Pods and replaces deleted Pods or Pods on failed nodes.\n- A Deployment manages a ReplicaSet and performs declarative rolling updates from its Pod template.\n- A Deployment's `spec.selector` is immutable, so changing it requires deleting and recreating the Deployment.\n- A ReplicationController is the legacy ReplicaSet equivalent, supports equality-based selectors, and lacks rolling updates.\n- A StatefulSet provides stable Pod identities, ordered Pod creation and deletion, and a persistent volume claim per Pod.\n- A DaemonSet runs one Pod on every node, including newly added nodes, and removes its Pod when a node leaves.\n- A Job runs Pods to completion and requires `restartPolicy: Never` or `OnFailure`.\n- A Job's `parallelism` limits concurrent Pods, while `completions` specifies how many Pods must succeed.\n- A Job's default `backoffLimit` is 6, and `ttlSecondsAfterFinished` enables automatic cleanup after completion.\n- A CronJob creates Jobs on a schedule; `concurrencyPolicy` can allow overlap, forbid new runs, or replace a running Job.\n- A CronJob can be paused with `suspend: true` without being deleted.",
@@ -834,6 +933,48 @@
                 "Correct: A named volume in the volumes list, mounted into both containers, is the way to share data in a Pod."
               ],
               "source": "Kubernetes Docs: Sidecar Containers"
+            },
+            {
+              "prompt": "A Pod has an init container that writes a configuration file to an emptyDir volume. The application container reads that file. What must be true about the volume mount?",
+              "options": [
+                "The init container must mount the volume at a different path than the app container.",
+                "The volume must be defined in both containers' volumeMounts, using the same mountPath.",
+                "The init container does not need a volumeMount because init containers share the Pod's filesystem automatically.",
+                "The volume can only be mounted by one container in the Pod."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Both containers must declare the volume mount with the same volume name (and typically the same mountPath) so they access the same shared directory.",
+              "optionReasons": [
+                "Wrong: different mount paths would mean the app container reads from a different directory.",
+                "Correct: both containers declare volumeMounts referencing the same volume name.",
+                "Wrong: init containers do not automatically share files; they must mount the volume explicitly.",
+                "Wrong: volumes can be mounted by multiple containers in the same Pod."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which behaviors describe how Kubernetes handles sidecars and native sidecars in Pods? (Select two)",
+              "options": [
+                "Native sidecars restart independently of the main application containers.",
+                "Init containers always run after the main containers finish.",
+                "Sidecars in initContainers must have restartPolicy: Always for native behavior.",
+                "A native sidecar container starts before the main containers."
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Native sidecars (defined in initContainers with restartPolicy: Always) start before main containers and restart independently, unlike regular init containers.",
+              "optionReasons": [
+                "Correct: native sidecars restart independently, allowing continuous operation alongside the main container.",
+                "Wrong: init containers always run before main containers start, not after.",
+                "Correct: native sidecars must be declared in initContainers with restartPolicy: Always.",
+                "Wrong: native sidecars start before main containers, not after; the statement is reversed."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "notes": "- Containers in the same Pod share a network namespace and communicate with each other over `localhost`.\n- Init containers run sequentially and must complete successfully before application containers start.\n- The kubelet repeatedly restarts a failed init container, and the Pod's application containers do not start until it succeeds.\n- Init containers may use different images, run as different users, and mount the same volumes as application containers.\n- Init containers support liveness, readiness, and startup probes for monitoring setup tasks independently.\n- A native sidecar is an `initContainers` entry with `restartPolicy: Always`, enabled by default since Kubernetes v1.29.\n- Native sidecars start before application containers and terminate after the main containers in reverse specification order.\n- Native sidecars can be started, stopped, or restarted independently of other init containers and the main container.\n- A nonzero sidecar exit during Pod termination is expected and should be ignored by tooling.\n- Ephemeral containers are injected into an existing Pod for debugging and cannot be removed or restarted.\n- Ephemeral containers cannot be declared in a Pod's initial specification.\n- `kubectl debug --copy-to` copies a Pod before attaching an ephemeral debugging container, leaving the original Pod unchanged.",
@@ -1113,6 +1254,44 @@
                 "Correct: The emptyDir is created on assignment and shared between containers through the same volume name."
               ],
               "source": "Kubernetes Docs: Storage"
+            },
+            {
+              "prompt": "A PersistentVolumeClaim requests 10Gi and a PersistentVolume of 5Gi exists with the same StorageClass. What happens when the PVC is bound?",
+              "options": [
+                "The PVC binds to the 5Gi PV and the application can use the full 10Gi.",
+                "The PVC stays in Pending because no matching PV exists.",
+                "The storage backend dynamically expands the PV to 10Gi automatically.",
+                "The PVC binds but the Pod sees a 5Gi limit."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A PVC will only bind to a PV that meets or exceeds its requested size; a 5Gi PV does not satisfy a 10Gi request, so it remains Pending.",
+              "optionReasons": [
+                "Wrong: the PVC does not bind to a smaller PV.",
+                "Correct: no PV satisfies the request, so the PVC remains Pending.",
+                "Wrong: expansion depends on the storage class and is not automatic upon binding.",
+                "Wrong: the PVC does not bind, so no Pod uses it."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Two Pods on different nodes need to read and write the same persistent data. Which volume access mode supports this?",
+              "options": [
+                "ReadWriteOnce",
+                "ReadWriteMany",
+                "ReadOnlyMany",
+                "ReadWriteOncePod"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "ReadWriteMany allows multiple nodes to mount the volume as read-write at the same time, which is required for cross-node shared access.",
+              "optionReasons": [
+                "Wrong: ReadWriteOnce allows only one node to mount the volume.",
+                "Correct: ReadWriteMany supports multiple nodes simultaneously.",
+                "Wrong: ReadOnlyMany is for read-only access, not read-write.",
+                "Wrong: ReadWriteOncePod restricts access to a single Pod."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "video": {
@@ -1397,6 +1576,67 @@
                 "Correct: Terminating Pods keep consuming resources until their grace period ends, which lengthens the window."
               ],
               "source": "Kubernetes Docs: Deployments"
+            },
+            {
+              "prompt": "A team updates the image in a Deployment but applies the manifest without changing the tag. The Pod template remains unchanged. What is the rollout behavior?",
+              "options": [
+                "A new ReplicaSet is created and Pods are replaced.",
+                "No new rollout is triggered because the Pod template did not change.",
+                "The Deployment scales down and back up.",
+                "The kubelet pulls the new image regardless of the unchanged manifest."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Deployment only triggers a rollout when the Pod template (spec.template) changes; if the manifest update does not alter the template, no rollout occurs.",
+              "optionReasons": [
+                "Wrong: the ReplicaSet and rollout only occur on template changes.",
+                "Correct: unchanged template means unchanged spec.selector/pod template, so no rollout.",
+                "Wrong: the Deployment does not scale in this scenario.",
+                "Wrong: imagePullPolicy controls pull behavior, not rollout triggers; unchanged manifest means unchanged container spec."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which fields can be changed in a running Deployment's spec without requiring recreation? (Select two)",
+              "options": [
+                "spec.selector",
+                "spec.replicas",
+                "spec.template.metadata.labels",
+                "spec.template.spec.containers[*].image"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "replicas and container images are mutable in a Deployment, while selectors and pod labels are immutable after creation.",
+              "optionReasons": [
+                "Wrong: spec.selector is immutable for a Deployment.",
+                "Correct: replicas can be scaled up or down at any time.",
+                "Wrong: changing the pod template labels would break the selector match and is not allowed without recreation.",
+                "Correct: the container image can be updated to trigger a rolling update."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "A team applies a Deployment update and wants to avoid triggering a new rollout for small, non-template changes. Which strategy applies?",
+              "options": [
+                "Use kubectl apply with --prune=false.",
+                "Use kubectl set image without changing the manifest file.",
+                "Modify the annotation metadata.generation without changing spec.",
+                "Use kubectl rollout pause before applying the change."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Pausing a rollout prevents the Deployment controller from creating new ReplicaSets until the pause is removed, allowing multiple changes to accumulate.",
+              "optionReasons": [
+                "Wrong: --prune affects resource ownership, not rollout behavior.",
+                "Wrong: kubectl set image changes the Pod template and triggers a rollout.",
+                "Wrong: changing annotations does not alter the rollout logic.",
+                "Correct: rollout pause stops new ReplicaSets from being created."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "video": {
@@ -1675,6 +1915,48 @@
                 "Correct: Deployments, labels and a Service are enough to build either pattern, with no extra machinery required."
               ],
               "source": "Kubernetes Docs: Deploy a Release Using a Canary Deployment"
+            },
+            {
+              "prompt": "In a blue/green deployment, the Service points to the blue Deployment. After validating the green release, which action promotes green to production?",
+              "options": [
+                "Update the Service selector to point to the green Deployment's labels.",
+                "Scale the blue Deployment to zero and scale green to full.",
+                "Delete the green Deployment and rename blue.",
+                "Apply a new Ingress pointing to green."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Changing the Service's selector to the green Deployment's labels routes all traffic to green instantly, which is the standard promotion mechanism.",
+              "optionReasons": [
+                "Correct: updating the Service selector switches traffic from blue to green.",
+                "Wrong: scaling does not redirect Service traffic; the selector must match.",
+                "Wrong: deleting green removes the validated release.",
+                "Wrong: an Ingress is optional for Service-based routing and is not the standard promotion mechanism."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "What distinguishes a canary deployment from a standard rolling update? (Select two)",
+              "options": [
+                "Canary uses a second Deployment with a small replica count.",
+                "Canary requires deleting the original Deployment first.",
+                "Canary validates the new release with a subset of traffic before full rollout.",
+                "Canary updates the original Deployment's image tag directly."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Canary runs a separate Deployment (often one replica) behind the same Service, allowing a small fraction of traffic to test the new version before promoting it fully.",
+              "optionReasons": [
+                "Correct: a separate Deployment with fewer replicas is the standard canary pattern.",
+                "Wrong: canary keeps the original Deployment running during validation.",
+                "Correct: only a portion of traffic reaches the canary, allowing safe validation.",
+                "Wrong: direct image updates on the original Deployment are rolling updates, not canary."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "notes": "- Blue/green deployment maintains two identical environments: blue for the current version and green for the new version.\n- A blue/green rollout switches all traffic by changing the fronting Service's selector.\n- Switching the Service selector is instantaneous and makes a blue/green rollout easy to reverse.\n- Blue/green deployment requires cluster capacity for both environments to run simultaneously.\n- Canary deployment runs the new version alongside the stable version and initially sends it only a portion of production traffic.\n- The official canary tutorial labels the stable Deployment `track: stable` and the canary Deployment `track: canary`.\n- The stable and canary Deployments in the official tutorial share the label `app.kubernetes.io/name: rollout-demo`.\n- A canary Service selects the shared `app.kubernetes.io/name: rollout-demo` label to route traffic to both Deployments.\n- Canary traffic share is determined by replica counts, so three stable replicas and one canary replica send about 25% of traffic to the canary.\n- The alternative single-Deployment canary approach pauses a rollout with `kubectl rollout pause` and continues with `kubectl rollout resume`.\n- A paused rollout can be reverted with `kubectl rollout undo`.\n- Blue/green and canary deployments use standard Kubernetes Deployments and Services without a special controller or CRD.",
@@ -1954,6 +2236,44 @@
                 "Correct: The previous release values are merged with the new defaults, so missing keys are defaulted."
               ],
               "source": "Helm Docs: Quickstart"
+            },
+            {
+              "prompt": "A developer needs to check whether a Helm chart is well-formed without deploying it. Which command achieves this?",
+              "options": [
+                "helm install --dry-run",
+                "helm lint",
+                "helm template --debug",
+                "helm upgrade --wait"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "helm lint analyzes a chart for possible issues and structural errors without contacting a cluster.",
+              "optionReasons": [
+                "Wrong: --dry-run is for install/upgrade, not a standalone lint check.",
+                "Correct: helm lint validates chart structure and best practices.",
+                "Wrong: helm template renders manifests but does not specifically lint for errors.",
+                "Wrong: upgrade --wait deploys and waits for readiness, not a validation command."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "What is the difference between chart version and appVersion in a Helm chart?",
+              "options": [
+                "chart version is the application release version; appVersion is the Helm package version.",
+                "appVersion is the application release version; chart version is the Helm package version.",
+                "Both refer to the same application release.",
+                "chart version is set by Kubernetes; appVersion is set by Helm."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "appVersion describes the application release the chart deploys; chart version describes the chart package itself, which may change independently.",
+              "optionReasons": [
+                "Wrong: the definitions are reversed.",
+                "Correct: appVersion = app release; chart version = chart package.",
+                "Wrong: they serve different purposes and can diverge.",
+                "Wrong: both are defined in Chart.yaml by the chart author."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "video": {
@@ -2238,6 +2558,63 @@
                 "Correct: The rule against deprecating in favour of a less stable version bars a beta from being replaced by an alpha."
               ],
               "source": "Kubernetes Docs: Kubernetes Deprecation Policy"
+            },
+            {
+              "prompt": "A manifest declares a CronJob with apiVersion batch/v1beta1 on a cluster running v1.28. What is the correct action?",
+              "options": [
+                "Apply the manifest; the cluster supports v1beta1 for backward compatibility.",
+                "Update the manifest to batch/v1 and apply it again.",
+                "Use kubectl convert to migrate the resource automatically.",
+                "The API server will translate v1beta1 to v1 internally."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Deprecated beta APIs are removed in newer Kubernetes versions; the manifest must use the current GA version (batch/v1) before applying to v1.28.",
+              "optionReasons": [
+                "Wrong: v1beta1 for CronJob was removed; the cluster does not serve it.",
+                "Correct: the manifest must reference batch/v1.",
+                "Wrong: kubectl convert is a helper but does not make an unsupported manifest work on the cluster.",
+                "Wrong: removed versions are not translated; they are rejected."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which command shows the API versions currently served by the cluster for every resource type?",
+              "options": [
+                "kubectl api-versions",
+                "kubectl api-resources",
+                "kubectl get apiservices",
+                "kubectl explain --list"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "kubectl api-resources lists every resource type along with the API versions that serve it, providing a complete audit view.",
+              "optionReasons": [
+                "Wrong: api-versions shows group/version names but not which resources they serve.",
+                "Correct: api-resources maps resource types to their served versions.",
+                "Wrong: apiservices shows aggregated service endpoints, not resource versions.",
+                "Wrong: explain --list shows fields of a resource, not cluster-wide versions."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf"
+            },
+            {
+              "prompt": "A developer needs the exact schema of a custom resource before writing a manifest. Which command provides it?",
+              "options": [
+                "kubectl get crd myresource -o yaml",
+                "kubectl explain customresource",
+                "kubectl describe customresource myresource",
+                "kubectl api-resources --api-group=mygroup"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "kubectl get crd myresource -o yaml shows the full CRD definition, including the OpenAPI schema that defines the custom resource's fields.",
+              "optionReasons": [
+                "Correct: the CRD manifest contains the schema for the custom resource.",
+                "Wrong: explain works for native resources; for CRDs, explain may not show the full custom schema.",
+                "Wrong: describe shows instance status, not the schema definition.",
+                "Wrong: api-resources shows groups but not the detailed field schema."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- Kubernetes removes API versions according to a published deprecation schedule, so manifests and client tools must use versions the cluster still serves.\n- The v1.22 release stopped serving `admissionregistration.k8s.io/v1beta1` webhooks and `apiextensions.k8s.io/v1beta1` CustomResourceDefinitions.\n- The v1.25 release stopped serving `batch/v1beta1` CronJobs, `discovery.k8s.io/v1beta1` EndpointSlices, and `events.k8s.io/v1beta1` Events.\n- The v1.26 release stopped serving `autoscaling/v2beta2` HorizontalPodAutoscalers and `flowcontrol.apiserver.k8s.io/v1beta1`.\n- The v1.27 release stopped serving `storage.k8s.io/v1beta1` CSIStorageCapacity, while v1.29 and v1.32 removed additional flow-control versions.\n- Replacement API versions include `apps/v1`, `networking.k8s.io/v1`, `apiextensions.k8s.io/v1`, `batch/v1`, and `autoscaling/v2`.\n- A beta API is deprecated no later than 9 months or three minor releases after introduction, whichever is longer, and is removed after 9 months or three minor releases.\n- A GA API version may be deprecated but cannot be removed within the same major Kubernetes version.\n- An API version can be replaced only by an equally stable or more stable version: GA replaces beta or alpha, beta replaces alpha, and alpha replaces alpha.\n- `kubectl api-resources` lists served resource types, `kubectl api-versions` lists available API versions, and `kubectl explain <resource>` shows resource schemas and fields.\n- `kubectl` is supported within one minor version of the `kube-apiserver`, while `kubelet` and `kube-proxy` may be three minor versions older.\n- The `kube-controller-manager`, `kube-scheduler`, and `cloud-controller-manager` may be one minor version older than the `kube-apiserver`.",
@@ -2517,6 +2894,48 @@
                 "Correct: Without a liveness probe there is no health-based restart path, so a deadlocked container is not restarted."
               ],
               "source": "Kubernetes Docs: Liveness, Readiness, and Startup Probes"
+            },
+            {
+              "prompt": "A Java service takes 90 seconds to warm up, but the liveness probe kills it during startup. Which probe settings solve this? (Select two)",
+              "options": [
+                "Set initialDelaySeconds to 90.",
+                "Remove the readiness probe.",
+                "Add startupProbe with failureThreshold and periodSeconds.",
+                "Reduce failureThreshold to 1."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A startupProbe disables liveness and readiness checks until the application starts, and initialDelaySeconds delays the first liveness check.",
+              "optionReasons": [
+                "Correct: initialDelaySeconds delays the first liveness probe so startup is not interrupted.",
+                "Wrong: removing the readiness probe does not solve liveness killing the container during startup.",
+                "Correct: a startupProbe protects startup from liveness/readiness failures.",
+                "Wrong: reducing failureThreshold makes the probe kill faster, worsening the problem."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "What is the difference between a readiness probe and a liveness probe?",
+              "options": [
+                "Readiness determines when to restart a container; liveness determines when to send traffic.",
+                "Readiness removes the Pod from Service endpoints; liveness restarts the container.",
+                "Liveness and readiness are identical and interchangeable.",
+                "Readiness runs only once at startup; liveness runs continuously."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Readiness controls Service endpoint membership; liveness determines whether the container should be restarted by the kubelet.",
+              "optionReasons": [
+                "Wrong: the roles are reversed.",
+                "Correct: readiness affects traffic routing; liveness triggers restarts.",
+                "Wrong: they serve different purposes and have different defaults.",
+                "Wrong: both can run continuously, not just at startup."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- A liveness probe failure causes the kubelet to restart the container.\n- A readiness probe failure removes the Pod from the endpoints of Services that select it without restarting the container.\n- A startup probe prevents liveness and readiness probes from running until the startup probe succeeds.\n- Probe handlers include `exec`, `httpGet`, `tcpSocket`, and `grpc`.\n- `initialDelaySeconds` defaults to 0, `periodSeconds` to 10, and `timeoutSeconds` to 1.\n- `successThreshold` defaults to 1 and `failureThreshold` defaults to 3 consecutive results.\n- A successful probe resets the consecutive failure counter.\n- An `httpGet` probe can specify a path, port, host, HTTP headers, and an HTTP or HTTPS scheme.\n- A `tcpSocket` probe succeeds when the kubelet can establish a TCP connection to the specified port.\n- A `grpc` probe calls the standard gRPC health-checking service on the specified port.\n- The kubelet performs probes even when the API server or control plane is unreachable.\n- Every built-in probe error, including a timeout, counts as a failure.",
@@ -2796,6 +3215,44 @@
                 "Correct: A node level logging agent gathers the container logs and forwards them to the central backend."
               ],
               "source": "Kubernetes Docs: Logging Architecture"
+            },
+            {
+              "prompt": "A container crashes immediately after start, and the Pod shows CrashLoopBackOff. Which command reveals the container's previous log output before the restart?",
+              "options": [
+                "kubectl logs --previous",
+                "kubectl describe pod",
+                "kubectl exec -- cat /var/log/app.log",
+                "kubectl top pods"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "kubectl logs --previous retrieves the logs from the previous instance of the crashed container before the most recent restart.",
+              "optionReasons": [
+                "Correct: --previous accesses the prior container instance's logs.",
+                "Wrong: describe shows events and conditions, not container output.",
+                "Wrong: exec requires the container to be running; the crashed container is not running.",
+                "Wrong: top shows resource usage, not logs."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "A Pod runs an application container and a log shipper sidecar. Which command retrieves only the application container's logs?",
+              "options": [
+                "kubectl logs pod/app --container=app",
+                "kubectl logs pod/app --all-containers",
+                "kubectl describe pod/app",
+                "kubectl exec pod/app --container=shipper -- cat /var/log/app.log"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "When a Pod has multiple containers, --container specifies which container's logs to retrieve.",
+              "optionReasons": [
+                "Correct: --container selects the named application container.",
+                "Wrong: --all-containers returns logs from every container mixed together.",
+                "Wrong: describe does not show container logs.",
+                "Wrong: --container=shipper selects the wrong container."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- `kubectl top pods` and `kubectl top nodes` show current CPU and memory usage through the `metrics.k8s.io` API.\n- The resource metrics pipeline serves Metrics API data from the in-memory metrics-server.\n- `kubectl get` lists Kubernetes objects, and `kubectl get -o wide` adds details such as the node and IP address.\n- `kubectl get -o custom-columns` selects output columns, while `kubectl get -o jsonpath` extracts specific fields from returned JSON.\n- `kubectl describe` shows object details and recent events, making it the first command to run for a failing Pod.\n- A `Pending` Pod has not been scheduled; scheduler messages in describe output usually explain unmet resource or constraint requirements.\n- A `Waiting` Pod has been scheduled but cannot run, commonly because its image cannot be pulled.\n- `kubectl logs <pod>` reads container logs, `-c <container>` selects a container, and `--previous` reads the previous terminated instance when available.\n- `kubectl logs -f` follows logs, `--tail` limits the line count, `--since` limits by time, and `-l app=web` selects Pods by label.\n- `kubectl exec -it <pod> -- <command>` runs a command interactively in a running container, and `kubectl cp` copies files to or from a container.\n- `kubectl port-forward svc/<service> <local>:<remote>` forwards a local port to a Service or Pod, while `kubectl debug` attaches an ephemeral debug container.\n- `kubectl debug node/<node>` creates a privileged node-level debugging Pod, and `kubectl get events --sort-by=.lastTimestamp` orders events chronologically.",
@@ -3081,6 +3538,48 @@
                 "Correct: Keeping the desired state in the resource means it survives controller restarts and remains readable by anyone."
               ],
               "source": "Kubernetes Docs: Operator pattern"
+            },
+            {
+              "prompt": "A team wants a CustomResourceDefinition that supports multiple versions stored in etcd and served by the API server. Which fields must be set? (Select two)",
+              "options": [
+                "spec.names.kind must match the resource name.",
+                "spec.versions[*].served must be true for each served version.",
+                "spec.versions[*].storage must be false for all versions.",
+                "Only one version may have storage set to true."
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Every served version must have served: true, and exactly one version must have storage: true to designate the persistent storage version.",
+              "optionReasons": [
+                "Wrong: names.kind must match but is required, not sufficient for multi-version.",
+                "Correct: served: true makes the version available.",
+                "Wrong: storage must be true for exactly one version, not false for all.",
+                "Correct: only one version can be the stored version."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "Which statement about CustomResourceDefinitions and Operators is correct?",
+              "options": [
+                "A CRD defines a first-class resource; an Operator is a controller that manages instances of that resource.",
+                "An Operator creates a CRD automatically.",
+                "A CRD is a Kubernetes controller; an Operator is just a manifest.",
+                "CRDs and Operators are the same thing with different names."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A CRD extends the Kubernetes API; an Operator watches those resources and takes actions to achieve the desired state, forming the operator pattern.",
+              "optionReasons": [
+                "Correct: CRD defines the resource; Operator manages it.",
+                "Wrong: an Operator may deploy a CRD, but they are distinct concepts.",
+                "Wrong: a CRD is an API extension, not a controller.",
+                "Wrong: they serve different roles in the operator pattern."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "video": {
@@ -3359,6 +3858,48 @@
                 "Correct: RBAC and Webhook can be enabled together, with the request needing to pass both checks."
               ],
               "source": "Kubernetes Docs: Admission Control"
+            },
+            {
+              "prompt": "A team applies a Pod Security Admission label of restricted to a namespace. A developer submits a Pod that runs as root with privileged: true. What happens?",
+              "options": [
+                "The Pod is admitted and runs with reduced capabilities.",
+                "The admission controller rejects the Pod.",
+                "The label is ignored unless a Namespace object also sets enforce.",
+                "The Pod is admitted but the container is downgraded to unprivileged automatically."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The restricted profile rejects privileged containers and requires non-root running; the admission controller denies the non-compliant Pod.",
+              "optionReasons": [
+                "Wrong: restricted does not allow privileged or root-running Pods.",
+                "Correct: the admission controller rejects the Pod.",
+                "Wrong: the label alone activates enforcement; no extra Namespace setting is required.",
+                "Wrong: admission rejects rather than downgrading."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which of these authorization mechanisms are built into Kubernetes? (Select two)",
+              "options": [
+                "RBAC (Role-Based Access Control)",
+                "Attribute-Based Access Control (deprecated)",
+                "WebIdentity federation",
+                "AlwaysDeny and AlwaysAllow authorizers"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "RBAC is the standard mechanism; AlwaysDeny and AlwaysAllow are built-in authorizers that Kubernetes supports natively.",
+              "optionReasons": [
+                "Correct: RBAC controls permissions through roles and bindings.",
+                "Correct: ABAC was a native mechanism, though deprecated.",
+                "Wrong: WebIdentity is an external authentication mechanism, not a native Kubernetes authorization mechanism.",
+                "Correct: AlwaysDeny and AlwaysAllow are native authorizer modes."
+              ],
+              "source": "https://raw.githubusercontent.com/cncf/curriculum/master/CKAD_Curriculum_v1.37.pdf",
+              "correctIndices": [
+                0,
+                3
+              ]
             }
           ],
           "video": {
@@ -3637,6 +4178,44 @@
                 "Correct: Quotas are opt-in objects, so a namespace without one has no quota applied to it at all."
               ],
               "source": "Kubernetes Docs: Resource Quotas"
+            },
+            {
+              "prompt": "A container exceeds its memory limit. What is the result?",
+              "options": [
+                "The container is slowed down but continues running.",
+                "The kubelet terminates the container (OOMKilled) and restarts it based on restartPolicy.",
+                "The container is throttled like CPU overuse.",
+                "The Pod is evicted but the container continues running."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Memory is a non-compressible resource; exceeding the limit triggers the OOM killer, which terminates the container, and the kubelet restarts it according to the restart policy.",
+              "optionReasons": [
+                "Wrong: CPU overuse causes throttling, not memory overuse.",
+                "Correct: memory limits trigger termination (OOMKilled).",
+                "Wrong: memory is not throttled; it is enforced by termination.",
+                "Wrong: the container is terminated, not just evicted; the Pod may also be evicted if the node is under memory pressure."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "A namespace has a LimitRange that sets a default memory request of 128Mi. A Pod manifest does not specify memory. Which value is applied?",
+              "options": [
+                "128Mi request and 128Mi limit (from default).",
+                "No request; the default applies only to limits.",
+                "The Pod creation is rejected.",
+                "The container uses the node's total memory."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "When a container does not specify a resource, the LimitRange applies the default request and default limit values defined in the LimitRange object.",
+              "optionReasons": [
+                "Correct: the LimitRange injects default request and limit values.",
+                "Wrong: LimitRange can set both default request and default limit separately.",
+                "Wrong: the Pod is created with the injected defaults, not rejected.",
+                "Wrong: the container is constrained by the injected values, not the node total."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- CPU requests reserve CPU for Pod scheduling, while CPU limits cap the container's CPU usage and cause throttling when exceeded.\n- Memory limits are enforced by the kubelet; exceeding a container's memory limit usually results in an out-of-memory kill.\n- When only a request is specified, the corresponding limit defaults to that request.\n- When only a limit is specified, the corresponding request defaults to that limit.\n- A container with equal CPU and memory requests and limits is Guaranteed; unequal values produce Burstable QoS.\n- A Pod with no CPU or memory requests or limits is BestEffort and is evicted first under node memory pressure.\n- An `emptyDir` volume with `medium: Memory` counts against the container's memory limit.\n- A namespace `LimitRange` supplies default requests and limits and can enforce minimum and maximum resource values.\n- A namespace `ResourceQuota` can cap object counts and aggregate compute resources such as `requests.cpu` and `limits.memory`.\n- Pods that would exceed a namespace's quota are rejected at admission, and `kubectl describe quota` displays used and hard values.\n- A `ResourceQuota` applies only within its namespace; namespaces without a quota have no quota-based resource cap.",
@@ -3916,6 +4495,63 @@
                 "Correct: Because the encoding is reversible, using a Secret for plain settings misrepresents the protection."
               ],
               "source": "Kubernetes Docs: ConfigMaps"
+            },
+            {
+              "prompt": "A Secret is created with stringData. How does the stored object appear?",
+              "options": [
+                "As plain text in etcd.",
+                "As base64-encoded values in the data field.",
+                "As encrypted binary data that only the API server can read.",
+                "As an environment variable in every Pod automatically."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "stringData allows plain-text input in the manifest, but Kubernetes stores the resulting Secret with base64-encoded values in the data field.",
+              "optionReasons": [
+                "Wrong: Secrets are base64-encoded in etcd, not plain text.",
+                "Correct: the data field holds base64-encoded values.",
+                "Wrong: base64 is not encryption; encryption at rest depends on cluster configuration.",
+                "Wrong: Secrets must be explicitly mounted or referenced; they are not injected automatically."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "What is the key difference between a ConfigMap and a Secret for application settings?",
+              "options": [
+                "ConfigMaps are encrypted; Secrets are plain text.",
+                "Secrets are intended for sensitive data and are base64-encoded; ConfigMaps store non-sensitive configuration.",
+                "ConfigMaps can only be mounted as environment variables; Secrets can only be mounted as volumes.",
+                "Only ConfigMaps can be updated without restarting Pods."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Secrets are designed for sensitive information (passwords, tokens) and use base64 encoding; ConfigMaps are for non-sensitive settings and are not encoded.",
+              "optionReasons": [
+                "Wrong: ConfigMaps are plain text; Secrets are base64-encoded (not encrypted by default).",
+                "Correct: Secrets handle sensitive data with base64 storage.",
+                "Wrong: both can be mounted as volumes or environment variables.",
+                "Wrong: updates to either may or may not trigger restarts depending on the mount/update mechanism."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "A ConfigMap is mounted as a volume in a running Pod. The ConfigMap is updated. When does the Pod see the new values?",
+              "options": [
+                "Immediately, without restart.",
+                "Only after the Pod is restarted or the kubelet refreshes the volume (typically within a minute or upon restart).",
+                "Never; ConfigMaps are immutable after creation.",
+                "Only if the ConfigMap is mounted as an environment variable."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "When mounted as a volume, ConfigMap updates are propagated to the Pod's filesystem by the kubelet, but there is a delay; environment variables do not update without a restart.",
+              "optionReasons": [
+                "Wrong: updates are not instantaneous.",
+                "Correct: updates propagate with a delay when mounted as a volume.",
+                "Wrong: ConfigMaps are mutable.",
+                "Wrong: environment variables do not update dynamically; volume mounts do (with a delay)."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "video": {
@@ -4194,6 +4830,52 @@
                 "Correct: The appArmorProfile field with a RuntimeDefault type applies the node's default AppArmor profile."
               ],
               "source": "Kubernetes Docs: Configure a Security Context for a Pod or Container"
+            },
+            {
+              "prompt": "A container runs with readOnlyRootFilesystem: true but tries to write temporary files to /tmp. What is the best solution? (Select two)",
+              "options": [
+                "Add an emptyDir volume mounted at /tmp.",
+                "Set allowPrivilegeEscalation: false.",
+                "Remove readOnlyRootFilesystem.",
+                "Mount a ConfigMap at /tmp."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "An emptyDir volume provides a writable scratch space within a read-only root filesystem; removing the restriction defeats the security purpose.",
+              "optionReasons": [
+                "Correct: emptyDir provides writable temporary storage.",
+                "Wrong: privilege escalation is unrelated to filesystem writability.",
+                "Correct: removing readOnlyRootFilesystem allows writes but reduces security.",
+                "Wrong: ConfigMaps are read-only and do not provide writable temporary storage."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "What does the restricted Pod Security profile enforce? (Select two)",
+              "options": [
+                "Requires containers to run as non-root.",
+                "Allows privileged containers.",
+                "Requires dropping all capabilities and only allowing NET_BIND_SERVICE.",
+                "Requires readOnlyRootFilesystem: true for all containers."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Restricted requires non-root running, drops unnecessary capabilities, and restricts volume types, but does not mandate readOnlyRootFilesystem by default in the basic profile; it requires seccomp profiles and capability drops.",
+              "optionReasons": [
+                "Correct: restricted requires non-root execution.",
+                "Wrong: privileged containers are blocked.",
+                "Correct: restricted limits capabilities; only NET_BIND_SERVICE is permitted.",
+                "Wrong: readOnlyRootFilesystem is encouraged but the profile does not universally mandate it in all Kubernetes versions; the profile focuses on root, capabilities, seccomp, and volume types."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "video": {
@@ -4478,6 +5160,67 @@
                 "Correct: The name combines the hostname, the subdomain, the namespace and the cluster domain into one address."
               ],
               "source": "Kubernetes Docs: DNS for Services and Pods"
+            },
+            {
+              "prompt": "A Service selects Pods with the label app: web. A new Pod with label app: api is added. What happens?",
+              "options": [
+                "The Service routes traffic to the new api Pod.",
+                "The Service ignores the api Pod and continues routing only to web Pods.",
+                "The Service is updated automatically to include api.",
+                "The api Pod replaces the web Pods."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Service routes traffic only to Pods that match its selector; if the selector requires app: web, Pods with app: api are excluded.",
+              "optionReasons": [
+                "Wrong: the selector does not match api.",
+                "Correct: only matching Pods receive traffic.",
+                "Wrong: selectors are static unless manually changed.",
+                "Wrong: Pods do not replace each other based on labels."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "What is the purpose of a headless Service (clusterIP: None)?",
+              "options": [
+                "To expose a Service externally with a cloud load balancer.",
+                "To provide direct Pod-level DNS resolution without load balancing.",
+                "To disable all network access to the Pods.",
+                "To create a Service that requires an Ingress."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A headless Service returns the IP addresses of the selected Pods directly, supporting direct Pod-to-Pod communication and stable DNS names per Pod.",
+              "optionReasons": [
+                "Wrong: headless Services are not for external load balancing.",
+                "Correct: clusterIP: None provides direct endpoint resolution.",
+                "Wrong: network access is not disabled; routing behavior changes.",
+                "Wrong: headless Services are independent of Ingress."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which Service types are valid and what do they mean? (Select two)",
+              "options": [
+                "ClusterIP: exposes the Service internally.",
+                "NodePort: exposes on each node's IP at a static port.",
+                "Headless: creates an external cloud load balancer.",
+                "LoadBalancer: requires a manual node port selection."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "ClusterIP provides internal cluster access; NodePort exposes the Service on each node's IP at a static port.",
+              "optionReasons": [
+                "Correct: ClusterIP is the default internal Service type.",
+                "Correct: NodePort exposes the Service on node ports.",
+                "Wrong: Headless does not create an external load balancer; LoadBalancer does that.",
+                "Wrong: LoadBalancer is automatically provisioned by cloud providers; it does not require manual node port selection."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                0,
+                1
+              ]
             }
           ],
           "video": {
@@ -4756,6 +5499,44 @@
                 "Correct: The policy operates on addresses and ports, which is why HTTP-level rules need an Ingress or a Gateway."
               ],
               "source": "Kubernetes Docs: Network Policies"
+            },
+            {
+              "prompt": "A NetworkPolicy selects Pods labelled role: database and allows ingress from pods with label app: client on port 5432. What traffic is allowed?",
+              "options": [
+                "All ingress traffic is blocked.",
+                "Only TCP traffic on port 5432 from Pods labelled app: client is allowed.",
+                "Only UDP traffic is allowed.",
+                "Traffic from any namespace on any port is allowed."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "NetworkPolicy rules are additive: a policy that selects database Pods and allows ingress from client Pods on TCP 5432 permits exactly that traffic; all other ingress to those Pods is denied.",
+              "optionReasons": [
+                "Wrong: the policy allows specific traffic, not blocks all.",
+                "Correct: the policy permits exactly TCP 5432 from app: client.",
+                "Wrong: only TCP 5432 is specified, not UDP.",
+                "Wrong: the policy restricts traffic; unspecified sources are denied."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "What happens if no NetworkPolicy selects a Pod in a namespace?",
+              "options": [
+                "The Pod has full network access (no isolation).",
+                "The Pod is isolated and all ingress is denied.",
+                "The Pod can only communicate with Services.",
+                "The Pod is deleted automatically."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "When no NetworkPolicy applies to a Pod, Kubernetes applies no network isolation; the Pod can receive connections from any source.",
+              "optionReasons": [
+                "Correct: absence of selecting policies means no isolation.",
+                "Wrong: isolation only applies when a NetworkPolicy selects the Pod.",
+                "Wrong: there is no restriction to Services only.",
+                "Wrong: the Pod is not deleted; it remains fully reachable."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
             }
           ],
           "notes": "- By default, Pods allow all inbound and outbound traffic until a NetworkPolicy isolates them.\n- A NetworkPolicy isolates ingress or egress only when its policyTypes includes the corresponding direction.\n- An isolated Pod permits only traffic allowed by the union of the rules in all policies that select it.\n- An empty podSelector selects all Pods in the policy's namespace.\n- policyTypes defaults to Ingress when omitted; Egress is not enabled by default.\n- An ingress rule can specify peers with from and ports; entries in the same from list are ORed.\n- A peer can be an ipBlock, podSelector, or namespaceSelector.\n- A podSelector and namespaceSelector in the same peer entry are ANDed.\n- An ipBlock defines a CIDR range and can exclude CIDR ranges with except.\n- A NetworkPolicy with Egress enabled and an empty to list denies all egress, including DNS unless port 53 is allowed.\n- Reply traffic for an allowed connection is implicitly allowed, and ingress traffic from the Pod's node is always allowed.\n- NetworkPolicy requires a network plugin that enforces it; creating the API object alone has no effect.",
@@ -5035,6 +5816,67 @@
                 "Correct: The ImplementationSpecific path type hands the path matching rules to the controller that serves the Ingress."
               ],
               "source": "Kubernetes Docs: Ingress"
+            },
+            {
+              "prompt": "An Ingress uses pathType: Prefix with path /api. A request arrives at /api/v1/users. Is it matched?",
+              "options": [
+                "No, because the path does not exactly equal /api.",
+                "Yes, because /api/v1/users starts with /api.",
+                "Only if pathType is Exact.",
+                "Only if the request method is GET."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "pathType Prefix matches any path that begins with the specified path segment, so /api/v1/users matches /api.",
+              "optionReasons": [
+                "Wrong: Prefix allows longer paths.",
+                "Correct: /api is a prefix of /api/v1/users.",
+                "Wrong: Exact requires equality; Prefix allows subpaths.",
+                "Wrong: path matching is independent of HTTP method."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "A team creates an Ingress with a host and path, but no traffic arrives, and kubectl get ingressclass shows no class. What is missing?",
+              "options": [
+                "A Service is missing for the Ingress.",
+                "An Ingress controller is needed to fulfill the Ingress rules.",
+                "The namespace label is incorrect.",
+                "The pathType must be ImplementationSpecific."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "An Ingress resource only defines routing rules; an Ingress controller (such as nginx or traefik) must be running to read those rules and route traffic.",
+              "optionReasons": [
+                "Wrong: a Service is needed for backends, but the missing controller explains why no traffic reaches anything.",
+                "Correct: without a controller, the Ingress resource has no effect.",
+                "Wrong: namespace labels are not relevant to traffic arrival.",
+                "Wrong: pathType does not determine whether traffic arrives; the controller does."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md"
+            },
+            {
+              "prompt": "Which fields define the TLS configuration for an Ingress that serves HTTPS? (Select two)",
+              "options": [
+                "spec.tls[*].hosts",
+                "spec.tls[*].secretName",
+                "spec.rules[*].host",
+                "metadata.annotations.ingress.class"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The tls array specifies which hosts use TLS and references a Secret containing the certificate; rules define routing, not TLS.",
+              "optionReasons": [
+                "Correct: tls.hosts lists the hostnames covered by TLS.",
+                "Correct: tls.secretName references the TLS Secret.",
+                "Wrong: rules[*].host defines routing hosts, not TLS configuration directly.",
+                "Wrong: ingress.class annotation selects the controller, not TLS settings."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/ckad/README.md",
+              "correctIndices": [
+                0,
+                1
+              ]
             }
           ],
           "video": {
