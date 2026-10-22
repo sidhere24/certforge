@@ -153,6 +153,48 @@
                 "Wrong: An ingress class annotation tells a controller which class to use. It changes no network rule."
               ],
               "source": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+            },
+            {
+              "prompt": "A hardened payments namespace has a default-deny egress policy, and the payments API must be able to reach the billing service in the billing namespace on port 8080. Before the team adds the allow policy that selects the API pods, which statement correctly describes the effect of the default-deny policy?",
+              "options": [
+                "All egress from pods in the payments namespace is blocked until an allow policy selects those pods.",
+                "Egress from the payments namespace remains allowed because no egress policy had selected the API pods before the default-deny policy was applied.",
+                "The default-deny policy blocks ingress rather than egress, so the API can still open a connection to billing.",
+                "The default-deny policy only blocks egress between pods in the same namespace, so the database connection keeps working."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A default-deny egress policy selects all pods in the namespace that owns the policy and denies all egress from those pods, so an allow policy selecting the API pods is required to permit the billing connection.",
+              "optionReasons": [
+                "Correct: A default-deny egress policy selects all pods in the policy namespace and denies all egress from them until an allow policy permits the destination.",
+                "Wrong: Egress was permitted before only because no egress policy had selected the API pods, and default-deny changes that by selection plus deny.",
+                "Wrong: NetworkPolicy deny rules apply to egress independently of ingress, so an ingress policy does not permit egress.",
+                "Wrong: The deny applies within the namespace of the policy rather than only to pod-to-pod traffic in one namespace."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
+            },
+            {
+              "prompt": "A security reviewer is checking how NetworkPolicy objects select the pods that a rule applies to. Which of the following statements are correct?",
+              "options": [
+                "An empty podSelector selects all pods in the namespace of the policy object.",
+                "A podSelector alone selects pods in every namespace when the policy sets an empty namespaceSelector.",
+                "An empty namespaceSelector combined with a podSelector restricts the rule to pods in the policy's own namespace.",
+                "A namespaceSelector selects individual pods by label inside a namespace."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "An empty podSelector means all pods in the policy namespace and an empty namespaceSelector means the policy's own namespace, so together they select all pods in that namespace; a namespaceSelector matches whole namespaces rather than pods.",
+              "optionReasons": [
+                "Correct: An empty podSelector selects all pods in the policy's own namespace.",
+                "Wrong: A podSelector selects pods only within the policy namespace, and cross-namespace selection requires a namespaceSelector.",
+                "Correct: An empty namespaceSelector means the policy's own namespace, so the combined rule selects all pods in that namespace.",
+                "Wrong: A namespaceSelector selects matching namespaces, not individual pods within a namespace."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "notes": "A NetworkPolicy is enforced by the CNI plugin; the API server only stores the object.\nA pod that no policy selects allows all traffic in and out.\nOnce a policy selects a pod, that direction is restricted to what the selecting policies allow.\npodSelector alone matches pods in the policy's own namespace; namespaceSelector matches by namespace label.\nA policy lists only the directions it restricts; an unlisted direction is unrestricted.\nThe standard pattern is a default-deny policy with podSelector {} plus an allow policy naming the ports.\nipBlock matches IP ranges for traffic arriving from outside the cluster.\nA NetworkPolicy in namespace A cannot restrict pods in namespace B; the policies live with the pods they select."
@@ -319,6 +361,25 @@
                 "Correct: The policy file is a file the administrator supplies. The benchmark checks it, it does not supply one."
               ],
               "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/"
+            },
+            {
+              "prompt": "A control-plane security review asks how to remediate a finding that the Kubernetes API server still accepts requests on a deprecated insecure endpoint.",
+              "options": [
+                "Keep the deprecated --insecure-port endpoint enabled and restrict it with network policy.",
+                "Remove the deprecated --insecure-port configuration and require the API server to serve only over the secure HTTPS port with valid client certificates.",
+                "Disable the API server entirely and rely on client-go from within the cluster.",
+                "Enable the API server anonymous authentication mode and keep the insecure endpoint for all users."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The deprecated --insecure-port flag was removed in Kubernetes 1.20, so the remediation is to drop the configuration and serve the API only over the secure port with client certificate authentication.",
+              "optionReasons": [
+                "Wrong: The deprecated --insecure-port flag must be removed rather than retained.",
+                "Correct: Remove the deprecated --insecure-port configuration and require the API server to serve only over the secure HTTPS port with valid client certificate authentication.",
+                "Wrong: The API server cannot be disabled, and client-go is used from within the cluster rather than disabling the server.",
+                "Wrong: Anonymous authentication is not a remediation for a deprecated insecure endpoint."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
             }
           ],
           "notes": "The CIS Kubernetes Benchmark has a control plane section and a worker node section, with numbered checks inside each.\nkube-bench runs the checks and prints PASS or FAIL; many checks are Manual because a file has to be read.\nThe API server checks include refusing anonymous requests and switching on audit logging with a policy file.\nThe kubelet checks include anonymous access, webhook authorisation, the read-only port and server certificate rotation.\nThe etcd checks cover client certificate authentication, no default token, and encryption of the data at rest.\nkube-dns is checked as a cluster component: its configuration file and the exposure of its service.\nA PASS from kube-bench on one node says nothing about the next node; every node is checked separately.\nThe benchmark describes the settings to look at; it is not a configuration management tool that applies them."
@@ -485,6 +546,44 @@
                 "Wrong: The ingressClassName chooses which controller applies the object, and the issuer does not change the names."
               ],
               "source": "https://kubernetes.io/docs/tasks/tls/"
+            },
+            {
+              "prompt": "A team publishes an internal HTTPS API through an Ingress and stores the TLS certificate in a TLS secret. Which statement about how the Ingress uses that secret is correct?",
+              "options": [
+                "The ingress controller requires the TLS secret to be cluster-scoped before serving TLS.",
+                "The ingress controller always serves the first certificate found in the TLS secret regardless of the host name.",
+                "The ingress controller selects the certificate whose subject and SANs match the host being served from the TLS secret.",
+                "The ingress controller reads the certificate from the pod's own filesystem and ignores the TLS secret."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The TLS secret is namespaced and must live in the same namespace as the Ingress, and the controller selects the certificate that matches the served host by subject and SAN.",
+              "optionReasons": [
+                "Wrong: The TLS secret is namespaced and must live in the same namespace as the Ingress, so it must not be cluster-scoped.",
+                "Wrong: Ingress TLS selects a certificate by host and SAN rather than serving the first certificate found.",
+                "Correct: The ingress controller selects the certificate whose subject and SANs match the host being served from the TLS secret.",
+                "Wrong: The ingress controller takes certificate data from the TLS secret rather than from the pod filesystem."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
+            },
+            {
+              "prompt": "A team uses cert-manager to issue TLS certificates and asks which challenge mechanism it uses to authorise issuance of a certificate for an internal service name.",
+              "options": [
+                "The Kubernetes API server signs the certificate issuance request directly.",
+                "cert-manager uses an ACME challenge, such as DNS-01 or HTTP-01, issued by the ACME server to authorise the certificate.",
+                "The ingress controller signs the certificate directly and stores it in the TLS secret.",
+                "The container runtime signs the certificate and shares it with the ingress controller."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "cert-manager implements the ACME protocol and uses challenges such as DNS-01 or HTTP-01 to prove control of the domain before issuing a certificate.",
+              "optionReasons": [
+                "Wrong: The API server does not sign certificate issuance requests.",
+                "Correct: cert-manager performs ACME issuance and proves control via challenges such as DNS-01 or HTTP-01.",
+                "Wrong: The ingress controller does not act as the ACME certificate authority.",
+                "Wrong: The container runtime has no role in certificate issuance."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "The Ingress controller terminates TLS, so the certificate and private key live in a Secret named in the Ingress tls section.\nA Secret's values are base64 encoded, not encrypted, so access control to the Secret is the protection that matters.\nThe certificate in the Secret must match the host name in the Ingress rule.\nThe node metadata service hands temporary cloud credentials to anything that can reach it on the node.\nRestrict metadata access from ordinary pods, and require the session-oriented metadata request where the provider supports it.\nThe kubelet read-only port and the API server endpoint are the two endpoints to keep off the public network.\nRefusing anonymous requests and closing the read-only port are separate settings from the network controls.\nA certificate that has expired breaks the route even though every Kubernetes object is still correct."
@@ -689,6 +788,25 @@
                 "Wrong: A digest requirement does not authenticate the signer and does not protect the node from compromise."
               ],
               "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            },
+            {
+              "prompt": "A platform team wants to guarantee that the container image the cluster runs is the same image the release pipeline scanned and signed. Which approach provides that guarantee?",
+              "options": [
+                "Pin the image by tag and record the tag in the deployment manifest.",
+                "Pin the image by digest and verify the signature with the release pipeline's signing key.",
+                "Verify the image through the registry's anonymous access.",
+                "Verify the image through the Kubernetes API server's image inspection endpoint."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Digest pinning binds the running image to a specific artifact, and signature verification confirms that it was produced and signed by the trusted release pipeline.",
+              "optionReasons": [
+                "Wrong: Tags are mutable and do not tie a deployment to a specific reviewed image.",
+                "Correct: Pinning by digest and verifying the signature with the release pipeline key ties the deployed image to the scanned and signed artifact.",
+                "Wrong: Anonymous registry access provides no integrity verification.",
+                "Wrong: The Kubernetes API server does not verify image content."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "The Kubernetes release publishes a checksum file beside every binary archive; compare the checksum of what you downloaded with the published value.\nA checksum proves the file matches the value beside it. Only a signature checked against a trust root proves who produced it.\nA tag is mutable and points at a digest; pin the digest and the deployment is reproducible.\nSigstore holds signing keys in a public transparency log, so a signature can be checked without trusting a private key holder.\nAn SBOM is a machine-readable inventory of the components and versions inside a build.\nThe signature covers the material list as well as the archive, so the inventory and the artefact stay tied together.\nVerification belongs before the deployment: check the digest and the signature, then deploy the digest you checked.\nAn image that was rebuilt after review has a different digest, so the verification has to be repeated for each release."
@@ -861,6 +979,44 @@
                 "Wrong: A ClusterRoleBinding needs a ClusterRole to point at, and it would grant the rules far beyond one namespace."
               ],
               "source": "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"
+            },
+            {
+              "prompt": "An auditor asks how a ClusterRole that aggregates other ClusterRoles should be structured so that a combined permission set can be granted at cluster scope.",
+              "options": [
+                "The combined ClusterRole must list every permission of the child ClusterRoles manually.",
+                "The aggregationRule selects child ClusterRoles by label and aggregates their rules into the parent.",
+                "The child ClusterRoles must be namespaced Roles.",
+                "The aggregation is performed by the user who created the parent ClusterRole."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A ClusterRole with an aggregationRule composes the rules of matching child ClusterRoles automatically, so the combined permission set does not need to be maintained by hand.",
+              "optionReasons": [
+                "Wrong: Aggregation is a controller-managed composition of child rules rather than a requirement to hand-list every permission.",
+                "Correct: The aggregationRule selects child ClusterRoles by label and aggregates their rules into the parent.",
+                "Wrong: Aggregation applies to ClusterRoles rather than namespaced Roles in the same way.",
+                "Wrong: Aggregation is performed by controllers based on labels rather than by the creating user."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
+            },
+            {
+              "prompt": "A security reviewer finds a RoleBinding in the payments namespace that binds a ClusterRole to a service account. What scope of access does the service account receive?",
+              "options": [
+                "The service account receives the ClusterRole's permissions cluster-wide.",
+                "The service account receives a copy of the ClusterRole's permissions, but the verbs are limited to get and list.",
+                "The service account receives the ClusterRole's permissions only within the namespace of the RoleBinding.",
+                "The service account receives the ClusterRole's permissions only after the RoleBinding is deleted and recreated."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A RoleBinding can bind a ClusterRole for namespaced permissions, which apply within the namespace holding the RoleBinding.",
+              "optionReasons": [
+                "Wrong: A ClusterRole is cluster-scoped and a RoleBinding does not grant its permissions cluster-wide.",
+                "Wrong: Binding a ClusterRole does not alter the verbs available in the role.",
+                "Correct: A RoleBinding scopes a ClusterRole's permissions to the namespace holding the RoleBinding.",
+                "Wrong: Deleting and recreating a binding does not change the granted permissions."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/important-instructions-cks"
             }
           ],
           "notes": "RBAC grants permissions with objects and bindings; there is no deny rule, so an ungranted action is refused.\nA Role is namespaced, a ClusterRole is cluster scoped, and both can hold the same kinds of rules.\nA RoleBinding grants only inside its own namespace, even when it names a ClusterRole.\nA rule is apiGroups plus resources plus verbs, and resourceNames narrows it to named objects.\nThe verb list does not cascade: get does not imply list, list does not imply watch.\nSubresources are written with a slash, for example pods/exec, and need their own verb.\nKubernetes creates default cluster roles such as system:discovery for every authenticated user.\nescalate and bind are the verbs that stop a subject handing out permissions it does not hold itself.\nkubectl auth can-i is the check that proves a grant is right, including the grants you did not intend."
@@ -1027,6 +1183,44 @@
                 "Correct: A binding that names a deleted account is inert, and the review finds the grants that still matter."
               ],
               "source": "https://kubernetes.io/docs/concepts/security/service-accounts/"
+            },
+            {
+              "prompt": "A platform team runs a pod that reads a Kubernetes Secret mounted as a volume, but the pod does not set a service account and the namespace default service account has no permissions. What is the result?",
+              "options": [
+                "The pod can read the Secret because any pod in the namespace shares the default service account's permissions.",
+                "The pod cannot read the Secret because authorisation applies to the default service account and no binding grants it permission.",
+                "The pod cannot read the Secret because mounted volumes bypass Kubernetes authorisation.",
+                "The pod can read the Secret because the Secret type is Opaque."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Mounted Secrets are subject to RBAC, so without a binding for the default service account the read is denied.",
+              "optionReasons": [
+                "Wrong: Pods in a namespace do not automatically inherit the default service account's permissions.",
+                "Correct: Authorisation is evaluated against the pod's service account, and no binding grants the default service account access.",
+                "Wrong: The volume type does not bypass authorisation.",
+                "Wrong: The Secret type does not bypass authorisation."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A developer wants a workload that does not need Kubernetes API access to avoid mounting a service account token at all. Which pod specification field should be set?",
+              "options": [
+                "Set automountServiceAccountToken to true so the token is always available.",
+                "Set serviceAccountName to the default service account.",
+                "Set automountServiceAccountToken to false in the pod spec.",
+                "Delete the serviceAccountToken secret in the namespace."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Setting automountServiceAccountToken to false in the pod spec stops the API server from projecting a service account token into the pod.",
+              "optionReasons": [
+                "Wrong: Setting automountServiceAccountToken to true keeps the token mounted.",
+                "Wrong: Setting serviceAccountName to the default service account still mounts a token.",
+                "Correct: Setting automountServiceAccountToken to false disables the projected service account token.",
+                "Wrong: The token secret is created by the control plane and cannot be deleted per pod."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
             }
           ],
           "notes": "A pod runs as a service account; the default account of its namespace is used unless the pod names another.\nA RoleBinding that names a service account is how a workload gets its permissions.\nSince Kubernetes 1.24 the API server no longer creates a long-lived token secret for each service account.\nPods receive a projected, bound, short-lived token through the TokenRequest API instead.\nautomountServiceAccountToken false keeps the token out of a pod that never talks to the API server.\nA bound token is tied to the pod that asked for it and to an audience, so it is not a general credential.\nGive each workload its own service account so a permission granted to one says nothing about another.\nBind a new account to a rule set you have read, rather than copying the bindings of an existing account.\nDelete service accounts that nothing uses, so their permissions do not outlive the workload that needed them."
@@ -1212,6 +1406,44 @@
                 "Wrong: Certificate age and the etcd snapshot are useful before an upgrade but they do not report the node version."
               ],
               "source": "https://kubernetes.io/docs/tasks/administer-cluster/"
+            },
+            {
+              "prompt": "A platform team runs kube-apiserver and wants to use an authorising proxy (front proxy pattern) to take over authorisation decisions. Which authoriser mode should be enabled?",
+              "options": [
+                "Enable the RBAC authoriser mode so kube-apiserver performs local authorisations.",
+                "Enable the Node authoriser mode so kubelet requests are handled by the proxy.",
+                "Enable the AlwaysAllow authoriser mode so the proxy decisions are accepted without evaluation.",
+                "Enable the Webhook authoriser mode so kube-apiserver delegates authorisation decisions to the authorising proxy."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The Webhook authoriser delegates authorisation decisions to an authorising proxy, which is the authorising side of the front proxy pattern.",
+              "optionReasons": [
+                "Wrong: The front proxy pattern with delegated authorisations uses the Webhook authoriser rather than local RBAC evaluation alone.",
+                "Wrong: The Node authoriser handles kubelet identity rather than front proxy authorisations.",
+                "Wrong: AlwaysAllow disables authorisation rather than delegating it.",
+                "Correct: The Webhook authoriser delegates authorisation decisions to the authorising proxy."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/important-instructions-cks"
+            },
+            {
+              "prompt": "A cluster administrator wants to know whether a given user can perform a specific action against the Kubernetes API. Which flow should the administrator use to obtain that answer?",
+              "options": [
+                "Use the SelfSubjectAccessReview API.",
+                "Use a network policy.",
+                "Use a container runtime audit.",
+                "Use an image scan."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The SelfSubjectAccessReview API lets a user or service account check whether they would be allowed to perform an action, which is the standard way to authorise access decisions.",
+              "optionReasons": [
+                "Correct: The SelfSubjectAccessReview API provides a subject-level access review.",
+                "Wrong: A network policy governs pod network traffic rather than authorising API actions.",
+                "Wrong: A container runtime audit records runtime behaviour rather than authorising actions.",
+                "Wrong: An image scan inspects image content rather than authorising actions."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "The API server is the only way into the cluster, so it is guarded by four layers: network, authentication, authorisation and admission.\n--anonymous-auth=false makes the API server refuse requests that carry no credentials.\n--authorization-mode normally lists Node and RBAC together; each authoriser covers what the other does not.\nAdmission control runs after authorisation; NodeRestriction limits what a kubelet may create or change.\nThe audit policy file sets the level per rule: None, Metadata, Request or RequestResponse.\nRequestResponse writes request bodies into the log, so it is used narrowly and only for what is needed.\nThe kubelet read-only port gives unauthenticated access to node information and has to be closed.\nA kubeconfig is a credential: it holds the identity, the endpoint and the keys that prove the identity.\nThe API server endpoint belongs on a private network or behind an allow list, and the audit log belongs in the log collector."
@@ -1374,6 +1606,44 @@
                 "Wrong: Nothing in these checks reads a snapshot or compares the cluster against an earlier state."
               ],
               "source": "https://kubernetes.io/docs/tasks/administer-cluster/"
+            },
+            {
+              "prompt": "A platform team plans an upgrade from Kubernetes 1.30 to 1.31 and must also move the etcd datastore. What ordering should the change advisory board approve?",
+              "options": [
+                "Upgrade etcd first, then upgrade the control plane, then upgrade all worker nodes.",
+                "Upgrade the control plane and etcd together in the same maintenance window, then upgrade the worker nodes.",
+                "Upgrade all worker nodes before upgrading any control plane component.",
+                "Skip the etcd upgrade because the Kubernetes control plane upgrade performs it automatically for all versions."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "kubeadm upgrades etcd together with the control plane, so the control plane and etcd should be upgraded in the same window and worker nodes should then be upgraded.",
+              "optionReasons": [
+                "Wrong: The supported sequence upgrades the control plane together with etcd rather than etcd before the control plane.",
+                "Correct: The control plane and etcd are upgraded together, then worker nodes follow.",
+                "Wrong: Worker nodes do not need to be upgraded before the control plane; they follow the control plane upgrade.",
+                "Wrong: The etcd upgrade is part of the control plane upgrade process in supported versions."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
+            },
+            {
+              "prompt": "A platform engineer must state the version skew rule to the change advisory board before approving a cluster upgrade. Which statement is accurate?",
+              "options": [
+                "The kubelet on every node must be upgraded before any control plane component can be upgraded.",
+                "The control plane may run one minor version ahead of the kubelets, and etcd must be upgraded in the same window as the control plane.",
+                "Kubernetes supports a control plane that is two minor versions ahead of the kubelets, without any restrictions.",
+                "The etcd version should be downgraded before the Kubernetes control plane upgrade to maintain compatibility."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Supported upgrades move the control plane and etcd together, and kubelet versions must stay within the supported skew of the control plane.",
+              "optionReasons": [
+                "Wrong: The kubelet does not need to be upgraded before the control plane; the control plane is upgraded first in the standard path.",
+                "Correct: The control plane and etcd should be upgraded together, with kubelet versions kept within the supported skew.",
+                "Wrong: Kubernetes does not support a two-minor-version gap between control plane and kubelet.",
+                "Wrong: Downgrading etcd is not part of a supported upgrade."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "A patch release fixes bugs and security issues inside a minor version; a minor release adds features and removes deprecated APIs.\nkubeadm upgrades the control plane first and then each worker node separately with kubeadm upgrade node.\nThe version skew policy: the kubelet may not be newer than the API server and may be up to three minor versions older.\nkubectl drain moves the workloads off a node before it is upgraded or removed.\nkubeadm upgrade plan reports what would happen and which nodes are behind; apply performs it.\nkubeadm upgrades go one minor version at a time; the intermediate versions are not optional.\nThe release notes for the target version list the security fixes and the APIs that were removed.\nA workload using an API removed in the target version fails after the upgrade, not before it.\nTake a snapshot of the store before an upgrade, because the store holds the state of everything."
@@ -1504,6 +1774,25 @@
                 "Wrong: The probes manage availability. A probe that restarts the container does not stop the tool being written."
               ],
               "source": "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"
+            },
+            {
+              "prompt": "A hardened worker node should not run swap, and the security baseline requires that memory limits are enforced. Which action is the correct remediation when swap is enabled?",
+              "options": [
+                "Install a package manager on the node so base images can be rebuilt quickly.",
+                "Run the container runtime with privileged access so that cgroups accounting is accurate.",
+                "Disable swap on the operating system level before relying on Kubernetes memory limits.",
+                "Enable swap via a kubelet flag so that memory limits are enforced."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Swap must be disabled at the operating system level so that the kernel and Kubernetes can enforce memory limits; enabling swap or adjusting runtime privileges does not remove swap.",
+              "optionReasons": [
+                "Wrong: Installing a package manager does not address swap.",
+                "Wrong: Runtime privileged access is not the remediation for swap.",
+                "Correct: Disable swap on the operating system level before relying on Kubernetes memory limits.",
+                "Wrong: Enabling swap would keep swap active rather than disable it."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "A node runs the kubelet, a container runtime and a CNI plugin; everything else is attack surface.\nThe node image should carry no package manager and no service that the node does not need.\nA container image with a shell and a package manager gives an attacker tools the moment they get in.\nRunning as a non-root user with all capabilities dropped is the starting point, not the finishing point.\nA read-only root filesystem means a compromised process cannot drop a binary where it will be found later.\nSwap is normally off on a node: memory limits become unreliable and the data lands on disk.\nThe list of listening sockets is the quickest way to see the doors a node leaves open.\nAn immutable node image cannot be changed at runtime, so what was reviewed is what is still running.\nThe CNI plugin is not optional; a node without it cannot give the pods a network."
@@ -1632,6 +1921,25 @@
                 "Wrong: The kubelet does not log in with a password. Its identity is a certificate held on the node."
               ],
               "source": "https://kubernetes.io/docs/reference/access-authn-authz/node/"
+            },
+            {
+              "prompt": "A platform team wants workloads to use a dedicated identity rather than the node or default service account. Which mechanism provides a workload identity that is scoped to the workload?",
+              "options": [
+                "Run the pod with hostNetwork so it shares the node identity.",
+                "Use a Kubernetes Secret as the identity for the pod.",
+                "Run the pod as the root user of the node.",
+                "Mount a projected service account token with a scoped audience into the pod."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Projected service account tokens mount short-lived, audience-scoped credentials into the pod for the workload's own identity.",
+              "optionReasons": [
+                "Wrong: hostNetwork gives the pod the node identity rather than a workload identity.",
+                "Wrong: A Secret is not an identity and is not managed as a workload identity.",
+                "Wrong: Running as root of the node is a host-level change, not a workload identity.",
+                "Correct: Mounting a projected service account token with a scoped audience into the pod provides a workload identity."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
             }
           ],
           "notes": "Least privilege on a node means separate accounts, narrow sudo rules and no shell for service accounts.\nKey-based login removes the shared password, but only if the keys themselves are not shared between people.\nA service account with a login shell turns a stolen credential into an interactive session.\nA sudo rule that names the exact commands is auditable; one that grants a shell as root is not.\nThe kubelet holds a client certificate that identifies its node, and the node authoriser limits what it may do.\nRoot login and password authentication are two settings that are usually turned off in the same change.\nSharing an account destroys the audit trail, because the log can only say which account was used.\nLeast privilege is applied to the services on the node as well as to the administrators who log in.\nThe check is on the machine itself, because a policy that is not read back can drift away from what was intended."
@@ -1760,6 +2068,25 @@
                 "Wrong: A NetworkPolicy governs the traffic to pods. It does not close a port on the node itself."
               ],
               "source": "https://kubernetes.io/docs/concepts/security/security-checklist/"
+            },
+            {
+              "prompt": "A platform team must minimise external access to the cluster. How should the Kubernetes API server be exposed for administrative access?",
+              "options": [
+                "Expose the API server through a docker registry mirror.",
+                "Disable the API server and use kubectl from a bastion only.",
+                "Keep the API server bound to an internal interface or behind an authenticating proxy without external exposure.",
+                "Expose the API server through NodePort on the master node."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Administrative access should be kept off external interfaces or fronted by an authenticating proxy, so the API server is not reachable from outside the cluster.",
+              "optionReasons": [
+                "Wrong: A registry mirror is for container images rather than API access.",
+                "Wrong: The API server cannot be disabled to remove exposure.",
+                "Correct: Keep the API server bound to an internal interface or behind an authenticating proxy without external exposure.",
+                "Wrong: NodePort exposes the API server on a routable node port, increasing exposure."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "The host firewall, the cluster NetworkPolicy and the surrounding network decide different things and do not replace each other.\nA node needs a small set of ports open: the kubelet, the container runtime and the administration path.\nThe kubelet port has to be reachable from the control plane, not from the whole network.\nThe node metadata service hands out cloud credentials, and the pod network must not be able to reach it.\nA policy that lists only ingress leaves egress wide open, which is how a compromised pod phones home.\nA default-deny egress policy forces every outbound destination to be allowed deliberately.\nThe metadata check is run from inside a pod, because a host-only rule does not cover the pod network.\nThe rules in force are read back with the firewall tool rather than assumed from the configuration file.\nManagement ports are restricted to the administrative network, in the same way passwords are not shared."
@@ -1907,6 +2234,44 @@
                 "Wrong: A seccomp profile is a list of calls. The paths in the question are handled by AppArmor."
               ],
               "source": "https://kubernetes.io/docs/tutorials/security/appArmor/"
+            },
+            {
+              "prompt": "A platform team wants to harden the kernel against a compromised container. Which mechanism provides mandatory access control between processes on the same node?",
+              "options": [
+                "seccomp filters individual system calls per container.",
+                "AppArmor provides mandatory access control between processes.",
+                "Grant Linux capabilities per pod via the default capability set.",
+                "Apply a read-only root filesystem on the container."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "AppArmor is the mandatory access control mechanism that confines processes, whereas seccomp filters individual syscalls.",
+              "optionReasons": [
+                "Wrong: seccomp filters individual syscalls rather than enforcing a mandatory access policy between processes.",
+                "Correct: AppArmor provides mandatory access control between processes.",
+                "Wrong: Capabilities are granted per pod but do not provide mandatory process confinement.",
+                "Wrong: A read-only root filesystem is a filesystem control rather than mandatory access control."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
+            },
+            {
+              "prompt": "A platform team wants to apply a default seccomp profile to all workloads. Which seccompProfile type should be set in the pod security context?",
+              "options": [
+                "Set seccompProfile.type to Unconfined for all workloads.",
+                "Set seccompProfile.type to ContainerDefault for all workloads.",
+                "Set seccompProfile.type to RuntimeDefault for all workloads.",
+                "Set seccompProfile.type to Localhost and point at a profile file."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "SeccompProfile type RuntimeDefault applies the default system-wide profile to containers, Unconfined disables filtering, and Localhost points at a custom profile.",
+              "optionReasons": [
+                "Wrong: Unconfined disables seccomp filtering for the container.",
+                "Wrong: ContainerDefault refers to the runtime default container profile rather than the system default.",
+                "Correct: Set seccompProfile.type to RuntimeDefault for all workloads.",
+                "Wrong: Localhost expects a profile file rather than a built-in default."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "AppArmor restricts file access by path, and seccomp restricts the system calls a process may make.\nRuntimeDefault asks the runtime for the profile it ships, which blocks a long list of dangerous calls.\nA local seccomp profile is a JSON file on the node, and it has to be installed on every node before it is used.\nThe profile is named in the security context, in appArmorProfile and seccompProfile.\nUnconfined removes the restriction deliberately, and it is not a hardened setting.\nThe runtime default is a long list rather than a total ban, so it is a strong default rather than a guarantee.\nA sandboxed runtime puts a second kernel between the container and the host kernel.\nThe state in force is checked on the node, in the process status and the AppArmor status.\nThese profiles belong on every workload, and they are cheap: the default asks for nothing extra from the platform team."
@@ -2117,6 +2482,29 @@
                 "Correct: One namespace means one profile, and separating the workloads is the supported way to have two."
               ],
               "source": "https://www.cisecurity.org/benchmark/kubernetes"
+            },
+            {
+              "prompt": "A reviewer asks what the restricted Pod Security Standard requires of a pod. Which statements are correct?",
+              "options": [
+                "Pods must run as a non-root user.",
+                "Pods may run as root if they drop capabilities.",
+                "Pods must not use hostNetwork or privileged containers.",
+                "Pods must run as root but drop all capabilities."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The restricted Pod Security Standard requires running as a non-root user and forbids privileged and hostNetwork usage; it does not allow running as root even with dropped capabilities.",
+              "optionReasons": [
+                "Correct: The restricted profile requires pods to run as a non-root user.",
+                "Wrong: Running as root with dropped capabilities is not permitted under the restricted level.",
+                "Correct: The restricted profile forbids privileged containers and hostNetwork.",
+                "Wrong: The restricted profile does not permit running as root with dropped capabilities."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "notes": "The Pod Security Standards are three profiles: privileged, baseline and restricted.\nThe restricted profile requires a non-root user, no privilege escalation, dropped capabilities and a seccomp profile.\nThe baseline profile blocks privileged containers, host namespaces and hostPath volumes.\nThe profiles are applied by namespace labels: enforce, audit and warn, each with its own version label.\nEnforce refuses the pod, audit records the violation, warn tells the client.\nThe platform components of a cluster need the privileged profile, so they live in their own exempted namespaces.\nPodSecurityPolicy was removed in Kubernetes 1.25 and is not a substitute for the admission controller.\nA label without a version means the cluster decides when the rules change under you.\nThe standards constrain the pod specification, and they say nothing about the behaviour of the application inside it."
@@ -2317,6 +2705,25 @@
                 "Correct: The inherited read on secrets is the permission that is easiest to hold without anyone noticing it."
               ],
               "source": "https://kubernetes.io/docs/concepts/security/secrets-good-practices/"
+            },
+            {
+              "prompt": "A platform team wants to protect Secret data at rest in etcd. Which mechanism provides that protection?",
+              "options": [
+                "Store the Secret as a cluster-scoped resource.",
+                "Enable the encryption through a controller flag.",
+                "Enable encryption in the etcd process itself.",
+                "Enable the EncryptionConfiguration on the kube-apiserver."
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The kube-apiserver applies the EncryptionConfiguration with an encryption provider to encrypt Secret data before it is written to etcd.",
+              "optionReasons": [
+                "Wrong: Cluster-scoped Secrets do not provide encryption at rest.",
+                "Wrong: Encryption through a controller flag is not the mechanism; the API server performs encryption.",
+                "Wrong: The etcd process itself does not encrypt by default; the API server configures encryption.",
+                "Correct: Enable the EncryptionConfiguration on the kube-apiserver."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
             }
           ],
           "notes": "A Secret holds sensitive data, and its values are base64 encoded rather than encrypted by default.\nThe three protections are access control, encryption at rest in etcd, and keeping secrets out of other places.\nAn EncryptionConfiguration makes the API server encrypt secret values before writing them to etcd.\nThe encryption key belongs outside the cluster, usually with a key management service.\nThe built-in read and edit roles include reading secrets, so the default roles have to be reviewed.\nAn immutable Secret refuses updates, so a change of value means a new object with a new name.\nRotation replaces a credential deliberately, before it expires, and retires the old copy.\nA secret belongs in a Secret, not in a ConfigMap, an image, a repository or a command line argument.\nMounting a secret as a file is safer than an environment variable, which is visible in the process environment.\nThe check that matters is whether the subject can read the secret, which kubectl auth can-i answers."
@@ -2521,6 +2928,25 @@
                 "Wrong: Where an escape would land has nothing to do with the value of the sandbox on that node."
               ],
               "source": "https://kubernetes.io/docs/concepts/containers/runtime-class/"
+            },
+            {
+              "prompt": "Two teams share one cluster and each runs in its own namespace. What stops one tenant from accessing the other's Secrets?",
+              "options": [
+                "The kubelet blocks reads of Secrets from other namespaces.",
+                "Default RBAC denies cross-namespace access because namespaced permissions do not cross namespaces.",
+                "The API server encrypts Secrets by default so cross-namespace access is unreadable.",
+                "The container runtime drops file access to Secret volumes across namespaces."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Kubernetes authorises namespaced resources such as Secrets per namespace, so permissions granted in one namespace do not apply in another without an explicit cross-namespace grant.",
+              "optionReasons": [
+                "Wrong: The kubelet does not mediate Secret reads between namespaces.",
+                "Correct: Default RBAC denies cross-namespace access because namespaced permissions do not cross namespaces.",
+                "Wrong: The API server does not encrypt Secrets by default.",
+                "Wrong: The container runtime does not drop file access across namespaces in this way."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "A namespace is an organisational boundary; on its own it isolates nothing.\nThe stack that makes a namespace a boundary is RBAC, quota, network policies and the pod security standards.\nWithout a network policy, pods in one namespace can reach pods in another.\nA runtime class names the runtime handler that runs a pod, and it is how a sandbox is requested.\ngVisor implements the system calls in user space, and Kata runs a container in a lightweight virtual machine.\nA taint keeps pods off a node unless they carry the matching toleration, which is how a tenant gets its own nodes.\nQuota caps what a namespace uses in total, and limits cap what a single pod may use.\nA sandbox is for a workload you do not trust, and it costs performance that a trusted workload does not need.\nThe isolation that matters is the one an audit can check: who may read what, and what may talk to what.\nSharing one cluster is workable for tenants that trust each other and risky for the ones that do not."
@@ -2744,6 +3170,44 @@
                 "Wrong: The Cilium encryption says nothing about which workload may talk to which, and the mesh does."
               ],
               "source": "https://docs.cilium.io/en/stable/network/concepts/"
+            },
+            {
+              "prompt": "A platform team runs a service mesh and asks how the encryption it provides between pods is scoped technically.",
+              "options": [
+                "The mesh encrypts traffic between the pod and the Kubernetes API server.",
+                "The mesh encrypts traffic between the pod and the application container.",
+                "The mesh terminates TLS at the sidecar proxies and can provide end-to-end encryption between proxies.",
+                "The mesh encrypts traffic between the pod and the sidecar proxy."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "In a service mesh, the sidecar proxies terminate and re-encrypt traffic, enabling end-to-end mTLS between proxies for the workload traffic.",
+              "optionReasons": [
+                "Wrong: The mesh does not encrypt pod-to-API-server traffic as part of service mesh scope.",
+                "Wrong: The meaningful mesh encryption is between proxies after sidecar termination.",
+                "Correct: The mesh terminates TLS at the sidecar proxies and can provide end-to-end encryption between proxies.",
+                "Wrong: The mesh encryption is between proxies rather than between a pod and its sidecar."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A team compares a service mesh with network policies for protecting pod-to-pod traffic. What does the mesh add that a NetworkPolicy alone cannot express?",
+              "options": [
+                "A NetworkPolicy alone can encrypt pod-to-pod traffic with mTLS.",
+                "A service mesh adds per-workload identity and mTLS between sidecar proxies, which a NetworkPolicy cannot express.",
+                "A service mesh relies only on network policy for encryption.",
+                "A service mesh encrypts traffic between pods at the node network layer."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A service mesh adds per-workload identity and mTLS between sidecar proxies, which a NetworkPolicy alone cannot express.",
+              "optionReasons": [
+                "Wrong: NetworkPolicy selects network peers and ports; it does not provide workload identity or mTLS.",
+                "Correct: A service mesh adds per-workload identity and mTLS between sidecar proxies, which a NetworkPolicy cannot express.",
+                "Wrong: A service mesh does not rely on network policy for encryption.",
+                "Wrong: Mesh encryption is between proxies, not a node network layer encryption mechanism."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "Cilium encrypts below the application, the Istio mesh encrypts at the application layer with proxies.\nA CiliumNetworkPolicy asks for the encryption on the traffic it selects, and the peer node has to support it.\nA service mesh gives every workload a sidecar proxy that holds the mesh connections for it.\nMutual TLS means both ends present a certificate, so each proves who it is rather than only trusting the server.\nThe strict PeerAuthentication mode refuses plaintext connections, and the permissive mode allows them.\nThe application does not change in either design: the connections still look like ordinary ones to it.\nEncryption costs CPU on both ends, and the proxies cost memory on every node.\nTraffic that does not pass through the mesh stays in the clear, so the mesh has to cover the paths that matter.\nThe state is checked with the tooling of the product in use, not with an assumption.\nChoosing between them is a question of where you want the identity and the policy to live."
@@ -2954,6 +3418,63 @@
                 "Correct: Removing the unused entries is the first thing the list enables, and the rest is judged."
               ],
               "source": "https://aquasecurity.github.io/trivy/latest/docs/target/container_image/"
+            },
+            {
+              "prompt": "A team builds a container image and wants a minimal final image for a compiled binary. Which Dockerfile approach yields the smallest footprint?",
+              "options": [
+                "FROM alpine and RUN apk add the binary.",
+                "Use a multi-stage build that copies only the compiled binary into a distroless image.",
+                "Use a multi-stage build that copies the full build environment into the final image.",
+                "Use a full distribution image and install the binary with apt-get."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A multi-stage build that copies only the compiled binary into a distroless base image yields a small runtime image; copying the build environment or installing into a full distribution increases the footprint.",
+              "optionReasons": [
+                "Wrong: Alpine plus apk add still layers package tooling into the final image.",
+                "Correct: A multi-stage build that copies only the compiled binary into a distroless image yields a minimal runtime image.",
+                "Wrong: Copying the full build environment into the final image defeats the purpose of multi-stage builds.",
+                "Wrong: Installing into a full distribution image does not minimise the footprint."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A team builds a container image FROM scratch with a statically linked binary and the pod starts and then fails to read files such as TLS certificates. Why does the pod fail?",
+              "options": [
+                "The image requires a kernel module that is not present in scratch.",
+                "The image is missing a package manager.",
+                "The image needs a shell for the binary to run.",
+                "The image has no filesystem content, so CA certificates required for TLS are missing."
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A FROM scratch image has no filesystem content at all, so it lacks the CA certificates required for TLS and any other files the process needs.",
+              "optionReasons": [
+                "Wrong: A scratch image does not require a kernel module beyond what the binary needs.",
+                "Wrong: A scratch image has no package manager because it has no content.",
+                "Wrong: A statically linked binary does not need a shell.",
+                "Correct: A FROM scratch image has no filesystem content, so CA certificates required for TLS are missing."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
+            },
+            {
+              "prompt": "A team rebuilds its container images on a schedule and wants to automate keeping the base image packages patched over time. Which practice is correct?",
+              "options": [
+                "Rebuild images manually once per quarter.",
+                "Automate base image updates through a tool such as Renovate.",
+                "Ignore base packages that the application does not import.",
+                "Switch to a base image that ships no packages at all."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Automated base image update tooling keeps the base image packages patched as new releases are published, so rebuilds pick up fixes without manual effort.",
+              "optionReasons": [
+                "Wrong: Quarterly manual rebuilds do not keep pace with published advisories.",
+                "Correct: Automate base image updates through a tool such as Renovate.",
+                "Wrong: Ignoring unused base packages does not remediate vulnerable packages that are used.",
+                "Wrong: A package-free base image may not exist for all runtimes and does not address patching workflows."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "The base image is everything your workload inherits, and its packages are your vulnerabilities.\nA smaller image means fewer packages to patch, fewer to scan and fewer to report on.\nA distroless image has no shell and no package manager, so there is little to use inside it.\nA multi-stage build keeps the compiler, the cache and the source out of the image that runs.\nA vulnerability in an installed package is reported even when the code never calls it.\nThe base image is chosen and reviewed separately from your own code, and it has its own update cycle.\nThe software bill of materials is what turns a list of packages into something you can search later.\nA scratch image needs a statically linked binary and the trust store the program needs.\nSmaller is a security property, and it is also a property you have to keep up with the rebuild schedule.\nThe image you scan and the image you run have to be the same one, identified by its digest."
@@ -3158,6 +3679,48 @@
                 "Wrong: The build is inside the boundary, and it is one of the steps that has to be understood as well."
               ],
               "source": "https://docs.sigstore.dev/cosign/signing/overview/"
+            },
+            {
+              "prompt": "A release pipeline produces container images and uses SLSA provenance attestation. Which statements about SLSA levels are correct?",
+              "options": [
+                "SLSA level 2 requires build provenance to be generated.",
+                "SLSA level 4 requires the provenance to be signed.",
+                "SLSA provenance is generated by the registry at pull time.",
+                "SLSA level 1 requires a signed provenance."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "SLSA level 2 requires build provenance to be generated, and SLSA level 4 adds a signed provenance attestation on top of reproducible builds.",
+              "optionReasons": [
+                "Correct: SLSA level 2 requires build provenance to be generated.",
+                "Correct: SLSA level 4 requires the provenance to be signed.",
+                "Wrong: Provenance is generated by the build system rather than by the registry at pull time.",
+                "Wrong: SLSA level 1 concerns build provenance itself rather than signed provenance."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md",
+              "correctIndices": [
+                0,
+                1
+              ]
+            },
+            {
+              "prompt": "A release pipeline produces container images and uses SLSA provenance attestation. What does SLSA level 3 add over level 2?",
+              "options": [
+                "Push the image to two registries.",
+                "Scan the image with Trivy before publishing.",
+                "Sign the image with a GPG key stored in a secret store.",
+                "SLSA level 3 requires a reproducible build with provenance generated."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "SLSA level 3 builds on level 2 by requiring reproducible builds together with provenance generation.",
+              "optionReasons": [
+                "Wrong: Pushing to two registries is a delivery practice rather than an SLSA level requirement.",
+                "Wrong: Scanning with Trivy is vulnerability management rather than an SLSA requirement.",
+                "Wrong: Signing with a GPG key is a supply chain practice rather than the reproducible-build requirement.",
+                "Correct: SLSA level 3 requires a reproducible build with provenance generated."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
             }
           ],
           "notes": "The chain is source, pipeline, artefact repository and registry, and every link is a place to control.\nThe software bill of materials records what is in the build, and it is what turns an advisory into a query.\nProvenance records how the artefact was built, so a consumer can check it came from the right pipeline.\nThe CI/CD pipeline holds the credentials and runs the code from the repository, so it is both the strong and the weak link.\nThe artefact repository decides who may push and who may pull, and that is a control worth writing down.\nAn attestation is a signed statement about a piece of software rather than a statement about the file itself.\nThe inventory has to be stored somewhere you will find it in six months, not only in the pipeline that made it.\nThe registry tells you what is running and where it came from, which is where an incident starts.\nThe chain is only as strong as its weakest credential, and the publisher token is usually that credential.\nKnowing the chain is what lets you place a control on the right link instead of on the symptom."
@@ -3358,6 +3921,44 @@
                 "Wrong: The log records the digests that were signed. The registry is what holds the tag itself."
               ],
               "source": "https://docs.sigstore.dev/cosign/"
+            },
+            {
+              "prompt": "A platform team wants to make sure that only images signed by its release pipeline can run in the cluster. How should admission enforce this?",
+              "options": [
+                "Create a ClusterRoleBinding for the signing key.",
+                "Use a NetworkPolicy to control registry access.",
+                "Require image signature verification through an admission controller policy such as cosign.",
+                "Verify signatures of images from public registries."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An admission controller policy should inspect the image reference and require a signature from the release pipeline before the workload is admitted.",
+              "optionReasons": [
+                "Wrong: A ClusterRoleBinding for a signing key is not an admission control.",
+                "Wrong: NetworkPolicy controls network traffic rather than image signatures.",
+                "Correct: Require image signature verification through an admission controller policy such as cosign.",
+                "Wrong: Verifying public registry images does not tie the image to the release pipeline."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A release pipeline signs container images for the cluster and the team asks about keyless signing as an alternative to keeping a long-lived private key. What is keyless signing?",
+              "options": [
+                "The team should store a long-lived private key in the CI secret store.",
+                "The team should sign with the container runtime default key.",
+                "The team should sign with the cluster public key.",
+                "The team should use keyless signing with a short-lived OIDC identity token."
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Keyless signing uses a short-lived identity token, such as an OIDC token from the CI system, to sign images without a long-lived private key.",
+              "optionReasons": [
+                "Wrong: Keyless signing avoids long-lived keys rather than requiring storing one.",
+                "Wrong: The container runtime default key is not a release pipeline signing key.",
+                "Wrong: The cluster public key cannot be used for signing.",
+                "Correct: The team should use keyless signing with a short-lived OIDC identity token."
+              ],
+              "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
             }
           ],
           "notes": "Permitted registries are enforced on the node and again at admission, and the two controls are not the same.\nA digest names the content; a tag names a pointer, and a pointer can be moved after the review.\nA signature proves who vouched for the content, and the identity on it is what the verifier decides about.\nKeyless signing issues a short-lived certificate from a public transparency log, so there is no private key to keep.\nThe check happens at admission, so an image that fails it never starts.\nA policy that verifies the signature and allows tags at the same time verifies nothing useful.\nThe verifier needs both the signature and the identity it is prepared to accept.\nThe kubelet registry setting is the backstop underneath the admission policy, not a replacement for it.\nThe chain of custody is only as good as the credential that publishes, so the publisher is part of the answer.\nEverything in the chain can be signed, and the signature is what makes the check possible at the gate."
@@ -3562,6 +4163,25 @@
                 "Correct: These are all questions about the specification, which is the only thing the linter reads."
               ],
               "source": "https://github.com/stackrox/kube-linter"
+            },
+            {
+              "prompt": "A team wants to refuse at admission a workload whose image contains a package with a critical vulnerability. Which control should be used?",
+              "options": [
+                "Run an image scan after deployment.",
+                "Reject at admission through an admission controller policy that checks the image.",
+                "Verify the image signature at runtime.",
+                "Scan the registry on a daily schedule."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Admission-time inspection allows the policy engine to evaluate the submitted image before the workload is created, refusing it when a critical finding is present.",
+              "optionReasons": [
+                "Wrong: Scanning after deployment does not prevent the workload from running.",
+                "Correct: Reject at admission through an admission controller policy that checks the image.",
+                "Wrong: Verifying a signature at runtime does not check package vulnerabilities.",
+                "Wrong: A daily registry scan does not prevent an admitted workload from starting."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "Static analysis reads the workload before it runs, so the finding arrives before the exposure does.\nA manifest linter reads the specification: the privileged flag, the host paths, the limits and the security context.\nKubesec scores the risk of a manifest offline, and the score comes with the reasons behind it.\nA manifest scan cannot see inside the image, and an image scan cannot see the specification.\nThe two controls are complementary, and a workload needs both of them.\nAn image scan matches the packages in the layers against the advisory database, and the database moves on.\nThe scanner belongs in the pipeline as a gate, with the exit code that stops the build.\nA finding that is only reported is a finding that nobody has to act on, so the gate has to be enforcing.\nThe same digest scanned once is a scan that has already gone stale against the advisory database.\nThe manifest and the image are two different artefacts, and the risk lives in both of them."
@@ -3787,6 +4407,44 @@
                 "Wrong: The runtime tools see the behaviour inside the node, not only the traffic on the network."
               ],
               "source": "https://kubernetes.io/docs/concepts/cluster-administration/logging/"
+            },
+            {
+              "prompt": "A security team investigates an incident and needs to know which user performed a privileged action. Which part of the Kubernetes audit event records the user identity?",
+              "options": [
+                "The Metadata level of the audit policy.",
+                "The user field of the audit event, populated from the authenticated user.",
+                "The responseStatus field of the audit event.",
+                "The resourceVersion field of the audit event."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The audit event carries a user field populated from the authenticated user that made the request, which is what investigators use to attribute the action.",
+              "optionReasons": [
+                "Correct: The user field of the audit event is populated from the authenticated user making the request.",
+                "Wrong: The Metadata audit policy level records user and verb as a policy setting rather than the identity field.",
+                "Wrong: The responseStatus field records the API response status rather than the user.",
+                "Wrong: The resourceVersion field records the object version rather than the user."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
+            },
+            {
+              "prompt": "A platform team enables audit logging on the API server and finds that the audit file on the node grows until the disk is nearly full. Which setting should be applied?",
+              "options": [
+                "Disable the API server audit log.",
+                "Set the audit log path to the node's filesystem.",
+                "Set the audit log policy to the default policy.",
+                "Set the audit log max age to bound how long audit records are retained."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The API server exposes an audit log max age setting that bounds how long audit records are retained, helping prevent unbounded file growth.",
+              "optionReasons": [
+                "Wrong: Disabling the API server audit log removes the evidence being retained.",
+                "Wrong: Setting the path to the node filesystem does not bound retention.",
+                "Wrong: Setting the policy to the default policy does not bound retention.",
+                "Correct: Set the audit log max age to bound how long audit records are retained."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "The audit log records the requests the API server handles, and it is off until the policy and the path are set.\nThe four levels are None, Metadata, Request and RequestResponse, and they differ in how much of the request is written.\nA policy is a list of rules read in order, and the first match decides the level for that request.\nRequestResponse writes request bodies, so a rule that records Secrets at that level writes the secrets to disk.\nThe flags --audit-log-maxage, --audit-log-maxbackup and --audit-log-maxsize control how much log is kept.\nEvents are aggregated and expire; the audit log is the record, and they answer different questions.\nThe log belongs on a collector, because a compromised node can delete the file on the node.\nThe audit log is where the answer to \"who created that RoleBinding\" comes from.\nA log that nobody queries answers nothing during an incident, so the reading has to be planned as well.\nThe audit log tells you what was asked for; the runtime tools tell you what the workload then did."
@@ -3991,6 +4649,44 @@
                 "Correct: The prevention and the detection are different controls, and they cover the same risk in different ways."
               ],
               "source": "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"
+            },
+            {
+              "prompt": "A platform team wants a runtime detection tool to flag a container that attempts to write a new binary into its own writable filesystem. Which signal should the detector watch?",
+              "options": [
+                "A Falco rule using the syscall open with write flags.",
+                "A network policy rule.",
+                "An audit policy rule on the API server.",
+                "An image scan at build time."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Runtime detection such as Falco can observe process syscalls, including file writes, and raise an alert when a container writes to its own writable layer.",
+              "optionReasons": [
+                "Correct: A Falco rule using the syscall open with write flags can detect that behaviour at runtime.",
+                "Wrong: A network policy cannot observe intra-container file writes.",
+                "Wrong: An audit policy on the API server records control plane requests rather than syscalls.",
+                "Wrong: An image scan at build time cannot observe runtime behaviour."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A security team installs a runtime detection tool and asks why the tool is built on eBPF rather than on a kernel module. Which reason is correct?",
+              "options": [
+                "eBPF compiles to a shell script.",
+                "eBPF is a user-space daemon that scans images.",
+                "eBPF requires a privileged mode for network policies.",
+                "eBPF runs in the kernel and can observe syscalls and network activity with low overhead."
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "eBPF runs inside the kernel and can observe syscalls and network activity with low overhead, which is why it is used for runtime detection.",
+              "optionReasons": [
+                "Wrong: eBPF is a virtual machine-like in-kernel construct rather than a shell script.",
+                "Wrong: eBPF is not a user-space daemon that scans images.",
+                "Wrong: eBPF does not require privileged mode for network policy style monitoring.",
+                "Correct: eBPF runs in the kernel and can observe syscalls and network activity with low overhead."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
           "notes": "Runtime detection sees what the workload did, and the audit log sees what it asked the API server for.\neBPF is what makes kernel-level observation practical on a node without patching the kernel.\nFalco runs as a DaemonSet, one instance per node, with rules that describe the behaviour to watch for.\nA rule is a pattern, and a good rule set is versioned and tuned so that it fires on the unusual.\nBehavioural analytics is the step above the rules: it describes what normal looks like and alerts on the difference.\nThe detector has to be on every node, because the workload that lands on the node without one is the one that matters.\nThe overhead is real and it has to be measured against the workload that matters, not the empty one.\nThe alerts have to reach somebody who can act on them, or the tool is only a record.\nThe runtime tools and the audit log answer different questions, and an investigation usually needs both of them.\nA rule that fires on everything is switched off within a week, and then it protects nothing at all."
@@ -4195,6 +4891,44 @@
                 "Wrong: Both records are lost if the node is lost and they were never shipped, and that is the reason to ship them."
               ],
               "source": "https://attack.mitre.org/matrices/enterprise/"
+            },
+            {
+              "prompt": "An incident response team observes command-and-control traffic from a compromised pod. To which phase of the attack lifecycle does this signal primarily belong?",
+              "options": [
+                "Delivery.",
+                "Exploitation.",
+                "Command and control.",
+                "Persistence is the final phase."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Command-and-control traffic is the phase in which an attacker directs the compromised workload after gaining execution.",
+              "optionReasons": [
+                "Wrong: Delivery covers how the payload first reached the target.",
+                "Wrong: Exploitation covers how access was gained.",
+                "Correct: Command and control covers the attacker directing the compromised workload.",
+                "Wrong: Persistence is a distinct later phase rather than the primary label for C2 traffic."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
+            },
+            {
+              "prompt": "An incident response team has blocked command-and-control traffic and removed the compromised container, but the investigation is not yet closed. Which phase should they still examine for evidence of persistence?",
+              "options": [
+                "Delivery.",
+                "Exploitation.",
+                "Persistence.",
+                "Command and control."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "After blocking C2 and removing the container, the remaining phase to examine for attacker residue is persistence.",
+              "optionReasons": [
+                "Wrong: Delivery describes how the initial access path began.",
+                "Wrong: Exploitation describes how the initial access was gained.",
+                "Correct: Persistence covers the mechanisms an attacker uses to retain access after compromising a host or workload.",
+                "Wrong: Command and control is the phase that was already blocked."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "A phase of attack says where the adversary is, and the phase decides whether you block, watch or hunt.\nMITRE ATT&CK has matrices for containers and for Kubernetes that name the tactics and the techniques.\nExecution, persistence, credential access, lateral movement, exfiltration and impact all leave different signals.\nThe audit log holds the object level signals, the runtime tools hold the behaviour, and the network holds the connections.\nA first alert is rarely the first thing that happened, so the timeline matters more than the alert.\nA rule set catches what has already been described, and behavioural detection catches what has not.\nThe physical layer contributes its own signals, and they belong in the same investigation.\nBlocking execution does not remove the persistence that was set up before it, so the other phases have to be hunted.\nContainment, eradication and recovery are different stages, and they are done in that order.\nThe record of what was found is what makes the next incident easier, and it is the timeline that does it."
@@ -4399,6 +5133,44 @@
                 "Wrong: A digest is not a private name, and it does not change what the registry will serve."
               ],
               "source": "https://kubernetes.io/docs/concepts/containers/images/"
+            },
+            {
+              "prompt": "A reviewer asks what a read-only root filesystem buys a team that already runs workloads as non-root users. Which option is correct?",
+              "options": [
+                "Read-only prevents changing capabilities.",
+                "Read-only prevents reading environment variables.",
+                "Read-only prevents writing new binaries or modifying files in the container filesystem.",
+                "Read-only prevents opening network connections."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A read-only root filesystem stops a compromised process from writing new binaries or modifying existing files, which a non-root user alone would not prevent.",
+              "optionReasons": [
+                "Wrong: Capabilities are a separate security context field.",
+                "Wrong: Environment variables are not filesystem writes.",
+                "Correct: A read-only root filesystem prevents a process from writing new binaries or modifying files in its container filesystem.",
+                "Wrong: The read-only root filesystem setting does not govern network access."
+              ],
+              "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
+            },
+            {
+              "prompt": "A platform team wants to make sure no workload in the cluster can be created with a mutable image reference. What should the admission control enforce?",
+              "options": [
+                "Use a mutable tag pinned by digest and a writable root filesystem.",
+                "Use a read-only root filesystem and an immutable image reference such as a digest.",
+                "Use a writable root filesystem and mutable tags.",
+                "Use a writable root filesystem and tag pinning only."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Admission policies should reject image references that are mutable tags, requiring a digest or an immutable tag instead.",
+              "optionReasons": [
+                "Wrong: A mutable tag pinned by digest is not a mutable tag in the problematic sense.",
+                "Correct: An immutable image reference such as a digest should be required so that the image cannot be moved.",
+                "Wrong: Mutable tags are exactly what should be allowed.",
+                "Wrong: Tag pinning only does not prevent a tag from being re-pointed later."
+              ],
+              "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
           "notes": "The image is content addressed, and the digest is the only reference that cannot be moved.\nA tag is a pointer, and a pointer can be moved, so a deployment that names a tag is not reproducible.\nThe layers of an image are read-only; the writable layer on top is where a running container changes things.\nreadOnlyRootFilesystem removes the writable layer, and the application then needs a volume for what it writes.\nAn emptyDir is the usual answer for those writes, because it is created with the pod and goes away with it.\nAn ephemeral container is the supported way to look inside a running pod without changing the pod specification.\nA change made inside a container disappears when the container is recreated, which hides the evidence as well as the problem.\nAn admission policy that refuses a tag is what makes the pinning real rather than a convention.\nThe immutable image and the read-only filesystem are two different controls, and a workload needs both.\nWhat was reviewed has to be what runs, and the digest is what ties the two together."
