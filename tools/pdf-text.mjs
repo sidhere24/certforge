@@ -35,13 +35,26 @@ function readObjects(buffer) {
       let dataStart = streamAt + 6;
       if (text[dataStart] === '\r') dataStart += 1;
       if (text[dataStart] === '\n') dataStart += 1;
-      const dataEnd = text.indexOf('endstream', dataStart);
+      // The stream's length comes from its dictionary. Searching for
+      // "endstream" in compressed data finds it by accident often enough to
+      // matter, and then the bytes do not inflate.
+      const dict = text.slice(at, streamAt);
+      const length = Number(/\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict)?.[1]);
+      let dataEnd = Number.isFinite(length) && length > 0
+        ? dataStart + length
+        : text.indexOf('endstream', dataStart);
+      if (dataEnd < 0 || dataEnd > text.length) dataEnd = text.indexOf('endstream', dataStart);
       const raw = buffer.slice(dataStart, dataEnd);
       const stream = { raw, dict: text.slice(at, streamAt) };
       try {
         stream.text = zlib.inflateSync(raw).toString('latin1');
       } catch {
         try { stream.text = zlib.inflateRawSync(raw).toString('latin1'); } catch { stream.text = null; }
+      }
+      // A stream that is not compressed at all: some writers leave the ToUnicode
+      // maps as plain text.
+      if (!stream.text && raw.toString('latin1').includes('begincmap')) {
+        stream.text = raw.toString('latin1');
       }
       body.stream = stream;
       body.end = text.indexOf('endobj', dataEnd);
@@ -247,7 +260,7 @@ if (process.argv[1] && process.argv[1].endsWith('pdf-text.mjs')) {
 export function pdfDebug(buffer) {
   const objects = readObjects(buffer);
   const fonts = fontMaps(objects);
-  const withToUnicode = [...objects.values()].filter((b) => /\/ToUnicode/.test(b.text || ''));
+  const withToUnicode = [...objects.entries()].filter(([, b]) => /\/ToUnicode/.test(b.text || ''));
   return {
     objects: objects.size,
     withToUnicode: withToUnicode.length,
@@ -255,5 +268,18 @@ export function pdfDebug(buffer) {
     cmapSizes: [...fonts.values()].map((m) => m.codes.size),
     streams: [...objects.values()].filter((b) => b.stream).length,
     inflated: [...objects.values()].filter((b) => b.stream?.text).length,
+    fontObjects: withToUnicode.map(([number, body]) => {
+      const ref = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(body.text || '')?.[1];
+      const target = ref ? objects.get(Number(ref)) : null;
+      return {
+        number,
+        toUnicode: ref || null,
+        targetFound: !!target,
+        hasStream: !!target?.stream,
+        inflated: !!target?.stream?.text,
+        head: (target?.stream?.text || '').slice(0, 60).replace(/\s+/g, ' '),
+      };
+    }),
+    fontDicts: [...objects.entries()].filter(([, b]) => /\/Font/.test(b.text || '')).map(([n, b]) => `${n}: ${b.text.replace(/\s+/g, ' ').slice(0, 120)}`),
   };
 }
