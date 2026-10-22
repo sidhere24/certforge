@@ -74,7 +74,13 @@ for (const file of files) {
   let refused = 0;
   const spread = {};
   const seen = new Set();
-  for (const l of bank.modules || []) for (const q of l.questions || []) seen.add(String(q.prompt).replace(/\s+/g, ' ').trim().toLowerCase());
+  for (const m of bank.modules || []) {
+    for (const l of m.lessons || []) {
+      for (const q of l.questions || []) {
+        seen.add(String(q.prompt || q.p || '').replace(/\s+/g, ' ').trim().toLowerCase());
+      }
+    }
+  }
 
   for (const q of questions) {
     const key = q.k || q.source_key;
