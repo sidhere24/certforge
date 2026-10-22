@@ -83,7 +83,9 @@ export function readQuestions(file) {
   } catch { /* not an envelope */ }
   const fence = text.match(/```json\s*([\s\S]*?)```/);
   if (fence) text = fence[1];
-  text = text.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+  // An AI Studio export puts the reply inside a JSON string, so the quotes
+  // inside it arrive escaped and the newlines arrive as "\n".
+  text = text.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
 
   const attempts = [];
   const head = leadingJson(text);
