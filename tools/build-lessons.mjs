@@ -17,10 +17,16 @@ import fs from 'node:fs';
 
 const BANK = process.argv[2];
 const PLAN = process.argv[3];
-// The model. Free tier only: the free models that can actually write a bank
-// were probed with tools/probe-free-models.mjs, and the fastest of them is
-// poolside/laguna-s-2.1:free. It costs nothing and it holds the JSON shape.
-const MODEL = process.argv[4] || 'poolside/laguna-s-2.1:free';
+// The models. Free tier only, and more than one: the free providers
+// rate-limit separately, so a rotation keeps the work going when one of them
+// says 429. The order is fastest first.
+const MODELS = [
+  'poolside/laguna-s-2.1:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'dots-studio/dots-3-note-preview:free',
+  'minimax/minimax-m3.1-flash:free',
+];
+const MODEL = process.argv[4] || MODELS[0];
 
 const key = process.env.OPENROUTER_API_KEY;
 if (!key) { console.error('no OPENROUTER_API_KEY'); process.exit(2); }
@@ -67,11 +73,11 @@ Return **only** a JSON array, no prose before it:
 
 Then, after the JSON, one short line saying how many you wrote and how many you hand-checked.`;
 
-async function callModel(prompt) {
+async function callModel(prompt, model = MODEL) {
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://certforge.local', 'X-Title': 'CertForge bank builder' },
-    body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: prompt }], temperature: 0.4, max_tokens: 16000 }),
+    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: 0.4, max_tokens: 16000 }),
     signal: AbortSignal.timeout(600000),
   });
   const body = JSON.parse(await res.text());
@@ -184,9 +190,12 @@ The questions already in the bank, cut short, so you do not repeat them:
 ${already.map((a) => `- ${a}`).join('\n')}`;
 
   let ok = false;
-  for (let attempt = 1; attempt <= 6 && !ok; attempt += 1) {
+  for (let attempt = 1; attempt <= 8 && !ok; attempt += 1) {
+    // A rate-limited provider is skipped for this attempt: the free
+    // providers limit separately, so the next one is usually free.
+    const model = MODELS[(attempt - 1) % MODELS.length];
     try {
-      const { text, cost } = await callModel(prompt);
+      const { text, cost } = await callModel(prompt, model);
       spent += cost;
       const items = parseQuestions(text);
       if (!items.length) throw new Error('no questions in the reply');
@@ -239,10 +248,10 @@ ${already.map((a) => `- ${a}`).join('\n')}`;
       fs.writeFileSync(BANK, `${JSON.stringify(bank, null, 2)}\n`);
     } catch (e) {
       const rateLimited = /429|terminated|fetch failed|ECONNRESET|Provider returned/i.test(String(e.message || e));
-      console.log(`  ${lesson.key}: attempt ${attempt} failed - ${String(e.message || e).slice(0, 110)}`);
-      if (attempt === 6) break;
+      console.log(`  ${lesson.key}: attempt ${attempt} on ${model.split('/')[1]} failed - ${String(e.message || e).slice(0, 90)}`);
+      if (attempt === 8) break;
       // A rate limit needs a longer pause than a bad answer.
-      await sleep(rateLimited ? 20000 * attempt : 4000);
+      await sleep(rateLimited ? 12000 : 4000);
     }
   }
 }
