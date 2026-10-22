@@ -43,6 +43,38 @@ export function repairJson(text) {
   return out;
 }
 
+// The JSON at the start of some text, with the text after it ignored.
+//
+// The model is asked for the JSON and then two lines of self-check, so the
+// file is usually JSON followed by prose. The braces are matched with the
+// string literals taken into account, so a bracket inside a quoted option
+// does not end the object early.
+export function leadingJson(text) {
+  const start = text.search(/[[{]/);
+  if (start < 0) return null;
+  const open = text[start];
+  const close = open === '[' ? ']' : '}';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) { escaped = false; continue; }
+      if (c === '\\') { escaped = true; continue; }
+      if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') { inString = true; continue; }
+    if (c === open) depth += 1;
+    else if (c === close) {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
 export function readQuestions(file) {
   let text = fsSync.readFileSync(file, 'utf8').trim();
   try {
@@ -52,11 +84,22 @@ export function readQuestions(file) {
   const fence = text.match(/```json\s*([\s\S]*?)```/);
   if (fence) text = fence[1];
   text = text.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
-  try {
-    return JSON.parse(text);
-  } catch {
-    return JSON.parse(repairJson(text));
+
+  const attempts = [];
+  const head = leadingJson(text);
+  if (head) attempts.push(head);
+  attempts.push(text);
+  for (const attempt of attempts) {
+    try { return JSON.parse(attempt); } catch { /* try the next reading */ }
   }
+  // The last resort: repair the quoting and read it again.
+  const repaired = repairJson(text);
+  const head2 = leadingJson(repaired);
+  for (const attempt of [head2, repaired]) {
+    if (!attempt) continue;
+    try { return JSON.parse(attempt); } catch { /* keep trying */ }
+  }
+  throw new Error('the file could not be read as JSON');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('read-question-file.mjs')) {
