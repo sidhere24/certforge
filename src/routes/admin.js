@@ -1,6 +1,6 @@
 // Admin console: manage courses, modules, lessons, tasks, questions and users.
 
-import { approveUser, requireAdmin, setUserStatus } from '../auth.js';
+import { approveUser, requireAdmin, setPassword, setUserStatus } from '../auth.js';
 import { all, get, logAudit, recentAudit, run } from '../db.js';
 import { grantEntitlement, PLANS, setOrderStatus, settleOrder } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
@@ -57,6 +57,10 @@ export function registerAdminRoutes(router) {
           ${!isSelf && u.status === 'suspended' ? `<form method="post" action="/admin/users/${u.id}/status" class="inline">
             <input type="hidden" name="status" value="active">
             <button class="btn btn-ghost btn-sm" type="submit">Reactivate</button>
+          </form>` : ''}
+          ${!isSelf ? `<form method="post" action="/admin/users/${u.id}/password" class="inline">
+            <input type="password" name="password" minlength="8" maxlength="200" placeholder="new password" required style="max-width:150px">
+            <button class="btn btn-ghost btn-sm" type="submit">Set password</button>
           </form>` : ''}
           ${u.id !== user.id ? `<form method="post" action="/admin/users/${u.id}/delete" class="inline" data-confirm="Delete this user and all their progress?"><button class="btn btn-danger btn-sm" type="submit">Delete</button></form>` : ''}
         </td>
@@ -575,6 +579,34 @@ export function registerAdminRoutes(router) {
     approveUser(target.id, user.id);
     logAudit({ actorId: user.id, actorEmail: user.email, action: 'admin.user_approved', target: target.email, ip: clientIp(req) });
     redirect(res, `/admin?ok=${encodeURIComponent(`${target.email} approved.`)}`);
+  });
+
+  router.post('/admin/users/:id/password', (req, res, { params, body }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const target = get('SELECT * FROM users WHERE id = ?', Number(params.id));
+    if (!target) return redirect(res, '/admin');
+
+    // The operator is the support desk. A self-hosted site often has no
+    // domain and no mail provider, so "forgot my password" cannot be
+    // answered by a link in an inbox. The administrator can set it here
+    // instead, and the learner is told to change it.
+    const password = String(body.password || '');
+    if (password.length < 8) {
+      return redirect(res, `/admin?err=${encodeURIComponent('The new password must be at least 8 characters.')}`);
+    }
+    if (password.length > 200) {
+      return redirect(res, `/admin?err=${encodeURIComponent('That password is too long.')}`);
+    }
+    setPassword(target.id, password);
+    logAudit({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: 'admin.user_password_set',
+      target: target.email,
+      ip: clientIp(req),
+    });
+    redirect(res, `/admin?ok=${encodeURIComponent(`The password for ${target.email} has been set. Every session for that account has been signed out.`)}`);
   });
 
   router.post('/admin/users/:id/status', (req, res, { params, body }) => {
