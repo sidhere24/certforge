@@ -270,5 +270,10 @@ export async function sendMail({ to, subject, text, html = '' }) {
 
 export function absoluteUrl(pathname) {
   const base = publicBaseUrl();
-  return base ? `${base}${pathname}` : pathname;
+  if (base) return `${base}${pathname}`;
+  // No public URL is configured. The link is still completed against the
+  // local origin: a path with no host in it is a link nobody can click, and
+  // the person who asked for a password reset is the one who has to click it.
+  const port = process.env.PORT || 3000;
+  return `http://127.0.0.1:${port}${pathname}`;
 }
