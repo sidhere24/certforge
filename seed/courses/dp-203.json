@@ -432,6 +432,113 @@
                 "Wrong: partitioning a small table adds overhead, so the trade-off depends on the size of the data."
               ],
               "source": "Microsoft Learn: Data Lake Storage Gen2 overview (https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-introduction)"
+            },
+            {
+              "prompt": "A table in a Microsoft Synapse dedicated SQL pool uses a RANGE partition function on order_date with boundary values 2024-01-01 and 2024-04-01. A row is inserted with order_date = 2024-01-01. With RANGE RIGHT, which partition receives that row?",
+              "options": [
+                "The partition whose upper boundary is 2024-01-01, because RANGE RIGHT treats a boundary value as the upper bound of the partition below it",
+                "The partition whose lower boundary is 2024-01-01, because a boundary value always opens the next partition",
+                "The partition whose lower boundary is 2024-04-01, because the row belongs to the second quarter of the year",
+                "The partition that has no boundary values at all, because boundary values are excluded from every range"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "With RANGE RIGHT each boundary value is the upper bound of the partition below it, so a value equal to 2024-01-01 falls into the partition that ends at that boundary rather than the one that starts there. RANGE LEFT would place it in the partition beginning at 2024-01-01. Knowing which side of the boundary owns the value decides where a row lands when it falls exactly on a boundary.",
+              "optionReasons": [
+                "Correct: RANGE RIGHT makes 2024-01-01 the upper bound of the lower partition, so the row with that exact date is stored there.",
+                "Wrong: That is the RANGE LEFT rule, where the boundary value starts the new partition instead of closing the previous one.",
+                "Wrong: The row is dated 2024-01-01, so it falls in the first range; the 2024-04-01 boundary only defines the end of the following partition.",
+                "Wrong: A boundary value is not excluded from the ranges. RANGE RIGHT still assigns it to exactly one partition, the one whose upper bound it equals."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/sql-data-warehouse-partitioning"
+            },
+            {
+              "prompt": "A data engineer loads a month of orders into a staging table and then switches that partition into the production table. The switch is rejected because the destination already holds data. Which TWO conditions have to hold for the switch to succeed?",
+              "options": [
+                "The staging partition must be empty before the switch, because its rows are already in the target",
+                "The destination partition must be empty, because the switch moves the partition rather than copying rows into it",
+                "The destination partition must contain the same number of rows as the staging partition, so nothing is lost",
+                "The source and target tables must have matching column definitions, so the rows land in a compatible structure"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Partition switching is a metadata operation that hands a populated partition from one table to an aligned table, so the destination partition has to be empty before the switch. The two tables also need compatible column definitions, otherwise the rows would land in a different shape. Populating the target first, or emptying the source, would defeat the purpose of the operation.",
+              "optionReasons": [
+                "Wrong: The staging partition holds the rows being moved, so it must be populated; emptying it would switch nothing.",
+                "Correct: The destination partition must be empty, because the switch transfers the partition as a unit and fails if the target already has rows.",
+                "Wrong: Matching row counts are not the requirement. The destination has to be empty, otherwise the switch is rejected.",
+                "Correct: Aligned column definitions are needed so the rows that are transferred match the structure of the target table."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/sql-data-warehouse-partitioning",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "A lakehouse team stores orders as Delta tables partitioned by region and order year, and analysts always filter on both columns. Which TWO statements describe what the partitioning gives the team and what it costs them?",
+              "options": [
+                "A predicate on the partition columns lets the engine skip whole directories, so it reads fewer files",
+                "Partitioning stores all rows of a partition contiguously in a single file, so no other file is ever read",
+                "A partition column with very few distinct values can produce many small directories, which increases metadata overhead",
+                "Once a table is partitioned the files inside it can no longer become small, so compaction is unnecessary"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Partitioning in a lake is directory based: the engine prunes whole folders when the query filters on the partition columns, so less data is read. The trade-off is that a low cardinality partition column spreads rows across many small directories and files, which adds planning and metadata overhead and can need compaction. Partitioning does not physically cluster rows into one file, so small files can still appear.",
+              "optionReasons": [
+                "Correct: Filtering on the partition columns lets the engine skip the folders the query does not need, which cuts the data read.",
+                "Wrong: Partitioning is a directory layout, not physical clustering, so a partition can still be spread across many files.",
+                "Correct: Too few distinct values in the partition column creates many small directories and files, and that metadata cost has to be managed.",
+                "Wrong: Small files can still appear inside a partitioned table, so compaction remains a normal maintenance step."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-introduction",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "A producer publishes order events to an Event Hubs namespace without setting a partition key on the events. What happens to those events, and what ordering guarantee do they get?",
+              "options": [
+                "They are all written to the first partition, so their publish order is preserved",
+                "They are rejected, because an event hub cannot accept an event without a partition key",
+                "They are assigned to partitions in a round-robin fashion, so no ordering guarantee applies to them",
+                "They are assigned by a hash of the event body, so related events stay together"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "When a producer does not supply a partition key, Event Hubs spreads the events across the partitions in round-robin fashion. Each partition still keeps its own ordered sequence, but events that belong together can land in different partitions, so there is no ordering guarantee across them. A partition key is what makes related events share a partition and stay in order.",
+              "optionReasons": [
+                "Wrong: Events are not forced into the first partition, so their relative order is not preserved there.",
+                "Wrong: A partition key is optional. Event Hubs accepts events without one and distributes them across the partitions.",
+                "Correct: Without a partition key the events are assigned round-robin, so related events can land in different partitions and no ordering across them is guaranteed.",
+                "Wrong: The event body is not hashed to pick a partition. The service hashes the partition key when one is supplied."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-features"
+            },
+            {
+              "prompt": "An Event Hubs namespace runs on the Premium tier with eight partitions per event hub. The team now needs more read parallelism. Which TWO statements about changing the partition count are accurate?",
+              "options": [
+                "The partition count can be reduced later, so a quieter workload can be tuned downwards",
+                "The partition count can be increased after creation, which adds parallel read capacity for the new consumers",
+                "Existing events are redistributed evenly across the new partitions, so every partition ends up with the same volume",
+                "The mapping of partition keys to partitions changes, so streams can be spread differently after the increase"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "On the Premium and Dedicated tiers the partition count can be raised after the event hub is created, and it can never be lowered. Because the service hashes partition keys to choose a partition, adding partitions changes that mapping, so the streams are distributed differently and relative ordering can be affected. Teams that depend on ordering should plan for that before increasing the count.",
+              "optionReasons": [
+                "Wrong: Partition counts can be increased on the Premium and Dedicated tiers but never decreased, so a busy hub cannot be turned back.",
+                "Correct: Adding partitions gives the group more parallel read capacity, because the number of partitions is the ceiling on concurrent consumers.",
+                "Wrong: Existing events are not rebalanced across new partitions. Each partition keeps the events it already holds, and the key-to-partition mapping changes.",
+                "Correct: Raising the count changes how partition keys map to partitions, which can spread the streams differently and affect relative order."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/event-hubs/dynamically-add-partitions",
+              "correctIndices": [
+                1,
+                3
+              ]
             }
           ],
           "source_key": "DP-203-d1s1",
@@ -848,6 +955,94 @@
                 "Correct: a Spark pool scales up for the heavy exploration work and then pauses when the session ends."
               ],
               "source": "Microsoft Learn: Serverless SQL pool overview (https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/on-demand-workspace-overview)"
+            },
+            {
+              "prompt": "An exploration team has to work with a multi-terabyte fact table, a small dimension table, and a set of semi-structured documents with nested arrays. Which TWO workloads belong on Spark compute rather than on a serverless SQL pool?",
+              "options": [
+                "Joining the multi-terabyte fact table to the small dimension table and writing the result as Parquet",
+                "Parsing the semi-structured documents with nested arrays and flattening them into a tabular result",
+                "Running a lookup that returns a few dozen rows from one small Parquet file",
+                "Listing the folders in the lake container to confirm the folder layout before writing any code"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Spark is the right engine when the job needs distributed processing or non-tabular parsing, such as a large join that is written back out, or documents with nested arrays that have to be flattened. Serverless SQL pool is the better fit for targeted SQL over files, and folder listing is a metadata operation that neither engine needs to run a full workload for. Choosing the engine by the shape of the work keeps exploration cost proportional to the task.",
+              "optionReasons": [
+                "Correct: A large distributed join written out to Parquet is exactly the kind of workload that needs Spark's parallel execution.",
+                "Correct: Flattening nested arrays out of semi-structured documents is a transformation Spark handles with its DataFrame APIs.",
+                "Wrong: A small lookup is a quick targeted SQL query, which is what serverless SQL pool is designed for.",
+                "Wrong: Listing folders is a metadata check, so neither compute option needs to be started for it."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/spark/apache-spark-overview",
+              "correctIndices": [
+                0,
+                1
+              ]
+            },
+            {
+              "prompt": "A governance team wants the contents of an ADLS Gen2 account to appear in the Microsoft Purview catalog so that analysts can search for datasets. Which TWO steps are required to make that happen?",
+              "options": [
+                "Enable Azure Monitor alerts on the storage account, which uploads the schema of every file to the catalog",
+                "Register the ADLS Gen2 account as a data source in the Microsoft Purview Data Map, so the service can scan it",
+                "Provision a dedicated SQL pool in the Synapse workspace, which registers the lake contents in the catalog",
+                "Give the scan an identity that can read the containers, so the assets and their metadata are collected"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The service has to know about the account before it can describe what is in it, so the account is registered as a data source in the Data Map and a scan is configured against it. The scan also needs an identity that is allowed to read the containers, otherwise the assets and their metadata cannot be collected. Catalog search then works on the registered assets, not on the raw files.",
+              "optionReasons": [
+                "Wrong: Azure Monitor alerts evaluate telemetry and send notifications. They do not publish schemas or assets to the catalog.",
+                "Correct: Registering the account as a data source in the Data Map is what makes the service aware of it and able to scan it.",
+                "Wrong: A dedicated SQL pool is a compute target for analytical queries and does not register lake assets in the catalog.",
+                "Correct: The scan needs read access to the containers, so an identity that can read them has to be supplied to the scan."
+              ],
+              "source": "https://learn.microsoft.com/en-us/purview/",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "An exploration team runs Synapse Spark notebooks over a lake dataset whose size changes every week. Which TWO choices keep the exploration fast without letting compute cost drift upward?",
+              "options": [
+                "Auto-scale the Spark pool with a minimum and a maximum node count, so heavy notebooks get more nodes and quiet periods do not hold them",
+                "Give every notebook the maximum node count permanently, so capacity never changes between runs",
+                "Disable auto-pause so the pool stays warm, which removes the cost of running idle compute",
+                "Write the output of each exploration to a Delta table in the lake, so a later session queries the result instead of recomputing it"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Auto-scaling lets the pool grow for a heavy exploration and shrink again afterwards, which keeps the service levels without permanently reserving the peak capacity. Persisting the result of an exploration means the next session reads a finished table instead of repeating the same computation. Keeping the maximum node count or the pool permanently warm bills for capacity that is rarely used.",
+              "optionReasons": [
+                "Correct: A minimum and maximum node count let the pool follow the workload, so cost tracks actual use.",
+                "Wrong: Holding the maximum node count bills for peak capacity on every run, including the small ones.",
+                "Wrong: Keeping the pool warm keeps charging for idle compute, which is the opposite of controlling cost.",
+                "Correct: Saving the result as a Delta table means later work reads finished data rather than recomputing the same transformation."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/spark/apache-spark-overview",
+              "correctIndices": [
+                0,
+                3
+              ]
+            },
+            {
+              "prompt": "Analysts keep retyping the same path, file format and credentials when they query a lake dataset from a serverless SQL pool. The team wants one named definition that can be reused. Which object should they create?",
+              "options": [
+                "An external table, because it is a named database object that holds the path, format and credentials for the lake files",
+                "A stored procedure, because a procedure can hold the file path and be referenced by name",
+                "A view over a local table, because a view keeps a copy of the source rows with its own retention",
+                "A schema, because a schema registers a dataset and its credentials with the workspace"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "An external table gives the dataset a name in the database and keeps the location, format and access details in one place, so queries can reference it without repeating them. A stored procedure runs a sequence of statements, and a view over a local table reads data already inside the database, so neither describes a file in the lake. A schema only organises objects and does not carry a dataset definition.",
+              "optionReasons": [
+                "Correct: An external table holds the location, format and credentials of the lake files as a reusable named object.",
+                "Wrong: A stored procedure executes SQL statements in sequence and is not how a file location and its access details are defined.",
+                "Wrong: A view over a local table reads rows already stored in the database; it does not describe files in the lake.",
+                "Wrong: A schema is a container for objects and carries no dataset definition or credentials of its own."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/on-demand-workspace-overview"
             }
           ],
           "source_key": "DP-203-d1s2",
@@ -1311,6 +1506,113 @@
                 "Wrong: denormalising changes the table shape, and it does not remove the duplicated order rows."
               ],
               "source": "Microsoft Learn: Mapping data flow overview (https://learn.microsoft.com/en-us/azure/data-factory/concepts-data-flow-overview)"
+            },
+            {
+              "prompt": "A nightly pipeline must copy orders from an on-premises SQL Server that sits in a DMZ with no outbound route to the internet. Which component has to be placed in the DMZ so the data can reach Azure?",
+              "options": [
+                "The Azure-managed integration runtime, because the pipeline can reach the DMZ over a public endpoint",
+                "A self-hosted integration runtime, installed in the DMZ, which pulls the data out and sends it to Azure",
+                "An Azure Synapse dedicated SQL pool, which reads the on-premises tables directly",
+                "A mapping data flow, which opens its own connection to the on-premises database"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A self-hosted integration runtime runs inside the customer network and initiates outbound connections to Azure, so it works from a DMZ that cannot be reached from the internet. The Azure-managed runtime runs in Azure and pulls data, which requires the source to be reachable from Azure. Neither a dedicated SQL pool nor a data flow provides that bridge on their own.",
+              "optionReasons": [
+                "Wrong: The Azure-managed runtime lives in Azure and connects outward to the source, so it cannot reach a DMZ with no outbound path.",
+                "Correct: A self-hosted runtime installed in the DMZ can see the database and can open outbound connections to Azure to move the data.",
+                "Wrong: A dedicated SQL pool analyses data already loaded into it and does not act as a bridge to an on-premises server.",
+                "Wrong: A data flow is a transformation inside a pipeline; the connection to the source still has to come from a runtime that can reach it."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/self-hosted-integration-runtime"
+            },
+            {
+              "prompt": "A mapping data flow has to add two new columns: full_name built from first_name and last_name, and order_month taken from order_date. Which transformation should the engineer use?",
+              "options": [
+                "Aggregate, which groups the rows and produces one summary value per group",
+                "Derived Column, which computes new column values from the columns already in the stream",
+                "Lookup, which matches every row to a reference list and adds the reference columns",
+                "Union, which appends the rows of a second source to the stream"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Derived Column transformation adds computed fields to the rows already flowing through the data flow, which is exactly what concatenating names and extracting a month require. Aggregate changes the grain of the data, Lookup brings in values from a reference source, and Union combines two streams. None of the other transformations creates a column from the columns that are already there.",
+              "optionReasons": [
+                "Wrong: Aggregate reduces many rows to group summaries, which would change the row-level data the flow produces.",
+                "Correct: Derived Column creates new column values by expression over the existing columns in the stream.",
+                "Wrong: Lookup joins the stream to a reference source; it does not compute a value from columns already present.",
+                "Wrong: Union appends rows from another source and does not add computed columns to each row."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/data-flow-derived-column"
+            },
+            {
+              "prompt": "A delimited file in the lake uses a pipe character between fields and puts the column names in the first line. A pipeline reads it through a delimited text dataset. Which TWO dataset settings must be configured for the file to parse correctly?",
+              "options": [
+                "First row as header set to true, so the column names come from the file instead of being generated",
+                "Compression set to none, because a delimited dataset cannot be read from a compressed file",
+                "Schema set to a single string column, so the whole row is imported as one field",
+                "The delimiter set to the character that actually separates the values, so each field is split correctly"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Two properties decide whether a delimited file is read as a table of typed columns: the header handling and the delimiter. With the header flag set and the delimiter matching the file, the first line becomes the column names and every subsequent line is split into fields. Compression and a single string schema do not describe the structure of the file, so they cannot fix a mis-parsed row.",
+              "optionReasons": [
+                "Correct: Reading the first row as the header gives the dataset the real column names rather than generated ones.",
+                "Wrong: Compressed files are read perfectly well, so the compression setting is not what makes the parsing correct.",
+                "Wrong: Importing every row as one string field defeats the point of parsing the file into columns.",
+                "Correct: The delimiter must match the character used in the file, otherwise each line stays one unsplit value."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/format-delimited-text",
+              "correctIndices": [
+                0,
+                3
+              ]
+            },
+            {
+              "prompt": "A Synapse team wants reusable, set-based transformation logic that a pipeline can invoke, and it also needs the transformed result materialised as a table for reporting. Which TWO statements describe the right tools for those two jobs?",
+              "options": [
+                "A stored procedure can hold reusable set-based logic and be invoked by the Stored Procedure activity in a pipeline",
+                "A stored procedure has to be written in Python, because the dedicated SQL pool no longer accepts T-SQL procedures",
+                "CTAS creates and populates a table from a query in one statement, so the transformed result is materialised",
+                "A view keeps a copy of the source rows, so it protects the target from later changes to the source"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A stored procedure is the usual home for reusable set-based logic inside a dedicated SQL pool, and the Stored Procedure activity lets a pipeline call it as a step. CTAS is the statement that creates and fills a table in one operation, which is what materialises the result for reporting. A view is a stored query that re-reads its source, so it holds no copy of the rows.",
+              "optionReasons": [
+                "Correct: A stored procedure holds the logic and can be called as a pipeline activity, which makes it reusable and visible in the run.",
+                "Wrong: T-SQL procedures are still supported in the dedicated SQL pool, so there is no requirement to rewrite them in Python.",
+                "Correct: CTAS creates the table and populates it from the query in a single statement, which materialises the result.",
+                "Wrong: A view stores a definition, not a copy of the rows, so it re-reads the source every time it runs."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/load-data-overview",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "A reporting model has to support both heavy interactive reporting and updates that arrive from an operational system. Which TWO statements correctly describe how normalisation and denormalisation affect that model?",
+              "options": [
+                "Denormalising the order lines into the order header cuts join work at query time, which suits a read-heavy reporting model",
+                "Normalising is always the better choice, because removing every repeated value improves every workload",
+                "The two designs return identical results and identical performance, so the choice only affects the schema layout",
+                "Normalised dimensions reduce repeated values, so a change to a customer address is made in one place"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The two designs optimise for different things: a read-heavy model benefits from flattening related rows so the query avoids joins, while normalised tables remove repeated values so a change is applied once. Neither is universally better, and the two shapes do not behave identically at run time. A workable design often keeps normalised dimensions and denormalises the heavy fact side.",
+              "optionReasons": [
+                "Correct: Flattening the repeated detail rows reduces the join work that every reporting query would otherwise pay for.",
+                "Wrong: Normalisation trades join work for update consistency, so it is not automatically the better choice for a read-heavy model.",
+                "Wrong: The designs differ in both the work a query does and the effort required to update the data, so the choice is not cosmetic.",
+                "Correct: With a normalised dimension the address is stored once, so a correction is a single update rather than many."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/sql-data-warehouse-star-schema",
+              "correctIndices": [
+                0,
+                3
+              ]
             }
           ],
           "source_key": "DP-203-d2s1",
@@ -1745,6 +2047,113 @@
                 "Correct: the staging table is loaded first and then switched in, so the target table stays intact."
               ],
               "source": "Microsoft Learn: Data loading overview for Azure Synapse SQL (https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/load-data-overview)"
+            },
+            {
+              "prompt": "A downstream job needs only the rows that were inserted, updated or deleted in a Delta table since a particular table version. Which Delta Lake capability provides exactly that?",
+              "options": [
+                "The change data feed, which exposes the changes made to the table since a given version",
+                "Time travel, which lists the differences between two versions of the table",
+                "OPTIMIZE, which compacts the table and records every change in the transaction log",
+                "VACUUM, which keeps a history of the changes that were made to the table"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The change data feed is the Delta Lake feature designed for incremental consumption: it exposes the inserts, updates and deletes recorded in the transaction log so a downstream job can read only the delta since a version. Time travel reads the table as it was at an earlier version, and the maintenance commands change the physical files rather than publishing a row-level change feed.",
+              "optionReasons": [
+                "Correct: The change data feed publishes the row-level changes made to the table since a version, which is what the downstream job needs.",
+                "Wrong: Time travel reads a previous snapshot of the whole table, so the consumer still has to work out what changed.",
+                "Wrong: OPTIMIZE rewrites small files into a better layout; it does not publish the changes that were made to the rows.",
+                "Wrong: VACUUM removes old data files that are no longer needed by time travel; it is a cleanup command, not a change feed."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/delta/change-data-feed"
+            },
+            {
+              "prompt": "An Azure Data Factory copy activity has to move 24 files from Blob Storage into an ADLS Gen2 container. The activity concurrency is set to 4, and each file takes about 30 seconds to copy at that concurrency. Roughly how long should the activity take?",
+              "options": [
+                "About 720 seconds, because the activity copies the files one after another",
+                "About 30 seconds, because the four parallel workers copy all 24 files at once",
+                "About 180 seconds, because 24 files at concurrency 4 is six batches of four, and six batches times 30 seconds is 180 seconds",
+                "About 6 seconds, because the concurrency value is the number of seconds each file takes"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "With a concurrency of 4 the activity processes four files at a time, so 24 files take 24 divided by 4, which is 6 batches. At 30 seconds per file each batch takes 30 seconds, so the total is 6 times 30, which is 180 seconds. Copying the files sequentially would take 24 times 30, which is 720 seconds, and that is what a concurrency of 1 would cost.",
+              "optionReasons": [
+                "Wrong: 720 seconds is 24 times 30, which is the sequential time for a concurrency of 1 and ignores the parallel workers.",
+                "Wrong: 30 seconds is the duration of one file in one worker; it cannot be the time for six batches of files.",
+                "Correct: 24 files at concurrency 4 is 6 batches, and 6 batches of 30 seconds each is 180 seconds of copying.",
+                "Wrong: The concurrency setting is the number of parallel file operations, not a time; it cannot produce a 6 second copy."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/copy-activity-performance"
+            },
+            {
+              "prompt": "A nightly Spark job writes to a Delta table and the write now fails because a column that was a string is being written as an integer. Which TWO statements about this behaviour are accurate?",
+              "options": [
+                "Schema enforcement rejected the write, because the new type is not compatible with the column already stored in the table",
+                "The write failed because Delta Lake stores only one version of a table and cannot accept a different layout",
+                "The write failed because the table history was cleaned up, so the original column type was lost",
+                "Schema evolution can add a new column to the table, but changing the type of an existing column still needs an explicit migration"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Delta Lake checks the schema of the data being written against the table schema, and an incompatible type change for an existing column is rejected. Adding a column is a different case: with schema evolution enabled the write can merge a new column into the table, while changing the type of an existing column still has to be handled deliberately. That protection is what stops a type change from silently corrupting history.",
+              "optionReasons": [
+                "Correct: The write is stopped by schema enforcement, because the type written no longer matches the stored column definition.",
+                "Wrong: Delta Lake keeps the table history and accepts writes; the failure is a schema check, not a limit on versions.",
+                "Wrong: Cleaning up old history does not cause a type mismatch, and it does not change the column definition of the table.",
+                "Correct: A new column can be merged in with schema evolution, but an existing column type change still requires an explicit migration."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/delta/schema.html",
+              "correctIndices": [
+                0,
+                3
+              ]
+            },
+            {
+              "prompt": "A Databricks team runs many scheduled ETL jobs across the day and wants to keep the cost of that schedule down. Which TWO statements about Databricks job clusters are accurate?",
+              "options": [
+                "A job cluster is created for the run and terminated when the job completes, so compute is not held between jobs",
+                "Job clusters can use spot instances, which lowers the cost but allows the compute to be preempted",
+                "A job cluster keeps running after the job finishes, so the next run starts with warm local state",
+                "All-purpose clusters are always the cheaper option for scheduled jobs, because they never terminate"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Job clusters are ephemeral: each run gets its own cluster and the cluster is torn down afterwards, which is why a schedule of many jobs does not accumulate idle compute. They can also run on spot instances, which are cheaper but can be reclaimed. An all-purpose cluster stays running and is therefore billed continuously, so it suits interactive use rather than a large schedule.",
+              "optionReasons": [
+                "Correct: The cluster is created for the run and removed when it completes, so nothing is billed between jobs.",
+                "Correct: Spot instances reduce the cost of the run, at the risk that the compute is preempted while the job is running.",
+                "Wrong: The cluster is terminated with the job, so no local state is carried into the next run.",
+                "Wrong: An all-purpose cluster bills for as long as it is running, which makes it more expensive for a frequent schedule."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/jobs/clusters",
+              "correctIndices": [
+                0,
+                1
+              ]
+            },
+            {
+              "prompt": "A team runs the same batch logic today in Azure Data Factory and is considering moving it into Azure Synapse pipelines. Which TWO statements describe the capabilities the two products share?",
+              "options": [
+                "Synapse pipelines cannot reference linked services, so connection details have to be entered on each activity",
+                "Both can be triggered on a schedule and can run activities such as notebooks and stored procedures",
+                "Azure Data Factory pipelines cannot run stored procedures or notebooks, so that logic needs a separate platform",
+                "Both expose run monitoring with activity status and error details for troubleshooting failures"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Synapse pipelines are built on the same activity model as Azure Data Factory, so triggers, linked services, notebooks, stored procedures and run monitoring all work in both places. That makes the choice between them about where the workspace and its dependencies sit, not about which features are available. Migrating a pipeline therefore means porting its activities and connections rather than rewriting its behaviour.",
+              "optionReasons": [
+                "Wrong: Synapse pipelines do use linked services, so connection details do not have to be repeated on each activity.",
+                "Correct: Scheduled triggers, notebook activities and stored procedure activities are available in both products.",
+                "Wrong: Azure Data Factory runs notebook and stored procedure activities, so that logic does not need a different platform.",
+                "Correct: Both provide run monitoring that shows activity status and error details for the failed run."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/transform-data-using-synapse-pipelines",
+              "correctIndices": [
+                1,
+                3
+              ]
             }
           ],
           "source_key": "DP-203-d2s2",
@@ -2178,6 +2587,114 @@
                 "Wrong: a hopping window emits overlapping groups, so one event lands in several of the buckets."
               ],
               "source": "Microsoft Learn: Stream Analytics introduction (https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-introduction) and window functions (https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-window-functions)"
+            },
+            {
+              "prompt": "A compliance team must be able to replay device events from six months ago, long after the live retention window of the event hub has expired. Which capability archives the events so they can be replayed later?",
+              "options": [
+                "Event Hubs Capture, which writes the events to Blob Storage or Data Lake Storage as they arrive",
+                "A Stream Analytics reference data input, which keeps a static copy of the events for later queries",
+                "A Stream Analytics output to Blob Storage, because the job writes every event it receives to the archive",
+                "An Event Hubs consumer group offset, which keeps a copy of every event for the life of the namespace"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Event Hubs Capture writes the event stream to Blob Storage or Data Lake Storage as the events are accepted, so a copy survives the retention period of the hub and can be replayed later. A Stream Analytics output stores the results of the query rather than the raw event stream, and a consumer group offset is only a position marker, not a copy of the data.",
+              "optionReasons": [
+                "Correct: Capture archives the events themselves, so they remain available for replay after the retention period expires.",
+                "Wrong: A reference data input holds a static lookup table that is joined to the stream; it does not archive the stream.",
+                "Wrong: The Stream Analytics output contains the query results and exists only while the job runs, so it is not an archive of the raw events.",
+                "Wrong: A consumer group offset records a reading position within the hub, and it does not store a copy of the events."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-capture-overview"
+            },
+            {
+              "prompt": "An Azure Stream Analytics job has four input partitions. Measurement shows that one streaming unit (SU V2) processes about 4 MB/s of input for this query. To sustain roughly 16 MB/s, how many SU V2s should the job run with?",
+              "options": [
+                "2 SU V2s, because the input rate should be divided by the number of input partitions",
+                "6 SU V2s, because three extra units are needed on top of the original one",
+                "4 SU V2s, because 4 MB/s per unit times 4 units is about 16 MB/s, and 4 also divides the four input partitions evenly",
+                "1 SU V2, because a streaming unit scales automatically with the input rate"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "If one streaming unit handles about 4 MB/s of input, then 16 MB/s divided by 4 MB/s per unit is 4 units. Choosing 4 SU V2s also divides the four input partitions evenly, one partition per unit, which is the arrangement the scale guidance recommends for a parallelised query. A unit count that does not divide the partition count would leave some workers idle.",
+              "optionReasons": [
+                "Wrong: Dividing the target rate by the partition count gives 4 MB/s, not the number of units needed for 16 MB/s.",
+                "Wrong: Three extra units on top of one gives 4 units in total, so 6 is more compute than the measured rate requires.",
+                "Correct: 4 MB/s per unit multiplied by 4 units gives about 16 MB/s, and 4 units divide the 4 input partitions evenly.",
+                "Wrong: A single streaming unit gives the measured 4 MB/s, so it cannot sustain 16 MB/s."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-scale-jobs"
+            },
+            {
+              "prompt": "A Stream Analytics query has to count the orders received from each device in each minute, tolerate records that arrive up to five minutes late, and enrich every event with the device model from a table that is refreshed daily. Which THREE parts of the query deliver this?",
+              "options": [
+                "A tumbling window of one minute for the count, which places each event in a single fixed bucket",
+                "A watermark that sets how late an event may be, so late records still count in the right minute",
+                "A reference data input holding the device models, so each event can be joined to its attributes",
+                "A global window for the count, so every event is counted in every minute of the query time span"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The three requirements map onto three separate parts of a Stream Analytics query: a tumbling window of one minute gives the fixed per-minute buckets, a watermark defines how late an event may arrive and still be counted, and a reference data input supplies the device model for the join. A global window aggregates across the whole time scope instead of producing one result per minute, so it does not satisfy the counting requirement.",
+              "optionReasons": [
+                "Correct: A one-minute tumbling window puts every event in exactly one fixed interval, which is the per-minute count the team needs.",
+                "Correct: The watermark sets the lateness threshold, so events arriving within five minutes still update the correct minute.",
+                "Correct: A reference data input provides the device model values that each event is joined to.",
+                "Wrong: A global window aggregates over the entire time scope, so it does not produce a separate count for each minute."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-window-functions",
+              "correctIndices": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "prompt": "A Structured Streaming job writes its output to a Delta table that analysts query, and the job has to recover from a node failure without producing duplicate rows. Which TWO choices support that?",
+              "options": [
+                "Write each micro-batch to a separate CSV file and rely on the file names to keep the runs apart",
+                "Use a Delta sink that merges on the primary key, so the table holds the current state of each record",
+                "Turn off checkpointing so the job always restarts from the beginning of the stream",
+                "Enable checkpointing against reliable storage, so the job resumes from its last processed position"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Two things are needed: a sink that can absorb the same record more than once without duplicating rows, and a checkpoint that records how far the job got. Merging into a Delta table by primary key makes the write idempotent, and checkpointing means a restarted job resumes from its last position instead of replaying the whole stream. Without the checkpoint the job would reprocess everything it had already written.",
+              "optionReasons": [
+                "Wrong: A file per micro-batch gives no key to deduplicate on, so a replay after a failure leaves duplicate records behind.",
+                "Correct: Merging on the primary key makes the write idempotent, so replayed records update the existing row rather than adding another.",
+                "Wrong: Without checkpointing the job loses its processing position and replays the stream from the start, which duplicates output.",
+                "Correct: Checkpointing stores the offsets and state so the job restarts from where it stopped rather than from the beginning."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/delta/delta-streaming.html",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "An Event Hubs namespace has 16 partitions. One consumer group runs four consumer instances, and the team is considering adding a fifth. Which TWO statements are accurate?",
+              "options": [
+                "The number of partitions is the ceiling on parallel consumers in a group, so four instances share the 16 partitions at four each",
+                "Each of the four consumers receives all 16 partitions, so the group processes every event four times",
+                "A fifth instance can take over partitions during a rebalance, but only one consumer in the group owns a given partition at a time",
+                "Each consumer group receives its own copy of the events, so adding a group multiplies the storage used by the namespace"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Partitions are the unit of parallel consumption, so the group can have at most as many active consumers as there are partitions: 16 divided by 4 gives 4 partitions per consumer. Adding a fifth instance is therefore useful, because the group rebalances and gives it partitions, while the rule that a partition has a single owner inside a group is what keeps ordering guarantees intact. Consumer groups are independent views of the same events, not duplicated storage.",
+              "optionReasons": [
+                "Correct: The partition count caps the parallel consumers, so four instances take four partitions each out of the 16.",
+                "Wrong: A consumer is assigned partitions rather than the whole stream, so no event is processed four times over.",
+                "Correct: A new instance can take partitions when the group rebalances, but two consumers in one group never own the same partition at once.",
+                "Wrong: Consumer groups are separate views that track their own offsets; they do not store additional copies of the events."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-features",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "DP-203-d2s3",
@@ -2612,6 +3129,94 @@
                 "Correct: retries recover a transient failure, and the alerts tell the team when one does not work."
               ],
               "source": "Microsoft Learn: Data Factory pipelines and activities (https://learn.microsoft.com/en-us/azure/data-factory/concepts-pipelines-activities)"
+            },
+            {
+              "prompt": "A pipeline writes a log file whose name has to be unique for each run, because two overlapping runs would otherwise overwrite one another. Which expression should the pipeline use for the file name?",
+              "options": [
+                "@trigger().name, because the trigger identifies the pipeline that produced the file",
+                "@pipeline().RunId, because it changes on every pipeline run",
+                "@activity().name, because the activity runs once per pipeline run",
+                "A timestamp typed into a pipeline parameter by the engineer, because it is unique to each run"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "The pipeline run identifier is generated for every execution, so using it in the file name guarantees that concurrent runs write to separate files. The trigger name, the activity name and a manually maintained timestamp are constant across runs or maintained by hand, so they cannot distinguish one execution from another. The run identifier is the value to use when a per-run artefact has to be written.",
+              "optionReasons": [
+                "Wrong: The trigger name is the same on every run started by that trigger, so it cannot separate concurrent runs.",
+                "Correct: The run identifier changes with every pipeline run, so it produces a unique name for each execution.",
+                "Wrong: The activity name identifies the activity definition and is identical on every run that uses it.",
+                "Wrong: A manually typed timestamp does not change per run unless somebody edits it, so two overlapping runs can still collide."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-system-variables"
+            },
+            {
+              "prompt": "A pipeline has to pick up every file that lands in a Blob Storage folder and then use values it read from a lookup table further downstream. Which TWO activities cover that work?",
+              "options": [
+                "A Get Metadata activity can list the files and subfolders in a Blob Storage folder, which a ForEach activity can then iterate over",
+                "A Lookup activity lists the files in a folder, so it replaces the need for Get Metadata",
+                "A Lookup activity reads values from a data store and appends them as output that later activities can consume",
+                "Neither activity can pass values onward, so the results must be written to a storage location before they can be reused"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Get Metadata with the child items field returns the list of files and subfolders under a path, which is the usual way to drive a ForEach over a folder. Lookup answers a different question: it reads values from a data store and adds them to the output so later activities can use them. Both return their results as activity outputs, so nothing has to be written to storage in between.",
+              "optionReasons": [
+                "Correct: The child items field of Get Metadata lists the files and subfolders under the given folder path.",
+                "Wrong: Listing folder contents is what Get Metadata does; Lookup works against rows in a data store.",
+                "Correct: Lookup appends the values it reads to the activity output for later activities to consume.",
+                "Wrong: Both activities expose their results as outputs, so the values do not have to be written out to storage first."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/control-flow-get-metadata-activity",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "A team keeps its Azure Data Factory pipeline definitions in a Git repository and wants changes to be reviewed before they reach the running factory. Which TWO statements describe how that arrangement works?",
+              "options": [
+                "Pushing a change to the main branch publishes it to the running factory immediately, so no separate publish step is needed",
+                "Pipeline artifacts such as pipelines, datasets, linked services and data flows are versioned in the connected repository",
+                "Secrets for linked services are committed to the repository so that the pipelines can read them at run time",
+                "A reviewer can approve a change through a pull request, and the factory is updated when the artifacts are published"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Git integration version-controls the factory's authoring objects and gives the team a history and a review step, so a change is proposed on a branch and approved before it is published into the factory. Publishing is still a distinct step from pushing to the repository. Secrets stay in the secure store the linked service points at and are never committed to the repository.",
+              "optionReasons": [
+                "Wrong: A push updates the repository only; the running factory changes when the artifacts are published.",
+                "Correct: The pipelines, datasets, linked services and data flows of the factory are stored and versioned in the connected repository.",
+                "Wrong: Linked service secrets belong in the secure store, not in the repository, where they would be exposed to everyone with access.",
+                "Correct: A pull request gives reviewers a chance to approve the change before the artifacts are published to the factory."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/git-integration",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "An operations team wants Azure Data Factory to notify them when a pipeline run fails. Which TWO statements about Data Factory alerting are accurate?",
+              "options": [
+                "An alert rule can be created for a metric, a log entry or an activity log entry that the factory exposes",
+                "Data Factory sends its own failure emails without any Azure Monitor alert rule, so no action group is needed",
+                "A recommended rule fires when the Failed pipeline runs metric is greater than zero",
+                "Alerts can only be created for a whole data factory, never for a single pipeline"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Data Factory alerting is built on Azure Monitor: a rule can watch any metric, log entry or activity log entry the factory publishes, and the recommended starting point is the Failed pipeline runs metric crossing zero. The notifications themselves come from the action group attached to the rule, and rules can be scoped to the pipeline the team cares about. Without a rule, nothing raises a notification for the failure.",
+              "optionReasons": [
+                "Correct: The factory publishes metrics, logs and activity log entries that alert rules can be built on.",
+                "Wrong: The notifications come from an Azure Monitor alert rule and its action group rather than from a separate emailing path in the factory.",
+                "Correct: The recommended rule triggers when the Failed pipeline runs metric is greater than zero, which is the failure condition.",
+                "Wrong: Alert rules can be created for an individual pipeline, so the team does not have to subscribe to the whole factory."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/data-factory/monitor-data-factory",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "DP-203-d2s4",
@@ -3052,6 +3657,94 @@
                 "Correct: row-level security filters the rows returned, so each analyst sees only the ward they cover."
               ],
               "source": "Microsoft Learn: Azure SQL Database security overview (https://learn.microsoft.com/en-us/azure/azure-sql/database/security-overview) and column-level security (https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/column-level-security)"
+            },
+            {
+              "prompt": "A regulator requires that billing records cannot be altered or deleted for seven years, including by the storage account owner. Which feature should the data engineer configure on the container?",
+              "options": [
+                "An immutability policy, which blocks changes to the blobs in the container for a fixed retention period",
+                "A lifecycle management policy that deletes the blobs once the seven years have passed",
+                "Azure RBAC role assignments that deny the account owner any write permission",
+                "Customer-managed keys in Azure Key Vault with a seven-year rotation schedule"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "An immutability policy applied to the container sets a retention period during which the blobs cannot be modified or deleted, which is what the regulator is asking for. Role assignments and lifecycle rules are both changeable later and neither prevents a privileged owner from removing the protection, and key rotation has nothing to do with preventing changes. The policy is what makes the retention period enforceable.",
+              "optionReasons": [
+                "Correct: An immutability policy makes the blobs in the container write-once for the configured period, which satisfies the regulatory requirement.",
+                "Wrong: A lifecycle policy that deletes the blobs after seven years removes the records instead of protecting them for that period.",
+                "Wrong: Role assignments can be changed by an administrator, so they do not lock the data for a fixed period the way a policy does.",
+                "Wrong: Key rotation concerns the encryption key, not whether a record can be altered or deleted."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-about"
+            },
+            {
+              "prompt": "A Synapse workspace has to reach an ADLS Gen2 account and a dedicated SQL pool, and the security team requires that this traffic never crosses the public internet. Which TWO configuration options support that requirement?",
+              "options": [
+                "Enable public network access on the workspace so that the SQL pool can reach storage directly",
+                "Use a managed virtual network with service endpoints for the workspace outbound traffic to storage and SQL resources",
+                "Configure a custom DNS zone, because name resolution is what keeps the traffic inside the network",
+                "Use private endpoints for the workspace and the storage account so the traffic uses private IP addresses"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Two mechanisms keep this traffic internal: a managed virtual network with service endpoints, which routes workspace traffic over the Azure backbone, and private endpoints, which give the resources private IP addresses inside the virtual network. Leaving public network access enabled exposes the workspace's public endpoint, and a DNS zone only affects how names resolve rather than which network path the traffic takes.",
+              "optionReasons": [
+                "Wrong: Public network access exposes the workspace endpoint, so the traffic can leave the private network path the requirement rules out.",
+                "Correct: A managed virtual network with service endpoints sends workspace traffic to storage and SQL resources over the Azure backbone.",
+                "Wrong: A custom DNS zone resolves names but has no effect on the network path the connection takes.",
+                "Correct: Private endpoints give the workspace and the storage account private IP addresses, so the traffic stays on the internal network."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/security/synapse-workspace-managed-vnet",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "A Databricks platform team has to give several teams access to lakehouse assets and keep an audit trail of who used what. Which TWO capabilities should they configure?",
+              "options": [
+                "Unity Catalog provides a central metastore with fine-grained access control for tables, schemas and files",
+                "ADLS Gen2 ACLs on the storage account, which give the same metastore-level authorisation to notebooks",
+                "Unity Catalog audit logs record access to assets, which supports governance and impact analysis",
+                "Workspace access lists in Databricks, which grant each team rights to its own tables without any catalog"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Unity Catalog is the central governance layer for a Databricks lakehouse: it holds the metastore and applies fine-grained permissions to tables, schemas and files, and it records access to those assets for audit and impact analysis. Storage ACLs control the underlying files but do not provide a metastore or workspace-level governance, and network access lists govern reachability rather than per-asset authorisation. One catalog removes the need to manage permissions separately in each workspace.",
+              "optionReasons": [
+                "Correct: Unity Catalog centralises the metadata and applies access control to the assets that teams use.",
+                "Wrong: Storage ACLs secure the files in storage, but they are not a metastore and give no workspace-level governance or audit trail.",
+                "Correct: The audit logs capture who accessed which assets, which is what supports governance reviews and impact analysis.",
+                "Wrong: Access lists control which networks can reach the workspace and do not grant per-asset permissions to teams."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/",
+              "correctIndices": [
+                0,
+                2
+              ]
+            },
+            {
+              "prompt": "An ADLS Gen2 container has both Azure RBAC role assignments and POSIX-style access control lists. Which TWO statements about how the two mechanisms behave are accurate?",
+              "options": [
+                "Azure RBAC role assignments are inherited by child scopes, flowing from subscription to resource group, storage account and container",
+                "Access control lists on a directory are inherited by the files and folders that already exist beneath it",
+                "Default ACLs set on a directory apply to items created afterwards, so existing child items keep their own access ACL",
+                "A container has its own access control list entry, and every file in it inherits that entry automatically"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The two mechanisms inherit in different ways. Role assignments are inherited down the scope chain, so an assignment made high in the hierarchy reaches the container, while POSIX-style permissions are stored on each object: a default ACL is a template applied to objects created after it is set, so existing children keep their own entries. Containers themselves have no ACL, since only the root directory holds one.",
+              "optionReasons": [
+                "Correct: Role assignments are inherited by child scopes, so an assignment higher up reaches the storage account and the container.",
+                "Wrong: Default ACLs only apply to objects created after they are set; existing child items keep the access ACL they already have.",
+                "Correct: A default ACL acts as a template for new child items, so it shapes what is created later rather than what already exists.",
+                "Wrong: A container has no ACL of its own, and files do not inherit a container entry that does not exist."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-access-control",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "DP-203-d3s1",
@@ -3489,6 +4182,94 @@
                 "Wrong: an alert rule raises a notification when a condition is met, and it keeps no history of the runs."
               ],
               "source": "Microsoft Learn: Azure Monitor overview (https://learn.microsoft.com/en-us/azure/azure-monitor/overview)"
+            },
+            {
+              "prompt": "A platform engineer has to keep a data service's platform logs for 90 days and then search them with KQL. Which diagnostic settings configuration supports both requirements?",
+              "options": [
+                "Archive the logs to a storage account only, because a storage account can be searched with KQL",
+                "Send the logs to Event Hubs only, because Event Hubs stores searchable log tables",
+                "Send the logs to a Log Analytics workspace for the KQL queries and archive them to a storage account for the retention period",
+                "Export the metrics to an Azure Monitor workbook, because a workbook retains log records for a year"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Diagnostic settings can send the same logs to more than one destination, and the two requirements point at different ones. A Log Analytics workspace is where KQL queries run, and a storage account archive is where the records are kept for the ninety days the policy requires. A storage account alone cannot be searched with KQL, and Event Hubs and workbooks are not query targets for platform logs.",
+              "optionReasons": [
+                "Wrong: A storage account archive keeps the records but cannot be searched with KQL, which only runs against Log Analytics.",
+                "Wrong: Event Hubs is a transport for the records, not a place where KQL can query them.",
+                "Correct: Log Analytics provides the KQL query capability and the storage account archive provides the long retention.",
+                "Wrong: A workbook presents metrics and log data visually; it is not the destination that retains log records for a year."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/essentials/diagnostic-settings"
+            },
+            {
+              "prompt": "A Stream Analytics job's output timestamp is falling behind wall-clock time and the per-partition backlog metric keeps rising. The team must work out whether the sink or the job's own compute is the constraint. Which TWO measurements give the clearest evidence?",
+              "options": [
+                "SU percent utilization, which shows whether the job's own streaming capacity is saturated at the same time",
+                "The output sink's metrics and the rate at which the job writes to it, which show whether the destination is throttling the job",
+                "The number of Event Hubs partitions on the input, which shows how many producers can publish in parallel",
+                "The colour theme of the monitoring dashboard, which changes presentation but records nothing about the job"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The documented symptoms point in two directions: a high streaming unit utilization means the job is saturating its own compute, while a growing backlog with the output timestamp slipping indicates that the sink is throttling the writes. Reading both together separates the two causes. Partition counts and dashboard appearance describe configuration and presentation, so neither tells the team whether the job or the destination is the bottleneck.",
+              "optionReasons": [
+                "Correct: SU utilization shows whether the job's allocated streaming capacity is nearly exhausted, which is one of the two candidate causes.",
+                "Correct: The sink's behaviour shows whether the destination is throttling the job and forcing the backlog to grow.",
+                "Wrong: The partition count describes the input shape and producer parallelism, not whether the job or its sink is behind.",
+                "Wrong: The dashboard theme is a presentation setting and records nothing about the behaviour of the job or the sink."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/stream-analytics/monitor-stream-analytics",
+              "correctIndices": [
+                0,
+                1
+              ]
+            },
+            {
+              "prompt": "A platform team has to set up notifications for three different conditions in Azure Monitor. Which TWO statements about the types of alert rule are accurate?",
+              "options": [
+                "A metric alert evaluates a KQL log query, while a log alert watches a numeric threshold",
+                "A metric alert evaluates a numeric metric against a threshold, while a log alert evaluates the result of a KQL query",
+                "An activity log alert watches the rows written into a storage account, while a metric alert watches resource creation",
+                "An activity log alert can watch control-plane operations such as a storage account being deleted, and the action group decides how responders are notified"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Alert rules come in three shapes, and they are chosen by the signal being watched. A metric rule tests a numeric series against a threshold, a log rule tests the result of a KQL query, and an activity log rule tests recorded operations on Azure resources such as a deletion. The action group attached to the rule carries the notification channels and any automated response.",
+              "optionReasons": [
+                "Wrong: That reverses the two rule types; a metric rule watches a numeric metric and a log rule watches a query result.",
+                "Correct: A metric rule tests a numeric metric against a threshold, and a log rule tests the rows returned by a KQL query.",
+                "Wrong: An activity log rule watches recorded Azure operations, and a metric rule watches a numeric series, not data rows.",
+                "Correct: Activity log rules cover control-plane events such as a deleted storage account, and the action group carries the notification channels."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-overview",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "Before adding a second dedicated SQL pool, a team has to plan capacity from the telemetry it already collects. Which TWO trends should the team examine to tell steady growth apart from a seasonal peak?",
+              "options": [
+                "The long-term trend of data warehouse unit consumption, which shows whether demand is rising steadily across the period",
+                "The average length of the resource group names, which has no relationship to capacity demand",
+                "The recurring weekly and monthly pattern in throughput, which shows whether the peaks follow a predictable seasonality",
+                "The colour scheme of the Azure Monitor dashboard, which is a display setting rather than a workload signal"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Capacity planning depends on the shape of the demand over time, not on a single reading. A rising trend in data warehouse unit consumption says the workload is growing and more capacity will be needed, while a repeatable weekly or monthly cycle says the peaks are seasonal and can be planned for. Labels and display settings carry no workload information and cannot inform a capacity decision.",
+              "optionReasons": [
+                "Correct: A sustained rise in unit consumption is the evidence that capacity demand is growing rather than holding steady.",
+                "Wrong: Resource group names are labels for organisation and say nothing about how much capacity the workload needs.",
+                "Correct: A repeating weekly or monthly pattern shows the peaks are seasonal, which changes what capacity has to be sized for.",
+                "Wrong: The dashboard colour scheme is a display preference and carries no workload signal at all."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/overview",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "DP-203-d3s2",
@@ -3924,6 +4705,94 @@
                 "Wrong: partition elimination removes reads, and it does not explain one task falling behind the others."
               ],
               "source": "Microsoft Learn: Azure Databricks optimizations (https://learn.microsoft.com/en-us/azure/databricks/optimizations/)"
+            },
+            {
+              "prompt": "A Delta table holds 24,000 data files averaging about 2 MB each. After the team compacts the table, the files average about 128 MB. Approximately how many files will the table contain afterwards?",
+              "options": [
+                "About 24,000 files, because compaction reorganises the data without changing the number of files",
+                "About 750 files, because the new file size is twice the size used in the calculation",
+                "About 375 files, because 24,000 files times 2 MB is 48,000 MB of data and 48,000 divided by 128 is 375",
+                "About 2 files, because compaction merges the whole table into a single file"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The total data volume does not change when the files are rewritten, so the answer comes from dividing that volume by the new file size. 24,000 files at about 2 MB is 48,000 MB, and 48,000 divided by 128 is 375 files. A table of 375 larger files is much cheaper to plan and scan than one of 24,000 tiny ones, which is why the team runs compaction at all.",
+              "optionReasons": [
+                "Wrong: Compaction rewrites the small files into larger ones, so the number of files falls sharply.",
+                "Wrong: 750 would be the result if the target file size were 64 MB; at 128 MB the division gives 375.",
+                "Correct: 24,000 times 2 MB is 48,000 MB, and 48,000 divided by 128 gives about 375 files of 128 MB.",
+                "Wrong: Compaction does not merge a whole table into one file, and the data is far too large for a single file to be a sensible result."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/delta/optimize"
+            },
+            {
+              "prompt": "A dedicated SQL pool runs nightly ETL loads in the same pool as daytime ad hoc reporting, and interactive latency has become unpredictable. Which TWO statements about workload management in the pool are accurate?",
+              "options": [
+                "Workload groups can reserve a minimum share of the pool's resources, so ETL requests cannot take all of the capacity",
+                "Workload management applies only to the serverless SQL pool, so a dedicated pool cannot isolate its workloads",
+                "Each workload group is assigned a fixed number of data warehouse units, which is how it reserves resources",
+                "A classifier can route ETL requests to one group and reporting requests to another, so their resource shares are set independently"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Workload management in a dedicated SQL pool splits the pool into workload groups, each with its own minimum and capped share of the resources, and classifiers decide which group a request lands in. Separating the loads that way stops the nightly ETL from taking the capacity the reporting users need. Groups are defined in percentages of the pool rather than in data warehouse units, and the mechanism exists for dedicated pools as well as serverless ones.",
+              "optionReasons": [
+                "Correct: A minimum percentage of resources per group reserves capacity for that workload, which protects the others.",
+                "Wrong: Workload management is a dedicated SQL pool feature, so the pool the team is using can isolate its ETL from its reporting.",
+                "Wrong: Groups reserve a percentage of the pool's resources; data warehouse units set the size of the pool itself.",
+                "Correct: Classifiers send ETL and reporting requests to different groups, so each workload's resource share is set on its own."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/resource-classes-for-workload-management",
+              "correctIndices": [
+                0,
+                3
+              ]
+            },
+            {
+              "prompt": "A Spark job on the lakehouse has a join stage where one task runs far longer than the rest and the shuffle write is much larger than the other tasks. Which TWO changes can reduce the effect of the skew?",
+              "options": [
+                "Disable automatic broadcast joins so the engine always shuffles both tables and keeps the plan predictable",
+                "Enable adaptive query execution so the engine can split a skewed shuffle partition and coalesce small ones at run time",
+                "Raise the shuffle partition count to ten thousand, which spreads every task into very small pieces",
+                "Salt the join key on the large table so that rows sharing a hot key are spread across several partitions"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Skew happens when a few keys carry far more rows than the rest, so the tasks that handle them set the runtime of the whole stage. Adaptive query execution lets the engine split that skewed partition at run time, and salting the key spreads the hot rows across several partitions before the join. Turning broadcast joins off or inflating the partition count adds work without addressing the hot key, and a large partition count usually makes the small tasks even smaller.",
+              "optionReasons": [
+                "Wrong: Disabling broadcast joins forces more shuffles and does nothing to the imbalance between tasks.",
+                "Correct: Adaptive query execution can split the skewed partition and rebalance the shuffle at run time.",
+                "Wrong: Raising the partition count creates many more small tasks and extra scheduling overhead; it does not separate a hot key.",
+                "Correct: Salting adds a suffix to the hot key so its rows are distributed across several partitions."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/databricks/optimizations/adaptive-query-execution",
+              "correctIndices": [
+                1,
+                3
+              ]
+            },
+            {
+              "prompt": "A dedicated SQL pool is idle every night and the team wants to reduce what it spends without hurting the morning workload. Which TWO changes reduce that cost?",
+              "options": [
+                "Pause the pool after a defined idle period so it stops consuming data warehouse units overnight",
+                "Delete the pool's tables at the end of the day and recreate them on the next run, so no capacity is used in between",
+                "Scale the pool down to a smaller data warehouse unit setting for the overnight window and scale it back up before the morning workload",
+                "Remove the indexes from the reporting tables, so the engine reads less data and the bill falls"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A paused pool stops accruing unit consumption, and scaling it down lowers the cost of the hours when it is running but not needed. Both can be combined with the requirement that the pool is available again before the morning workload starts. Deleting the data or the indexes removes the value the pool exists to serve, so neither is a cost control measure.",
+              "optionReasons": [
+                "Correct: Pausing the pool after an idle period stops the data warehouse unit consumption while nothing is using it.",
+                "Wrong: Deleting the tables destroys the data the pool is there to serve, so the pool would have to be rebuilt every morning.",
+                "Correct: Scaling down for the overnight window lowers the rate of consumption, and scaling back up restores the capacity the workload needs.",
+                "Wrong: Dropping indexes makes the reporting queries slower and does not change the unit consumption the pool is billed for."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/synapse-analytics/sql-data-warehouse/sql-data-warehouse-pause-resume",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "DP-203-d3s3",
