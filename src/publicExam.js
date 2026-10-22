@@ -278,10 +278,61 @@ function caseStudyBlock(examId) {
     </section>`;
 }
 
+// How the real examination is actually taken.
+//
+// A candidate who has practised 170 written questions has not been told that
+// the exam is a test-centre session with a tutorial before the clock starts
+// and no back button, or that a quarter of it is a hands-on lab, or that the
+// body publishes no pass mark at all. The examining body's own pages do say
+// so, and the page says it in their words.
+//
+// The facts are read from the contract's "taking" block, which the research
+// fills in from the body's own site. Where the body publishes nothing, the
+// field is absent and nothing is shown: a blank row is better than a guess.
+function howItIsTaken(contract = null) {
+  const taking = contract?.taking;
+  if (!taking) return '';
+
+  const LABELS = {
+    delivery: 'Where you sit it',
+    session: 'How the session runs',
+    items: 'What you are asked',
+    navigation: 'Whether you can go back',
+    marking: 'How it is marked',
+    materials: 'What you may bring',
+    proctor: 'Who watches',
+  };
+
+  const rows = Object.entries(LABELS)
+    .filter(([key]) => taking[key])
+    .map(([key, label]) => `<tr><th scope="row">${escapeHtml(label)}</th><td>${escapeHtml(String(taking[key]))}</td></tr>`);
+  if (!rows.length) return '';
+
+  const note = taking.note ? `<p class="muted small">${escapeHtml(String(taking.note))}</p>` : '';
+  const sources = Object.entries(contract.sources || {})
+    .filter(([key]) => /exam|day|policy|format|guide/i.test(key))
+    .map(([, value]) => `<li><a href="${escapeHtml(String(value))}" rel="nofollow noopener">${escapeHtml(String(value))}</a></li>`)
+    .join('');
+
+  return `<section class="panel" id="how-it-is-taken">
+    <h2>How the real examination is taken</h2>
+    <p class="muted small">In the examining body's own words, from its own pages. Practising the
+      content is only half of it; the other half is the session itself.</p>
+    <table class="table">
+      <tbody>
+${rows.join('\n')}
+      </tbody>
+    </table>
+    ${note}
+    ${sources ? `<p class="muted small">Read at the source:</p><ul class="muted small">${sources}</ul>` : ''}
+  </section>`;
+}
+
 export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn, notesComplete = false }) {
   return [
     keyFacts(course, spread, tree),
     skillsMeasured(domains, contractFor(course.exam_id)),
+    howItIsTaken(contractFor(course.exam_id)),
     caseStudyBlock(course.exam_id),
     indexable && !signedIn
       ? sampleQuestionBlock(course, samples, notesComplete, courseSourceCoverage(course.id))

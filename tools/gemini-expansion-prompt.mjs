@@ -4,9 +4,14 @@
 // lessons they need questions for, so the model writes into the right place
 // and the questions arrive in the shape the bank builder expects.
 //
+// One prompt is written per examination, not per lesson: the same prompt can
+// be pasted again and again, each time bringing back a fresh batch, and the
+// ingester drops anything that repeats what is already in the bank.
+//
 //   node tools/gemini-expansion-prompt.mjs                 (write every prompt)
-//   node tools/gemini-expansion-prompt.mjs OKTA-OCP AZ-204 (write two)
+//   node tools/gemini-expansion-prompt.mjs OKTA-OCA AZ-204 (write two)
 //   node tools/gemini-expansion-prompt.mjs --list          (show the gaps)
+//   node tools/gemini-expansion-prompt.mjs --target=300    (a different target)
 //
 // The prompts land in docs/gemini-prompts/<EXAM-ID>.md. Paste one into
 // Google AI Studio, take the JSON it returns, and drop it in
@@ -16,7 +21,15 @@ import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..');
 const OUT = path.join(ROOT, 'docs', 'gemini-prompts');
-const TARGET = 170;
+
+// The floor. The older banks on this site run from 250 to 460 questions; the
+// newer ones stopped at 170, which is thin for a mock that draws from the
+// bank and thinner for a learner who has seen the bank before.
+const TARGET = Number((process.argv.find((a) => a.startsWith('--target=')) || '').split('=')[1] || 300);
+// How many questions one response should carry. Gemini can hold far more
+// than this, but a response that is too long gets truncated, and a truncated
+// JSON file is a wasted round.
+const BATCH = Number((process.argv.find((a) => a.startsWith('--batch=')) || '').split('=')[1] || 40);
 
 const contracts = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'raw', 'EXAM_CONTRACTS.json'), 'utf8'));
 const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'raw', 'MICROSOFT_EXAM_CATALOG.json'), 'utf8'));
@@ -83,9 +96,16 @@ must be wrong for a reason that is worth learning, and every fact must be true.
 10. **No filler.** A question that any reader of the subject could answer without thinking
     is not worth a learner's time. If you cannot make it harder, make it different.
 
+## How much to write
+
+**Write ${BATCH} questions.** That is the most that fits in one answer without being cut
+off. Write more if you can keep them good — but never at the cost of the checks below.
+Spread them across the lessons: every lesson in the list below should get at least one, and
+the lessons with more syllabus in them should get more.
+
 ## The shape of the answer
 
-Return **only** a JSON object, no prose before or after it, in exactly this shape:
+Return **only** a JSON object, no prose before it, in exactly this shape:
 
 \`\`\`json
 {
@@ -114,7 +134,8 @@ Return **only** a JSON object, no prose before or after it, in exactly this shap
 
 **Before you answer, check your own work:** every numeric option worked out longhand,
 exactly one right answer in every single-response item, the key spread across the four
-options, and every question in the lesson list below used at least once.
+options, every lesson covered, and no question that repeats one of the questions already
+in the bank (they are listed below, cut short — do not write the same question again).
 
 Then, after the JSON, add two short lines: how many questions you wrote, and how many
 you hand-checked the arithmetic on.`;
@@ -127,6 +148,7 @@ for (const bank of wanted) {
   const contract = contracts[exam] || {};
   const entry = catList.find((e) => e.id === exam || e.code === exam) || {};
   const lessons = [];
+  const existing = [];
   for (const m of bank.def.modules || []) {
     for (const l of m.lessons || []) {
       lessons.push({
@@ -134,13 +156,20 @@ for (const bank of wanted) {
         title: l.title,
         domain: m.title,
         have: (l.questions || []).length,
-        need: Math.max(0, Math.round(bank.gap * ((l.questions || []).length + 1) / ((bank.def.modules || []).reduce((a, mm) => a + (mm.lessons || []).length, 0))))
-          || 0,
       });
+      for (const q of l.questions || []) {
+        existing.push(`${l.source_key}: ${String(q.prompt || '').replace(/\s+/g, ' ').slice(0, 110)}`);
+      }
     }
   }
   const blueprint = (contract.domains || []).map((d) => `${d.name}${d.weight ? ` (${d.weight})` : ''}`).join('\n');
   const sources = Object.entries(contract.sources || {}).map(([k, v]) => `- ${k}: ${v}`).join('\n') || `- the examination page: ${contract.examUrl || entry.studyGuideUrl || 'the examining body\'s own site'}`;
+  const taking = contract.taking
+    ? Object.entries(contract.taking)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `- ${k}: ${v}`)
+      .join('\n')
+    : null;
 
   cards.push({
     exam,
@@ -151,14 +180,19 @@ for (const bank of wanted) {
     need: bank.gap,
     blueprint,
     sources,
+    taking,
     lessons,
+    existing,
     file: bank.file,
   });
 }
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const card of cards) {
-  const lessonLines = card.lessons.map((l) => `- ${l.key} — ${l.title}   (domain: ${l.domain})`).join('\n');
+  const lessonLines = card.lessons.map((l) => `- ${l.key} — ${l.title}   (domain: ${l.domain}; ${l.have} questions already)`).join('\n');
+  const existingBlock = card.existing.length
+    ? `\n## The questions already in the bank\n\nDo not write these again. They are cut short so you can see the angle each one takes.\n\n${card.existing.map((e) => `- ${e}`).join('\n')}\n`
+    : '';
   const doc = `# ${card.exam} — ${card.name}
 
 ${master}
@@ -170,12 +204,12 @@ ${master}
 - **Exam code:** ${card.exam}
 - **Course slug:** ${card.slug}
 - **Examining body:** ${card.body}
-- **The bank has ${card.have} questions and needs ${card.need} more.**
+- **The bank has ${card.have} questions. The floor is ${TARGET}, so it needs ${card.need} more — this round should bring ${Math.min(BATCH, card.need)}.**
 
 ## The published blueprint
 
 ${card.blueprint || '- the body publishes no domain list for this examination'}
-
+${card.taking ? `\n## How the real examination is taken\n\n${card.taking}\n` : ''}
 ## Where the facts come from
 
 ${card.sources}
@@ -186,18 +220,18 @@ does not cover, it does not belong in this bank.
 ## The lessons, and where the questions go
 
 Put every question into one of these lessons using its source key in "k". Spread the
-${card.need} questions across the lessons in proportion to how much of the syllabus each
-one covers, and give every lesson at least one question.
+questions across the lessons in proportion to how much of the syllabus each one covers,
+and give every lesson at least one.
 
 ${lessonLines}
-
+${existingBlock}
 ## What to hand back
 
-The JSON object, exactly as specified above, with ${card.need} questions in it. Nothing
-else except the two short lines of self-check at the end.
+The JSON object, exactly as specified above, with ${Math.min(BATCH, card.need)} questions in
+it. Nothing else except the two short lines of self-check at the end.
 `;
   fs.writeFileSync(path.join(OUT, `${card.exam}.md`), doc);
 }
 
-console.log(`${cards.length} prompt(s) written to docs/gemini-prompts/`);
+console.log(`${cards.length} prompt(s) written to docs/gemini-prompts/ (target ${TARGET}, ${BATCH} per round)`);
 for (const c of cards) console.log(`  ${c.exam.padEnd(18)} ${String(c.have).padStart(4)}Q  +${c.need}`);
