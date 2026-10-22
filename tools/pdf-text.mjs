@@ -137,13 +137,16 @@ function fontMaps(objects) {
 
 // --- the content layer --------------------------------------------------------
 
-function decodeString(raw, width) {
+function decodeString(raw, map) {
   let out = '';
-  const hex = raw.toString('latin1').replace(/\s+/g, '');
+  // The brackets are part of the string in the content stream, not part of
+  // the code.
+  const hex = raw.toString('latin1').replace(/^<|>$/g, '').replace(/\s+/g, '');
+  const width = map.width || 1;
   const step = width * 2;
   for (let i = 0; i + step <= hex.length; i += step) {
     const code = hex.slice(i, i + step).toLowerCase();
-    const mapped = raw.codes.get(code);
+    const mapped = map.codes.get(code);
     out += mapped != null ? mapped : '�';
   }
   return out;
@@ -185,7 +188,7 @@ export function pdfText(buffer) {
       line = '';
     };
 
-    const re = /\/([A-Za-z0-9#]+)\s+[\d.]+\s+Tf|(-?[\d.]+)\s+(-?[\d.]+)\s+(?:Td|TD)|\[((?:[^\][\\]|\\.)*)\]\s*TJ|(\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|")/g;
+    const re = /\/([A-Za-z0-9#]+)\s+[\d.]+\s+Tf|(-?[\d.]+)\s+(-?[\d.]+)\s+(?:Td|TD)|(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm|\[((?:[^\][\\]|\\.)*)\]\s*TJ|(\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|")/g;
     let m;
     while ((m = re.exec(content)) !== null) {
       if (m[1] != null) {
@@ -196,15 +199,20 @@ export function pdfText(buffer) {
         if (lastY != null && Math.abs(y - lastY) > 0.4) push();
         lastY = y;
       } else if (m[4] != null) {
-        for (const piece of m[4].matchAll(/\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>/g)) {
+        // A text matrix: the last two numbers are the position.
+        const y = Number(m[9]);
+        if (lastY != null && Math.abs(y - lastY) > 0.4) push();
+        lastY = y;
+      } else if (m[10] != null) {
+        for (const piece of m[10].matchAll(/\((?:[^()\\]|\\.)*\)|<[0-9A-Fa-f\s]+>/g)) {
           line += piece[0].startsWith('<')
-            ? decodeString(piece[0], current.width)
+            ? decodeString(piece[0], current)
             : decodeLiteral(piece[0]);
         }
-      } else if (m[5] != null) {
-        line += m[5].startsWith('<')
-          ? decodeString(m[5], current.width)
-          : decodeLiteral(m[5]);
+      } else if (m[11] != null) {
+        line += m[11].startsWith('<')
+          ? decodeString(m[11], current)
+          : decodeLiteral(m[11]);
         if (m[0].endsWith("'")) push();
       }
     }
@@ -224,4 +232,19 @@ export function pdfText(buffer) {
 if (process.argv[1] && process.argv[1].endsWith('pdf-text.mjs')) {
   const file = process.argv[2];
   console.log(pdfText(fs.readFileSync(file)).join('\n'));
+}
+
+// What the reader found, for when it comes out as nonsense.
+export function pdfDebug(buffer) {
+  const objects = readObjects(buffer);
+  const fonts = fontMaps(objects);
+  const withToUnicode = [...objects.values()].filter((b) => /\/ToUnicode/.test(b.text || ''));
+  return {
+    objects: objects.size,
+    withToUnicode: withToUnicode.length,
+    fontNames: [...fonts.keys()],
+    cmapSizes: [...fonts.values()].map((m) => m.codes.size),
+    streams: [...objects.values()].filter((b) => b.stream).length,
+    inflated: [...objects.values()].filter((b) => b.stream?.text).length,
+  };
 }
