@@ -71,11 +71,16 @@ async function callModel(prompt) {
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://certforge.local', 'X-Title': 'CertForge bank builder' },
-    body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: prompt }], temperature: 0.4 }),
+    body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: prompt }], temperature: 0.4, max_tokens: 16000 }),
+    signal: AbortSignal.timeout(600000),
   });
   const body = JSON.parse(await res.text());
   if (body.error) throw new Error(`${body.error.code || ''} ${body.error.message || ''}`.slice(0, 200));
-  return { text: String(body.choices?.[0]?.message?.content || ''), cost: Number(body.usage?.cost || 0) };
+  return {
+    text: String(body.choices?.[0]?.message?.content || ''),
+    cost: Number(body.usage?.cost || 0),
+    finish: body.choices?.[0]?.finish_reason || '',
+  };
 }
 
 function parseQuestions(text) {
