@@ -75,13 +75,22 @@ async function callModel(prompt) {
     signal: AbortSignal.timeout(600000),
   });
   const body = JSON.parse(await res.text());
-  if (body.error) throw new Error(`${body.error.code || ''} ${body.error.message || ''}`.slice(0, 200));
+  if (body.error) {
+    const err = new Error(`${body.error.code || ''} ${body.error.message || ''}`.slice(0, 200));
+    err.code = body.error.code || '';
+    err.status = res.status;
+    throw err;
+  }
   return {
     text: String(body.choices?.[0]?.message?.content || ''),
     cost: Number(body.usage?.cost || 0),
     finish: body.choices?.[0]?.finish_reason || '',
   };
 }
+
+// The free providers rate-limit. A pause and a retry is cheaper than
+// losing the lesson.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseQuestions(text) {
   const cleaned = text.replace(/```json\s*/i, '').replace(/```\s*$/, '').trim();
@@ -175,7 +184,7 @@ The questions already in the bank, cut short, so you do not repeat them:
 ${already.map((a) => `- ${a}`).join('\n')}`;
 
   let ok = false;
-  for (let attempt = 1; attempt <= 3 && !ok; attempt += 1) {
+  for (let attempt = 1; attempt <= 6 && !ok; attempt += 1) {
     try {
       const { text, cost } = await callModel(prompt);
       spent += cost;
@@ -229,8 +238,11 @@ ${already.map((a) => `- ${a}`).join('\n')}`;
       // Write it out after every lesson, so a kill loses nothing.
       fs.writeFileSync(BANK, `${JSON.stringify(bank, null, 2)}\n`);
     } catch (e) {
+      const rateLimited = /429|terminated|fetch failed|ECONNRESET|Provider returned/i.test(String(e.message || e));
       console.log(`  ${lesson.key}: attempt ${attempt} failed - ${String(e.message || e).slice(0, 110)}`);
-      if (attempt === 3) throw e;
+      if (attempt === 6) break;
+      // A rate limit needs a longer pause than a bad answer.
+      await sleep(rateLimited ? 20000 * attempt : 4000);
     }
   }
 }
