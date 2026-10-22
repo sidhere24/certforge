@@ -103,7 +103,35 @@ function parseQuestions(text) {
     if (c === '[') depth += 1;
     else if (c === ']') { depth -= 1; if (depth === 0) return JSON.parse(cleaned.slice(start, i + 1)); }
   }
-  throw new Error('the array never closed');
+
+  // The reply was cut off. Take the objects that are complete: a truncated
+  // answer is not a failure, the questions that did arrive are good, and the
+  // rest can be asked for again.
+  const body = cleaned.slice(start + 1);
+  const objects = [];
+  let objStart = 0;
+  let objDepth = 0;
+  let objString = false;
+  let objEscape = false;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body[i];
+    if (objString) {
+      if (objEscape) { objEscape = false; continue; }
+      if (c === '\\') { objEscape = true; continue; }
+      if (c === '"') objString = false;
+      continue;
+    }
+    if (c === '"') { objString = true; continue; }
+    if (c === '{') { if (objDepth === 0) objStart = i; objDepth += 1; continue; }
+    if (c === '}') {
+      objDepth -= 1;
+      if (objDepth === 0) {
+        try { objects.push(JSON.parse(body.slice(objStart, i + 1))); } catch { /* not one */ }
+      }
+    }
+  }
+  if (!objects.length) throw new Error('the array never closed and nothing was salvageable');
+  return objects;
 }
 
 const findModule = (title) => {
