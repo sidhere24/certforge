@@ -160,3 +160,109 @@ The single line that appears on every practice page, in every vertical:
 > to the published syllabus; they are not endorsed by, affiliated with, or
 > approved by the relevant examining body, and no question is an actual exam
 > question or a prediction of the live exam.
+
+
+---
+
+## 8. What the second wave of research found
+
+*Added on 22 October 2026, after the first wave of builders went out.*
+
+### 8.1 GATE is twenty-eight papers, not one
+
+The panel's shortlist said "GATE CS/IT". That was right about the engine and
+wrong about the market. The GATE is run by the IITs on behalf of the Ministry
+of Education, and for GATE 2026 it is **thirty test papers**: AE, AG, AR, BM,
+BT, CE, CH, CS, CY, DA, EC, EE, ES, EY, GA, GE, GG, IN, MA, ME, MN, MT, NM,
+PE, PH, PI, ST and TF.
+
+Every one of those papers has a published syllabus, the same 65 questions in
+3 hours for 100 marks, and ten of the questions worth 15 marks on General
+Aptitude in every paper. That General Aptitude section is worth building on
+its own: one bank serves all twenty-eight papers, and it is the part of the
+paper that a candidate is most often unprepared for.
+
+**All twenty-eight are now registered**, with their sections read out of the
+official syllabus PDFs rather than typed from memory:
+
+| | |
+|---|---|
+| Contracts | 28 GATE papers, one per paper, plus the General Aptitude paper |
+| Sections | read from the official GATE 2026 syllabus PDF for each paper |
+| Logistics | 65 questions, 3 hours, 100 marks, GA 15 marks, Engineering Mathematics 13 marks where the paper has one |
+| Negative marking | a third of a one-mark MCQ, two thirds of a two-mark MCQ, none on MSQ or NAT, no partial credit |
+| Pass mark | **none**. The qualifying cut-off is announced per paper and per session, so the verdict uses the reference mark and says so |
+
+**GATE-CS was wrong and has been fixed.** It was registered from the older
+seven-section syllabus. The 2026 syllabus has ten sections: Digital Logic,
+Computer Organization and Architecture, Programming and Data Structures,
+Algorithms, Theory of Computation, Compiler Design, Operating System,
+Databases and Computer Networks, with General Aptitude and Engineering
+Mathematics in front of them. The contract now says so.
+
+### 8.2 The entrance examinations beyond GATE
+
+Seven more are registered, each from the examining body's own site or its own
+information bulletin:
+
+| examination | body | what the body publishes |
+|---|---|---|
+| JEE Main | NTA | three subjects in two sections each, 108 questions set and 90 answered in 3 hours, +4/−1 |
+| BITSAT | BITS | 150 questions in 3 hours over Physics 30, Chemistry 30, English 10, Logical Reasoning 40, Mathematics 40, +3/−1 |
+| NMAT | NMIMS | 108 questions in 2 hours over three sections of 36, no negative marking |
+| CAT | the IIMs | three sections in 2 hours, +4/−1, one correct option |
+| CUET UG | NTA | 50 questions per language and per domain subject, 75 in the general test |
+| UCAT | UCAT | a timed online test, no negative marking, no pass mark, and a published change for 2025 |
+| GAMSAT | GAMSAT | a three-hour fifty-minute test in three sections with a written essay |
+
+**Where a number could not be read from the body's own page, it is null and
+the contract says why.** CAT's item count is in the current information
+bulletin rather than on the pattern page, the UCAT has published more than
+one set of subtest counts for the version of the test in force, and CUET's
+total time is in the bulletin. Those are recorded as null and read from the
+bulletin before a bank is built, rather than filled in from memory. A null in
+a contract is a question to answer; a number that was guessed is a lie the
+site would repeat.
+
+**Still to research:** UGC NET (Computer Science), the Joint CSIR-UGC NET,
+IMAT, UMAT and the Alberta TAT. Their bodies' sites could not be read from
+here, and the numbers are not in hand. They are next.
+
+### 8.3 The line we do not cross: we do not republish past papers
+
+The suggestion was to publish the previous papers for these entrance
+examinations. We should not, and the reason is not squeamishness.
+
+GATE publishes its previous papers for practice, and several other bodies
+publish sample or past papers. But the copyright in them is the examining
+body's, and the ones that are genuinely public are public *there*. Putting
+them on a third-party site to sell subscriptions with is taking somebody
+else's property. It is also the fastest way to get a site like this taken
+down, and the letters would arrive first from the body whose question paper
+we took.
+
+What we do instead is already written into every practice page:
+
+> CertForge practice questions are original, unofficial study materials written
+> to the published syllabus; they are not endorsed by, affiliated with, or
+> approved by the relevant examining body, and no question is an actual exam
+> question or a prediction of the live exam.
+
+Where a body publishes its own past papers, the page links to them, and the
+link says where they come from. The practice questions are ours, written to
+the syllabus the body publishes — which is exactly the thing a candidate
+cannot get anywhere else.
+
+### 8.4 The tool that made the blueprints readable
+
+The vendor blueprints are PDFs, and the GATE syllabi are PDFs written with
+subset fonts whose character codes do not map to text. **`tools/pdf-text.mjs`
+reads them**: it parses the PDF objects, finds each font's ToUnicode map,
+tracks which font is in use as it walks the content stream, and decodes the
+character codes through it. It reads a text PDF exactly — the section headings
+come out of the GATE syllabus as the IITs wrote them.
+
+Two things follow from that. The blueprints are now read from the bodies
+rather than remembered, which is the only way to keep them honest. And the
+next version of a blueprint needs no new tool: the reader takes whatever the
+body publishes.
