@@ -121,15 +121,24 @@ function fontMaps(objects) {
     byNumber.set(number, parseCMap(stream.text));
   }
 
-  // The resource dictionaries, which map a font name to a font object.
+  // The resource dictionaries, which map a font name to a font object. The
+  // dictionary is sometimes inline and sometimes an indirect reference.
   const named = new Map();
-  for (const body of objects.values()) {
+  const readFontDict = (body) => {
     const text = body.text || '';
     const fontDict = /\/Font\s*<<([\s\S]*?)>>/.exec(text);
-    if (!fontDict) continue;
+    if (!fontDict) return;
     for (const entry of fontDict[1].matchAll(/\/([A-Za-z0-9#]+)\s+(\d+)\s+0\s+R/g)) {
       const map = byNumber.get(Number(entry[2]));
       if (map) named.set(entry[1], map);
+    }
+  };
+  for (const body of objects.values()) {
+    readFontDict(body);
+    const indirect = /\/Font\s+(\d+)\s+0\s+R/.exec(body.text || '');
+    if (indirect) {
+      const target = objects.get(Number(indirect[1]));
+      if (target) readFontDict(target);
     }
   }
   return named;
