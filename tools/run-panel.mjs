@@ -34,7 +34,7 @@ const briefs = only ? files.filter((f) => f.startsWith(only)) : files;
 const run = async (file) => {
   let text = fs.readFileSync(path.join(BRIEFS, file), 'utf8');
   const modelMatch = text.match(/^MODEL:\s*(.+)$/m);
-  const model = modelMatch ? modelMatch[1].trim() : 'qwen/qwen3.8-max-prime';
+  const model = modelMatch ? modelMatch[1].trim() : 'nvidia/nemotron-3-ultra-550b-a55b:free';
   const filesMatch = text.match(/^FILES:\s*(.+)$/m);
   let prompt = text.replace(/^MODEL:.*$/m, '').replace(/^FILES:.*$/m, '').trim();
 

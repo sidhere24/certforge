@@ -7,7 +7,7 @@
 //   node tools/gate-sections.mjs EE,ME,CE
 import fs from 'node:fs';
 
-const model = process.argv[3] || 'google/gemini-2.5-flash-lite:online';
+const model = process.argv[3] || 'nvidia/nemotron-3-ultra-550b-a55b:free';
 const codes = (process.argv[2] || 'EE').split(',');
 const list = JSON.parse(fs.readFileSync('C:/Users/HP/AppData/Local/Temp/opencode/gate-syllabi.json', 'utf8'));
 const wanted = list.filter((p) => codes.includes(p.code));

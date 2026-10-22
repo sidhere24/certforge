@@ -156,12 +156,29 @@ ${already.map((a) => `- ${a}`).join('\n')}`;
         const p = String(it.p || '').trim();
         const o = (it.o || []).map((x) => String(x).trim());
         const r = (it.r || []).map((x) => String(x).trim());
-        const c = it.c;
+        const raw = it.c;
+        // A multiple-response item carries the first correct index in
+        // "correct" and the whole list in "correctIndices".
+        const multiple = Array.isArray(raw);
+        const indices = (multiple ? raw : [raw]).map(Number);
         if (!p || o.length < 2) { dropped += 1; continue; }
+        // Four options is the house shape.
+        if (o.length !== 4) { dropped += 1; continue; }
         if (r.length !== o.length) { dropped += 1; continue; }
         if (!r.some((x) => x.startsWith('Correct:'))) { dropped += 1; continue; }
         if (!r.some((x) => x.startsWith('Wrong:'))) { dropped += 1; continue; }
-        good.push({ prompt: p, options: o, correct: c, difficulty: it.d ?? 3, explanation: String(it.e || '').trim(), optionReasons: r, source: String(it.s || '').trim() });
+        if (!indices.length || indices.some((i) => !Number.isInteger(i) || i < 0 || i > 3)) { dropped += 1; continue; }
+        const question = {
+          prompt: p,
+          options: o,
+          correct: multiple ? indices[0] : indices[0],
+          difficulty: it.d ?? 3,
+          explanation: String(it.e || '').trim(),
+          optionReasons: r,
+          source: String(it.s || '').trim(),
+        };
+        if (multiple) question.correctIndices = indices;
+        good.push(question);
       }
       if (!good.length) throw new Error('every question failed the shape check');
 

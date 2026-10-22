@@ -8,7 +8,7 @@
 //   node tools/research-exams.mjs <group-file.json>
 import fs from 'node:fs';
 
-const model = process.argv[3] || 'google/gemini-2.5-flash-lite:online';
+const model = process.argv[3] || 'nvidia/nemotron-3-ultra-550b-a55b:free';
 const group = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const key = process.env.OPENROUTER_API_KEY;
 if (!key) { console.error('no OPENROUTER_API_KEY'); process.exit(2); }
