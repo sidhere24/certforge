@@ -1,4 +1,14 @@
-# CertForge — the expansion plan
+# CertForge — the price ladder
+
+*The downloadable price-ladder spreadsheet (.xlsx) and the memo (.docx) are in this folder:*
+> `docs/PRICE_LADDER.xlsx` · `docs/PRICE_LADDER.docx`
+> *Built with `node tools/build-price-docs.mjs`, from the same constants as `docs/PRICING.md`. Show your father the spreadsheet; the memo carries the decision.*
+
+*Written on 22 October 2026 from five research briefs run on the cheap
+models (the entrance-exam landscape, the medical and service-desk verticals,
+the study-material-and-ads analysis, the SEO plan for the new verticals, and
+an honest read of our own edge). The reports are in
+`docs/audits/panel3/`.*
 
 *Written on 22 October 2026 from five research briefs run on the cheap
 models (the entrance-exam landscape, the medical and service-desk verticals,
