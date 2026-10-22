@@ -17,7 +17,10 @@ import fs from 'node:fs';
 
 const BANK = process.argv[2];
 const PLAN = process.argv[3];
-const MODEL = process.argv[4] || 'google/gemini-2.5-flash';
+// The model. Free tier only: the free models that can actually write a bank
+// were probed with tools/probe-free-models.mjs, and the fastest of them is
+// poolside/laguna-s-2.1:free. It costs nothing and it holds the JSON shape.
+const MODEL = process.argv[4] || 'poolside/laguna-s-2.1:free';
 
 const key = process.env.OPENROUTER_API_KEY;
 if (!key) { console.error('no OPENROUTER_API_KEY'); process.exit(2); }
