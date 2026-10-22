@@ -42,11 +42,23 @@ async function pageText(url) {
 }
 
 // The numbers a claim rests on: minutes, counts, scores, dates.
+//
+// Not every number is a claim. An examination code carries numbers
+// ("200-301", "350-401"), a year is a year, and a number written with a
+// decimal point is a version or a price. Those are excluded, because the
+// point of the check is to catch a number the page does not support - and a
+// flag on every examination code would flag all of them.
 function numbersIn(text) {
   const out = new Set();
-  for (const m of String(text).matchAll(/\b(\d{1,4})\b/g)) {
+  const blob = String(text);
+  // The examination codes, taken out first so their digits are not counted.
+  const withoutCodes = blob.replace(/\b\d{3}-\d{3}\b/g, ' ');
+  for (const m of withoutCodes.matchAll(/\b(\d{1,4})\b/g)) {
     const n = Number(m[1]);
-    if (n >= 2 && n <= 9000) out.add(n);
+    if (n < 2 || n > 9000) continue;
+    if (/^(19|20)\d{2}$/.test(m[1])) continue;  // a year
+    if (blob.includes(`${n}.`) && !blob.includes(`${n}.0`)) continue;  // a version or a decimal
+    out.add(n);
   }
   return [...out];
 }
@@ -62,12 +74,16 @@ for (const [exam, contract] of targets) {
   const sources = Object.values(contract.sources || {}).filter((s) => /^https?:/.test(String(s)));
   if (!sources.length) { flagged.push({ exam, why: 'no source URLs' }); continue; }
 
-  // The text of every source page, joined.
+  // The text of every source page, joined. Every one of them is read: a
+  // number the body publishes on its scoring page is not missing because
+  // the exam page was the one that was fetched.
   let joined = '';
   let reachable = 0;
-  for (const url of sources.slice(0, 4)) {
+  let unread = 0;
+  for (const url of sources) {
     const page = await pageText(url);
     if (page.status === 200) { reachable += 1; joined += ` ${page.text}`; }
+    else unread += 1;
   }
   if (!reachable) { flagged.push({ exam, why: 'no source page could be read' }); continue; }
 
