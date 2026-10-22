@@ -94,20 +94,26 @@ for (const file of files) {
 
     const reasons = (q.r || q.optionReasons || []).map((r) => String(r || '').trim());
     const options = (q.o || q.options).map((o) => String(o).trim());
-    const correct = q.c != null ? q.c : q.correct;
-    for (const c of (Array.isArray(correct) ? correct : [correct])) {
+    const raw = q.c != null ? q.c : q.correct;
+    // A multiple-response question carries the first correct index in
+    // "correct" and the whole list in "correctIndices".
+    const multiple = Array.isArray(raw);
+    const correct = multiple ? raw.map(Number) : raw;
+    for (const c of (multiple ? correct : [correct])) {
       spread[c] = (spread[c] || 0) + 1;
     }
-    lesson.questions = lesson.questions || [];
-    lesson.questions.push({
+    const question = {
       prompt,
       options,
-      correct,
+      correct: multiple ? correct[0] : correct,
       difficulty: q.d ?? q.difficulty ?? 3,
       explanation: String(q.e || q.explanation || '').trim(),
       optionReasons: reasons,
       source: String(q.s || q.source || '').trim(),
-    });
+    };
+    if (multiple) question.correctIndices = correct;
+    lesson.questions = lesson.questions || [];
+    lesson.questions.push(question);
     placed += 1;
   }
 
