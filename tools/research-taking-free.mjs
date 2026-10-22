@@ -88,7 +88,10 @@ function parseObject(text) {
 }
 
 // The examinations, in small batches so nothing is lost to a long reply.
-const out = {};
+// The file is merged with what is already in it, so a run for one group does
+// not wipe out the work of another.
+const outFile = `C:/CertForge/seed/raw/staged/TAKING.${group}.json`;
+const out = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : {};
 let spent = 0;
 const BATCH = 4;
 
@@ -124,12 +127,10 @@ for (let i = 0; i < codes.length; i += BATCH) {
     }
   }
   // Written after every batch, so a kill loses at most one batch.
-  const file = `C:/CertForge/seed/raw/staged/TAKING.${group}.json`;
-  fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
+  fs.writeFileSync(outFile, `${JSON.stringify(out, null, 2)}\n`);
 }
 
-const file = `C:/CertForge/seed/raw/staged/TAKING.${group}.json`;
-fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
-console.log(`\n  ${Object.keys(out).length} examinations written to ${file}; the model cost $${spent.toFixed(6)}`);
+fs.writeFileSync(outFile, `${JSON.stringify(out, null, 2)}\n`);
+console.log(`\n  ${Object.keys(out).length} examinations in ${outFile}; the model cost $${spent.toFixed(6)}`);
 const missing = codes.filter((c) => !out[c]);
 if (missing.length) console.log(`  not written: ${missing.join(', ')}`);
