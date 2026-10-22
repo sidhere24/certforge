@@ -104,7 +104,14 @@ function skillsMeasured(domains, contract = null) {
     contract.sources?.examGuide ? `Exam guide: ${contract.sources.examGuide}` : null,
     contract.sources?.sampleQuestions ? `The vendor's own sample questions: ${contract.sources.sampleQuestions}` : null,
     contract.logistics?.itemTypes?.length ? `The kinds of item it contains: ${contract.logistics.itemTypes.join(', ')}.` : null,
-    contract.logistics?.items ? `${contract.logistics.items} items, in ${contract.logistics.minutes || 'a timed'} minutes.` : null,
+    contract.logistics?.items
+      ? `${contract.logistics.items} items, in ${contract.logistics.minutes || 'a timed'} minutes.`
+      // Some bodies publish the time and no item count - Cisco says outright
+      // that the number of questions on the exam may vary. Saying so is
+      // better than quietly substituting a number of our own.
+      : contract.logistics?.minutes
+        ? `The body publishes the time (${contract.logistics.minutes} minutes) but no item count - some examinations say the number of questions varies - so this mock is a set drawn from the bank rather than a replica of the paper.`
+        : null,
     contract.checkedAt ? `Checked against the vendor's pages on ${contract.checkedAt}` : null,
     contract.notes || null,
   ].filter(Boolean) : [];
