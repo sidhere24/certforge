@@ -257,6 +257,10 @@ export const AFFILIATE_PROGRAMMES = [
 // The disclosure that sits next to every link that can earn.
 export const DISCLOSURE = 'We may earn a commission if you book through these links. It costs you nothing extra, and it keeps this site free.';
 
+// The honest counterpart when the link is the provider's own page: there is no
+// tracked partner route, so there is no commission to disclose.
+export const DIRECT_DISCLOSURE = 'We do not earn a commission on these booking links today. If a partner route is added, the link and this notice change together, before it goes live.';
+
 // The vendor of a course, taken from the exam's own vendor field.
 function vendorOf(exam) {
   return String(exam?.exam_vendor || exam?.vendor || '').trim() || null;
@@ -368,7 +372,7 @@ export function bookExamPanel(exam, extra = {}) {
         <a class="btn btn-ghost" href="/mock/${examId}">Take a timed mock first</a>
         ${links.examPage ? `<a class="btn btn-ghost" href="${escapeHtml(links.examPage)}" rel="noopener" target="_blank">What the exam covers</a>` : ''}
       </div>
-      <p class="book-disclosure">${escapeHtml(DISCLOSURE)}</p>
+      <p class="book-disclosure">${escapeHtml(links.hasAffiliate ? DISCLOSURE : DIRECT_DISCLOSURE)}</p>
     </section>`;
 }
 

@@ -18,7 +18,7 @@
 
 import { currentUser } from '../auth.js';
 import { all } from '../db.js';
-import { bookingLinks, DISCLOSURE, EXAM_FACTS } from '../booking.js';
+import { bookingLinks, DIRECT_DISCLOSURE, DISCLOSURE, EXAM_FACTS } from '../booking.js';
 import { passMark } from '../readiness.js';
 import { escapeHtml, sendHtml } from '../util.js';
 import { assetVersion, layout, pageHeader } from '../views.js';
@@ -237,9 +237,7 @@ export function registerBookRoutes(router) {
       ? `${affiliateCount} exam${affiliateCount === 1 ? ' has' : 's have'} a live partner route. They are labelled <strong>Partner rate</strong> and carry the disclosure below. Every other link goes to the exam provider directly.`
       : 'No partner booking route is live today, so every link below goes to the exam provider directly. We earn nothing on a booking, and the price is the provider\'s price.';
 
-    const disclosure = affiliateCount
-      ? DISCLOSURE
-      : 'We do not earn a commission on these booking links today. If a partner route is added, the link and this notice change together, before it goes live.';
+    const disclosure = affiliateCount ? DISCLOSURE : DIRECT_DISCLOSURE;
 
     const content = `
       ${pageHeader('Book the real exam', 'The preparation is done here. This is the part the exam provider handles: the registration, the identity check and the certificate.')}
