@@ -77,7 +77,45 @@ document.addEventListener('DOMContentLoaded', () => {
   setupReferral();
   setupSessionCountdown();
   setupSwipeGestures();
+  setupInstallPrompt();
 });
+
+// ---- installable app -------------------------------------------------------
+// The service worker is what makes the app installable and the last-read
+// lesson available with no signal. Registration is deliberately late and
+// silent: it must never delay the first screen or break an older browser.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const button = document.getElementById('installApp');
+  if (button) button.hidden = false;
+});
+
+function setupInstallPrompt() {
+  const button = document.getElementById('installApp');
+  if (!button) return;
+  button.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) {
+      toast('Use your browser menu: “Add to Home Screen” or “Install app”.');
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    button.hidden = true;
+  });
+  // iOS has no beforeinstallprompt event. The button is still useful there:
+  // it explains the two taps instead of doing nothing.
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIos && !window.navigator.standalone) button.hidden = false;
+}
 
 // ---- flashcards: flip + spaced-repetition grading ----
 function setupFlashcards() {
@@ -1034,6 +1072,16 @@ function setupCatalog() {
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
     });
+  }
+
+  // A search that arrives in the URL — from the landing page's "find your
+  // exam" box, or a shared link — has to filter the list, not sit in the box
+  // doing nothing. The box is filled as well, so the learner can edit it.
+  const initial = new URLSearchParams(window.location.search).get('q');
+  if (initial) {
+    search.value = initial;
+    query = initial;
+    apply();
   }
 }
 

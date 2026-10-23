@@ -23,6 +23,28 @@ import { studyPlan } from '../examPlan.js';
 
 const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
 
+// The honest answers to the questions the landing page has to answer. They are
+// rendered on the page and emitted as FAQ structured data from the same list,
+// so the two can never drift apart.
+const LANDING_FAQ = [
+  {
+    q: 'Is the learning really free?',
+    a: 'Yes. Every lesson, every practice question with the reasoning for each option, the Recall deck and the exam simulator are free, and they stay free. There is no trial clock and no card required.',
+  },
+  {
+    q: 'What do I pay for?',
+    a: 'The readiness verdict: unlimited timed mocks in the shape of the real exam, your score measured against the vendor\'s own published pass mark, every domain broken down, and a printable readiness certificate. One timed mock per exam is free.',
+  },
+  {
+    q: 'Can I book the real exam here?',
+    a: 'The booking desk sends you to the exam provider\'s own registration page with the exam code, fee and format in front of you. Exam prices are set by the provider. Where a partner rate exists it is labelled; we will not invent a discount we cannot honour.',
+  },
+  {
+    q: 'How does the referral work?',
+    a: 'A friend who uses your link gets 20% off their first Sprint Pack or 15% off anything else. When they pay, you earn credit towards your next order, a free Sprint Pack at ten paid referrals and a free year at twenty-five.',
+  },
+];
+
 function todayMinutes(userId) {
   const s = activitySeries(userId, 1);
   return s.length ? s[0].minutes : 0;
@@ -198,15 +220,23 @@ function renderLanding(req, res) {
   const withPassMark = exams.filter((e) => e.passing_score).length;
   const band = bandForRequest(req).band;
   const sprintPrice = formatPrice('sprint', band);
+  const allPrice = formatPrice('all', band);
 
-  const vendorRows = vendors.map((v) => {
-    const own = courses.filter((c) => c.exam_vendor === v);
-    const q = own.reduce((a, c) => a + (c.question_count || 0), 0);
-    return `<a class="vendor-pill" href="/vendors#${escapeHtml(String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">
+  // Eight vendors, not thirty-four. The full list is one click away and
+  // alphabetised there; on the landing page the pills are a way in, not a
+  // second catalogue. The ones with the deepest banks come first.
+  const vendorRows = vendors
+    .map((v) => {
+      const own = courses.filter((c) => c.exam_vendor === v);
+      const q = own.reduce((a, c) => a + (c.question_count || 0), 0);
+      return { v, own: own.length, q };
+    })
+    .sort((a, b) => b.q - a.q || a.v.localeCompare(b.v))
+    .slice(0, 8)
+    .map(({ v, own, q }) => `<a class="vendor-pill" href="/vendors#${escapeHtml(String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-'))}">
       <span class="vendor-pill-name">${escapeHtml(v)}</span>
-      <span class="vendor-pill-count">${own.length} exam${own.length === 1 ? '' : 's'} · ${q} questions</span>
-    </a>`;
-  }).join('');
+      <span class="vendor-pill-count">${own} exam${own === 1 ? '' : 's'} · ${q} questions</span>
+    </a>`).join('');
 
   // The verdict, shown on the landing page as what it is: the thing the site
   // is for. The numbers are real - the exam's own domains, the vendor's own
@@ -227,41 +257,96 @@ function renderLanding(req, res) {
     : '';
 
   const content = `
-    <section class="hero">
-      <p class="eyebrow">Certification exam prep</p>
-      <h1>Free to learn. ${escapeHtml(sprintPrice)} to know if you are ready.</h1>
-      <p class="lead">Every lesson, every question and one timed mock a month are free, and they stay free.
-        For ${escapeHtml(sprintPrice)} you get the verdict: a timed mock in the shape of your real exam, scored
-        against the vendor's own published pass mark, with every domain broken down so the next hour of
-        study goes where it will change your score.</p>
+    <section class="hero landing-hero">
+      <p class="eyebrow">Certification prep · free for life</p>
+      <h1>Free to learn, for life.<br><span class="hero-em">Walk in knowing.</span></h1>
+      <p class="lead">Every lesson, every practice question and the Recall deck are free — not a trial and not a
+        teaser. When the exam gets close, the readiness mock answers the only question that matters:
+        are you actually ready?</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/register">Start free — no card</a>
+        <a class="btn btn-ghost" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take a free timed mock</a>
+      </div>
+      <p class="muted small">${hasUsers
+        ? 'Already have an account? <a href="/login">Sign in</a>. '
+        : ''}One timed mock per exam is free, forever. The whole library is open before you decide anything.</p>
+
+      <form class="landing-search" action="/catalog" method="get" role="search">
+        <label class="sr-only" for="landing-q">Find your exam</label>
+        <input id="landing-q" type="search" name="q" placeholder="Find your exam — SC-300, AWS SAA, CYSA+…" autocomplete="off">
+        <button class="btn btn-primary" type="submit">Find my exam</button>
+      </form>
+
+      <div class="promise-grid" aria-label="What this site is for">
+        <a class="promise-card" href="#free">
+          <span class="promise-k">Free for life</span>
+          <strong>Learn the whole exam first</strong>
+          <span>${totalLessons.toLocaleString('en-US')} lessons and ${totalQuestions.toLocaleString('en-US')} questions, open to everyone.</span>
+        </a>
+        <a class="promise-card" href="#exam-soon">
+          <span class="promise-k">Exam soon</span>
+          <strong>Know before you book</strong>
+          <span>A timed mock, scored against the vendor's own pass mark.</span>
+        </a>
+        <a class="promise-card" href="#interview">
+          <span class="promise-k">Interview next</span>
+          <strong>Answer the follow-up</strong>
+          <span>Every wrong option explained, every topic asked the way an interviewer asks it.</span>
+        </a>
+        <a class="promise-card" href="#book">
+          <span class="promise-k">Book &amp; save</span>
+          <strong>One click to the provider</strong>
+          <span>Official booking links, voucher routes, and any partner rate clearly labelled.</span>
+        </a>
+      </div>
+
       <div class="proof-strip">
         <span><strong>${totalQuestions.toLocaleString('en-US')}</strong> questions</span>
         <span><strong>${totalCourses}</strong> exam tracks</span>
-        <span><strong>${vendors.length}</strong> vendors</span>
         <span><strong>${flashcardCount.toLocaleString('en-US')}</strong> flashcards</span>
+        <span><strong>${withPassMark}</strong> with the vendor's own pass mark</span>
       </div>
       <p class="muted small">Built from the vendors' own published blueprints: ${withDomains} exams with published
-        domains, ${withPassMark} with the vendor's own pass mark.</p>
-      <div class="hero-actions">
-        ${hasUsers
-          ? '<a class="btn btn-primary" href="/login">Sign in</a><a class="btn btn-ghost" href="/register">Create a free account</a>'
-          : '<a class="btn btn-primary" href="/register">Start studying free</a>'}
-        <a class="btn btn-ghost" href="/readiness">Take a free timed mock</a>
-        <a class="btn btn-ghost" href="/catalog">Browse the library</a>
-      </div>
-      <div class="vendor-pills">${vendorRows}</div>
+        domains, ${withPassMark} with the vendor's own pass mark. Where a vendor publishes nothing, the page says so.</p>
     </section>
 
-    <section class="panel landing-offer">
+    <section class="panel landing-band" id="free">
+      <div class="landing-band-head">
+        <div>
+          <p class="eyebrow">Free for life</p>
+          <h2>The study material is not the product.</h2>
+          <p class="muted">It is the reason to trust the verdict. Every lesson is written for someone who does
+            not know the subject yet, every question is original, and every wrong option is explained. That is
+            true whether you ever pay us a cent.</p>
+        </div>
+        <a class="btn btn-primary" href="/register">Create a free account</a>
+      </div>
+      <div class="landing-band-grid">
+        <ul class="check-list">
+          <li><strong>${totalLessons.toLocaleString('en-US')} lessons</strong> across ${totalCourses} tracks, in plain English.</li>
+          <li><strong>${totalQuestions.toLocaleString('en-US')} practice questions</strong> with per-option reasoning, not just an answer key.</li>
+          <li><strong>${flashcardCount.toLocaleString('en-US')} flashcards</strong> built from the lessons' own key terms, scheduled by recall.</li>
+          <li><strong>Hands-on labs and case studies</strong>, plus the exam simulator's non-reversible drill.</li>
+          <li><strong>One timed mock per exam</strong>, free, so you can see the verdict before you buy anything.</li>
+        </ul>
+        <div class="band-proof">
+          <div><span class="band-num">${vendors.length}</span><span class="muted small">vendors</span></div>
+          <div><span class="band-num">${exams.length}</span><span class="muted small">exams mapped</span></div>
+          <div><span class="band-num">0</span><span class="muted small">card details needed</span></div>
+          <p class="muted small">No trial clock. No locked lesson. No "free" that expires on Friday.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel landing-offer" id="exam-soon">
       <div class="landing-offer-grid">
         <div>
           <p class="eyebrow">If the exam is in the next few weeks</p>
           <h2>Sit the exam's shape before you sit the exam.</h2>
           <p class="muted">The mock is not a random set of questions. It is drawn from the exam's own published
             domains in the exam's own published weights, it runs on the exam's own time limit where the vendor
-            publishes one, and it is scored against the vendor's own pass mark. So the number you get is a number
-            you can read: ready, close, or not yet - with the one domain that is costing you the most named.
-            One mock a month is free for every account; that is not a trial, that is how the site works.</p>
+            publishes one, and it is scored against the vendor's own pass mark. The number you get is a number
+            you can read: ready, close, or not yet — with the one domain that is costing you the most named.</p>
           <ul class="price-includes">
             <li>The domain weights come from the vendor's page, not from us</li>
             <li>Your score measured against the vendor's pass mark</li>
@@ -269,86 +354,135 @@ function renderLanding(req, res) {
             <li>A printable readiness certificate when you reach it</li>
           </ul>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/pricing">See the plans</a>
+            <a class="btn btn-primary" href="/pricing">See the verdict plans</a>
+            <a class="btn btn-ghost" href="/register">Take the free mock first</a>
           </div>
-          <p class="muted small">Where a vendor does not publish an item count or a time limit, we use our own
-            default and the page says so. Where the vendor's mark is a scaled score rather than a percentage -
-            CompTIA's 750 out of 900 - the verdict is measured against a 70% reference mark and says so on the page.</p>
         </div>
+        <div>
+          <h3 class="mini-head">What the verdict looks like</h3>
+          <p class="muted small">An example from ${escapeHtml(exampleExam?.short_code || exampleExam?.id || 'SC-300')}, using the exam's real domains. Your page shows your own numbers.</p>
+          ${exampleDomains ? `<table class="verdict-table">
+            <thead><tr><th>Domain</th><th>Score</th><th>Gap</th></tr></thead>
+            <tbody>${exampleDomains}</tbody>
+          </table>
+          <p class="muted small">A negative gap is a domain below the mark: the one to fix first.</p>` : ''}
+          <p class="muted small">Where a vendor publishes a scaled score rather than a percentage — CompTIA's
+            750 out of 900 — the verdict is measured against a 70% reference mark and says so on the page.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel landing-offer" id="interview">
+      <div class="landing-offer-grid">
         <div>
           <p class="eyebrow">If the interview is before the exam</p>
           <h2>A certification question is an interview question with the answers taken away.</h2>
-          <p class="muted">Every question here is a scenario, and every wrong option is explained - not just the
+          <p class="muted">Every question here is a scenario, and every wrong option is explained — not just the
             right one. That is what an interviewer asks you to defend: why not the other three? Every lesson ends
             with the questions an interviewer actually asks about that topic, and the Recall deck brings back the
-            ones you get wrong until they stick. All ${totalLessons.toLocaleString('en-US')} lessons, all
-            ${totalQuestions.toLocaleString('en-US')} questions and all ${flashcardCount.toLocaleString('en-US')}
-            flashcards are free, and stay free.</p>
+            ones you get wrong until they stick.</p>
           <p class="muted small">What we do not do: score your interview, or promise you a job. What we do: give
             you the material to answer the questions you will be asked, in the shape they will be asked.</p>
           <div class="hero-actions">
             <a class="btn btn-ghost" href="/catalog">Find your exam</a>
           </div>
         </div>
+        <div class="interview-card">
+          <p class="eyebrow">Inside every lesson</p>
+          <ul class="check-list">
+            <li><strong>The scenario</strong> — the question as the exam asks it.</li>
+            <li><strong>The trap</strong> — why each wrong option is wrong.</li>
+            <li><strong>The follow-up</strong> — the interview question behind the topic.</li>
+            <li><strong>The recall</strong> — the term comes back until it is automatic.</li>
+          </ul>
+        </div>
       </div>
     </section>
 
-    ${exampleDomains ? `<section class="panel landing-verdict">
-      <h2>What the verdict looks like</h2>
-      <p class="muted small">An example, from ${escapeHtml(exampleExam.short_code || exampleExam.id)}: the score against the pass mark, and where it came from. The page shows this for your own mock, with your own numbers.</p>
-      <table class="verdict-table">
-        <thead><tr><th>${escapeHtml(exampleExam.short_code || exampleExam.id)} domain</th><th>Your score</th><th>Gap to the mark</th></tr></thead>
-        <tbody>${exampleDomains}</tbody>
-      </table>
-      <p class="muted small">A negative gap is a domain below the mark: the one to fix first.</p>
-    </section>` : ''}
+    <section class="panel referral-strip" id="refer">
+      <div>
+        <p class="eyebrow">Share with a friend</p>
+        <h2>Give 20% off. Earn credit on yours.</h2>
+        <p class="muted">They get <strong>20% off their first Sprint Pack</strong> (15% off anything else) and an
+          extra timed mock. When they pay, you earn credit towards your next order. At ten paid referrals a Sprint
+          Pack is free; at twenty-five, a year of everything is free. The study material stays free whoever they are.</p>
+      </div>
+      <div class="strip-actions">
+        <a class="btn btn-primary" href="/referral">Get your code</a>
+        <span class="muted small">Free accounts can refer too.</span>
+      </div>
+    </section>
 
-    <section class="panel landing-offer">
+    <section class="panel landing-offer" id="book">
       <div class="landing-offer-grid">
         <div>
-          <p class="eyebrow">If you know somebody about to sit one</p>
-          <h2>Give them 15% off. Get 15% off when they buy.</h2>
-          <p class="muted">You get a code. They get 15% off their first order and an extra timed mock. When they
-            pay, you get 15% off your next order. At ten paid referrals we give you a Sprint Pack for nothing; at
-            twenty-five, a year of everything for nothing. The study material stays free whoever they are.</p>
+          <p class="eyebrow">When you are ready to book</p>
+          <h2>The booking desk, with the facts in front of you.</h2>
+          <p class="muted">Every exam page carries the exam code, format, time limit, pass mark and fee, and a
+            button straight to where the registration actually happens — Pearson VUE, a testing centre, or the
+            vendor's own scheduler. You can buy a voucher where the vendor sells one, and take one more timed mock
+            before you commit.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/referral">Get your code</a>
+            <a class="btn btn-primary" href="/book">Open the booking desk</a>
+            <a class="btn btn-ghost" href="/catalog">Browse exams</a>
           </div>
         </div>
         <div>
-          <p class="eyebrow">When you are ready to book</p>
-          <h2>One click to the vendor's own booking page, with the facts next to it.</h2>
-          <p class="muted">Every exam page carries the exam code, the format, the time limit, the pass mark and the
-            fee, and a button that takes you straight to where the registration actually happens - Pearson VUE, a
-            testing centre, or the vendor's own scheduler. We do not set the price of an exam, so we will never
-            promise you a discount on one that we cannot control.</p>
-          <p class="muted small">Today, no exam link carries a commission arrangement, so every booking link goes to
-            the vendor directly. When one is added, this paragraph changes and the page changes with it.</p>
-          <div class="hero-actions">
-            <a class="btn btn-ghost" href="/catalog">Book an exam</a>
-          </div>
+          <p class="eyebrow">The honest part</p>
+          <p class="muted">Exam prices are set by the exam provider, not by us. We will never promise a discount on
+            a fee we do not control. Where a partner rate or voucher route exists, it is labelled in plain words
+            next to the link. Today, every booking link goes to the provider directly.</p>
+          <p class="muted small">Our own discounts are on our own courses: the referral scheme above, and the
+            readiness plans when you want unlimited mocks.</p>
         </div>
       </div>
     </section>
 
-    <section class="panel lead-magnet">
-      <div>
-        <h2>Try the readiness check, free</h2>
-        <p class="muted">A timed mock in the shape of the real ${escapeHtml(exampleExam?.short_code || 'exam')}, scored against the vendor's own pass mark, with your weakest domains named. One mock per exam, free, no card. It is the thing the whole site is for, so try it before you decide anything.</p>
+    <section class="landing-courses">
+      <div class="landing-band-head">
+        <div>
+          <p class="eyebrow">Start somewhere</p>
+          <h2>Six tracks people start with</h2>
+          <p class="muted">Each is a full study path, not a sample. The rest of the library is one click away.</p>
+        </div>
+        <a class="btn btn-ghost" href="/catalog">All ${totalCourses} courses →</a>
       </div>
-      <div class="lead-magnet-action">
-        <a class="btn btn-primary" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take the free readiness check</a>
-        <span class="muted small">${exampleExam?.item_count || 40} questions, about ${exampleExam?.duration_minutes || 15} minutes</span>
+      <div class="grid-cards">${cards}</div>
+      <div class="vendor-pills" aria-label="Browse by vendor">${vendorRows}
+        <a class="vendor-pill vendor-pill-all" href="/vendors">
+          <span class="vendor-pill-name">All ${vendors.length} vendors</span>
+          <span class="vendor-pill-count">Every track, grouped by issuer</span>
+        </a>
       </div>
     </section>
 
-    <div class="grid-cards">${cards}</div>`;
+    <section class="landing-final">
+      <p class="eyebrow">The exam is expensive</p>
+      <h2>Being ready should not be.</h2>
+      <p class="lead">Learn for free, for as long as you like. When you want the verdict, the Sprint Pack is
+        ${escapeHtml(sprintPrice)} for one exam — or ${escapeHtml(allPrice)} for every exam for a year.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/register">Start free — no card</a>
+        <a class="btn btn-ghost" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take the free readiness check</a>
+      </div>
+      <p class="muted small">Free to learn. Free to practise. Free to find out where you stand.</p>
+    </section>`;
   sendHtml(res, layout({
     title: 'Home', user: null, active: 'today', content,
     meta: pageMeta(req, {
       path: '/',
-      description: 'Free certification preparation that tracks real readiness — structured lessons, hands-on labs, exam-style questions with explanations, spaced-repetition recall and domain-level progress for Microsoft, AWS, Cisco and Google exams.',
-      jsonLd: siteJsonLd(req),
+      description: 'Free certification preparation for life: every lesson, every practice question and every flashcard at no cost. Take a timed mock scored against the vendor\'s own pass mark, find your weakest domains, prepare for the interview, and book the exam with the facts in front of you.',
+      jsonLd: [
+        ...siteJsonLd(req),
+        {
+          '@type': 'FAQPage',
+          mainEntity: LANDING_FAQ.map((f) => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a },
+          })),
+        },
+      ],
     }),
   }));
 }
@@ -356,7 +490,7 @@ function renderLanding(req, res) {
 function renderToday(req, res, user) {
   const url = new URL(req.url, 'http://localhost');
   const course = primaryCourse(user);
-  const s = lessonStats(user.id);
+  const s = lessonStats(user.id, course?.id);
   const today = todayMinutes(user.id);
   const due = flashcardDueCount(user.id);
   const streakDays = streak(user.id);
@@ -458,10 +592,13 @@ function renderToday(req, res, user) {
       ${activityHeatmap(heatmapData)}
     </section>`;
   const badgesHtml = `
-    <section class="panel span-6" id="widget-badges"${hiddenClass(widgetPrefs.badges !== false)}>
-      <h2>Achievements</h2>
-      ${badgeGrid(badges)}
-    </section>`;
+    <details class="panel span-6" id="widget-badges"${hiddenClass(widgetPrefs.badges !== false)}>
+      <summary class="panel-summary">
+        <span class="panel-summary-title">Achievements</span>
+        <span class="muted small">${badges.size} earned · open to see them all</span>
+      </summary>
+      <div class="disclosure-body">${badgeGrid(badges)}</div>
+    </details>`;
   const resultsHtml = `
     <section class="panel span-6" id="widget-results"${hiddenClass(widgetPrefs.results !== false)}>
       <h2>Recent practice results</h2>
@@ -570,7 +707,10 @@ function courseModuleTable(userId, courseId) {
 
 function renderInsights(req, res, user) {
   const enrolled = enrollmentsFor(user.id);
-  const s = lessonStats(user.id);
+  // The primary course first: the lesson counts below are that course's
+  // lessons, not every lesson in the database.
+  const primary = primaryCourse(user);
+  const s = lessonStats(user.id, primary?.id);
   const today = todayMinutes(user.id);
   const prefs = getPrefs(user.id);
 
@@ -578,7 +718,6 @@ function renderInsights(req, res, user) {
   // each of them. With fifty-odd courses that was 4,400 DOM nodes and 228KB
   // of HTML on the page - on a phone. The tables are now fetched when the
   // learner opens a course, so the page ships a summary line per course.
-  const primary = primaryCourse(user);
   const courseRows = enrolled.map((c) => {
     const p = courseProgress(user.id, c.id);
     const isOpen = primary && c.id === primary.id;
@@ -635,7 +774,7 @@ function renderInsights(req, res, user) {
   const content = `
     ${pageHeader('Insights', 'Everything you have worked through, and how ready you are.')}
     <div class="stat-row">
-      ${statCard(`${s.done}/${s.total}`, 'Lessons complete')}
+      ${statCard(`${s.done}/${s.total}`, 'Lessons in this course')}
       ${statCard(String(streak(user.id)), 'Day streak')}
       ${statCard(`${today}m`, 'Logged today')}
       ${statCard(String(enrolled.length), 'Courses enrolled')}

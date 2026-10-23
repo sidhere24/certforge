@@ -35,7 +35,15 @@ const requireVerification = ['1', 'true', 'yes']
 // decided by firstUserMayBeAdmin() in ../auth.js, so the password route and
 // the Google sign-in route cannot disagree about it.
 
-function authForm({ mode, next, ok, err, notice }) {
+// The referral code that arrived with the visitor, from the cookie the server
+// sets when a ?ref= link is opened. It is only a hint on this page; the pricing
+// page applies it.
+function referralFromCookie(req) {
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)lms_ref=([A-Za-z0-9]{4,16})/);
+  return m ? m[1].toUpperCase() : '';
+}
+
+function authForm({ mode, next, ok, err, notice, ref = '' }) {
   const isRegister = mode === 'register';
   const firstRun = countUsers() === 0;
   const registrationMode = getRegistrationMode();
@@ -48,6 +56,12 @@ function authForm({ mode, next, ok, err, notice }) {
        <div class="divider"><span>or</span></div>`
     : '';
 
+  // The proof on the sign-up page is the same proof as the landing page:
+  // real counts from the database, not adjectives.
+  const courses = queries.listCourses();
+  const totalQuestions = courses.reduce((a, c) => a + (c.question_count || 0), 0);
+  const totalLessons = courses.reduce((a, c) => a + (c.lesson_count || 0), 0);
+
   const firstRunNotice = firstRun && isRegister
     ? (firstUserMayBeAdmin()
       ? `<div class="notice">You are creating the first account — it will be an <strong>administrator</strong>.</div>`
@@ -58,30 +72,62 @@ function authForm({ mode, next, ok, err, notice }) {
   const approvalNotice = !firstRun && isRegister && registrationMode === 'approval'
     ? `<div class="notice">New accounts are reviewed before they can sign in.</div>`
     : '';
+  const refNotice = isRegister && ref
+    ? `<div class="auth-ref">Your friend's code <strong class="mono">${escapeHtml(ref)}</strong> is saved.
+         It comes off your first order — not your learning, which is free.</div>`
+    : '';
 
   const form = registrationBlocked
     ? `<div class="notice">Registration is closed. Ask an administrator to create your account.</div>`
-    : `<form method="post" action="${isRegister ? '/register' : '/login'}" class="stack">
+    : `<form method="post" action="${isRegister ? '/register' : '/login'}" class="stack auth-form">
         <input type="hidden" name="next" value="${escapeHtml(next)}">
         ${isRegister ? `
-          <label>Display name
-            <input name="name" type="text" autocomplete="name" placeholder="Alex Rivera" maxlength="${MAX_NAME}" required>
+          <label for="auth-name">Display name
+            <input id="auth-name" name="name" type="text" autocomplete="name" placeholder="Alex Rivera" maxlength="${MAX_NAME}" required>
           </label>` : ''}
-        <label>Email
-          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        <label for="auth-email">Email
+          <input id="auth-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" maxlength="254" required>
         </label>
-        <label>Password
-          <input name="password" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" minlength="8" maxlength="200" placeholder="${isRegister ? 'At least 8 characters' : ''}" required>
+        <label for="auth-password">Password
+          <span class="password-field">
+            <input id="auth-password" name="password" type="password" autocomplete="${isRegister ? 'new-password' : 'current-password'}" minlength="8" maxlength="200" placeholder="${isRegister ? 'At least 8 characters' : ''}" required>
+            <button class="password-toggle" type="button" aria-label="Show password" aria-controls="auth-password" data-password-toggle>Show</button>
+          </span>
         </label>
-        <button class="btn btn-primary" type="submit">${isRegister ? 'Create account' : 'Sign in'}</button>
+        ${isRegister ? '<p class="muted small auth-hint">At least 8 characters. No card, no trial clock.</p>' : ''}
+        <button class="btn btn-primary btn-block" type="submit">${isRegister ? 'Create my free account' : 'Sign in'}</button>
       </form>`;
 
+  const valuePanel = `
+    <aside class="auth-value">
+      <a class="auth-brand" href="/">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg></span>
+        <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
+      </a>
+      <p class="eyebrow">Free for life</p>
+      <h2>Learn the exam.<br>Prove you are ready.</h2>
+      <p class="muted">The lessons and the question bank are free, and they stay free. The paid part is the
+        verdict — a timed mock scored against the vendor's own pass mark — and only when you want it.</p>
+      <ul class="auth-proof">
+        <li><strong>${totalLessons.toLocaleString('en-US')}</strong> lessons across ${courses.length} tracks</li>
+        <li><strong>${totalQuestions.toLocaleString('en-US')}</strong> questions, every option explained</li>
+        <li><strong>One free timed mock</strong> per exam, no card</li>
+        <li><strong>No trial.</strong> Nothing expires on Friday</li>
+      </ul>
+      <p class="auth-quote">“A certification question is an interview question with the answers taken away.”
+        Every lesson ends with the follow-up an interviewer actually asks.</p>
+    </aside>`;
+
   const content = `
-  <div class="auth-shell">
+  <div class="auth-shell auth-shell-wide">
     <div class="auth-card">
-      <h1>${isRegister ? 'Create your account' : 'Welcome back'}</h1>
+      <h1>${isRegister ? 'Create your free account' : 'Welcome back'}</h1>
+      <p class="muted auth-sub">${isRegister
+        ? 'Start with any exam. The whole library is open, and nothing asks for a card.'
+        : 'Pick up where you stopped. Your progress and streak are waiting.'}</p>
       ${firstRunNotice}
       ${approvalNotice}
+      ${refNotice}
       ${notice ? `<div class="notice">${escapeHtml(notice)}</div>` : ''}
       ${flashBlock(ok, err)}
       ${google}
@@ -89,11 +135,27 @@ function authForm({ mode, next, ok, err, notice }) {
       <p class="muted center">
         ${isRegister
           ? 'Already registered? <a href="/login">Sign in</a>'
-          : 'New here? <a href="/register">Create an account</a>'}
+          : 'New here? <a href="/register">Create a free account</a>'}
       </p>
       ${isRegister ? '' : '<p class="muted center small"><a href="/forgot-password">Forgot your password?</a></p>'}
+      ${isRegister ? `<p class="muted center small auth-terms">By creating an account you agree to keep the material
+        for your own study — no dumps, no resale. We store your email, your progress and nothing you did not give us.</p>` : ''}
     </div>
+    ${isRegister ? valuePanel : ''}
   </div>
+  <script nonce="{{nonce}}">
+    document.addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-password-toggle]');
+      if (!btn) return;
+      const input = document.getElementById(btn.getAttribute('aria-controls'));
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      btn.setAttribute('aria-pressed', String(show));
+    });
+  </script>
   ${googleEnabled && !registrationBlocked ? `<script src="https://accounts.google.com/gsi/client" async defer></script>
   <script nonce="{{nonce}}">
     window.onGoogleCredential = async function (response) {
@@ -209,7 +271,7 @@ function expiredResetPage(message = 'Reset links work once and expire after an h
 export function registerAuthRoutes(router) {
   router.get('/login', (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    sendHtml(res, authForm({ mode: 'login', next: safeNext(url.searchParams.get('next')), ok: url.searchParams.get('ok'), err: url.searchParams.get('err') }));
+    sendHtml(res, authForm({ mode: 'login', next: safeNext(url.searchParams.get('next')), ok: url.searchParams.get('ok'), err: url.searchParams.get('err'), ref: referralFromCookie(req) }));
   });
 
   router.get('/pending', (req, res) => {
@@ -388,21 +450,21 @@ export function registerAuthRoutes(router) {
 
   router.get('/register', (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    sendHtml(res, authForm({ mode: 'register', next: safeNext(url.searchParams.get('next')), err: url.searchParams.get('err') }));
+    sendHtml(res, authForm({ mode: 'register', next: safeNext(url.searchParams.get('next')), err: url.searchParams.get('err'), ref: referralFromCookie(req) }));
   });
 
   router.post('/register', (req, res, { body }) => {
     const ip = clientIp(req);
     const limit = rateLimit(`register:${ip}`, { limit: LIMITS.register, windowMs: LIMITS.registerWindowMs });
     if (!limit.allowed) {
-      return sendHtml(res, authForm({ mode: 'register', next: '/', err: 'Too many sign-up attempts. Please try again later.' }), 429);
+      return sendHtml(res, authForm({ mode: 'register', next: '/', err: 'Too many sign-up attempts. Please try again later.', ref: referralFromCookie(req) }), 429);
     }
 
     const email = String(body.email || '').trim();
     const name = String(body.name || '').trim().slice(0, MAX_NAME);
     const password = String(body.password || '');
     const next = safeNext(body.next);
-    const fail = (msg, status = 400) => sendHtml(res, authForm({ mode: 'register', next, err: msg }), status);
+    const fail = (msg, status = 400) => sendHtml(res, authForm({ mode: 'register', next, err: msg, ref: referralFromCookie(req) }), status);
 
     const empty = countUsers() === 0;
     // The first account on an empty database is NOT an administrator unless
