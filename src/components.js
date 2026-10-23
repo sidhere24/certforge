@@ -98,14 +98,14 @@ function weekdayNarrow(day) {
 export function habitMatrixHtml(matrix, { interactive = true } = {}) {
   if (!matrix.rows.length) return '<p class="muted">No habits configured.</p>';
   const today = new Date().toISOString().slice(0, 10);
-  const head = `<div class="habit-head">${matrix.days.map((d) => `<span>${escapeHtml(weekdayNarrow(d))}</span>`).join('')}</div>`;
+  const head = `<div class="habit-head" aria-hidden="true">${matrix.days.map((d) => `<span>${escapeHtml(weekdayNarrow(d))}</span>`).join('')}</div>`;
   const rows = matrix.rows.map((r) => {
     const cells = r.cells.map((c) => {
       const cls = `habit-cell${c.done ? ' is-done' : ''}${c.day === today ? ' is-today' : ''}`;
       const attrs = interactive
         ? `data-habit="${escapeHtml(r.id)}" data-day="${escapeHtml(c.day)}" data-done="${c.done ? '1' : '0'}"`
         : `data-habit="${escapeHtml(r.id)}" data-day="${escapeHtml(c.day)}" data-done="${c.done ? '1' : '0'}" disabled`;
-      return `<button type="button" class="${cls}" ${attrs} title="${escapeHtml(r.name)} · ${escapeHtml(c.day)}"></button>`;
+      return `<button type="button" class="${cls}" ${attrs} aria-label="${escapeHtml(r.name)}, ${escapeHtml(c.day)}: ${c.done ? 'done' : 'not done'}" aria-pressed="${c.done ? 'true' : 'false'}" title="${escapeHtml(r.name)} · ${escapeHtml(c.day)}"></button>`;
     }).join('');
     return `<div class="habit-row">
       <span class="habit-name" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}${r.streak ? ` · ${r.streak}d` : ''}</span>
@@ -116,7 +116,7 @@ export function habitMatrixHtml(matrix, { interactive = true } = {}) {
 }
 
 export function streakChart(series) {
-  if (!series.length) return '<p class="muted">No activity logged yet.</p>';
+  if (!series.length || !series.some((s) => s.minutes > 0)) return '<p class="muted">No activity logged yet. Start a lesson or a focus block and the chart fills in.</p>';
   const max = Math.max(60, ...series.map((s) => s.minutes));
   const cols = series.map((s) => {
     const h = Math.round((s.minutes / max) * 100);
@@ -220,6 +220,9 @@ export function flagButton(questionId, flagged = false) {
 export function activityHeatmap(activityData) {
   // activityData: [{ day, minutes }] for last 365 days
   if (!activityData || !activityData.length) return '<p class="muted">No activity yet.</p>';
+  if (!activityData.some((d) => d.minutes > 0)) {
+    return '<p class="muted small">No study minutes logged yet. Start a lesson or a 50-minute focus block and this fills in.</p>';
+  }
   const max = Math.max(1, ...activityData.map((d) => d.minutes));
   const cells = activityData.map((d) => {
     const level = d.minutes === 0 ? 0 : d.minutes <= max * 0.25 ? 1 : d.minutes <= max * 0.5 ? 2 : d.minutes <= max * 0.75 ? 3 : 4;

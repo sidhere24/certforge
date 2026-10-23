@@ -143,7 +143,7 @@ export function masteryMatrix(userId, courseId) {
     </div>`).join('\n');
 
   return `
-    <section class="panel">
+    <section class="panel span-6">
       <div class="panel-row">
         <h2>Mastery</h2>
         <span class="mono">${counts.mastered}/${lessons.length} mastered</span>

@@ -4,7 +4,7 @@ import { countUsers, currentUser } from '../auth.js';
 import { all, get } from '../db.js';
 import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
-  enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix, lastPositionedLesson,
+  enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
   lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
   weakestDomains,
 } from '../queries.js';
@@ -13,8 +13,8 @@ import { bandForRequest, formatPrice } from '../pricing.js';
 import { masteryMatrix, nextActionPanel } from '../mastery.js';
 import { streakState, useStreakFreeze } from '../streak.js';
 import {
-  activityHeatmap, badgeGrid, continueCard, domainBars, habitMatrixHtml, jumpRow, passingComparison,
-  readinessRing, scoreSparkline, sessionCountdown, streakChart,
+  activityHeatmap, badgeGrid, domainBars, habitMatrixHtml, jumpRow, passingComparison,
+  readinessRing, scoreSparkline, streakChart,
 } from '../components.js';
 import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion } from '../views.js';
 import { pageMeta, siteJsonLd } from './seo.js';
@@ -493,7 +493,7 @@ function renderToday(req, res, user) {
   const course = primaryCourse(user);
   const s = lessonStats(user.id, course?.id);
   const today = todayMinutes(user.id);
-  const due = flashcardDueCount(user.id);
+  const due = flashcardDueCount(user.id, course?.exam_id);
   const streakDays = streak(user.id);
 
   const domains = course ? domainReadiness(user.id, course.id) : [];
@@ -513,8 +513,7 @@ function renderToday(req, res, user) {
   const scoreTrendData = scoreTrend(user.id, 10);
   const recentResults = recentPracticeResults(user.id, 5);
 
-  // FIX 9: Continue studying, session countdown, widget prefs
-  const continueLesson = lastPositionedLesson(user.id);
+  // FIX 9: widget visibility preferences
   const widgetPrefs = getWidgetPrefs(user.id);
 
   const jump = jumpRow([
@@ -577,12 +576,6 @@ function renderToday(req, res, user) {
     </div>`;
 
   // Every toggle needs a target it can find, or the button does nothing.
-  // "Continue" had no id and "Results" was only rendered when there were
-  // results, so two of the four buttons did nothing at all.
-  const continueHtml = `
-    <div id="widget-continue"${widgetPrefs.continue === false ? ' class="widget-hidden"' : ''}>
-      ${widgetPrefs.continue !== false ? continueCard(continueLesson) : ''}
-    </div>`;
   // Every widget is always rendered, hidden or not. If a turned-off widget
   // were removed from the page, its button would have nothing to bring back
   // - which is how two of the four buttons ended up doing nothing.
@@ -612,7 +605,7 @@ function renderToday(req, res, user) {
             <span class="muted small" style="margin-left:auto">${escapeHtml(relativeTime(r.created_at))}</span>
           </div>`).join('')}
       </div>
-      ${scoreSparkline(scoreTrendData)}` : '<p class="muted small">No practice results yet. Every practice set and quiz you finish shows up here.</p>'}
+      ${scoreTrendData.length > 1 ? `<p class="muted small" style="margin:.7rem 0 .3rem">Score trend, oldest to newest</p>${scoreSparkline(scoreTrendData)}` : ''}` : '<p class="muted small">No practice results yet. Every practice set and quiz you finish shows up here.</p>'}
     </section>`;
 
   const content = `
@@ -622,7 +615,7 @@ function renderToday(req, res, user) {
     ${microbreak}
     ${freezePanel}
     ${widgetToggles}
-    ${continueHtml}
+    <div id="widget-continue"${hiddenClass(widgetPrefs.continue !== false)}>
     ${firstStep ? `
     <div class="start-now is-action">
       <div class="start-now-head">
@@ -639,7 +632,17 @@ function renderToday(req, res, user) {
         ${steps.length > 1 ? `<a class="btn btn-ghost" href="/lessons/${steps[1].lessonId}">Open step 2</a>` : ''}
         <a class="btn btn-ghost" href="/catalog">Browse library</a>
       </div>
-    </div>` : ''}
+    </div>` : `
+    <a class="continue-card" href="/catalog">
+      <span style="font-size:1.4rem" aria-hidden="true">▸</span>
+      <div style="flex:1;min-width:0">
+        <div class="muted small">Start studying</div>
+        <div style="font-weight:600">Pick a course in the library</div>
+        <div class="muted small">Lessons, labs and practice questions are free.</div>
+      </div>
+      <span class="btn btn-primary btn-sm">Browse</span>
+    </a>`}
+    </div>
     ${jump}
     <div class="bento">
       <section class="panel span-3">
@@ -650,7 +653,7 @@ function renderToday(req, res, user) {
           { label: 'Domains on track', value: domains.length ? `${mastered}/${domains.length}` : '—' },
         ])}
         ${avgAccuracy != null ? passingComparison(avgAccuracy, course?.passing_score || 70) : ''}
-        ${weak.filter((d) => d.errorRate != null).length ? `<p class="muted small" style="margin-top:.6rem">Weakest: ${weak.filter((d) => d.errorRate != null).map((d) => `${escapeHtml(d.label)} (${d.errorRate}% wrong)`).join(' · ')}</p>` : ''}
+        ${weak.filter((d) => d.errorRate != null).length ? `<p class="muted small" style="margin-top:.6rem">Most-missed domains in quizzes: ${weak.filter((d) => d.errorRate != null).map((d) => `${escapeHtml(d.label)} (${d.errorRate}% wrong)`).join(' · ')}</p>` : ''}
         ${course?.exam_id ? `<div class="quiz-actions" style="margin-top:.8rem">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(course.exam_id)}">Take a timed mock</a>
           <a class="btn btn-ghost btn-sm" href="/readiness">All exams</a>
@@ -677,7 +680,6 @@ function renderToday(req, res, user) {
       ${resultsHtml}
       ${verdictPanel(user.id)}
     </div>
-    ${sessionCountdown(continueLesson)}
     <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
   sendHtml(res, layout({

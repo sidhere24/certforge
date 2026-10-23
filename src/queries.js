@@ -644,9 +644,20 @@ export function reviewFlashcard(userId, flashcardId, grade) {
   return { level, reps, dueAt, known: level >= 2 };
 }
 
-export function flashcardDueCount(userId) {
+// How many cards are due in the learner's deck. Scoped to the exam they are
+// actually studying: an unscoped count printed the entire 13,000-card bank as
+// "cards due", which is a number nobody can act on.
+export function flashcardDueCount(userId, examId = null) {
   if (!userId) return 0;
   const now = new Date().toISOString();
+  if (examId) {
+    return get(
+      `SELECT COUNT(*) AS n FROM flashcards f
+        WHERE f.exam_id = ? AND NOT EXISTS (
+          SELECT 1 FROM flashcard_reviews r WHERE r.user_id = ? AND r.flashcard_id = f.id AND r.due_at > ?)`,
+      examId, userId, now,
+    )?.n || 0;
+  }
   return get(
     `SELECT COUNT(*) AS n FROM flashcards f
       WHERE NOT EXISTS (

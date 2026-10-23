@@ -210,10 +210,13 @@ export function registerBookRoutes(router) {
       </a>`),
     ].join('\n');
 
-    const groupHtml = orderedVendors.map((vendor, index) => {
+    const groupHtml = orderedVendors.map((vendor) => {
       const exams = groups.get(vendor);
       const id = vendorSlug(vendor);
-      const open = Boolean(q || askedVendor) || index === 0;
+      // Every group is collapsed until the learner searches or picks a vendor.
+      // Opening the first group by default put 20 Microsoft exams on screen and
+      // made the page 15,000 pixels tall on a phone.
+      const open = Boolean(q || askedVendor);
       return `<details class="panel book-group" id="${id}"${open ? ' open' : ''} data-vendor="${escapeHtml(id)}">
         <summary>
           <span class="book-group-title">${escapeHtml(vendor)}</span>
@@ -266,7 +269,7 @@ export function registerBookRoutes(router) {
         </form>
         <div class="chip-row book-vendors" aria-label="Filter by vendor">${vendorLinks}</div>
         <p class="muted small book-result-count" id="bookResultCount" data-total="${totalBookable}" aria-live="polite">
-          ${filtered.length} of ${totalBookable} bookable exams${query ? ` for “${escapeHtml(query)}”` : ''}${askedVendor ? ` at ${escapeHtml(askedVendor)}` : ''}.
+          ${filtered.length} of ${totalBookable} bookable exams${query ? ` for “${escapeHtml(query)}”` : ''}${askedVendor ? ` at ${escapeHtml(askedVendor)}` : ''}.${!query && !askedVendor ? ' Open a provider below.' : ''}
         </p>
       </section>
 

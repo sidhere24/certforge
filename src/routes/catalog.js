@@ -274,7 +274,7 @@ export function registerCatalogRoutes(router) {
       ? getCourseByExamId(course.exam_successor)
       : null;
     const content = `
-      ${pageHeader(course.title, course.summary, action)}
+      ${pageHeader(course.title, course.summary)}
       ${courseCta}
       ${examStatusNotice(course, successorCourse)}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}

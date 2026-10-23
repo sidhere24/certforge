@@ -78,7 +78,7 @@ function keyFacts(course, spread, tree) {
     ? '<p class="muted small">Passing scores are published by the exam vendor, and the scale differs between vendors.</p>'
     : '';
 
-  return `<section class="panel" id="key-facts">
+  return `<section class="panel key-facts" id="key-facts">
     <h2>Key facts</h2>
     ${rows.join('\n')}
     ${caveat}
