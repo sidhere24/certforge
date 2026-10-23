@@ -116,7 +116,20 @@ export function habitMatrixHtml(matrix, { interactive = true } = {}) {
 }
 
 export function streakChart(series) {
-  if (!series.length || !series.some((s) => s.minutes > 0)) return '<p class="muted">No activity logged yet. Start a lesson or a focus block and the chart fills in.</p>';
+  if (!series.length) return '<p class="muted">No activity logged yet.</p>';
+  const active = series.filter((s) => s.minutes > 0);
+  const total = series.reduce((n, s) => n + (Number(s.minutes) || 0), 0);
+  if (!active.length) return '<p class="muted">No activity logged yet. Start a lesson or a focus block and the chart fills in.</p>';
+  // A 30-column chart with two bars in it is mostly white space. Below four
+  // active days the honest and more useful view is the days themselves.
+  if (active.length < 4) {
+    return `<div class="activity-summary">
+      <p class="muted small">${total} min over ${active.length} active day${active.length === 1 ? '' : 's'} in the last ${series.length} days.</p>
+      <ul class="activity-days">
+        ${active.map((s) => `<li><span>${escapeHtml(s.day)}</span><strong>${s.minutes} min</strong></li>`).join('')}
+      </ul>
+    </div>`;
+  }
   const max = Math.max(60, ...series.map((s) => s.minutes));
   const cols = series.map((s) => {
     const h = Math.round((s.minutes / max) * 100);
@@ -220,15 +233,18 @@ export function flagButton(questionId, flagged = false) {
 export function activityHeatmap(activityData) {
   // activityData: [{ day, minutes }] for last 365 days
   if (!activityData || !activityData.length) return '<p class="muted">No activity yet.</p>';
-  if (!activityData.some((d) => d.minutes > 0)) {
+  const active = activityData.filter((d) => d.minutes > 0);
+  if (!active.length) {
     return '<p class="muted small">No study minutes logged yet. Start a lesson or a 50-minute focus block and this fills in.</p>';
   }
+  const total = activityData.reduce((n, d) => n + (Number(d.minutes) || 0), 0);
+  const summary = `<p class="muted small">${total} min over ${active.length} active day${active.length === 1 ? '' : 's'} in the last year.</p>`;
   const max = Math.max(1, ...activityData.map((d) => d.minutes));
   const cells = activityData.map((d) => {
     const level = d.minutes === 0 ? 0 : d.minutes <= max * 0.25 ? 1 : d.minutes <= max * 0.5 ? 2 : d.minutes <= max * 0.75 ? 3 : 4;
     return `<div class="heatmap-cell" data-level="${level}" title="${escapeHtml(d.day)} · ${d.minutes} min" role="img" aria-label="${d.minutes} minutes on ${escapeHtml(d.day)}"></div>`;
   }).join('');
-  return `<div class="heatmap" role="img" aria-label="Activity heatmap for the last 365 days">${cells}</div>`;
+  return `${summary}<div class="heatmap" role="img" aria-label="Activity heatmap for the last 365 days">${cells}</div>`;
 }
 
 // ---- FIX 8: Score sparkline (SVG) ----

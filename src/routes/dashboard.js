@@ -705,7 +705,7 @@ function courseModuleTable(userId, courseId) {
       <td style="width:180px">${progressBar(m.pct)}</td>
     </tr>`).join('\n');
   return `${progressBar(p.pct)}
-    <table class="table compact"><thead><tr><th>Module</th><th>Done</th><th>Progress</th></tr></thead><tbody>${modules}</tbody></table>`;
+    <table class="table compact module-table"><thead><tr><th>Module</th><th>Done</th><th>Progress</th></tr></thead><tbody>${modules}</tbody></table>`;
 }
 
 function renderInsights(req, res, user) {
@@ -799,7 +799,7 @@ function renderInsights(req, res, user) {
     ${courseRows || emptyState('No enrollments yet', 'Enroll in a course to start tracking progress.', '<a class="btn btn-primary" href="/catalog">Browse library</a>')}
     <section class="panel">
       <h2>Recent quiz attempts</h2>
-      ${attempts ? `<table class="table compact"><thead><tr><th>Lesson</th><th>Score</th><th>Result</th><th>When</th></tr></thead><tbody>${attempts}</tbody></table>` : '<p class="muted">No attempts yet.</p>'}
+      ${attempts ? `<table class="table compact attempts-table"><thead><tr><th>Lesson</th><th>Score</th><th>Result</th><th>When</th></tr></thead><tbody>${attempts}</tbody></table>` : '<p class="muted">No attempts yet.</p>'}
     </section>
     <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
