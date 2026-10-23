@@ -138,6 +138,27 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // The service worker must live at the origin root to control the whole
+    // app. It is served no-cache, because a worker that is cached for a year
+    // can pin an old shell long after the code has moved on.
+    if (url.pathname === '/sw.js') {
+      const file = serveStatic(PUBLIC_DIR, '/sw.js');
+      if (!file) return notFound(req, res);
+      if (req.headers['if-none-match'] === file.etag) {
+        res.writeHead(304, { etag: file.etag, 'cache-control': 'no-cache' });
+        return res.end();
+      }
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'content-length': file.body.length,
+        'cache-control': 'no-cache',
+        'service-worker-allowed': '/',
+        'x-content-type-options': 'nosniff',
+        etag: file.etag,
+      });
+      return res.end(file.body);
+    }
+
     if (url.pathname === '/healthz') {
       // `started` and `pid` are additive: the watchdog and the Docker HEALTHCHECK
       // only look at the status code, and restart-lms.ps1 compares `started` to

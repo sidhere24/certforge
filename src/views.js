@@ -231,7 +231,7 @@ ${designSheet(design)}
   ${sidebar}
   <div class="app-main">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="CertForge LMS home">
+      <a class="brand" href="/" aria-label="CertForge exam prep home">
         <span class="brand-mark">${icon('cap', 17)}</span>
         <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
       </a>

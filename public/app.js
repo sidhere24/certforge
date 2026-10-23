@@ -71,6 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupQuizTimer();
   setupOnboarding();
   setupCatalog();
+  setupBookingDesk();
   setupPracticeSearch();
   setupLessonNotes();
   setupWidgetToggles();
@@ -975,6 +976,58 @@ function setupPracticeSearch() {
       if (count) count.textContent = `${shown} shown`;
     }
   });
+}
+
+// ---- the booking desk's filter ---------------------------------------------
+// The server renders every bookable exam inside a vendor accordion. The input
+// filters that already-rendered list without a round trip: a learner who types
+// "sc-300" should see the row before they finish typing. The form still
+// submits without JavaScript, so the page works either way.
+function setupBookingDesk() {
+  const search = document.getElementById('book-q');
+  if (!search) return;
+  const rows = Array.from(document.querySelectorAll('.book-row[data-search]'));
+  const groups = Array.from(document.querySelectorAll('.book-group'));
+  const counter = document.getElementById('bookResultCount');
+  if (!rows.length || !groups.length) return;
+
+  const normalise = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const apply = () => {
+    const q = normalise(search.value);
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = Boolean(q) && !row.dataset.search.includes(q);
+      if (!row.hidden) shown += 1;
+    }
+    for (const group of groups) {
+      const visible = Array.from(group.querySelectorAll('.book-row[data-search]')).some((row) => !row.hidden);
+      group.hidden = !visible;
+      if (q && visible) group.open = true;
+    }
+    if (counter) {
+      const total = counter.dataset.total || rows.length;
+      counter.textContent = q
+        ? `${shown} of ${total} bookable exams for “${search.value.trim()}”.`
+        : `${total} bookable exams. Search by code, name or vendor.`;
+    }
+  };
+
+  counter?.setAttribute('data-total', String(rows.length));
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(apply, 120);
+  });
+  search.addEventListener('keydown', (event) => {
+    // The live filter is useful, but Enter should still submit the form so a
+    // shared URL carries the search. Let the browser do it.
+    if (event.key === 'Escape') {
+      search.value = '';
+      apply();
+    }
+  });
+  // An initial query was filtered on the server; keep the counter honest.
+  if (search.value.trim()) apply();
 }
 
 // ---- FIX 6: Catalog search, vendor filter and layout toggle ----

@@ -234,6 +234,10 @@ export function registerBookRoutes(router) {
       ? `${affiliateCount} exam${affiliateCount === 1 ? ' has' : 's have'} a live partner route. They are labelled <strong>Partner rate</strong> and carry the disclosure below. Every other link goes to the exam provider directly.`
       : 'No partner booking route is live today, so every link below goes to the exam provider directly. We earn nothing on a booking, and the price is the provider\'s price.';
 
+    const disclosure = affiliateCount
+      ? DISCLOSURE
+      : 'We do not earn a commission on these booking links today. If a partner route is added, the link and this notice change together, before it goes live.';
+
     const content = `
       ${pageHeader('Book the real exam', 'The preparation is done here. This is the part the exam provider handles: the registration, the identity check and the certificate.')}
 
@@ -261,7 +265,7 @@ export function registerBookRoutes(router) {
           <button class="btn btn-primary" type="submit">Find exam</button>
         </form>
         <div class="chip-row book-vendors" aria-label="Filter by vendor">${vendorLinks}</div>
-        <p class="muted small book-result-count" id="bookResultCount" aria-live="polite">
+        <p class="muted small book-result-count" id="bookResultCount" data-total="${totalBookable}" aria-live="polite">
           ${filtered.length} of ${totalBookable} bookable exams${query ? ` for “${escapeHtml(query)}”` : ''}${askedVendor ? ` at ${escapeHtml(askedVendor)}` : ''}.
         </p>
       </section>
@@ -276,7 +280,7 @@ export function registerBookRoutes(router) {
           <li><strong>Your name must match your ID.</strong> The provider checks it on the day; a typo at booking is expensive to fix.</li>
           <li><strong>Retired exams cannot be booked.</strong> If the exam you studied has retired, the course page names its replacement.</li>
         </ul>
-        <p class="book-disclosure">${escapeHtml(DISCLOSURE)}</p>
+        <p class="book-disclosure">${escapeHtml(disclosure)}</p>
       </section>
 
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;

@@ -248,6 +248,8 @@ function contentSecurityPolicy(nonce) {
     `script-src 'self' 'nonce-${nonce}' https://accounts.google.com`,
     'frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com',
     "connect-src 'self' https://accounts.google.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
   ].join('; ');
 }
 
@@ -280,6 +282,7 @@ export function sendHtml(res, html, status = 200) {
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',
     'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()',
     'cross-origin-opener-policy': 'same-origin',
     'content-security-policy': contentSecurityPolicy(nonce),
   });

@@ -37,7 +37,14 @@ export function registerBookingRoutes(router) {
   const hop = (req, res, { params }, kind) => {
     const exam = examFor(params.examId);
     const links = exam ? bookingLinks(exam) : null;
-    const target = safeTarget(kind === 'voucher' ? links?.voucherUrl : links?.bookUrl);
+    // The affiliate URL is the booking destination when one exists. `book_url`
+    // is the provider's own page and is always there; the affiliate link only
+    // replaces it when a real partner relationship has been configured. A
+    // voucher click is separate: it goes to the voucher route, not the
+    // registration route. A malformed affiliate URL falls back to the official
+    // page rather than to a dead end.
+    const wanted = kind === 'voucher' ? links?.voucherUrl : (links?.affiliateUrl || links?.bookUrl);
+    const target = safeTarget(wanted) || (kind === 'voucher' ? null : safeTarget(links?.bookUrl));
     if (!target) {
       // Nothing to send them to. The vendor's own certification index is a
       // better answer than a dead end.

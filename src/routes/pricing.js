@@ -227,7 +227,7 @@ export function registerPricingRoutes(router) {
       </div>`;
 
     const content = `
-      ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\\'s own pass mark, with every domain broken down.')}
+      ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with every domain broken down.')}
       ${examNote}
 
       <section class="panel free-first">

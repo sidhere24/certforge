@@ -466,7 +466,8 @@ function renderLanding(req, res) {
         <a class="btn btn-ghost" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take the free readiness check</a>
       </div>
       <p class="muted small">Free to learn. Free to practise. Free to find out where you stand.</p>
-    </section>`;
+    </section>
+    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
   sendHtml(res, layout({
     title: 'Home', user: null, active: 'today', content,
     meta: pageMeta(req, {

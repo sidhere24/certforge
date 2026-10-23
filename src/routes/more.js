@@ -49,7 +49,7 @@ export function registerMoreRoutes(router) {
           <span class="more-icon" aria-hidden="true">${icon('download', 20)}</span>
           <span class="more-text">
             <span class="more-label">Install the app</span>
-            <span class="muted small">Add CertForge to your home screen — it works offline</span>
+            <span class="muted small">Add CertForge to your home screen</span>
           </span>
           <span class="more-arrow" aria-hidden="true">+</span>
         </button>
