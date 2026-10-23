@@ -239,6 +239,13 @@ export function activityHeatmap(activityData) {
   }
   const total = activityData.reduce((n, d) => n + (Number(d.minutes) || 0), 0);
   const summary = `<p class="muted small">${total} min over ${active.length} active day${active.length === 1 ? '' : 's'} in the last year.</p>`;
+  // A year heatmap with two lit cells is a blank rectangle. Show the days
+  // themselves until there is enough history for the grid to mean something.
+  if (active.length < 5) {
+    return `${summary}<ul class="activity-days">
+      ${active.slice(-10).reverse().map((d) => `<li><span>${escapeHtml(d.day)}</span><strong>${d.minutes} min</strong></li>`).join('')}
+    </ul>`;
+  }
   const max = Math.max(1, ...activityData.map((d) => d.minutes));
   const cells = activityData.map((d) => {
     const level = d.minutes === 0 ? 0 : d.minutes <= max * 0.25 ? 1 : d.minutes <= max * 0.5 ? 2 : d.minutes <= max * 0.75 ? 3 : 4;
