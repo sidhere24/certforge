@@ -21,6 +21,10 @@ const ICON = {
   console: '<path d="M10 5H3M21 5h-7M10 19H3M21 19h-7"/><circle cx="12" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M14 12H3M21 12h-3"/><circle cx="17" cy="12" r="2"/>',
   security: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+  tag: '<path d="M12.6 2.6a2 2 0 0 0-1.4-.6H5a2 2 0 0 0-2 2v6.2a2 2 0 0 0 .6 1.4l8.5 8.5a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',
 };
 
 
@@ -68,10 +72,10 @@ export function icon(name, size = 18) {
 // The label is a heading for the links under it, not a link itself.
 const NAV_GROUPS = [
   { label: '', items: [['/', 'Today', 'today', 'today']] },
-  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors']] },
+  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors'], ['/book', 'Book the exam', 'book', 'book']] },
   { label: 'Practice', items: [['/readiness', 'Readiness', 'readiness', 'cap'], ['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
   { label: 'Progress', items: [['/progress', 'Insights', 'insights', 'insights']] },
-  { label: 'Account', items: [['/settings', 'Settings', 'settings', 'settings']] },
+  { label: 'Account', items: [['/referral', 'Refer a friend', 'referral', 'gift'], ['/settings', 'Settings', 'settings', 'settings']] },
 ];
 const ADMIN_GROUP = { label: 'Admin', items: [['/admin', 'Console', 'admin', 'console'], ['/admin/security', 'Security log', 'security', 'security']] };
 
@@ -148,7 +152,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
            <span class="nav-user">${escapeHtml(user.name || user.email)}</span>
          </a>
          <span class="role-pill role-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
-         <form method="post" action="/logout" class="inline"><button class="btn btn-ghost btn-sm" type="submit" aria-label="Sign out">Sign out</button></form>
+         <form method="post" action="/logout" class="inline"><button class="btn btn-ghost btn-sm nav-signout" type="submit" aria-label="Sign out">Sign out</button></form>
        </div>`
     // A visitor who is not signed in has no other way to find the price of
     // anything, so the price is one click away from every page.
@@ -184,7 +188,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1h3a1 1 0 001-1V10"/></svg>
       Home
     </a>
-    <a class="bottom-nav-item${active === 'library' ? ' is-active' : ''}" href="/catalog" aria-label="Study">
+    <a class="bottom-nav-item${active === 'library' || active === 'book' ? ' is-active' : ''}" href="/catalog" aria-label="Study">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z"/></svg>
       Study
     </a>
@@ -192,12 +196,13 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5.5A1.5 1.5 0 015.5 4H18a1 1 0 011 1v13a1 1 0 01-1 1H5.5A1.5 1.5 0 014 17.5v-12zM9 9l2 2 4-4"/></svg>
       Recall
     </a>
-    <a class="bottom-nav-item${active === 'examsim' ? ' is-active' : ''}" href="/exam" aria-label="Practice">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-      Practice
+    <a class="bottom-nav-item${active === 'readiness' ? ' is-active' : ''}" href="/readiness" aria-label="Readiness mocks">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/><path d="M10 2h4"/></svg>
+      Mock
     </a>
-    <a class="bottom-nav-item${active === 'more' || active === 'settings' || active === 'insights' ? ' is-active' : ''}" href="/more" aria-label="More pages">      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-      More pages
+    <a class="bottom-nav-item${active === 'more' || active === 'settings' || active === 'insights' || active === 'referral' ? ' is-active' : ''}" href="/more" aria-label="More pages">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      More
     </a>
   </nav>` : '';
 
@@ -205,7 +210,12 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
 <html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}" data-design="${escapeHtml(design)}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CertForge">
+<meta name="format-detection" content="telephone=no">
 <meta name="csrf-token" content="{{csrf}}">
 ${seoHead(title, meta)}
 <link rel="stylesheet" href="/assets/styles.css?v=${assetVersion()}">

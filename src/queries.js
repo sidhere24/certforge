@@ -319,12 +319,33 @@ export function getLessonProgress(userId, lessonId) {
   return get('SELECT * FROM lesson_progress WHERE user_id = ? AND lesson_id = ?', userId, lessonId);
 }
 
-export function lessonStats(userId) {
+// Lesson counts, optionally for one course.
+//
+// This used to count every lesson in the database (2,219) and compare it with
+// the number this learner had finished. A learner with a 16-lesson course on
+// the Today page was told "0/2219 complete", which is both useless and
+// demoralising: the denominator was every lesson the site had ever shipped.
+// Pass a course id and the fraction means what the learner thinks it means.
+export function lessonStats(userId, courseId = null) {
+  const scoped = courseId != null;
   const row = get(
-    `SELECT COUNT(*) AS total FROM lessons`,
+    scoped
+      ? `SELECT COUNT(*) AS total FROM lessons l
+           JOIN modules m ON m.id = l.module_id
+          WHERE m.course_id = ?`
+      : `SELECT COUNT(*) AS total FROM lessons`,
+    ...(scoped ? [courseId] : []),
   );
   const done = userId
-    ? get('SELECT COUNT(*) AS n FROM lesson_progress WHERE user_id = ? AND completed = 1', userId).n
+    ? get(
+      scoped
+        ? `SELECT COUNT(*) AS n FROM lesson_progress lp
+             JOIN lessons l ON l.id = lp.lesson_id
+             JOIN modules m ON m.id = l.module_id
+            WHERE lp.user_id = ? AND lp.completed = 1 AND m.course_id = ?`
+        : `SELECT COUNT(*) AS n FROM lesson_progress WHERE user_id = ? AND completed = 1`,
+      ...(scoped ? [userId, courseId] : [userId]),
+    ).n
     : 0;
   return { total: row.total, done };
 }
