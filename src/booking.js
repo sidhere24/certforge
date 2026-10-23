@@ -26,9 +26,9 @@
 //     has to be provably original: every question in every bank carries the
 //     vendor page it came from, and that is the evidence.
 //
-// The panel is useful with no affiliate relationship at all, so the official
-// link is always present and the affiliate link only replaces it when there
-// is one. The disclosure next to the link is true either way.
+// The disclosure next to the link depends on the relationship. A commission
+// sentence is only true where a tracked partner link actually exists; a direct
+// link to the provider gets the no-commission sentence instead.
 
 import { get, run } from './db.js';
 import { escapeHtml } from './util.js';
