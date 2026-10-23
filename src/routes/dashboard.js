@@ -294,7 +294,7 @@ function renderLanding(req, res) {
           <span>Every wrong option explained, every topic asked the way an interviewer asks it.</span>
         </a>
         <a class="promise-card" href="#book">
-          <span class="promise-k">Book &amp; save</span>
+          <span class="promise-k">Book &amp; verify</span>
           <strong>One click to the provider</strong>
           <span>Official booking links, voucher routes, and any partner rate clearly labelled.</span>
         </a>
@@ -453,6 +453,17 @@ function renderLanding(req, res) {
           <span class="vendor-pill-name">All ${vendors.length} vendors</span>
           <span class="vendor-pill-count">Every track, grouped by issuer</span>
         </a>
+      </div>
+    </section>
+
+    <section class="panel landing-faq" id="faq">
+      <p class="eyebrow">Straight answers</p>
+      <h2>Questions people ask before they start</h2>
+      <div class="landing-faq-grid">
+        ${LANDING_FAQ.map((f) => `<div class="faq-item">
+          <h3>${escapeHtml(f.q)}</h3>
+          <p class="muted">${escapeHtml(f.a)}</p>
+        </div>`).join('\n')}
       </div>
     </section>
 
