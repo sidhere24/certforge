@@ -56,6 +56,19 @@ band, not all three.
   Flutterwave, Xendit, Mercado Pago) or charge a USD price through the
   merchant of record. Decide this before the checkout code is written.
 
+### Can this be run by a private individual?
+
+Usually **yes, as a sole proprietor or individual merchant** — but not anonymously and not without tax/consumer obligations.
+
+- A payment provider will verify your **legal name, address, ID, tax number and bank account**. The terms/privacy/refund pages must identify the seller. "Private individual" cannot mean "unnamed seller".
+- **Merchant of record** (Paddle, Lemon Squeezy) is often the easiest route for an individual: they are the seller of record, handle sales tax/VAT, and pay you net. They still run KYC and may reject a product or country.
+- **Razorpay** in India can onboard a sole proprietor with PAN, bank account, address proof and business proof. **Stripe** supports sole proprietors in some countries; India onboarding is more restricted. Check the current requirements before choosing.
+- In India a sole proprietorship is **not a separate legal entity**. You are personally liable for refunds, chargebacks, tax and disputes. Use a separate bank account and keep business records from the first sale. A private limited company can come later; it is not required to validate demand.
+- Tax is still due: income tax on the profit, GST if registered/required, and export-of-services rules for foreign customers. Confirm the thresholds and invoicing with a CA; do not rely on a payment provider to file your tax.
+- B2B buyers and the self-hosted licence may expect a company name, GST invoice or vendor paperwork. An individual can sell B2C first, but may lose some B2B deals.
+
+If "private individual" means "without registering a company", yes. If it means "without revealing who is behind the site", no.
+
 ### The Band C currency problem
 
 `PRICES_MINOR.C` is currently in paise, and Band C includes countries such as
