@@ -51,7 +51,14 @@ function keyFacts(course, spread, tree) {
   const lessons = tree.reduce((n, m) => n + m.lessons.length, 0);
   const rows = [];
 
-  if (course.exam_code) rows.push(factRow('Exam code', String(course.exam_code)));
+  if (course.exam_code && course.exam_code !== 'ALL') {
+    rows.push(factRow('Exam code', String(course.exam_code)));
+  } else if (course.exam_code === 'ALL') {
+    // A multi-track suite has no single exam code. Printing "ALL" in the
+    // exam-code badge looks like a code the learner could type at a test
+    // centre, so the row says what it actually is.
+    rows.push(factRow('Exam coverage', 'Multiple exams in one track'));
+  }
   if (tree.length) rows.push(factRow('Modules', String(tree.length)));
   if (lessons) rows.push(factRow('Lessons', String(lessons)));
   if (spread.n) rows.push(factRow('Practice questions', String(spread.n)));
