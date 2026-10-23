@@ -600,7 +600,7 @@ function renderToday(req, res, user) {
     <details class="panel span-6" id="widget-badges"${hiddenClass(widgetPrefs.badges !== false)}>
       <summary class="panel-summary">
         <span class="panel-summary-title">Achievements</span>
-        <span class="muted small">${badges.size} earned · open to see them all</span>
+        <span class="muted small">${badges.size} earned</span>
       </summary>
       <div class="disclosure-body">${badgeGrid(badges)}</div>
     </details>`;
