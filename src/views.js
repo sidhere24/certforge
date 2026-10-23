@@ -166,7 +166,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
     <div class="sidebar-brand">
       <a class="brand" href="/">
         <span class="brand-mark">${icon('cap', 17)}</span>
-        <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
+        <span class="brand-text">CertForge <span class="brand-sub">Exam prep</span></span>
       </a>
     </div>
     <nav class="sidebar-nav">
@@ -200,7 +200,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 14l3-3"/><circle cx="12" cy="14" r="8"/><path d="M10 2h4"/></svg>
       Mock
     </a>
-    <a class="bottom-nav-item${active === 'more' || active === 'settings' || active === 'insights' || active === 'referral' ? ' is-active' : ''}" href="/more" aria-label="More pages">
+    <a class="bottom-nav-item${active === 'more' || active === 'settings' || active === 'insights' || active === 'referral' ? ' is-active' : ''}" href="/more" aria-label="Menu">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
       Menu
     </a>
@@ -233,7 +233,7 @@ ${designSheet(design)}
     <header class="topbar">
       <a class="brand" href="/" aria-label="CertForge exam prep home">
         <span class="brand-mark">${icon('cap', 17)}</span>
-        <span class="brand-text">CertForge<span class="brand-sub">Exam prep</span></span>
+        <span class="brand-text">CertForge <span class="brand-sub">Exam prep</span></span>
       </a>
       ${breadcrumbs || `<span class="topbar-title">${escapeHtml(title)}</span>`}
       ${contentsMenu}
