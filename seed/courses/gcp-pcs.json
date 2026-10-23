@@ -375,6 +375,63 @@
                 "Wrong: A billing account allocates cost; it says nothing about how staff accounts and groups are managed."
               ],
               "source": "Google Cloud docs: Cloud Identity documentation (https://cloud.google.com/identity/docs)"
+            },
+            {
+              "prompt": "A company wants a Cloud Identity group that automatically includes every user whose 'department' attribute equals 'engineering' and excludes them when the attribute changes to 'contractor'. Which feature creates this self-updating membership?",
+              "options": [
+                "A dynamic group whose membership rule tests the mapped directory attribute",
+                "A workforce identity pool condition that filters federated users before login",
+                "A static group whose administrator edits the member list after each HR update",
+                "An organizational unit moved by GCDS whenever the directory changes"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Dynamic groups evaluate a query expression against user attributes, so members join or leave automatically without manual edits. A static group requires hand maintenance; organizational units are structural rather than membership-based; a workforce pool filters federated principals at sign-in rather than managing directory group membership.",
+              "optionReasons": [
+                "Correct: Dynamic groups use a query expression against user attributes so membership updates automatically.",
+                "Wrong: A workforce identity pool controls federated access, not directory group membership rules.",
+                "Wrong: A static group requires an administrator to add and remove members manually, which does not scale.",
+                "Wrong: Organizational units are containers for users and policies, not self-updating membership expressions."
+              ],
+              "source": "https://cloud.google.com/identity/docs"
+            },
+            {
+              "prompt": "A partner staff member signs in through Workforce Identity Federation, and the pool maps the external claim 'role=partner_read' to the Google attribute 'group/partner_read'. The partner needs read access to one Cloud Storage bucket. Where is the actual authorization decision enforced?",
+              "options": [
+                "In the workforce pool attribute mapping expression, which grants or denies access before sign-in completes",
+                "In a bucket IAM binding that references the federated group and grants roles/storage.objectViewer",
+                "In the partner's identity provider, which issues a signed assertion that includes the allowed bucket name",
+                "In a VPC firewall rule that allows the partner's source IP range to reach the storage endpoint"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The pool produces a federated principal with mapped attributes, but resource-level authorization is enforced by IAM policies that reference that principal. The binding grants the specific role on the specific bucket, which is the decision point.",
+              "optionReasons": [
+                "Wrong: Pool attribute conditions decide whether a federated identity receives credentials, not which resource roles apply.",
+                "Correct: The IAM binding on the bucket grants the role to the mapped federated principal.",
+                "Wrong: The identity provider issues assertions about identity, not resource-level authorization.",
+                "Wrong: Firewall rules control network traffic paths, not object-level access to storage buckets."
+              ],
+              "source": "https://cloud.google.com/iam/docs/workforce-identity-federation"
+            },
+            {
+              "prompt": "Your organization runs GCDS from an on-premises Active Directory. A user is suspended in Active Directory on Friday evening, and the security team expects the suspension to block Cloud sign-in by Monday morning. The sync schedule runs once per day at 03:00. Which statement is accurate?",
+              "options": [
+                "The suspended user retains access to Cloud Identity groups until the account is deleted",
+                "The suspension is effective immediately because GCDS streams directory changes in real time",
+                "The suspension does not propagate until the next scheduled sync, which is after the weekend",
+                "GCDS writes back the suspension to Active Directory so both directories stay aligned"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "GCDS runs on a configured schedule, not continuously. A change made after the last sync waits for the next run. Once synchronized, the suspended user cannot sign in, but the timing depends on the schedule interval.",
+              "optionReasons": [
+                "Wrong: Suspension removes the ability to sign in regardless of remaining group membership.",
+                "Wrong: GCDS is scheduled, not streaming; a change made after the last sync is not reflected instantly.",
+                "Correct: The suspension waits for the next scheduled sync, which is after the weekend in this case.",
+                "Wrong: GCDS is one-way from Active Directory into Cloud Identity and does not write back."
+              ],
+              "source": "https://cloud.google.com/identity/docs"
             }
           ],
           "source_key": "GCP-PCS-d1s1",
@@ -728,6 +785,44 @@
                 "Correct: Disabling prevents authentication while preserving keys, bindings, and configuration for re-enabling."
               ],
               "source": "Google Cloud: Configuring access"
+            },
+            {
+              "prompt": "A workload running in Amazon EKS must call BigQuery without any service account key file. The security architect creates a Workload Identity Federation workload pool with an AWS provider. Which condition should the architect add to the pool so that only the production AWS account can receive credentials?",
+              "options": [
+                "A Cloud Storage lifecycle rule that deletes tokens older than one hour",
+                "A firewall rule allowing TCP 443 only from the EKS security group",
+                "A network tag that matches the EKS cluster's VPC CIDR block",
+                "An attribute condition that checks the mapped AWS account ID equals the production value"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Workload identity pools use attribute conditions to filter which external assertions result in Google credentials. Checking the mapped AWS account ID restricts the pool to the approved production account rather than any AWS workload.",
+              "optionReasons": [
+                "Wrong: A lifecycle rule manages object storage age and has no effect on identity federation.",
+                "Wrong: A firewall rule controls network paths; it does not decide which identity assertions are trusted.",
+                "Wrong: Network tags label instances and firewall targets, not identity pool conditions.",
+                "Correct: The pool attribute condition checks the mapped AWS account ID to restrict which assertions are trusted."
+              ],
+              "source": "https://cloud.google.com/iam/docs/workload-identity-federation"
+            },
+            {
+              "prompt": "A quarterly audit finds forty service accounts in a production folder. For each account, the team reviews the last-used timestamp in Service Account Insights. Two accounts have no authentication events in the past 18 months, but their keys still exist. What is the correct sequence of actions?",
+              "options": [
+                "Disable the accounts to confirm no workload depends on them, then revoke their unclaimed keys",
+                "Share the accounts' keys with the audit team so the keys can be analyzed for leaks",
+                "Enable automatic role grants on the accounts so future workloads can reuse them",
+                "Grant Project Owner to a backup user account, then delete the service accounts immediately"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Disabling is reversible: it stops authentication while preserving bindings and configuration, which proves whether anything breaks. After confirming no dependency, unclaimed keys should be revoked or deleted to remove standing credentials.",
+              "optionReasons": [
+                "Correct: Disabling confirms no dependency, then revoking keys removes the standing credential.",
+                "Wrong: Sharing keys widens exposure rather than reducing it.",
+                "Wrong: Automatic role grants give broad roles by default, which increases risk rather than reducing it.",
+                "Wrong: Deleting immediately without confirming dependencies can break a forgotten workload."
+              ],
+              "source": "https://cloud.google.com/iam/docs/service-accounts"
             }
           ],
           "source_key": "GCP-PCS-d1s2",
@@ -1081,6 +1176,86 @@
                 "Wrong: Removing session timeouts extends the window in which a hijacked session can be used by someone else."
               ],
               "source": "Google Cloud: Configuring access"
+            },
+            {
+              "prompt": "Your company requires every administrator to use phishing-resistant multi-factor authentication. The security team compares SMS-based verification codes with FIDO2 security keys. Which statement explains why SMS does not meet the phishing-resistant requirement?",
+              "options": [
+                "FIDO2 keys provide delegated authorization to applications rather than user authentication",
+                "SMS delivers codes to a device that could be compromised by a SIM-swap attack",
+                "Security keys are stored inside Cloud KMS and do not require a user device",
+                "SMS requires a separate network firewall rule to receive the message"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Phishing-resistant MFA relies on cryptographic proof tied to the service domain, which FIDO2 security keys provide. SMS delivers codes that can be intercepted through SIM swaps or social engineering and is explicitly considered vulnerable.",
+              "optionReasons": [
+                "Wrong: FIDO2 keys authenticate the user; they do not delegate authorization to applications.",
+                "Correct: SMS is vulnerable to SIM-swap and interception, which is why it does not meet phishing-resistant requirements.",
+                "Wrong: Security keys are physical devices held by users; they are not stored in Cloud KMS.",
+                "Wrong: SMS messages travel over cellular networks, not through Google Cloud firewall rules."
+              ],
+              "source": "https://cloud.google.com/identity/docs/authentication"
+            },
+            {
+              "prompt": "A company uses SAML SSO through Okta. The identity team wants to enforce a session length of 30 minutes for users in the 'security-admin' organizational unit, but leave a longer session for general staff. Which setting controls this?",
+              "options": [
+                "A VPC firewall rule that times out TCP connections after 30 minutes",
+                "A Cloud Storage object lifecycle policy that deletes session cookies after 30 minutes",
+                "A session duration policy in the Admin console applied to the organizational unit or group",
+                "An OAuth consent screen that limits the token expiration for the Okta application"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Session management policies in Google Admin define how long a signed-in session remains valid before re-authentication is required, and they can be targeted to organizational units or groups rather than applied globally.",
+              "optionReasons": [
+                "Wrong: Firewall rules manage network connections, not user session lifetimes in the Admin console.",
+                "Wrong: A storage lifecycle policy manages data retention, not session cookies.",
+                "Correct: Session duration policies in the Admin console apply per organizational unit or group.",
+                "Wrong: The OAuth consent screen defines scopes for delegated access, not the user's session length."
+              ],
+              "source": "https://cloud.google.com/identity/docs/authentication"
+            },
+            {
+              "prompt": "A third-party analytics application requests access to BigQuery through OAuth 2.0. The security team wants to restrict the application so it can only read tables in a specific dataset and never modify data. Which control achieves this?",
+              "options": [
+                "Creating a firewall rule that allows only TCP 443 from the application's server",
+                "Applying an organization policy that denies all BigQuery modifications globally",
+                "Granting the application a service account with Project Owner on the dataset",
+                "Defining a restricted scope in the OAuth consent screen that limits access to the dataset read-only role"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "OAuth scopes limit what a delegated application can request on behalf of a user. Restricting the consent screen to scopes that only allow dataset-level read access prevents the application from obtaining broader write permissions.",
+              "optionReasons": [
+                "Wrong: A firewall rule filters network traffic but does not restrict the application's OAuth scopes.",
+                "Wrong: A global deny policy would block legitimate modifications elsewhere rather than scoping the application.",
+                "Wrong: Project Owner grants full resource control, which is the opposite of restricting the application.",
+                "Correct: Restricted scopes in the OAuth consent screen limit the application's delegated access."
+              ],
+              "source": "https://cloud.google.com/identity/docs/authentication"
+            },
+            {
+              "prompt": "Which TWO controls should an organization apply together to protect privileged administrator accounts against credential phishing?",
+              "options": [
+                "Require FIDO2 security keys for all administrator sign-ins",
+                "Allow SMS-based verification as the only second factor for break-glass accounts",
+                "Enforce a session duration that requires re-authentication for sensitive actions",
+                "Share one super administrator account across the on-call rotation for faster response"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Security keys provide phishing-resistant authentication by verifying the service domain cryptographically. A session duration policy that requires re-authentication for sensitive actions reduces the window in which a stolen session can be abused.",
+              "optionReasons": [
+                "Correct: FIDO2 security keys resist phishing by binding authentication to the legitimate service domain.",
+                "Wrong: SMS is vulnerable to SIM-swap and interception, and using it as the only factor for a break-glass account weakens the control.",
+                "Correct: Session duration policies requiring re-authentication for sensitive actions limit session abuse.",
+                "Wrong: Sharing a super administrator account destroys per-person accountability and widens blast radius."
+              ],
+              "source": "https://cloud.google.com/identity/docs/authentication",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "GCP-PCS-d1s3",
@@ -1455,6 +1630,86 @@
                 "Correct: A custom role lists only the permissions the tooling calls, so the grant stays minimal."
               ],
               "source": "Google Cloud docs: IAM overview (https://cloud.google.com/iam/docs/overview) and Create and manage custom roles (https://cloud.google.com/iam/docs/creating-custom-roles)"
+            },
+            {
+              "prompt": "A folder named 'payments' contains three projects: 'cards', 'settlement', and 'audit'. The platform team grants 'roles/storage.admin' on the folder. A security reviewer asks which resources receive that role through inheritance.",
+              "options": [
+                "Every project and every resource within those projects that supports the role",
+                "Only the user or service account that created the folder binding",
+                "Only the folder itself, because folder-level roles do not propagate to projects or resources",
+                "Every object inside every Cloud Storage bucket in each project, automatically"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "IAM role bindings on a folder propagate to all child resources, including the projects within the folder and the resources inside those projects that support the role. The binding does not apply to parent resources or siblings.",
+              "optionReasons": [
+                "Correct: Folder-level roles propagate to child projects and their supported resources.",
+                "Wrong: The binding applies to the principal named in it, not to the creator of the binding.",
+                "Wrong: Folder-level bindings do propagate downward through the resource hierarchy.",
+                "Wrong: The binding grants the role to a principal; it does not automatically apply to every storage object regardless of resource-level policies."
+              ],
+              "source": "https://cloud.google.com/iam/docs/overview"
+            },
+            {
+              "prompt": "A developer holds 'roles/compute.instanceAdmin' on a project and can restart instances. The security lead wants to restrict the developer to only viewing instance details, never modifying them. Which principle explains why the predefined role must be replaced?",
+              "options": [
+                "Zero trust: every request must be verified regardless of the user's identity",
+                "Least privilege: the role grants more permissions than the task requires",
+                "Defense in depth: one control must always rely on a second independent control",
+                "Separation of duties: the same user must never hold both view and modify rights"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Least privilege requires that each identity holds only the permissions needed for its specific task. A role that includes modification capabilities exceeds what a read-only reviewer needs and increases blast radius.",
+              "optionReasons": [
+                "Wrong: Zero trust verifies requests continuously; it does not explain role over-provisioning.",
+                "Correct: The predefined role grants more permissions than required, violating least privilege.",
+                "Wrong: Defense in depth uses layered controls; it does not explain why a single over-broad role is wrong.",
+                "Wrong: Separation of duties divides tasks across people rather than reducing a single role's permissions."
+              ],
+              "source": "https://cloud.google.com/iam/docs/overview"
+            },
+            {
+              "prompt": "An organization applies an organization policy constraint that denies public IP addresses for Compute Engine instances. A folder under the organization has a child project where a workload legitimately needs an external IP. What must the administrator understand about policy inheritance?",
+              "options": [
+                "Public IPs are allowed by default, and an organization deny has no effect on folder or project resources",
+                "Child projects always override parent constraints, so the workload gets a public IP automatically",
+                "Constraints propagate downward; a child resource cannot override an inherited deny without an exception",
+                "Constraints only apply to the resource where they are set, so the folder's policy does not affect the project"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Organization policies propagate downward through the resource hierarchy. A child resource inherits the constraint and cannot override it by default; an exception must be explicitly granted at the appropriate level.",
+              "optionReasons": [
+                "Wrong: Organization deny constraints override the default behavior that would otherwise allow public IPs.",
+                "Wrong: Child resources cannot override inherited deny constraints without an explicit exception.",
+                "Correct: Constraints propagate downward; exceptions must be explicitly granted rather than inherited by default.",
+                "Wrong: Constraints apply to all child resources unless specifically scoped otherwise."
+              ],
+              "source": "https://cloud.google.com/resource-manager/docs/organization-policy/overview"
+            },
+            {
+              "prompt": "Which TWO statements describe how IAM conditions work when applied to a role binding?",
+              "options": [
+                "Conditions are evaluated at access time based on the request's resource attributes and the principal's identity",
+                "Conditions apply permanently to the identity, so the permission is always granted once the condition is set",
+                "A condition can test resource tags, request time, or mapped identity attributes before allowing access",
+                "Conditions replace the need for IAM policies entirely when a condition expression is complex enough"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "IAM conditions are evaluated at request time rather than at binding creation, so access is granted or denied based on the current context. They can reference resource tags, request time, or identity attributes, making them dynamic controls.",
+              "optionReasons": [
+                "Correct: Conditions are evaluated at access time based on the request context and identity.",
+                "Wrong: Conditions are evaluated at request time, not applied permanently regardless of context.",
+                "Correct: Conditions can test tags, request time, identity attributes, and other contextual values.",
+                "Wrong: Conditions supplement IAM policies; they do not replace them entirely."
+              ],
+              "source": "https://cloud.google.com/iam/docs/conditions-overview",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "GCP-PCS-d1s4",
@@ -1829,6 +2084,63 @@
                 "Wrong: The hierarchy is nested, with folders between the organization and the projects, not flat."
               ],
               "source": "Google Cloud docs: About resource hierarchy (https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy)"
+            },
+            {
+              "prompt": "A new company creates an organization node and two folders: 'engineering' and 'finance'. The engineering manager asks whether IAM bindings set on 'engineering' will apply to every project created under it. Which statement is accurate?",
+              "options": [
+                "Bindings propagate upward, so parent organization policies inherit from folder settings",
+                "Only resource manager administrators can see folder-level bindings, not the users or groups named in them",
+                "Folder-level bindings apply to the folder only; each project must have its own bindings created separately",
+                "Bindings on a folder propagate downward to all child projects and resources that support the role"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The resource hierarchy propagates IAM policies downward. A binding on a folder applies to all child resources, including projects, that support the role. It does not propagate upward or remain hidden from the named principals.",
+              "optionReasons": [
+                "Wrong: Propagation flows downward, not upward; organization policies control folders, not the reverse.",
+                "Wrong: Named principals can see and exercise the permissions granted by the binding.",
+                "Wrong: Folder-level bindings propagate downward to child resources; they are not isolated to the folder.",
+                "Correct: Bindings propagate downward to child projects and supported resources."
+              ],
+              "source": "https://cloud.google.com/resource-manager/docs/creating-managing-folders"
+            },
+            {
+              "prompt": "A platform team wants to prevent any team from enabling unapproved APIs in production projects. They need a control that applies to every project within a folder and cannot be overridden by a project-level administrator. Which mechanism should they use?",
+              "options": [
+                "A Service Usage service usage constraint applied at the folder or organization level",
+                "A VPC firewall rule that blocks the API endpoint from being reached by any instance",
+                "A Cloud Storage bucket policy that denies uploads from projects using unapproved APIs",
+                "A folder-level IAM binding that grants the platform team Project Owner on all child projects"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Service Usage constraints are organization policies that restrict which APIs can be enabled within a resource hierarchy. When applied at the folder or organization level, they propagate downward and prevent project-level administrators from overriding them for unapproved services.",
+              "optionReasons": [
+                "Correct: Service Usage constraints restrict which APIs can be enabled and propagate downward.",
+                "Wrong: A firewall rule filters network traffic; it does not control which APIs a project can enable.",
+                "Wrong: A bucket policy controls object access, not service activation.",
+                "Wrong: A folder-level binding grants permissions but does not restrict which APIs can be enabled."
+              ],
+              "source": "https://cloud.google.com/resource-manager/docs/organization-policy/overview"
+            },
+            {
+              "prompt": "A company acquires another firm that retains its own identity provider and domain. Before the acquired staff can work in a new organizational node, the acquiring company must verify it controls the domain. What is the purpose of that verification step?",
+              "options": [
+                "It grants the acquiring company super administrator access to the acquired firm's identity provider",
+                "It proves domain ownership so the new organization node or Cloud Identity domain can be established securely",
+                "It allows the acquired firm's users to sign in to the acquiring company's projects without any federation",
+                "It deletes the acquired firm's existing users and replaces them with new accounts"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Verifying domain ownership proves that the acquiring company controls the domain before creating organizational nodes or Cloud Identity domains associated with it. This prevents unauthorized parties from claiming a domain and establishing trust relationships.",
+              "optionReasons": [
+                "Wrong: Domain verification does not grant super administrator access to an external identity provider.",
+                "Correct: Domain verification proves ownership before establishing organizational or identity nodes.",
+                "Wrong: Verification alone does not establish sign-in access; federation or account provisioning is still required.",
+                "Wrong: Verification does not delete existing users; it is a control step, not a migration action."
+              ],
+              "source": "https://cloud.google.com/identity/docs"
             }
           ],
           "source_key": "GCP-PCS-d1s5",
@@ -2212,6 +2524,63 @@
                 "Wrong: A reserved internal address keeps the instance's address stable; it says nothing about traffic control."
               ],
               "source": "Google Cloud docs: Use VPC firewall rules (https://cloud.google.com/firewall/docs/using-firewalls)"
+            },
+            {
+              "prompt": "A public storefront uses an external Application Load Balancer that terminates TLS. The security architect wants to ensure that clients present a certificate issued by the company's internal CA before the load balancer forwards traffic. Which ALB feature supports this?",
+              "options": [
+                "A Secret Manager secret that stores the CA certificate for the load balancer to download",
+                "A firewall rule that allows only the client's source IP range to reach the load balancer",
+                "A Cloud Armor policy that drops requests without a valid client certificate from a configured CA",
+                "A VPC peering connection that routes certificate validation requests to the internal CA"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cloud Armor policies can enforce client certificate validation at the load balancer, requiring clients to present a certificate from a trusted CA. This verifies identity before the request reaches the backend service.",
+              "optionReasons": [
+                "Wrong: Secret Manager stores secrets; it does not enforce client certificate validation at the load balancer.",
+                "Wrong: A firewall rule filters by source address, not by client certificate presence.",
+                "Correct: Cloud Armor supports client certificate validation against a configured CA.",
+                "Wrong: VPC peering connects networks; it does not route certificate validation decisions for a load balancer."
+              ],
+              "source": "https://cloud.google.com/security/products/cloud-armor"
+            },
+            {
+              "prompt": "A security engineer discovers that a production service account holds Project Editor and has been calling Compute Engine admin APIs that the workload never uses. The engineer wants to prevent any service account from using administrative APIs unless explicitly granted. Which control achieves this?",
+              "options": [
+                "A service account key rotation schedule that changes the account's credentials weekly",
+                "A Cloud Storage bucket policy that denies objects uploaded from admin API calls",
+                "A firewall rule that blocks TCP ports used by admin APIs",
+                "An organization policy constraint or VPC Service Controls restriction that limits which APIs can be called"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Restricting which APIs can be called through organization policies or VPC Service Controls prevents an over-broad account from reaching administrative endpoints. The restriction applies regardless of which service account holds the role, reducing the blast radius.",
+              "optionReasons": [
+                "Wrong: Key rotation changes credentials but does not limit which APIs the account can access.",
+                "Wrong: A bucket policy controls data storage access, not service account API usage.",
+                "Wrong: A firewall rule filters network paths, not the API methods a service account can invoke.",
+                "Correct: Organization policies or VPC SC can restrict which APIs are callable."
+              ],
+              "source": "https://cloud.google.com/vpc-service-controls/docs/overview"
+            },
+            {
+              "prompt": "A company wants an external Application Load Balancer to drop requests arriving from specific countries that have no business presence. Which feature provides this control?",
+              "options": [
+                "Cloud Armor geo-based rules that allow or deny traffic by source country",
+                "A Secret Manager secret that contains the list of allowed countries",
+                "A Cloud NAT gateway configured with region-specific egress addresses",
+                "A VPC firewall rule using geo-source tags on the instance group"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Cloud Armor supports geo-based rules that evaluate the country of the incoming request based on the source IP address, allowing the load balancer to deny traffic from countries that should not reach the application.",
+              "optionReasons": [
+                "Correct: Cloud Armor geo-based rules allow or deny traffic by source country.",
+                "Wrong: A secret stores a value; it does not enforce geographic filtering.",
+                "Wrong: Cloud NAT translates outbound addresses; it has no role in filtering incoming requests by country.",
+                "Wrong: VPC firewall rules filter by IP range and network tags, not by geographic country."
+              ],
+              "source": "https://cloud.google.com/security/products/cloud-armor"
             }
           ],
           "source_key": "GCP-PCS-d2s1",
@@ -2589,6 +2958,63 @@
                 "Correct: VPC peering connects the two networks over private addresses, keeping the path under control."
               ],
               "source": "Google Cloud docs: VPC networks (https://cloud.google.com/vpc/docs/vpc) and Use routes (https://cloud.google.com/vpc/docs/using-routes)"
+            },
+            {
+              "prompt": "A three-tier application runs on separate subnets: web, application, and database. The security team applies network tags to each instance tier and writes firewall rules that reference those tags. Which statement describes the benefit?",
+              "options": [
+                "Tags replace the need for subnets, so each instance can exist on any network segment",
+                "Tags allow rules to apply to groups of instances regardless of which subnet they occupy, simplifying tier-based segmentation",
+                "Tags encrypt traffic between tiers using the tag value as the encryption key",
+                "Tags prevent any firewall rule from applying unless the instance also holds Project Owner"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Network tags are labels applied to instances that firewall rules can reference. This lets a single rule cover all instances in a tier, making segmentation easier to maintain than creating rules for individual IP addresses.",
+              "optionReasons": [
+                "Wrong: Tags supplement subnets; they do not eliminate the need for network segmentation.",
+                "Correct: Tags allow firewall rules to target instance groups, simplifying tier-based rules.",
+                "Wrong: Tags are labels, not cryptographic keys; encryption is handled separately.",
+                "Wrong: Tags do not require any specific IAM role to be applied; firewall rules reference them independently."
+              ],
+              "source": "https://cloud.google.com/vpc/docs/firewall-rules"
+            },
+            {
+              "prompt": "A company uses a shared VPC with 20 service projects. The network team must manage subnets and firewall rules centrally, while service projects deploy instances. Which role separation supports this model?",
+              "options": [
+                "Disable the shared VPC entirely and require each service project to manage its own subnets",
+                "Grant Project Owner in every service project to the network team so they can change firewall rules directly",
+                "Assign the host project to the network team and give service project admins only instance deployment roles",
+                "Create a separate VPC for each service project and peer them together manually"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "In shared VPC, the host project holds the network resources and the network team manages them centrally. Service projects attach to the host network but do not manage subnets or firewall rules, maintaining separation.",
+              "optionReasons": [
+                "Wrong: Disabling shared VPC eliminates the design that enables centralized control.",
+                "Wrong: Granting Project Owner in service projects gives excessive control and breaks the separation model.",
+                "Correct: The host project owns the network; service project admins deploy instances without controlling network rules.",
+                "Wrong: Creating separate VPCs removes the centralized management benefit of shared VPC."
+              ],
+              "source": "https://cloud.google.com/vpc/docs/shared-vpc"
+            },
+            {
+              "prompt": "A security review finds firewall rules in a development subnet that allow 0.0.0.0/0 on TCP ports 22 and 3389. The team applies a firewall rule with a higher priority that denies those ports. What defense-in-depth principle does this demonstrate?",
+              "options": [
+                "Firewall rules automatically inherit from the organization policy and cannot be overridden by project settings",
+                "The broad allow rules should remain because the deny rules make them harmless in all cases",
+                "A single broad deny rule eliminates the need for any other firewall rules",
+                "Multiple independent controls are layered so that a misconfiguration in one does not expose the environment"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Defense in depth relies on layered, independent controls. Even with a deny rule, the team should also remove the over-broad allow rules and enforce stricter rules by default, because a future misconfiguration could disable the deny.",
+              "optionReasons": [
+                "Wrong: Firewall rules can be overridden or misconfigured at the project level; organization policies restrict actions, not firewall inheritance directly.",
+                "Wrong: Over-broad allow rules should be removed; relying solely on a deny is risky if the deny is accidentally disabled.",
+                "Wrong: A single deny rule is a control, not a replacement for removing unnecessary allow rules.",
+                "Correct: Layered independent controls mean a failure in one layer does not expose the environment."
+              ],
+              "source": "https://cloud.google.com/vpc/docs/firewall-rules"
             }
           ],
           "source_key": "GCP-PCS-d2s2",
@@ -2962,6 +3388,86 @@
                 "Wrong: Without one of the options, a machine with no external address reaches nothing outside its VPC."
               ],
               "source": "Google Cloud docs: Private access options for services (https://cloud.google.com/vpc/docs/private-access-options)"
+            },
+            {
+              "prompt": "A Compute Engine instance has no external IP address but must download a package from a public repository. The network administrator enables Private Google Access and deploys Cloud NAT. Which statement describes the role of Cloud NAT in this design?",
+              "options": [
+                "Cloud NAT provides a shared outbound gateway that translates the instance's private address for public internet access",
+                "Cloud NAT encrypts the package download traffic between the instance and the repository",
+                "Cloud NAT replaces the need for Private Google Access by routing traffic through a dedicated interconnect",
+                "Cloud NAT assigns a public IP address to the instance, making the download direct"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Cloud NAT allows instances without external IP addresses to reach the public internet by translating their private source addresses through a shared set of NAT IP addresses, while Private Google Access handles traffic to Google APIs through a private path.",
+              "optionReasons": [
+                "Correct: Cloud NAT provides a shared outbound gateway that translates private addresses for public access.",
+                "Wrong: NAT provides address translation, not encryption; TLS handles encryption separately.",
+                "Wrong: Cloud NAT and Private Google Access serve different purposes and do not replace each other.",
+                "Wrong: Cloud NAT does not assign a public IP to the instance; it translates the private address at the gateway."
+              ],
+              "source": "https://cloud.google.com/nat/docs/overview"
+            },
+            {
+              "prompt": "A company requires 99.99% availability for its dedicated connection to Google Cloud. The architect deploys a second Dedicated Interconnect link in a different metro region. Which design principle achieves redundancy?",
+              "options": [
+                "A single interconnect with a larger bandwidth allocation is sufficient for redundancy",
+                "Two interconnect links in different metros provide path diversity and eliminate a single point of failure",
+                "Private Service Connect provides redundancy by allowing traffic to route through the public internet",
+                "Cloud NAT provides redundancy by translating traffic through multiple NAT gateways"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Dedicated Interconnect redundancy requires links in different edge availability domains or metro regions so that a carrier or facility failure on one link does not interrupt connectivity. A single larger link does not eliminate the single point of failure.",
+              "optionReasons": [
+                "Wrong: A larger single link increases capacity but does not provide redundancy against failure.",
+                "Correct: Two links in different metros provide path diversity and eliminate a single point of failure.",
+                "Wrong: Private Service Connect reaches Google services privately; it does not replace interconnect redundancy.",
+                "Wrong: Cloud NAT provides outbound translation for private instances, not interconnect redundancy."
+              ],
+              "source": "https://cloud.google.com/network-connectivity/docs/interconnect/concepts/overview"
+            },
+            {
+              "prompt": "A VPC Service Controls perimeter protects Cloud Storage buckets. A partner's data center needs to access those buckets over a private connection without exposing them to the public internet. The perimeter must allow the partner's approved network. Which connectivity option supports this?",
+              "options": [
+                "Disable VPC Service Controls and rely on bucket-level public access prevention settings",
+                "Allow the partner to reach the public Cloud Storage endpoint and rely solely on the perimeter's ingress rule",
+                "Use Private Service Connect with an approved VPC endpoint that the perimeter recognizes",
+                "Enable Cloud NAT on the partner's network and route storage traffic through the NAT gateway"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Private Service Connect creates a private endpoint within the approved VPC, allowing access without traversing the public internet. The VPC Service Controls perimeter can include the approved network as an ingress path, combining private connectivity with data exfiltration protection.",
+              "optionReasons": [
+                "Wrong: Disabling the perimeter removes the data protection control entirely.",
+                "Wrong: Reaching the public endpoint contradicts the requirement to avoid public internet traversal.",
+                "Correct: Private Service Connect provides private endpoints that the perimeter can approve.",
+                "Wrong: Cloud NAT translates outbound addresses; it does not create a private service access path for storage."
+              ],
+              "source": "https://cloud.google.com/vpc/docs/private-service-connect"
+            },
+            {
+              "prompt": "Which TWO connectivity options keep traffic between a private Compute Engine instance and Google APIs off the public internet?",
+              "options": [
+                "Private Google Access on a subnet with a default route to the private Google APIs",
+                "Cloud NAT configured to translate outbound traffic through public IP addresses",
+                "Cloud Interconnect with a dedicated interconnect link to the organization's network",
+                "A firewall rule allowing TCP 443 to any destination from any instance"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Private Google Access routes traffic to Google APIs through private paths rather than the public internet. Cloud Interconnect provides a dedicated, private connection between the organization's network and Google, keeping traffic off the public internet for both APIs and other services.",
+              "optionReasons": [
+                "Correct: Private Google Access routes traffic to Google APIs through a private path.",
+                "Wrong: Cloud NAT translates traffic through public IP addresses, which uses the public internet for the outbound path.",
+                "Correct: Dedicated interconnect keeps traffic on a private link rather than the public internet.",
+                "Wrong: A firewall rule allowing TCP 443 to any destination permits public internet access rather than preventing it."
+              ],
+              "source": "https://cloud.google.com/vpc/docs/private-google-access",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "GCP-PCS-d2s3",
@@ -3330,6 +3836,86 @@
                 "Correct: Redaction, masking and format-preserving encryption are the documented de-identification techniques."
               ],
               "source": "Google Cloud docs: Sensitive Data Protection documentation (https://cloud.google.com/sensitive-data-protection/docs)"
+            },
+            {
+              "prompt": "A healthcare analytics team processes clinical records and must identify direct identifiers before analysts work with the data. The team needs a centralized service that detects and transforms sensitive content automatically. Which service should they use?",
+              "options": [
+                "Cloud KMS, which encrypts the data at rest but does not modify its content",
+                "Secret Manager, which stores credentials used to access the clinical records",
+                "Cloud Storage lifecycle rules that delete objects after a retention period",
+                "Sensitive Data Protection, which detects identifiers and applies de-identification or masking transformations"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Sensitive Data Protection scans data for predefined or custom info types such as names, identification numbers, and health identifiers, and applies transformation methods like masking or tokenization. Encryption services protect data without altering its content.",
+              "optionReasons": [
+                "Wrong: Cloud KMS encrypts data; it does not detect or mask identifiers within data.",
+                "Wrong: Secret Manager stores secrets; it does not process or de-identify dataset content.",
+                "Wrong: Lifecycle rules manage retention and storage class, not content transformation.",
+                "Correct: Sensitive Data Protection detects and transforms sensitive content automatically."
+              ],
+              "source": "https://cloud.google.com/dlp/docs/overview"
+            },
+            {
+              "prompt": "A platform team stores database credentials used by applications in a central service. The credentials must be updated regularly, and applications must retrieve the latest version without hardcoding values. Which practice achieves this?",
+              "options": [
+                "Store the credentials in Secret Manager and let applications retrieve the current version through its API",
+                "Write the credentials into a Cloud Storage bucket as a text file and mount the file into each instance",
+                "Keep the credentials in a source repository with restricted read access",
+                "Embed the credentials in the container image and rebuild it on each update"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Secret Manager stores sensitive values and supports version management, so applications can reference the latest version through an API call rather than embedding credentials. Embedding or storing in repositories increases exposure and requires redeployment for updates.",
+              "optionReasons": [
+                "Correct: Secret Manager provides versioned secrets that applications retrieve through an API.",
+                "Wrong: A mounted text file from Cloud Storage exposes the secret to anyone with file access and requires manual updates.",
+                "Wrong: Source repositories are not secure credential stores and expose secrets through version history.",
+                "Wrong: Embedding credentials in images requires rebuilding on every change and exposes them in image layers."
+              ],
+              "source": "https://cloud.google.com/secret-manager/docs/overview"
+            },
+            {
+              "prompt": "A BigQuery dataset contains customer records with a sensitive column for identification numbers. Analysts must query business metrics but should not see the raw identifiers. Which mechanism restricts access to the sensitive columns?",
+              "options": [
+                "Grant each analyst a custom role that excludes the dataset entirely",
+                "Create an authorized view that selects only the non-sensitive columns and grant analysts access to the view",
+                "Move the sensitive column to a separate dataset and delete the original table",
+                "Apply a firewall rule that prevents analysts from reaching the dataset endpoint"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Authorized views in BigQuery allow administrators to define a query that exposes only selected columns or rows. Analysts are granted access to the view rather than the underlying table, which enforces column-level masking without duplicating data.",
+              "optionReasons": [
+                "Wrong: Excluding the dataset prevents all analysis rather than masking specific columns.",
+                "Correct: Authorized views expose only selected columns and are granted independently of the underlying table.",
+                "Wrong: Moving and deleting data destroys the dataset and does not support the required queries.",
+                "Wrong: A firewall rule filters network paths; it does not restrict column-level access within BigQuery."
+              ],
+              "source": "https://cloud.google.com/bigquery/docs/views"
+            },
+            {
+              "prompt": "Which TWO practices protect sensitive data stored in Cloud Storage buckets?",
+              "options": [
+                "Use customer-managed encryption keys with Cloud KMS for data at rest",
+                "Enable Sensitive Data Protection scanning to detect and classify sensitive content",
+                "Allow public access prevention to be disabled for any bucket that requires external sharing",
+                "Store encryption keys in a public repository to simplify rotation across applications"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Customer-managed encryption keys provide control over key lifecycle and access policies. Sensitive Data Protection scanning detects and classifies sensitive content, supporting targeted protection policies rather than broad assumptions.",
+              "optionReasons": [
+                "Correct: Customer-managed encryption keys provide control over key lifecycle for data at rest.",
+                "Correct: Sensitive Data Protection detects and classifies sensitive content in storage.",
+                "Wrong: Public access prevention should remain enabled; disabling it increases exposure.",
+                "Wrong: Encryption keys must be protected, not stored in public repositories."
+              ],
+              "source": "https://cloud.google.com/storage/docs/encryption",
+              "correctIndices": [
+                0,
+                1
+              ]
             }
           ],
           "source_key": "GCP-PCS-d3s1",
@@ -3692,6 +4278,63 @@
                 "Wrong: Google Cloud manages the default key, and the customer cannot set a rotation schedule for it."
               ],
               "source": "Google Cloud docs: Key rotation (https://cloud.google.com/kms/docs/key-rotation)"
+            },
+            {
+              "prompt": "A bank requires that encryption keys for a regulated workload remain outside Google Cloud while still protecting data stored in supported services. Which service supports this requirement?",
+              "options": [
+                "Cloud Storage with default encryption, which uses Google-managed keys automatically",
+                "Cloud KMS with software-backed keys managed inside Google Cloud",
+                "Cloud External Key Manager (Cloud EKM), which connects to keys held in an external HSM or key manager",
+                "Secret Manager, which stores application credentials rather than data encryption keys"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Cloud External Key Manager allows Google Cloud services to encrypt data with keys stored outside Google Cloud, such as in an on-premises HSM or external key management service. The service supports key rotation and revocation managed externally.",
+              "optionReasons": [
+                "Wrong: Default encryption uses Google-managed keys, which does not meet the external-key requirement.",
+                "Wrong: Software-backed Cloud KMS keys are managed inside Google Cloud, not externally.",
+                "Correct: Cloud EKM connects to keys held in an external HSM or key manager.",
+                "Wrong: Secret Manager stores application secrets, not the data encryption keys for storage services."
+              ],
+              "source": "https://cloud.google.com/security/encryption-at-rest/default-encryption"
+            },
+            {
+              "prompt": "A security engineer compares Google-managed encryption keys with customer-managed keys for a regulated workload. The auditor asks which key type allows automatic rotation without customer action. Which statement is accurate?",
+              "options": [
+                "Customer-managed keys rotate more frequently than Google-managed keys by default",
+                "Neither key type supports rotation; keys are permanent once created",
+                "Both Google-managed and customer-managed keys rotate automatically without any configuration",
+                "Google-managed keys rotate automatically; customer-managed keys require the customer to configure rotation"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Google-managed encryption keys rotate automatically according to Google's schedule without customer configuration. Customer-managed keys in Cloud KMS require the customer to define and trigger rotation policies.",
+              "optionReasons": [
+                "Wrong: Customer-managed keys do not rotate more frequently by default; their rotation is user-controlled.",
+                "Wrong: Both key types support rotation; keys are not permanent.",
+                "Wrong: Customer-managed keys require the customer to configure rotation, not automatic by default.",
+                "Correct: Google-managed keys rotate automatically; customer-managed keys require customer-configured rotation."
+              ],
+              "source": "https://cloud.google.com/security/encryption-at-rest/default-encryption"
+            },
+            {
+              "prompt": "A workload uses Confidential Computing on supported Compute Engine instances. Which protection applies to data processed by these instances?",
+              "options": [
+                "Data in use is protected by hardware-based memory encryption that isolates the workload from the hypervisor",
+                "Data is stored in an external HSM rather than being processed by the instance",
+                "Data is masked by Sensitive Data Protection before it reaches the instance",
+                "Data is encrypted only when it is transmitted over the network between instances"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Confidential Computing uses technologies such as AMD SEV to encrypt memory during use, protecting data in use from the hypervisor and reducing the risk of data exposure even if the underlying infrastructure is compromised.",
+              "optionReasons": [
+                "Correct: Hardware-based memory encryption isolates the workload from the hypervisor.",
+                "Wrong: Confidential Computing protects data processed by the instance; it does not move data to an HSM.",
+                "Wrong: Sensitive Data Protection transforms data content; Confidential Computing protects the execution environment.",
+                "Wrong: Confidential Computing protects data in use in memory, not only network transmission."
+              ],
+              "source": "https://cloud.google.com/compute/confidential-vm/docs/overview"
             }
           ],
           "source_key": "GCP-PCS-d3s2",
@@ -4055,6 +4698,63 @@
                 "Wrong: An endpoint serves a model that has already been trained; it does not control the training data."
               ],
               "source": "Google Cloud docs: Introduction to machine learning on Gemini Enterprise Agent Platform (https://cloud.google.com/ai-platform/docs)"
+            },
+            {
+              "prompt": "A company deploys a Vertex AI endpoint for an internal model. The security team wants to restrict which service accounts can invoke the endpoint using IAM conditions. Which approach is supported?",
+              "options": [
+                "Apply a VPC firewall rule that allows only the endpoint's private IP to respond",
+                "Grant a role on the endpoint resource with an IAM condition that checks the caller's service account attributes",
+                "Configure a Cloud Armor policy that drops requests from unapproved service accounts",
+                "Enable Binary Authorization to verify the service account's identity before each request"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Vertex AI endpoints are resources in the IAM policy hierarchy, and role bindings can include conditions that evaluate the calling service account's identity or other request attributes. This allows fine-grained access without creating separate endpoints.",
+              "optionReasons": [
+                "Wrong: A firewall rule filters network traffic; it does not enforce which identity can invoke the endpoint.",
+                "Correct: IAM conditions on endpoint resources can check the caller's service account.",
+                "Wrong: Cloud Armor filters HTTP traffic by rules such as geo or signatures; it does not evaluate service account identity.",
+                "Wrong: Binary Authorization verifies container images, not the service account calling an endpoint."
+              ],
+              "source": "https://cloud.google.com/vertex-ai/docs/general/iam"
+            },
+            {
+              "prompt": "A security engineer prepares a dataset for supervised machine learning and must remove direct identifiers before training. Which service provides automated detection and transformation for this task?",
+              "options": [
+                "Cloud Storage lifecycle rules, which delete objects that contain sensitive data",
+                "Cloud KMS, which encrypts the dataset but leaves identifiers intact",
+                "Sensitive Data Protection, which detects info types and applies masking or tokenization",
+                "Secret Manager, which stores the dataset credentials for the training pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Sensitive Data Protection scans structured and unstructured data for predefined info types and applies transformation methods such as masking, tokenization, or redaction, which prepares datasets for training without exposing direct identifiers.",
+              "optionReasons": [
+                "Wrong: Lifecycle rules manage retention and storage class; they do not de-identify content.",
+                "Wrong: Cloud KMS encrypts data; it does not detect or transform identifiers within the dataset.",
+                "Correct: Sensitive Data Protection detects and transforms direct identifiers.",
+                "Wrong: Secret Manager stores secrets, not dataset content for transformation."
+              ],
+              "source": "https://cloud.google.com/dlp/docs/overview"
+            },
+            {
+              "prompt": "A team uses Gemini Enterprise Agent Platform and wants to define which internal data sources the agent can access based on governance policies. Which control governs agent data access?",
+              "options": [
+                "An organization policy that denies the agent's service account from calling any APIs",
+                "A Secret Manager secret that stores the agent's permissions list",
+                "A VPC firewall rule that allows the agent service to reach the data source endpoints",
+                "Data governance policies within the agent platform that restrict which resources the agent may query or modify"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Gemini Enterprise Agent Platform includes data governance controls that define which data sources and actions are permitted for an agent. These policies restrict the agent's access independently of network rules or service account roles.",
+              "optionReasons": [
+                "Wrong: Denying all APIs would disable the agent rather than govern its data access.",
+                "Wrong: Secret Manager stores secrets; it does not define or enforce agent data access policies.",
+                "Wrong: Firewall rules control network paths but do not define which data sources the agent may access in application logic.",
+                "Correct: Agent platform data governance policies restrict which resources the agent can query or modify."
+              ],
+              "source": "https://cloud.google.com/gemini/docs/agent-builder"
             }
           ],
           "source_key": "GCP-PCS-d3s3",
@@ -4424,6 +5124,86 @@
                 "Wrong: An audit log records what happened; it does not stop an unsigned image from being deployed."
               ],
               "source": "Google Cloud docs: Binary Authorization documentation (https://cloud.google.com/binary-authorization/docs)"
+            },
+            {
+              "prompt": "A CI/CD pipeline builds container images and pushes them to Artifact Registry. The security team requires that only images signed by the build service account can deploy to production GKE clusters. Which mechanism enforces this?",
+              "options": [
+                "Binary Authorization with a KMS-backed attestor that verifies the image is signed by the approved service account",
+                "A firewall rule that allows only the build agent's IP range to deploy to the cluster",
+                "A Secret Manager secret that stores the image digest for manual verification",
+                "Cloud Armor policies that verify the image signature at the load balancer"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Binary Authorization verifies container images against policies that reference attestors. A KMS-backed attestor can confirm that the image was signed by the approved service account, preventing unverified images from deploying.",
+              "optionReasons": [
+                "Correct: Binary Authorization with a KMS-backed attestor verifies the image was signed by the approved service account.",
+                "Wrong: A firewall rule filters network paths, not image provenance.",
+                "Wrong: A secret storing a digest does not enforce deployment-time verification.",
+                "Wrong: Cloud Armor filters HTTP traffic, not container image signatures."
+              ],
+              "source": "https://cloud.google.com/binary-authorization/docs/overview"
+            },
+            {
+              "prompt": "A governance team needs enforceable controls that prevent resources from being created outside approved geographic locations across an organization's folder. Which mechanism applies these restrictions?",
+              "options": [
+                "A folder-level firewall rule that denies traffic to resources in unapproved regions",
+                "An organization policy constraint that restricts resource locations to approved regions",
+                "A VPC subnet configured only in approved regions, which restricts instance creation",
+                "A Cloud Storage lifecycle rule that deletes objects created in unapproved regions"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Organization policy constraints for resource locations restrict where new resources can be created, and they propagate downward through the folder hierarchy. Firewall rules and subnets do not restrict resource creation location.",
+              "optionReasons": [
+                "Wrong: A firewall rule filters network traffic; it does not restrict where resources are created.",
+                "Correct: Resource location organization policy constraints restrict creation to approved regions.",
+                "Wrong: A subnet restricts network placement but does not prevent resource creation in other regions.",
+                "Wrong: A lifecycle rule manages object retention, not resource creation geography."
+              ],
+              "source": "https://cloud.google.com/resource-manager/docs/organization-policy/overview"
+            },
+            {
+              "prompt": "A platform team uses Security Health Analytics and finds misconfigurations across many projects. The team wants to create a custom detection that flags production resources with public IP addresses. Which feature supports this?",
+              "options": [
+                "A VPC firewall rule that allows only private IP ranges and denies all others",
+                "Cloud Audit Logs, which record the creation of public IP addresses automatically",
+                "A custom Security Health Analytics module that defines a detection query for public-facing resources",
+                "Binary Authorization, which verifies the image used to create the resource"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Security Health Analytics supports custom modules that define detection queries against resource configurations. A custom module can search for resources with public IP addresses in production folders and generate findings for the security team.",
+              "optionReasons": [
+                "Wrong: A firewall rule controls traffic but does not generate security findings for resource configurations.",
+                "Wrong: Audit logs record actions; they do not provide active detection queries for misconfigurations.",
+                "Correct: Custom Security Health Analytics modules define detection queries for specific misconfigurations.",
+                "Wrong: Binary Authorization verifies container images, not resource IP configuration."
+              ],
+              "source": "https://cloud.google.com/security-command-center/docs/security-health-analytics/custom-modules"
+            },
+            {
+              "prompt": "Which TWO practices improve the security of container images deployed through a CI/CD pipeline?",
+              "options": [
+                "Use Binary Authorization to verify image signatures before deployment",
+                "Store images in a public repository so they are easily available to all clusters",
+                "Use hardened base images and scan for vulnerabilities before deployment",
+                "Grant the pipeline's service account Project Owner on all clusters"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Binary Authorization verifies image provenance before deployment, reducing the risk of running unverified code. Hardened base images and vulnerability scanning reduce the attack surface by removing unnecessary components and identifying known vulnerabilities.",
+              "optionReasons": [
+                "Correct: Binary Authorization verifies image signatures before deployment.",
+                "Wrong: Public repositories expose images to unauthorized access and violate least privilege.",
+                "Correct: Hardened base images and vulnerability scanning reduce the container attack surface.",
+                "Wrong: Project Owner grants excessive permissions and violates least privilege for the pipeline."
+              ],
+              "source": "https://cloud.google.com/binary-authorization/docs/overview",
+              "correctIndices": [
+                0,
+                2
+              ]
             }
           ],
           "source_key": "GCP-PCS-d4s1",
@@ -4783,7 +5563,8 @@
                 "Correct: Log buckets are the storage for logs, and each one carries its own retention settings.",
                 "Wrong: A metrics dashboard charts numbers; it is not where the log entries themselves are stored or searched.",
                 "Wrong: A trace follows one single request through the services; it does not hold the audit records.",
-                "Correct: The Logs Explorer and the API are the documented ways to search the stored logs and to manage them all."              ],
+                "Correct: The Logs Explorer and the API are the documented ways to search the stored logs and to manage them all."
+              ],
               "source": "Google Cloud docs: Cloud Logging documentation (https://cloud.google.com/logging/docs)"
             }
           ],
