@@ -227,9 +227,33 @@ export function registerPricingRoutes(router) {
       </div>`;
 
     const content = `
-      ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with every domain broken down.')}
+      ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\\'s own pass mark, with every domain broken down.')}
       ${examNote}
-      ${refBlock}
+
+      <section class="panel free-first">
+        <div>
+          <p class="eyebrow">Free, and staying free</p>
+          <h2>Learn first. Pay only for the verdict.</h2>
+          <p class="muted">Every lesson, every question with its per-option reasoning, the Recall deck and the
+            exam simulator cost nothing. One timed mock per exam is free too, so you can see the verdict before
+            you decide whether you want unlimited ones. No card is asked for at sign-up.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/register">Start free — no card</a>
+            <a class="btn btn-ghost" href="/catalog">Browse the library</a>
+          </div>
+        </div>
+        <div>
+          <div class="free-price">$0</div>
+          <p class="muted small">forever, for the learning</p>
+          <ul class="price-includes">
+            <li>All lessons and labs</li>
+            <li>The whole question bank</li>
+            <li>Recall deck and exam simulator</li>
+            <li>One timed mock per exam</li>
+          </ul>
+        </div>
+      </section>
+
       <div class="price-region">
         <p class="muted small">${priceOrigin(band, bandSource)}</p>
         <details class="region-switch">
@@ -243,6 +267,38 @@ export function registerPricingRoutes(router) {
         ${planCard('all', band, refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : '')}
         ${planCard('licence', band, '')}
       </div>
+      <div class="notice">Card payment is not switched on yet. An order is recorded and an administrator
+        confirms it by hand, usually the same day. Nothing is charged automatically, and everything free stays open.</div>
+
+      <section class="panel plan-compare">
+        <h2>What the plans actually add</h2>
+        <p class="muted small">The free column is not a trial. It is the whole study product.</p>
+        <table>
+          <thead><tr><th>What you get</th><th>Free</th><th>Sprint Pack</th><th>All-Access</th></tr></thead>
+          <tbody>
+            <tr><td>Every lesson, lab and case study</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><td>Every practice question, every option explained</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><td>Recall deck and exam simulator</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><td>Timed mocks</td><td>One per exam</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
+            <tr><td>Domain-by-domain verdict against the pass mark</td><td>The free mock's</td><td>Every mock</td><td>Every mock</td></tr>
+            <tr><td>Printable readiness certificate</td><td>—</td><td>✓</td><td>✓</td></tr>
+            <tr><td>New banks as they are published</td><td>—</td><td>—</td><td>For a year</td></tr>
+            <tr><td>Price</td><td><strong>Free</strong></td><td>${escapeHtml(formatPrice('sprint', band))} / one exam</td><td>${escapeHtml(formatPrice('all', band))} / year</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <details class="panel region-switch">
+        <summary>Have a referral code?</summary>
+        <div class="disclosure-body">${refBlock}</div>
+      </details>
+
+      <section class="panel guarantee">
+        <h2>If it does not help, say so.</h2>
+        <p class="muted">If a Sprint Pack has not been used — no timed mock sat on that exam — write to us and it
+          is refunded the same day, without an argument. The free material is never taken away either way.</p>
+      </section>
+
       <section class="panel">
         <h2>What the free tier includes</h2>
         <ul class="price-includes">

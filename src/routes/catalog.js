@@ -225,15 +225,16 @@ export function registerCatalogRoutes(router) {
     const flatLessons = tree.flatMap((m) => (m.lessons || []).map((l) => ({ ...l, module: m })));
     const currentLesson = enrolled ? flatLessons.find((l) => !l.completed) : null;
 
-    const modulesHtml = tree.map((m) => `
-      <section class="module">
-        <header class="module-head">
-          <div>
-            <h2>${m.position}. ${escapeHtml(m.title)}</h2>
-            ${m.summary ? `<p class="muted small">${escapeHtml(m.summary)}</p>` : ''}
-          </div>
-          <div class="module-progress">${progressBar(m.pct, `${m.completed}/${m.total}`)}</div>
-        </header>
+    const modulesHtml = tree.map((m, index) => {
+      const isCurrent = currentLesson && m.lessons.some((l) => l.id === currentLesson.id);
+      const isOpen = isCurrent || (!currentLesson && index === 0);
+      return `
+      <details class="module"${isOpen ? ' open' : ''}>
+        <summary>
+          <span class="module-summary-title">${m.position}. ${escapeHtml(m.title)}</span>
+          <span class="module-progress">${progressBar(m.pct, `${m.completed}/${m.total}`)}</span>
+        </summary>
+        ${m.summary ? `<p class="muted small module-head">${escapeHtml(m.summary)}</p>` : ''}
         <ol class="lesson-list">
           ${m.lessons.map((l) => `
             <li class="lesson-row${l.completed ? ' is-done' : ''}${currentLesson && l.id === currentLesson.id ? ' is-current' : ''}">
@@ -245,7 +246,8 @@ export function registerCatalogRoutes(router) {
               <span class="muted small">${l.est_minutes ? l.est_minutes + ' min' : ''}</span>
             </li>`).join('\n')}
         </ol>
-      </section>`).join('\n');
+      </details>`;
+    }).join('\n');
 
     const action = !user
       ? `<a class="btn btn-primary" href="/login?next=${encodeURIComponent('/courses/' + course.slug)}">Sign in to enrol</a>
@@ -256,6 +258,15 @@ export function registerCatalogRoutes(router) {
           : `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#curriculum">Review the course</a>`
         : `<form method="post" action="/courses/${course.id}/enroll"><input type="hidden" name="next" value="/courses/${encodeURIComponent(course.slug)}"><button class="btn btn-primary" type="submit">Enroll</button></form>`;
 
+    // The same action follows the learner down a long curriculum. On a phone,
+    // a 14,000-pixel course page used to end with the next lesson 12 screens
+    // above the fold.
+    const courseCta = `<div class="course-cta" aria-label="Course actions">
+      ${action}
+      ${course.exam_id ? `<a class="btn btn-ghost" href="/mock/${encodeURIComponent(course.exam_id)}">Free timed mock</a>` : ''}
+      <span class="course-cta-note muted small">${prog ? `${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%` : `${tree.reduce((n, m) => n + m.lessons.length, 0)} lessons · free`}</span>
+    </div>`;
+
     const url = new URL(req.url, 'http://localhost');
     // The retired exam's replacement, as a course the learner can click
     // straight into.
@@ -264,6 +275,7 @@ export function registerCatalogRoutes(router) {
       : null;
     const content = `
       ${pageHeader(course.title, course.summary, action)}
+      ${courseCta}
       ${examStatusNotice(course, successorCourse)}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}

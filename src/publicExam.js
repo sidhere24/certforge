@@ -321,8 +321,10 @@ function howItIsTaken(contract = null) {
     .map(([, value]) => `<li><a href="${escapeHtml(String(value))}" rel="nofollow noopener">${escapeHtml(String(value))}</a></li>`)
     .join('');
 
-  return `<section class="panel" id="how-it-is-taken">
-    <h2>How the real examination is taken</h2>
+  return `<details class="panel disclosure" id="how-it-is-taken">
+    <summary><span class="disclosure-title">How the real examination is taken</span>
+      <span class="muted small">the session itself — where, how long, what you may bring</span></summary>
+    <div class="disclosure-body">
     <p class="muted small">In the examining body's own words, from its own pages. Practising the
       content is only half of it; the other half is the session itself.</p>
     <table class="table">
@@ -332,7 +334,8 @@ ${rows.join('\n')}
     </table>
     ${note}
     ${sources ? `<p class="muted small">Read at the source:</p><ul class="muted small">${sources}</ul>` : ''}
-  </section>`;
+    </div>
+  </details>`;
 }
 
 export function publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn, notesComplete = false }) {

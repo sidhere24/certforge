@@ -31,6 +31,7 @@ import { registerSeoRoutes } from './src/routes/seo.js';
 import { registerBookingRoutes } from './src/routes/links.js';
 import { registerReadinessRoutes } from './src/routes/readiness.js';
 import { registerPricingRoutes } from './src/routes/pricing.js';
+import { registerBookRoutes } from './src/routes/book.js';
 import { registerFeedbackRoutes } from './src/routes/feedback.js';
 import { registerPeopleRoutes } from './src/routes/people.js';
 import { registerReferralRoutes } from './src/routes/referral.js';
@@ -61,8 +62,9 @@ registerBookingRoutes(router);
 registerReferralRoutes(router);
 registerReadinessRoutes(router);
 registerPricingRoutes(router);
-  registerFeedbackRoutes(router);
-  registerPeopleRoutes(router);
+registerBookRoutes(router);
+registerFeedbackRoutes(router);
+registerPeopleRoutes(router);
 
 getDb();
 if (!isSeeded()) {
