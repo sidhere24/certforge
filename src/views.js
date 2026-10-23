@@ -202,7 +202,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
     </a>
     <a class="bottom-nav-item${active === 'more' || active === 'settings' || active === 'insights' || active === 'referral' ? ' is-active' : ''}" href="/more" aria-label="More pages">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-      More
+      Menu
     </a>
   </nav>` : '';
 
