@@ -627,6 +627,11 @@ export function registerAuthRoutes(router) {
     const questions = onboardingDiagnosticQuestions(examId, 10);
     if (!questions.length) return redirect(res, '/onboarding');
 
+    // The drawn ids travel with the form. The grading step uses them to load
+    // the same questions, so the set the learner answered is the set that is
+    // scored - re-drawing at grade time turned a perfect paper into a 1/10.
+    const drawnIds = questions.map((q) => q.id).join(',');
+
     const content = `
       <div class="onboarding-wizard">
         <h1>Diagnostic assessment</h1>
@@ -637,6 +642,7 @@ export function registerAuthRoutes(router) {
           <h2>Step 2: Diagnostic questions</h2>
           <form method="post" action="/onboarding/diagnostic" id="onboardingDiagnosticForm">
             <input type="hidden" name="exam_id" value="${escapeHtml(examId)}">
+            <input type="hidden" name="diagnostic_ids" value="${escapeHtml(drawnIds)}">
             ${questions.map((q, i) => `
               <fieldset class="question" data-question="${q.id}">
                 <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
@@ -663,14 +669,28 @@ export function registerAuthRoutes(router) {
     const examId = String(body.exam_id || '');
     if (!examId) return redirect(res, '/onboarding');
 
-    // Grade the diagnostic
-    const { onboardingDiagnosticQuestions } = queries;
-    const questions = onboardingDiagnosticQuestions(examId, 10);
-    let score = 0;
-    for (const q of questions) {
-      const chosen = Number(body[`q${q.id}`]);
-      if (chosen === q.correct_index) score++;
+    // Grade the diagnostic. The ids in the hidden field are the questions the
+    // learner was shown; grading re-derives them instead of trusting a fresh
+    // random draw, so the score is about their paper. A missing or forged id
+    // list goes back a step rather than grading the wrong questions quietly.
+    const { questionsByIdsForExam, saveOnboardingDiagnostic } = queries;
+    const drawnIds = String(body.diagnostic_ids || '').split(',')
+      .map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0);
+    const questions = questionsByIdsForExam(examId, drawnIds);
+    if (!questions.length) {
+      return redirect(res, '/onboarding');
     }
+    const answers = questions.map((q) => {
+      const raw = Number(body[`q${q.id}`]);
+      const chosen = Number.isInteger(raw) && raw >= 0 ? raw : -1;
+      return { id: q.id, chosen, correct: chosen === q.correct_index };
+    });
+    const score = answers.filter((a) => a.correct).length;
+    // One row per learner, so the wizard-and-preferences surfaces can say
+    // "your plan is based on this" and it is true.
+    saveOnboardingDiagnostic(user.id, examId, {
+      ids: questions.map((q) => q.id), answers, score, total: questions.length,
+    });
 
     const content = `
       <div class="onboarding-wizard">
@@ -716,7 +736,7 @@ export function registerAuthRoutes(router) {
     const content = `
       <div class="onboarding-wizard">
         <h1>Your study plan</h1>
-        <p class="muted">Here's your personalized plan based on your diagnostic and schedule.</p>
+        <p class="muted">Here's your study plan, built from your schedule and the exam's own blueprint.</p>
         ${onboardingProgress(4)}
         ${onboardingSteps(4)}
         <div class="step-card">

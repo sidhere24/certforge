@@ -206,6 +206,20 @@ CREATE TABLE IF NOT EXISTS practice_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_practice_sessions_user ON practice_sessions(user_id, exam_id, completed);
 
+-- The onboarding diagnostic. The drawn question set is stored with the score,
+-- so "your plan is based on your diagnostic" is a true sentence: the graded
+-- set is the rendered set, and the result outlives the wizard.
+CREATE TABLE IF NOT EXISTS onboarding_diagnostics (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id   INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  exam_id   TEXT NOT NULL,
+  drawn_ids TEXT NOT NULL DEFAULT '[]',
+  answers   TEXT NOT NULL DEFAULT '[]',
+  score     INTEGER NOT NULL DEFAULT 0,
+  total     INTEGER NOT NULL DEFAULT 0,
+  taken_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- A graded practice run. Kept apart from quiz_attempts because a practice set
 -- spans many lessons, and quiz_attempts.lesson_id is required.
 -- The kind column says what the run was: an untimed 'practice' set, or a 'mock' - a
@@ -521,6 +535,12 @@ function migrate(database) {
   addColumnIfMissing(database, 'exams', 'item_types', "item_types TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing(database, 'exams', 'passing_scale', 'passing_scale INTEGER');
   addColumnIfMissing(database, 'exams', 'scenario_share', 'scenario_share REAL');
+  // The in-progress state of a drawn mock, so a reload, a phone that killed
+  // the tab, or a network blip costs the learner nothing. The drawn question
+  // set was already stored; the answers and the flags were not, which is why
+  // a refresh used to throw a half-sat 40-question mock away.
+  addColumnIfMissing(database, 'practice_sessions', 'answers', "answers TEXT NOT NULL DEFAULT '{}'");
+  addColumnIfMissing(database, 'practice_sessions', 'flagged', "flagged TEXT NOT NULL DEFAULT '[]'");
   addColumnIfMissing(database, 'exams', 'exam_url', 'exam_url TEXT');
   // What a lesson's walkthrough video is, so the page can name it instead of
   // showing an anonymous player.

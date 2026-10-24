@@ -1363,6 +1363,46 @@ export function onboardingDiagnosticQuestions(examId, limit = 10) {
   });
 }
 
+// Draw a diagnostic by an explicit id list. The render step calls the RANDOM()
+// query; the grading step calls this one with the ids the learner actually
+// answered, so the graded set is the shown set. Ids that are not in the draw
+// (or anywhere in the exam) are rejected by the WHERE clause, so a forged id
+// cannot carry in an answer for a question from another exam.
+export function questionsByIdsForExam(examId, ids) {
+  const wanted = [...new Set(ids.map(Number).filter(Number.isInteger))].slice(0, 50);
+  if (!wanted.length) return [];
+  const rows = all(
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.explanation
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.exam_id = ? AND q.id IN (${wanted.map(() => '?').join(', ')})`,
+    examId, ...wanted,
+  );
+  // Preserve the order the learner saw: the draw order, not the database's.
+  const byId = new Map(rows.map((r) => [r.id, { ...r, options: jsonArray(r.options) }]));
+  return wanted.map((id) => byId.get(id)).filter(Boolean);
+}
+
+export function saveOnboardingDiagnostic(userId, examId, { ids, answers, score, total }) {
+  run(
+    `INSERT INTO onboarding_diagnostics(user_id, exam_id, drawn_ids, answers, score, total, taken_at)
+     VALUES(?, ?, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(user_id) DO UPDATE SET
+       exam_id = excluded.exam_id, drawn_ids = excluded.drawn_ids, answers = excluded.answers,
+       score = excluded.score, total = excluded.total, taken_at = datetime('now')`,
+    userId, String(examId), JSON.stringify(ids), JSON.stringify(answers), score, total,
+  );
+}
+
+export function getOnboardingDiagnostic(userId) {
+  const row = get('SELECT * FROM onboarding_diagnostics WHERE user_id = ?', userId);
+  if (!row) return null;
+  const parse = (text) => { try { return JSON.parse(text || '[]'); } catch { return []; } };
+  return { ...row, drawnIds: parse(row.drawn_ids), answers: parse(row.answers) };
+}
+
 export function onboardingStudyPlan(userId, examId, examDate, dailyMinutes) {
   const course = get(
     `SELECT c.id FROM courses c WHERE c.exam_id = ? LIMIT 1`,

@@ -161,7 +161,7 @@ export function focusTimer(todayMinutes = 0) {
 // mock exam. The questions are all in the form (so the answer keys post
 // exactly as before); the script shows one at a time, with a palette, a
 // review screen before submitting, and a timer when the exam is timed.
-export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null }) {
+export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null, saved = null, flagged = null, resumeIndex = 0, mock = false }) {
   const items = questions.map((q, i) => {
     // A "select TWO" item is a different shape: checkboxes, and the learner
     // has to pick every one of the right options. The real exams have them,
@@ -169,13 +169,17 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
     const right = correctOptions(q);
     const multi = right.length > 1;
     const name = `q${q.id}`;
+    // A resumed mock re-checks what the learner answered before the tab
+    // died; a saved answer that no longer matches an option is ignored.
+    const chosen = saved?.[q.id] || [];
+    const isFlagged = flagged ? flagged.has(q.id) : false;
     return `
           <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, false)}</legend>
+            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, isFlagged)}</legend>
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} ${chosen.includes(oi) ? 'checked' : ''} aria-label="Option ${String.fromCharCode(65 + oi)}">
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}
@@ -184,7 +188,7 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
   }).join('\n');
 
   return `
-      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}>
+      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}${mock ? ` data-mock="1" data-resume-index="${Number(resumeIndex) || 0}"` : ''}>
         ${hidden}
         <div class="quiz-stage" id="qStage">
         ${items}
