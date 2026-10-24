@@ -43,7 +43,7 @@ function referralFromCookie(req) {
   return m ? m[1].toUpperCase() : '';
 }
 
-function authForm({ mode, next, ok, err, notice, ref = '', wall = false }) {
+function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallIntent = null }) {
   // A first-time visitor who clicked a hero promise ("Take a free timed mock")
   // used to land on /login reading "Welcome back" — copy addressed to a
   // returning learner. When `wall` is set the visitor had NO session cookie at
@@ -128,11 +128,13 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false }) {
   <div class="auth-shell auth-shell-wide">
     <div class="auth-card">
       <h1>${wall
-        ? 'One free account, and the mock is waiting'
+        ? (wallIntent === 'mock' ? 'One free account, and the mock is waiting' : 'One free account — runs the whole site')
         : isRegister ? 'Create your free account' : 'Welcome back'}</h1>
       <p class="muted auth-sub">${wall
-        ? `The mock scored you needed somewhere real to put your answers, verdicts and schedule — that is what the account is for.
-            Thirty seconds, no card, nothing to install. Everything you already saw today stays free.`
+        ? `${wallIntent === 'mock'
+          ? 'The mock needs somewhere real to put your answers, verdicts and schedule'
+          : 'Your answers, verdicts and referral code need somewhere real to live'}${' — that is what the account is for'}
+            ; thirty seconds, no card, nothing to install. Everything you already saw today stays free.`
         : isRegister
         ? 'Start with any exam. The whole library is open, and nothing asks for a card.'
         : 'Pick up where you stopped. Your progress and streak are waiting.'}</p>
@@ -282,16 +284,20 @@ function expiredResetPage(message = 'Reset links work once and expire after an h
 export function registerAuthRoutes(router) {
   router.get('/login', (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    const next = safeNext(url.searchParams.get('next'));
+    const rawNext = url.searchParams.get('next');
+    const next = safeNext(rawNext);
     // The honest wall: someone with NO session cookie who was sent here from a
     // product flow (the landing's "Take a free timed mock", the referral band)
     // is going to conclude they lie if the page says "Welcome back". They get
     // the register experience instead. A visitor who still carries a stale or
     // invalid session cookie can be a returning learner, so they keep the
-    // login page — "welcome back" is a true sentence about them.
+    // login page — "welcome back" is a true sentence about them. A bare /visit
+    // of /login (no next at all) keeps the classic login page: a wall flip is
+    // only needed when a click carried intent.
     const hasSessionCookie = (req.headers.cookie || '').includes(`${SESSION_COOKIE}=`);
-    const wall = Boolean(next) && !hasSessionCookie;
-    sendHtml(res, authForm({ mode: wall ? 'register' : 'login', next, ok: url.searchParams.get('ok'), err: url.searchParams.get('err'), ref: referralFromCookie(req), wall }));
+    const wall = Boolean(rawNext) && !hasSessionCookie;
+    const wallIntent = next.startsWith('/mock/') ? 'mock' : null;
+    sendHtml(res, authForm({ mode: wall ? 'register' : 'login', next, ok: url.searchParams.get('ok'), err: url.searchParams.get('err'), ref: referralFromCookie(req), wall, wallIntent }));
   });
 
   router.get('/pending', (req, res) => {
@@ -518,9 +524,14 @@ export function registerAuthRoutes(router) {
 
       if (status !== 'active') return sendHtml(res, pendingPage());
       createSession(req, res, userId, req.headers['user-agent']);
-      // FIX 2: Redirect to onboarding if user has no enrollments
+      // New learners are offered the onboarding wizard — unless they arrived
+      // with a destination (the honest login-wall keeps its promise: the
+      // learner clicked "Take a free timed mock", so the mock is what they
+      // get; a 4-step wizard in between is another small lie). Generic
+      // sign-ups, i.e. ones with no destination, get the wizard as before.
       const enrollmentCount = all('SELECT COUNT(*) AS n FROM enrollments WHERE user_id = ?', userId)[0]?.n || 0;
-      if (enrollmentCount === 0) {
+      const hasDestination = Boolean(next) && next !== '/';
+      if (enrollmentCount === 0 && !hasDestination) {
         return redirect(res, '/onboarding');
       }
       return redirect(res, next);
