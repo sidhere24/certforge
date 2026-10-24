@@ -1,0 +1,208 @@
+﻿// One-off audit harness: drives headless Chrome over CDP, so the mobile
+// screenshots and overflow measurements are made at a real 390 px viewport
+// rather than guessed from desktop CSS. Not part of the app.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PORT = 9333;
+const BASE = 'http://127.0.0.1:3000';
+const OUT = path.resolve('docs/audit-2026-10-24');
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+fs.mkdirSync(OUT, { recursive: true });
+
+const profile = path.join(process.env.TEMP || 'C:\\Windows\\Temp', `cf-audit-${Date.now()}`);
+const chrome = spawn(CHROME, [
+  '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars',
+  '--disable-extensions', 'about:blank',
+], { stdio: 'ignore' });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForChrome() {
+  for (let i = 0; i < 80; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/json/version`);
+      if (r.ok) return r.json();
+    } catch { /* not up yet */ }
+    await sleep(150);
+  }
+  throw new Error('Chrome did not open the debugging port');
+}
+
+class CDP {
+  constructor(url) { this.ws = new WebSocket(url); this.id = 0; this.pending = new Map(); this.events = new Map(); }
+  async open() {
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id != null) {
+        const p = this.pending.get(m.id);
+        if (!p) return;
+        this.pending.delete(m.id);
+        if (m.error) p.reject(new Error(`${m.error.message}`)); else p.resolve(m.result);
+      } else if (m.method) {
+        for (const fn of this.events.get(m.method) || []) fn(m.params);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  once(method, timeout = 15000) {
+    return new Promise((resolve, reject) => {
+      const list = this.events.get(method) || [];
+      const fn = (params) => { cleanup(); resolve(params); };
+      const timer = setTimeout(() => { cleanup(); reject(new Error(`timeout waiting for ${method}`)); }, timeout);
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.events.set(method, (this.events.get(method) || []).filter((f) => f !== fn));
+      };
+      list.push(fn);
+      this.events.set(method, list);
+    });
+  }
+  close() { try { this.ws.close(); } catch { /* ignore */ } }
+}
+
+const version = await waitForChrome();
+const pagesList = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+const pageTarget = pagesList.find((t) => t.type === 'page');
+if (!pageTarget) throw new Error('no page target from Chrome');
+const cdp = new CDP(pageTarget.webSocketDebuggerUrl);
+await cdp.open();
+await cdp.send('Page.enable');
+await cdp.send('Runtime.enable');
+await cdp.send('Network.enable');
+
+const pages = [
+  ['landing', '/', 'guest'],
+  ['register', '/register', 'guest'],
+  ['login', '/login', 'guest'],
+  ['pricing', '/pricing', 'guest'],
+  ['book', '/book', 'guest'],
+  ['catalog', '/catalog', 'guest'],
+  ['course', '/courses/security-enterprise-admin-suite', 'guest'],
+  ['dashboard', '/', 'auth'],
+  ['insights', '/progress', 'auth'],
+  ['lesson', '/lessons/1', 'auth'],
+  ['more', '/more', 'auth'],
+  ['flashcards', '/flashcards', 'auth'],
+];
+
+// Authenticate once, so private-page screenshots use a real session.
+const loginRes = await fetch(`${BASE}/login`);
+const loginHtml = await loginRes.text();
+const csrf = /<meta name="csrf-token" content="([^"]*)"/.exec(loginHtml)?.[1] || '';
+const loginCookie = (loginRes.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+const post = await fetch(`${BASE}/login`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: loginCookie },
+  body: new URLSearchParams({ email: 'audit+1@example.com', password: 'AuditPass123!', csrf_token: csrf }).toString(),
+  redirect: 'manual',
+});
+const sessionPair = (post.headers.getSetCookie?.() || []).map((c) => c.split(';')[0])
+  .find((c) => c.startsWith('lms_session='));
+if (!sessionPair) throw new Error('audit login failed');
+const sessionValue = sessionPair.split('=').slice(1).join('=');
+console.log('logged in for private pages');
+
+const viewports = [
+  { name: 'mobile', width: 390, height: 844, mobile: true, scale: 2 },
+  { name: 'desktop', width: 1440, height: 900, mobile: false, scale: 1 },
+];
+
+const measure = `(() => {
+  const vw = window.innerWidth;
+  const docW = Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0);
+  const clipped = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowX;
+      if (o === 'hidden' || o === 'clip' || o === 'auto' || o === 'scroll') return true;
+    }
+    return false;
+  };
+  const offenders = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if ((r.right > vw + 1 || r.left < -1) && !clipped(el)) {
+      offenders.push({
+        tag: el.tagName.toLowerCase(),
+        cls: String(el.className || '').slice(0, 70),
+        left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width),
+        text: String(el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
+      });
+    }
+  }
+  const small = [];
+  for (const el of document.querySelectorAll('a,button,input,select,textarea,summary,[role="button"]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (r.width < 44 || r.height < 44) {
+      small.push({
+        tag: el.tagName.toLowerCase(),
+        cls: String(el.className || '').slice(0, 45),
+        w: Math.round(r.width), h: Math.round(r.height),
+        text: String(el.getAttribute('aria-label') || el.textContent || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 45),
+      });
+    }
+  }
+  return {
+    vw, docW, scrollsX: docW > vw + 1,
+    scrollHeight: document.documentElement.scrollHeight,
+    title: document.title,
+    h1: (document.querySelector('h1') || {}).textContent?.trim() || '',
+    offenders: offenders.slice(0, 18),
+    offenderCount: offenders.length,
+    smallCount: small.length,
+    small: small.slice(0, 14),
+    buttons: document.querySelectorAll('a,button,summary').length,
+  };
+})()`;
+
+const results = [];
+for (const vp of viewports) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: vp.width, height: vp.height, deviceScaleFactor: vp.scale, mobile: vp.mobile,
+  });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: vp.mobile, maxTouchPoints: vp.mobile ? 5 : 1 });
+
+  for (const [name, url, auth] of pages) {
+    await cdp.send('Network.clearBrowserCookies');
+    if (auth === 'auth') {
+      await cdp.send('Network.setCookie', {
+        name: 'lms_session', value: sessionValue, domain: '127.0.0.1', path: '/', httpOnly: true,
+      });
+    }
+    const loaded = cdp.once('Page.loadEventFired');
+    await cdp.send('Page.navigate', { url: BASE + url });
+    try { await loaded; } catch { /* 404 pages still render */ }
+    await sleep(500);
+    const { result } = await cdp.send('Runtime.evaluate', { expression: measure, returnByValue: true });
+    const data = result.value;
+    const shot = await cdp.send('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: true, fromSurface: true,
+      clip: { x: 0, y: 0, width: vp.width, height: Math.min(data.scrollHeight, 22000), scale: 1 },
+    });
+    const file = path.join(OUT, `${name}-${vp.name}.png`);
+    fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
+    data.page = name; data.viewport = vp.name; data.url = url; data.file = file;
+    results.push(data);
+    console.log(`${vp.name.padEnd(7)} ${name.padEnd(10)} docW ${String(data.docW).padStart(4)}/${vp.width} h ${String(data.scrollHeight).padStart(5)} small ${String(data.smallCount).padStart(3)} filesize ${Math.round(fs.statSync(file).size / 1024)}kb`);
+  }
+}
+
+fs.writeFileSync(path.join(OUT, 'measurements.json'), JSON.stringify(results, null, 2));
+console.log('\nwrote', path.join(OUT, 'measurements.json'));
+cdp.close();
+chrome.kill();
+
