@@ -181,7 +181,7 @@ export function registerExamRoutes(router) {
     }).join('\n');
 
     const content = `
-      ${pageHeader('Exam simulator', 'Timed case studies plus the locked-backward drill. No enrollment needed.')}
+      ${pageHeader('Exam simulator', 'Timed case studies plus the locked-backward drill. The first 20% of every exam\'s case studies is free; no enrollment needed.')}
       <div class="grid-cards" style="margin-bottom:1.2rem">
         <a class="course-card" href="/exam/drill">
           <div class="course-card-top">${badge('Drill', 'warn')}<span class="muted small">${drillCount ? `${drillCount} steps` : 'unavailable'}</span></div>
@@ -192,7 +192,7 @@ export function registerExamRoutes(router) {
         <a class="course-card" href="/practice">
           <div class="course-card-top">${badge('Practice', 'ok')}<span class="muted small">balanced draw</span></div>
           <h2>Practice by exam</h2>
-          <p class="muted">Questions drawn from the whole exam pool, easy to hard, and never the same set twice. Questions you have already seen are held back.</p>
+          <p class="muted">A balanced draw from the exam pool - the first 20% of every bank is free, and the Sprint Pack draws from the whole bank. Questions you have already seen are held back.</p>
           <div class="course-card-meta"><span>10 · 20 · 40 questions</span><span>scored, with full review</span></div>
         </a>
       </div>

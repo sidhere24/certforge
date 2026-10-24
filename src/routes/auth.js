@@ -112,11 +112,13 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
       </a>
       <p class="eyebrow">Free for life</p>
       <h2>Learn the exam.<br>Prove you are ready.</h2>
-      <p class="muted">The lessons and the question bank are free, and they stay free. The paid part is the
-        verdict — a timed mock scored against the vendor's own pass mark — and only when you want it.</p>
+      <p class="muted">The lessons and the first 20% of every question bank are free, and they stay free. The paid
+        part is the whole bank, the full simulator and the verdict — a timed mock scored against the vendor's own pass
+        mark — and only when you want it.</p>
       <ul class="auth-proof">
         <li><strong>${totalLessons.toLocaleString('en-US')}</strong> lessons across ${courses.length} tracks</li>
         <li><strong>${totalQuestions.toLocaleString('en-US')}</strong> questions, every option explained</li>
+        <li><strong>The first 20%</strong> of every bank and simulator is free, no card</li>
         <li><strong>One free timed mock</strong> per exam, every 30 days, no card</li>
         <li><strong>No trial.</strong> Nothing expires on Friday</li>
       </ul>
@@ -136,7 +138,7 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
           : 'Your answers, verdicts and referral code need somewhere real to live'}${' — that is what the account is for'}
             ; thirty seconds, no card, nothing to install. Everything you already saw today stays free.`
         : isRegister
-        ? 'Start with any exam. The whole library is open, and nothing asks for a card.'
+        ? 'Start with any exam. Every lesson is open, and nothing asks for a card.'
         : 'Pick up where you stopped. Your progress and streak are waiting.'}</p>
       ${firstRunNotice}
       ${approvalNotice}

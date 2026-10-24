@@ -117,7 +117,7 @@ function bandCBlock(user, examId) {
 const FAQ = [
   {
     q: 'What is free, and what am I paying for?',
-    a: 'Every lesson, every question with its per-option reasoning, the practice draws, the Recall deck and the exam simulator are free, and they stay free. What you pay for is the verdict: the timed mock in the shape of the real exam, your score measured against the vendor\'s own pass mark, every domain broken down, and a readiness certificate you can print.',
+    a: 'Every lesson, the first 20% of every question bank with its per-option reasoning, the first 20% of every exam\'s timed case studies, the practice draws, the Recall deck and the drill are free, and they stay free. What you pay for is depth and the verdict: the whole question bank, every case study, unlimited timed mocks scored against the vendor\'s own pass mark, every domain broken down, and a printable readiness certificate.',
   },
   {
     q: 'Is the certificate a certification?',
@@ -223,15 +223,16 @@ export function registerPricingRoutes(router) {
       </div>`;
 
     const content = `
-      ${pageHeader('Pricing', 'The study material is free and stays free. What you pay for is the verdict: a timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with every domain broken down.')}
+      ${pageHeader('Pricing', 'The study material starts free and stays free. What you pay for is depth and the verdict: the whole question bank, the full simulator, and unlimited timed mocks scored against the vendor\'s own pass mark, with every domain broken down.')}
       ${examNote}
 
       <section class="panel free-first">
         <div>
           <p class="eyebrow">Free, and staying free</p>
           <h2>Learn first. Pay only for the verdict.</h2>
-          <p class="muted">Every lesson, every question with its per-option reasoning, the Recall deck and the
-            exam simulator cost nothing. One timed mock per exam is free too, every 30 days, so you can see the verdict before
+          <p class="muted">Every lesson, the first 20% of every question bank with its per-option reasoning, the first
+            20% of every exam's case studies, the Recall deck and the drill cost nothing. One timed mock per exam is
+            free too, every 30 days, so you can see the verdict before
             you decide whether you want unlimited ones. No card is asked for at sign-up.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="/register">Start free — no card</a>
@@ -243,8 +244,9 @@ export function registerPricingRoutes(router) {
           <p class="muted small">forever, for the learning</p>
           <ul class="price-includes">
             <li>All lessons and labs</li>
-            <li>The whole question bank</li>
-            <li>Recall deck and exam simulator</li>
+            <li>The first 20% of every question bank</li>
+            <li>The first 20% of every exam's case studies</li>
+            <li>Recall deck and the drill</li>
             <li>One timed mock per exam, every 30 days</li>
           </ul>
         </div>
@@ -268,13 +270,15 @@ export function registerPricingRoutes(router) {
 
       <section class="panel plan-compare">
         <h2>What the plans actually add</h2>
-        <p class="muted small">The free column is not a trial. It is the whole study product.</p>
+        <p class="muted small">The free column is not a trial. It is the study product at free depth.</p>
         <table>
           <thead><tr><th>What you get</th><th>Free</th><th>Sprint Pack</th><th>All-Access</th></tr></thead>
           <tbody>
-            <tr><td>Every lesson, lab and case study</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Every practice question, every option explained</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Recall deck and exam simulator</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><td>Every lesson and lab</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><td>Question bank</td><td>First 20%</td><td>Whole bank</td><td>Whole bank</td></tr>
+            <tr><td>Practice draws</td><td>From the free 20%</td><td>From the whole bank</td><td>From the whole bank</td></tr>
+            <tr><td>Timed case studies</td><td>First 20%</td><td>Every one</td><td>Every one</td></tr>
+            <tr><td>Recall deck and the drill</td><td>✓</td><td>✓</td><td>✓</td></tr>
             <tr><td>Timed mocks</td><td>One per exam, every 30 days</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
             <tr><td>Domain-by-domain verdict against the pass mark</td><td>The free mock's</td><td>Every mock</td><td>Every mock</td></tr>
             <tr><td>Printable readiness certificate</td><td>—</td><td>✓</td><td>✓</td></tr>
@@ -293,10 +297,10 @@ export function registerPricingRoutes(router) {
         <h2>What the free tier includes</h2>
         <ul class="price-includes">
           <li>Every lesson, written for someone who does not know the subject yet</li>
-          <li>The whole question bank for every exam in the library, with every wrong option explained</li>
-          <li>Practice draws weighted to each exam's own domains</li>
+          <li>The first 20% of every question bank, with every wrong option explained</li>
+          <li>Practice draws from that free 20%, weighted to each exam's own domains</li>
           <li>The Recall deck, built from the lessons' own key terms</li>
-          <li>The exam simulator: timed case studies and the non-reversible drill</li>
+          <li>The first 20% of every exam's timed case studies, and the non-reversible drill</li>
           <li>One timed mock per exam every 30 days, so you can see the verdict before you buy anything</li>
         </ul>
       </section>

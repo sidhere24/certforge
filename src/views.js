@@ -245,7 +245,7 @@ ${content}
     </main>
     <footer class="site-footer" role="contentinfo">
       <span>CertForge — exam prep built on the vendors' own published blueprints.</span>
-      <span>Self-hosted, SQLite-backed. The study material stays free.</span>
+      <span>Self-hosted, SQLite-backed. The lessons stay free.</span>
     </footer>
   </div>
 </div>

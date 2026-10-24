@@ -83,7 +83,7 @@ export function registerPracticeRoutes(router) {
     const rest = withPool.slice(CAP).map(card).join('\n');
 
     const content = `
-      ${pageHeader('Practice', 'A balanced draw from the whole exam pool. No enrollment needed.')}
+      ${pageHeader('Practice', 'A balanced draw from each exam\'s pool. The first 20% of every bank is free; the Sprint Pack draws from the whole bank.')}
       ${withPool.length ? '' : `<div class="empty"><h3>Nothing to practise yet</h3>
         <p class="muted">Import a course for an exam and its questions become available here.</p></div>`}
       <div class="list-shell">

@@ -88,6 +88,7 @@ export const PLANS = {
       'Unlimited timed mocks, weighted to the exam\'s own domains',
       'The verdict: your score against the vendor\'s own pass mark',
       'Every domain broken down, with the gap to the mark',
+      'The whole question bank and every case study for this exam',
       'A printable readiness certificate when you reach the mark',
       'Everything free, for as long as it stays free',
     ],

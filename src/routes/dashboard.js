@@ -29,7 +29,7 @@ const VERDICT_KIND = { ahead: 'ok', 'on-track': 'neutral', behind: 'bad' };
 const LANDING_FAQ = [
   {
     q: 'Is the learning really free?',
-    a: 'Yes. Every lesson, every practice question with the reasoning for each option, the Recall deck and the exam simulator are free, and they stay free. There is no trial clock and no card required.',
+    a: 'Yes. Every lesson, the first 20% of every question bank with the reasoning for each option, the Recall deck, the drill and the first 20% of every exam\'s case studies are free, and they stay free. There is no trial clock and no card required.',
   },
   {
     q: 'What do I pay for?',
@@ -260,8 +260,8 @@ function renderLanding(req, res) {
     <section class="hero landing-hero">
       <p class="eyebrow">Certification prep · free for life</p>
       <h1>Free to learn, for life.<br><span class="hero-em">Walk in knowing.</span></h1>
-      <p class="lead">Every lesson, every practice question and the Recall deck are free — not a trial and not a
-        teaser. When the exam gets close, the readiness mock answers the only question that matters:
+      <p class="lead">Every lesson, the first 20% of every question bank and the Recall deck are free — not a trial
+        and not a teaser. When the exam gets close, the readiness mock answers the only question that matters:
         are you actually ready?</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="/register">Start free — no card</a>
@@ -269,7 +269,7 @@ function renderLanding(req, res) {
       </div>
       <p class="muted small">${hasUsers
         ? 'Already have an account? <a href="/login">Sign in</a>. '
-        : ''}One timed mock per exam is free, every 30 days — forever. The whole library is open before you decide anything.</p>
+        : ''}One timed mock per exam is free, every 30 days — forever. Every lesson is open before you decide anything.</p>
 
       <form class="landing-search" action="/catalog" method="get" role="search">
         <label class="sr-only" for="landing-q">Find your exam</label>
@@ -324,7 +324,7 @@ function renderLanding(req, res) {
       <div class="landing-band-grid">
         <ul class="check-list">
           <li><strong>${totalLessons.toLocaleString('en-US')} lessons</strong> across ${totalCourses} tracks, in plain English.</li>
-          <li><strong>${totalQuestions.toLocaleString('en-US')} practice questions</strong> with per-option reasoning, not just an answer key.</li>
+          <li><strong>${totalQuestions.toLocaleString('en-US')} practice questions</strong> with per-option reasoning, not just an answer key — the first 20% of every bank free, the whole bank with the Sprint Pack.</li>
           <li><strong>${flashcardCount.toLocaleString('en-US')} flashcards</strong> built from the lessons' own key terms, scheduled by recall.</li>
           <li><strong>Hands-on labs and case studies</strong>, plus the exam simulator's non-reversible drill.</li>
           <li><strong>One timed mock per exam, every 30 days</strong>, free, so you can see the verdict before you buy anything.</li>
@@ -405,7 +405,7 @@ function renderLanding(req, res) {
         <h2>Give 20% off. Earn credit on yours.</h2>
         <p class="muted">They get <strong>20% off their first Sprint Pack</strong> (15% off anything else) and an
           extra timed mock. When they pay, you earn credit towards your next order. At ten paid referrals a Sprint
-          Pack is free; at twenty-five, a year of everything is free. The study material stays free whoever they are.</p>
+          Pack is free; at twenty-five, a year of everything is free. The lessons stay free whoever they are.</p>
       </div>
       <div class="strip-actions">
         <a class="btn btn-primary" href="/referral">Get your code</a>

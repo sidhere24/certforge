@@ -129,7 +129,13 @@ export function registerQuizRoutes(router) {
     // screen are graded. Grading the whole lesson would count the ones that
     // were never shown as wrong.
     const qids = String(body.qids || '').split(',').map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0);
-    const inQuiz = qids.length ? questions.filter((q) => qids.includes(q.id)) : questions;
+    // The free tier grades only what the free tier can see: the same slice
+    // rule as the page itself, so a hand-built POST cannot grade past the wall.
+    let inQuiz = qids.length ? questions.filter((q) => qids.includes(q.id)) : questions;
+    if (lesson.exam_id && !entitledForExam(user.id, lesson.exam_id)) {
+      const free = new Set(examFreeIds(lesson.exam_id));
+      inQuiz = inQuiz.filter((q) => free.has(q.id));
+    }
 
     const answers = inQuiz.map((q) => {
       const chosen = chosenFor(body, q.id);

@@ -317,7 +317,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         content: `<section class="panel">
           <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
           <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam every 30 days, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the printable readiness certificate for this exam.</p>
-          <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
+          <p class="muted small">Everything else stays free - the lessons, the first 20% of every question bank, the practice draws, the Recall deck and the first case studies.</p>
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
             <a class="btn btn-ghost" href="/readiness">All exams</a>
@@ -683,7 +683,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
             <li>A plain verdict - ready, close, or not yet - and the work that closes the gap.</li>
             <li>Your exam date, so "you are 12 points short" becomes a plan for the days you have left.</li>
           </ul>
-          <p class="muted small">One free mock per exam every 30 days - the offer never ends. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam and the printable readiness certificate. The lessons, the whole question bank and the practice draws stay free.</p>
+          <p class="muted small">One free mock per exam every 30 days - the offer never ends. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam, the whole question bank, every case study and the printable readiness certificate. The lessons, the first 20% of every bank and the practice draws stay free.</p>
         </section>
         <section class="panel">
           <h2>The exams we can mock</h2>
