@@ -124,6 +124,7 @@ methods; entitled learner unaffected; **108/108 smoke tests**.
    sits forever. Fine at current volume; becomes noise the day card payments switch on.
 3. **Referral-reward copy** ("+ an extra mock") still promises something the system does not
    grant — copy drift, not a security hole, but red-team habit says: an attacker monetises drift.
+   **Resolved later the same day** — the reward is now real; see §6 (A2).
 4. **`lms_band` is client-settable** and, by design, changes the *displayed* price band on
    `/pricing`. Prices are now consistent per-band and the order route cannot be re-priced, so a
    visitor lying about their band only changes what a page *shows* them, and the order is created
@@ -142,6 +143,61 @@ methods; entitled learner unaffected; **108/108 smoke tests**.
 
 Rerun cadence agreed: before each payment-gateway go-live, and any time a new state-changing
 route is added, re-run `redteam*` against a fresh sandbox.
+
+---
+
+## 6. Addendum — two closes landed after the engagement (same day, 25 October 2026)
+
+Neither was a live exploit during this run; both are recorded here so the residual-risk list
+and the wider audit trail tell the same story. Both were implemented, live-verified on the
+sandbox, and committed (`38cfbae`, `1cd6b82`), with the 108-check smoke suite green after
+each.
+
+### A1 — idle session timeout (3 hours)
+
+The earlier panel audit's open P1: a session lived its full 14 days regardless of activity,
+so a shared or stolen tab stayed an unlocked key for two weeks. Now `SESSION_IDLE_MINUTES =
+180` in `src/auth.js`: a session untouched for three hours is dead on its next authenticated
+request **and its row is deleted**, so the account page shows only live sessions. Design
+points honoured:
+
+- Migration-safe: the idle reference falls back to `created_at`, so every session that
+  predated the column gets grandfathered on first read rather than logged out by the deploy
+  itself.
+- Write-discipline: the session's `last_seen_at` touch is throttled to one write per five
+  minutes. Fixing this also exposed a latent bug — the existing `users.last_seen_at`
+  throttle could never work because the SELECT never fetched the column; every request had
+  been a database write since that feature landed. Now genuinely once a minute.
+- Verification (`idle.ps1`, `refund.ps1` on the sandbox): fresh login created the row;
+  `/pricing/orders` touched it inside the throttle window; a session aged 4 hours in the DB
+  was evicted by the next authenticated request with a 303 to `/login?next=…` and the dead
+  row deleted. Note for any rerun: `/readiness` renders guest-tolerantly and never calls
+  `requireUser`, so idle probes must hit an auth-enforced route such as
+  `/pricing/orders` or `/insights/domains` — a 200 from `/readiness` proves nothing.
+
+### A2 — the referral promise "+ an extra mock" is now real
+
+The earn side was already correct (`settleOrder` mints the friend's mock credit on **paid**
+orders only). The rot was pure redemption: the credit was consumed irreversibly at draw
+time, but the submit transaction only asked "free window used ≥ 1 → throw the attempt away"
+— so a legitimate credit-holder drew their reward mock and the silent submit discarded it.
+Charged and never delivered. Residual item 3 above was recording exactly this drift.
+
+Now (`src/queries.js`, `src/routes/readiness.js`): the drawn session records which credit
+paid for it (`markSessionPaidCredit` via a new nullable `practice_sessions.paid_credit_id`
+column); the submit transaction re-checks the credit row inside the transaction and lets
+credit-backed sittings past the free-quota check (paid exactly once, at draw); a deliberate
+`?new=1` re-draw on an un-submitted credit session refunds the credit
+(`restoreReferralCredit`). Copy on all promise surfaces swept to the mechanic's true shape:
+"an extra mock **on that exam**".
+
+Verification (`blue4.ps1`, `blue5.ps1`, `refund.ps1`): a settled paid order (#5) minted the
+friend's `kind='mock'` AZ-900 credit and the sharer's ₹3.48 discount credit in the DB; a
+credit-backed submit that the old code would have discarded now redirects to the mock
+review with the attempt recorded (`303 → /mock/review/7`); a duplicate submit is still
+rejected; the refund is proven chronologically — credit consumed at `22:16:26`, `?new=1`
+pressed, credit consumed again at `22:16:29`, which is only possible if it returned to the
+shelf in between. Plain free-tier path and entitled learners unchanged.
 
 ---
 
