@@ -90,20 +90,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Versioned assets: cache first. `ignoreSearch` lets the shell entry without
-  // a ?v= stamp satisfy the versioned request the page actually makes.
+  // Assets: network first, cache as the offline fallback. The cache-first
+  // strategy kept the old stylesheet and script on returning devices
+  // indefinitely, because the worker file itself does not change when the
+  // assets do - a ?v= stamp in the HTML cannot help when the cache is
+  // consulted before the network. Online, the browser's own immutable
+  // HTTP cache still absorbs the repeat cost; the SW cache is only what
+  // keeps the shell working when the network is gone.
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
-      caches.match(request, { ignoreSearch: true }).then((hit) => {
-        if (hit) return hit;
-        return fetch(request).then((response) => {
+      fetch(request)
+        .then((response) => {
           if (response.ok && response.type === 'basic') {
             const copy = response.clone();
             caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return response;
-        });
-      }),
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true })
+          .then((hit) => hit || new Response('offline', { status: 503 }))),
     );
   }
 });
