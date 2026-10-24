@@ -125,6 +125,86 @@ exam") already accommodates card-only reality.
 Either choice keeps the promise already in the code: the provider's webhook
 marks the order paid and calls the same grant the admin button does.
 
+## Crypto / stablecoin rails and tax (added same day, after user asked)
+
+### What exists now (verified Oct 2026)
+
+Accepting stablecoins is no longer an off-brand experiment — the same processors
+already shortlisted above run it inside their checkout:
+
+| Rail | Merchant fee | Who can onboard | Settlement |
+| --- | --- | --- | --- |
+| Stripe stablecoin payments | 1.5% (promo 0.8% until 1 Jan 2027) | US entity live; EU/HK/MX/CH private preview; **India not on the list** | Local fiat in Stripe balance; no chargebacks ever; $10k/txn cap; USDC on Base/Solana/Polygon/Ethereum/Tempo |
+| Coinbase Business (ex-Commerce) | ~1% | **US and Singapore legal entities only** since 31 Mar 2026 | USDC custody + bank off-ramp |
+| NOWPayments | 1% (1.5% with conversion) |KYC-light; offshore registration | Crypto to own wallet or fiat via partners |
+| BTCPay Server | **0%**, self-hosted | Anyone (you run it) | Crypto direct to your wallet; VPS ~$10/mo; +altcoin plugins |
+| BitPay | 2%+$0.25 tiered down to 1%+25¢ | NYDFS-licensed | Daily fiat |
+| Binance Pay | 0% (marketed) | Binance account | Custodial inside Binance |
+
+True bottom of the market: self-hosted BTCPay (0% platform fee, on-chain/Lightning
+network fees only) — philosophically a perfect fit for the zero-dependency stack,
+logistically a second server to operate. Managed stablecoin checkout (Stripe/
+Coinbase) costs 1–1.5% all-in, versus 2.9–4.9% for cards — genuinely cheaper,
+with the structural bonus of zero chargebacks.
+
+### The three catches for CertForge
+
+1. **Buyer side.** Indian exam-prep learners do not check out in USDT. Stablecoin
+   payment at retail is real today in exactly our Band C (Nigeria's P2P USDT
+   market, Kenya, Vietnam, Turkey) and among crypto-native developers — which is
+   a slice of Band A. It is a rail for a slice of the market, not a primary
+   gateway.
+2. **Who will onboard a CertForge entity.** Stripe stablecoin = US (India is not
+   even in preview). Coinbase Business = US/Singapore only. NOWPayments/BTCPay
+   take anyone. So *again* the answer is shaped by the entity decision: an Indian
+   entity can only reach the offshore, lightly-regulated end of the market; a
+   UAE or US entity gets every rail.
+3. **Chargebacks disappear** — an under-appreciated win: no dispute fees, no
+   fraud chargeback risk, refund goes back on-chain.
+
+### "Banks doing it cheaper," frankly
+
+For the *consumable* SKUs (₹499 Sprint / ₹4,999 All-Access), no bank beats the
+card rails — consumers want UPI/cards, and Indian domestic INR acquisition stays
+legally Indian-entity-only. Where a bank/fintech genuinely beats crypto AND cards
+is the **B2B lane**: Razorpay's MoneySaver export account collects bank
+transfers from 160+ countries at ~1% (no card rails at all), and Wise/Airwallex
+receiving accounts do the same from other jurisdictions. That lane matters for
+the self-hosted **licence** SKU (training providers, corporates) — not for ₹499
+consumer sales. Worth wiring when licence sales exist.
+
+### Tax, per arrangement
+
+- **India entity receiving crypto**: receipt of a VDA as consideration is
+  business income at FMV on the day of receipt (normal slab/corporate rates).
+  Disposing of it later (converting to INR) triggers the 30% flat VDA-gains tax
+  with no loss set-off and 1% TDS on transfer. On top, FEMA expects export
+  proceeds through an authorised dealer in INR or permitted currency — settling
+  exports in crypto from an India entity is a regulatory grey zone, not a
+  sanctioned channel. Net: an Indian entity on crypto pays *more* total tax and
+  takes clean-up risk. Not worth it.
+- **UAE entity**: crypto receipts are ordinary business income at FMV; UAE
+  corporate tax applies the same as fiat (9% above AED 375k profit; 0% on
+  qualifying free-zone income); no income tax at the individual level if
+  resident. Accepting payment in stablecoin is not itself a licensable activity
+  (VARA/ADGM frameworks govern providers of crypto services, not merchants
+  selling SaaS for USDC). Cleanest possible crypto arrangement.
+- **US LLC**: gross income at FMV on receipt; later appreciation is a separate
+  capital gain; Form 5472 continues to apply regardless of the rail.
+- **Singapore**: similar to US — ordinary income at FMV; Singapore does not tax
+  capital gains; e-commerce/SaaS export can hit the GST-free/zero-rated export
+  path.
+
+Bottom line: crypto does not erase tax anywhere — it erases **interchange**.
+The tax cost of the arrangement depends on where the entity sits, which returns
+to the Part-1 fork: India entity → avoid crypto rails; UAE/US/SG entity →
+crypto is a clean, cheap, chargeback-free secondary rail, worth ~1.5% (Stripe
+promo 0.8% through Jan 2027) on the international/crypto-native slice while
+Razorpay/Stripe-as-primary carries the card majority.
+
+A BTCPay/Stripe-stablecoin webhook would feed the same `orders` →
+`grantEntitlement` flow already anticipated in src/pricing.js.
+
 ## Drift note to fix when the gateway lands
 
 `src/routes/pricing.js`'s Band C panel promises "the price you see is the price
