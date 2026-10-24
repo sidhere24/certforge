@@ -71,7 +71,7 @@ export function pricingJsonLd(req, band) {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: 'CertForge readiness verdict',
-    description: "A timed mock in the shape of the real certification exam, scored against the vendor's own pass mark, with every domain broken down and a readiness certificate.",
+    description: "A timed mock in the shape of the real certification exam, scored against the vendor's own pass mark, with every domain broken down and a printable readiness certificate.",
     brand: { '@type': 'Brand', name: 'CertForge' },
     offers,
   };
@@ -130,10 +130,6 @@ const FAQ = [
   {
     q: 'How long do I keep it?',
     a: 'The Sprint Pack is for one exam, and it does not expire. All-Access is a year from the day it is granted. A self-hosted licence is a year.',
-  },
-  {
-    q: 'Can I get a refund?',
-    a: 'If a Sprint Pack has not been used - no mock sat on that exam - then yes, and it is not a fight. Write to us and it is done the same day.',
   },
 ];
 
@@ -196,7 +192,7 @@ export function registerPricingRoutes(router) {
           <strong>${escapeHtml(exam.short_code || exam.id)}</strong> - ${escapeHtml(exam.name || '')}.
           ${entitled
     ? ' You already have the Sprint Pack for this exam, so the mocks and the certificate are unlocked.'
-    : ` The Sprint Pack covers this exam: the timed mock, the verdict and the readiness certificate for ${escapeHtml(exam.short_code || exam.id)}.`}
+    : ` The Sprint Pack covers this exam: the timed mock, the verdict and the printable readiness certificate for ${escapeHtml(exam.short_code || exam.id)}.`}
         </div>`
       : '';
 
@@ -235,7 +231,7 @@ export function registerPricingRoutes(router) {
           <p class="eyebrow">Free, and staying free</p>
           <h2>Learn first. Pay only for the verdict.</h2>
           <p class="muted">Every lesson, every question with its per-option reasoning, the Recall deck and the
-            exam simulator cost nothing. One timed mock per exam is free too, so you can see the verdict before
+            exam simulator cost nothing. One timed mock per exam is free too, every 30 days, so you can see the verdict before
             you decide whether you want unlimited ones. No card is asked for at sign-up.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="/register">Start free — no card</a>
@@ -249,7 +245,7 @@ export function registerPricingRoutes(router) {
             <li>All lessons and labs</li>
             <li>The whole question bank</li>
             <li>Recall deck and exam simulator</li>
-            <li>One timed mock per exam</li>
+            <li>One timed mock per exam, every 30 days</li>
           </ul>
         </div>
       </section>
@@ -279,7 +275,7 @@ export function registerPricingRoutes(router) {
             <tr><td>Every lesson, lab and case study</td><td>✓</td><td>✓</td><td>✓</td></tr>
             <tr><td>Every practice question, every option explained</td><td>✓</td><td>✓</td><td>✓</td></tr>
             <tr><td>Recall deck and exam simulator</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Timed mocks</td><td>One per exam</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
+            <tr><td>Timed mocks</td><td>One per exam, every 30 days</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
             <tr><td>Domain-by-domain verdict against the pass mark</td><td>The free mock's</td><td>Every mock</td><td>Every mock</td></tr>
             <tr><td>Printable readiness certificate</td><td>—</td><td>✓</td><td>✓</td></tr>
             <tr><td>New banks as they are published</td><td>—</td><td>—</td><td>For a year</td></tr>
@@ -293,12 +289,6 @@ export function registerPricingRoutes(router) {
         <div class="disclosure-body">${refBlock}</div>
       </details>
 
-      <section class="panel guarantee">
-        <h2>If it does not help, say so.</h2>
-        <p class="muted">If a Sprint Pack has not been used — no timed mock sat on that exam — write to us and it
-          is refunded the same day, without an argument. The free material is never taken away either way.</p>
-      </section>
-
       <section class="panel">
         <h2>What the free tier includes</h2>
         <ul class="price-includes">
@@ -307,7 +297,7 @@ export function registerPricingRoutes(router) {
           <li>Practice draws weighted to each exam's own domains</li>
           <li>The Recall deck, built from the lessons' own key terms</li>
           <li>The exam simulator: timed case studies and the non-reversible drill</li>
-          <li>One timed mock per exam, so you can see the verdict before you buy anything</li>
+          <li>One timed mock per exam every 30 days, so you can see the verdict before you buy anything</li>
         </ul>
       </section>
       <section class="panel">
@@ -322,7 +312,7 @@ export function registerPricingRoutes(router) {
       content,
       meta: pageMeta(req, {
         path: '/pricing',
-        description: `Free certification exam preparation for Microsoft, AWS, Cisco, Google Cloud, CompTIA, Oracle, SAP, Salesforce, ServiceNow and Snowflake. The timed mock, the readiness verdict scored against the vendor's own pass mark, and the readiness certificate are ${formatPrice('sprint', band)} for one exam, or ${formatPrice('all', band)} a year for everything.`,
+        description: `Free certification exam preparation for Microsoft, AWS, Cisco, Google Cloud, CompTIA, Oracle, SAP, Salesforce, ServiceNow and Snowflake. The timed mock, the readiness verdict scored against the vendor's own pass mark, and the printable readiness certificate are ${formatPrice('sprint', band)} for one exam, or ${formatPrice('all', band)} a year for everything.`,
         jsonLd: pricingJsonLd(req, band),
       }),
     }));
@@ -473,7 +463,7 @@ export function registerPricingRoutes(router) {
         <h2>What is unlocked</h2>
         <ul class="price-includes">
           ${entitlements.map((e) => `<li>${e.scope === 'exam'
-    ? `The timed mock, the verdict and the readiness certificate for <strong>${escapeHtml(e.exam_id || '')}</strong>`
+    ? `The timed mock, the verdict and the printable readiness certificate for <strong>${escapeHtml(e.exam_id || '')}</strong>`
     : e.scope === 'all'
       ? 'Every exam, for a year'
       : 'A self-hosted licence'}${e.ends_at ? ` <span class="muted small">until ${escapeHtml(String(e.ends_at).slice(0, 10))}</span>` : ''}</li>`).join('\n          ')}

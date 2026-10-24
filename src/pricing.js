@@ -83,7 +83,7 @@ export const PLANS = {
     id: 'sprint',
     name: 'Sprint Pack',
     unit: 'one exam',
-    blurb: 'The timed mock, the readiness verdict and the readiness certificate for one exam.',
+    blurb: 'The timed mock, the readiness verdict and the printable readiness certificate for one exam.',
     includes: [
       'Unlimited timed mocks, weighted to the exam\'s own domains',
       'The verdict: your score against the vendor\'s own pass mark',
@@ -101,7 +101,7 @@ export const PLANS = {
       'Everything in the Sprint Pack, for every exam',
       'A year of new banks as they are published',
       'Unlimited timed mocks on every exam',
-      'A readiness certificate for every exam you pass',
+      'A printable readiness certificate for every exam you pass',
     ],
   },
   licence: {

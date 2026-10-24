@@ -15,7 +15,8 @@
 //   POST /mock/:exam        grade it, and store the run
 //   GET  /mock/review/:id   the verdict: the score, the domains, the next step
 //   GET  /readiness         every exam this learner has a verdict for
-//   GET  /certificate/:id   the readiness certificate (printable)
+//   GET  /certificate/:id   the printable readiness record (Sprint Pack);
+//                           the free web share is GET /c/:token below
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, tx } from '../db.js';
@@ -250,14 +251,14 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
   const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
   if (pct < mark.pct) return redirect(res, '/readiness');
 
-  // The certificate is FREE, and that is the point of it.
+  // The web share is free, and that is the point of it. The printable record
+  // (/certificate/:id) is the Sprint Pack's; this link is not.
   //
   // It is not a credential - it says so on its face - and nobody hires a
   // candidate for a self-disclaiming practice receipt. What it IS good for
   // is being the thing a learner posts: "78% on a full-length CISSP mock".
   // Every one of those posts is a referral, and the referral is the only
-  // growth loop the product has. Charging $29 for it would turn the loop off
-  // and sell a PDF.
+  // growth loop the product has. The free share is where that loop lives.
   const displayName = String(body.name || user.name || user.email || '').trim().slice(0, 60);
   const cert = createCertificate({
     userId: user.id,
@@ -295,7 +296,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       session = null;
     }
 
-    // The free tier: one mock per exam per month. The check happens BEFORE a
+    // The free tier: one mock per exam per 30 days. The check happens BEFORE a
     // session is drawn, because a session that exists can be submitted - and
     // a session that is drawn after the paywall is a free mock that the
     // paywall never saw.
@@ -315,7 +316,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         title: exam.short_code || exam.id, user, active: 'examsim',
         content: `<section class="panel">
           <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
-          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam each month, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the readiness certificate for this exam.</p>
+          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam every 30 days, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the printable readiness certificate for this exam.</p>
           <p class="muted small">Everything else stays free - the lessons, the whole question bank, the practice draws, the Recall deck and the exam simulator.</p>
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
@@ -682,7 +683,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
             <li>A plain verdict - ready, close, or not yet - and the work that closes the gap.</li>
             <li>Your exam date, so "you are 12 points short" becomes a plan for the days you have left.</li>
           </ul>
-          <p class="muted small">One free mock per exam each month. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam and the printable readiness certificate. The lessons, the whole question bank and the practice draws stay free.</p>
+          <p class="muted small">One free mock per exam every 30 days - the offer never ends. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam and the printable readiness certificate. The lessons, the whole question bank and the practice draws stay free.</p>
         </section>
         <section class="panel">
           <h2>The exams we can mock</h2>
@@ -694,7 +695,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         meta: pageMeta(req, {
           path: '/readiness',
           robots: 'index,follow',
-          description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down. One free mock per exam each month.',
+          description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down. One free mock per exam every 30 days.',
         }),
       }));
     }
@@ -788,11 +789,35 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         </section>`,
       }));
     }
-    // The certificate is free. It is not a credential and it says so on its
-    // face; what it is good for is being the thing a learner posts, and
-    // every post of it carries the referral code. The Sprint Pack is sold on
-    // what it gives them - unlimited timed mocks and the verdict - not on a
-    // piece of paper.
+    // The tier: the web share is free - it is the thing a learner posts, and
+    // every post of it carries their referral code, which is the growth loop.
+    // The printable record - this page, with the print button - is what the
+    // Sprint Pack buys. A learner without one keeps everything free (the
+    // verdict, the review, the web link); the paper is the paid part.
+    if (!hasEntitlement(user.id, 'exam', exam.id)) {
+      const price = formatPrice('sprint', bandForRequest(req).band);
+      return sendHtml(res, layout({
+        title: `Readiness certificate: ${exam.short_code || exam.id}`, user, active: 'examsim',
+        content: `<div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
+          <section class="panel">
+            <p class="cert-kicker">You reached the mark</p>
+            <h2>The printable record is part of the Sprint Pack</h2>
+            <p class="muted">Everything you earned is free and stays free: the full verdict with the domain-by-domain breakdown is
+              <a href="/mock/review/${attempt.id}">here</a>, and a web link you can send to somebody is one click below.
+              The printable copy is what the Sprint Pack (${escapeHtml(price)} for this exam) adds.</p>
+            <div class="quiz-actions">
+              <a class="btn btn-primary" href="/certificate/${attempt.id}/share">Make the free web link</a>
+              <a class="btn btn-ghost" href="/pricing?exam=${encodeURIComponent(exam.id)}&plan=sprint">See the Sprint Pack</a>
+            </div>
+          </section>`,
+      }));
+    }
+    // The tier in one place: the web share is free (route above), the
+    // printable record is the Sprint Pack's. It is not a credential and it
+    // says so on its face; what it is good for is being the thing a learner
+    // posts, and every post of it carries the referral code. The Sprint Pack
+    // is sold on what it gives them - unlimited timed mocks, the verdict, and
+    // now the printable record - not on withholding the mark itself.
 
     const when = String(attempt.created_at || '').replace('T', ' ').slice(0, 16);
     const domainRows = domains.map((d) => `<li><span>${escapeHtml(d.label)}</span><span class="mono">${d.pct}%</span></li>`).join('\n');

@@ -209,12 +209,12 @@ export function registerStudyRoutes(router) {
         ${entitlements.length ? `<p class="muted small">What you have paid for, and what it unlocks.</p>
         <ul class="price-includes">
           ${entitlements.map((e) => `<li>${e.scope === 'exam'
-    ? `The timed mock, the verdict and the readiness certificate for <strong>${escapeHtml(e.exam_id || '')}</strong>`
+    ? `The timed mock, the verdict and the printable readiness certificate for <strong>${escapeHtml(e.exam_id || '')}</strong>`
     : e.scope === 'all'
       ? 'Every exam, for a year'
       : 'A self-hosted licence'}${e.ends_at ? ` <span class="muted small">until ${escapeHtml(String(e.ends_at).slice(0, 10))}</span>` : ''}</li>`).join('\n          ')}
         </ul>`
-    : `<p class="muted small">Everything on the site is free: the lessons, the whole question bank, the practice draws, the Recall deck, the exam simulator, and one timed mock per exam. The Sprint Pack adds unlimited mocks and the readiness certificate for one exam.</p>`}
+    : `<p class="muted small">Everything on the site is free: the lessons, the whole question bank, the practice draws, the Recall deck, the exam simulator, and one timed mock per exam every 30 days. The Sprint Pack adds unlimited mocks and the printable readiness certificate for one exam.</p>`}
         <div class="quiz-actions">
           <a class="btn btn-primary btn-sm" href="/pricing">See the plans</a>
           <a class="btn btn-ghost btn-sm" href="/pricing/orders">Your orders</a>
