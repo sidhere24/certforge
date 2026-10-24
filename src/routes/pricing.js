@@ -334,18 +334,23 @@ export function registerPricingRoutes(router) {
   });
 
   // ---- the order -----------------------------------------------------------
-  router.get('/pricing/order', async (req, res) => {
+  // A GET that creates an order is a hole, found by the 2026-10-25 red-team
+  // pass: a plain link could be crawled, prefetched, shared or posted inside
+  // another site's page, and each click minted an order, spent referral
+  // credits and sent mail. An order changes what the server remembers, so it
+  // is created only by the deliberate POST below. A GET here just walks the
+  // visitor back to the pricing page, and no band in the URL is honoured -
+  // the price is the price for the visitor's own band.
+  router.get('/pricing/order', (req, res) => {
+    return redirect(res, '/pricing');
+  });
+
+  router.post('/pricing/order', async (req, res, { body }) => {
     const user = requireUser(req, res);
     if (!user) return;
-    const url = new URL(req.url, 'http://localhost');
-    const plan = String(url.searchParams.get('plan') || 'sprint');
-    const examId = url.searchParams.get('exam') || null;
-    // A band in the URL is the visitor choosing, and it is remembered.
-    const asked = String(url.searchParams.get('band') || '').toUpperCase();
-    const band = BANDS[asked] ? asked : bandForRequest(req).band;
-    if (BANDS[asked] && asked !== bandForRequest(req).band) {
-      res.setHeader('Set-Cookie', `lms_band=${asked}; Path=/; Max-Age=31536000; SameSite=Lax`);
-    }
+    const plan = String(body.plan || 'sprint');
+    const examId = body.exam ? String(body.exam) : null;
+    const band = bandForRequest(req).band;
     if (!PLANS[plan] || plan === 'licence') return redirect(res, '/pricing');
 
     const currency = BANDS[band]?.currency || 'USD';
@@ -366,7 +371,7 @@ export function registerPricingRoutes(router) {
     // The discount is recorded, so the NEXT purchase is 5% rather than 15%.
     // Without that record the learner would get the first-purchase rate for
     // ever, which is the one way a discount scheme always loses money.
-    const code = String(url.searchParams.get('ref') || referralCookie(req) || '').trim().toUpperCase();
+    const code = String(body.ref || referralCookie(req) || '').trim().toUpperCase();
     const refInfo = usableReferral(code, user.id);
     let discountMinor = 0;
     let percent = 0;
