@@ -12,7 +12,7 @@ import {
   dummyVerify, findUserByEmail, findUserById, firstUserMayBeAdmin, googleClientId, googleEnabled,
   isLocked, isValidEmail,
   issueToken, lockoutMinutesRemaining, markEmailVerified, peekToken, pendingVerification,
-  recordLoginFailure, registerUser, requireUser, setPassword, upsertGoogleUser,
+  recordLoginFailure, registerUser, requireUser, SESSION_COOKIE, setPassword, upsertGoogleUser,
   verifyGoogleCredential, verifyPassword,
 } from '../auth.js';
 import { all, get, logAudit } from '../db.js';
@@ -43,7 +43,13 @@ function referralFromCookie(req) {
   return m ? m[1].toUpperCase() : '';
 }
 
-function authForm({ mode, next, ok, err, notice, ref = '' }) {
+function authForm({ mode, next, ok, err, notice, ref = '', wall = false }) {
+  // A first-time visitor who clicked a hero promise ("Take a free timed mock")
+  // used to land on /login reading "Welcome back" — copy addressed to a
+  // returning learner. When `wall` is set the visitor had NO session cookie at
+  // all, so we render the register experience instead: the wall stays, but the
+  // click is honest about what the account is for.
+  if (wall && mode !== 'register') mode = 'register';
   const isRegister = mode === 'register';
   const firstRun = countUsers() === 0;
   const registrationMode = getRegistrationMode();
@@ -121,8 +127,13 @@ function authForm({ mode, next, ok, err, notice, ref = '' }) {
   const content = `
   <div class="auth-shell auth-shell-wide">
     <div class="auth-card">
-      <h1>${isRegister ? 'Create your free account' : 'Welcome back'}</h1>
-      <p class="muted auth-sub">${isRegister
+      <h1>${wall
+        ? 'One free account, and the mock is waiting'
+        : isRegister ? 'Create your free account' : 'Welcome back'}</h1>
+      <p class="muted auth-sub">${wall
+        ? `The mock scored you needed somewhere real to put your answers, verdicts and schedule — that is what the account is for.
+            Thirty seconds, no card, nothing to install. Everything you already saw today stays free.`
+        : isRegister
         ? 'Start with any exam. The whole library is open, and nothing asks for a card.'
         : 'Pick up where you stopped. Your progress and streak are waiting.'}</p>
       ${firstRunNotice}
@@ -271,7 +282,16 @@ function expiredResetPage(message = 'Reset links work once and expire after an h
 export function registerAuthRoutes(router) {
   router.get('/login', (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    sendHtml(res, authForm({ mode: 'login', next: safeNext(url.searchParams.get('next')), ok: url.searchParams.get('ok'), err: url.searchParams.get('err'), ref: referralFromCookie(req) }));
+    const next = safeNext(url.searchParams.get('next'));
+    // The honest wall: someone with NO session cookie who was sent here from a
+    // product flow (the landing's "Take a free timed mock", the referral band)
+    // is going to conclude they lie if the page says "Welcome back". They get
+    // the register experience instead. A visitor who still carries a stale or
+    // invalid session cookie can be a returning learner, so they keep the
+    // login page — "welcome back" is a true sentence about them.
+    const hasSessionCookie = (req.headers.cookie || '').includes(`${SESSION_COOKIE}=`);
+    const wall = Boolean(next) && !hasSessionCookie;
+    sendHtml(res, authForm({ mode: wall ? 'register' : 'login', next, ok: url.searchParams.get('ok'), err: url.searchParams.get('err'), ref: referralFromCookie(req), wall }));
   });
 
   router.get('/pending', (req, res) => {
