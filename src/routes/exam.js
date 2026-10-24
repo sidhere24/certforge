@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity } from '../db.js';
-import { listCaseStudies, listExams } from '../queries.js';
+import { FREE_SHARE, listCaseStudies, listExams } from '../queries.js';
+import { entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { pageMeta } from './seo.js';
@@ -135,21 +136,49 @@ export function registerExamRoutes(router) {
     const drill = loadDrill();
     const drillCount = drill ? drill.items.length : 0;
 
-    const groupHtml = [...groups.entries()].map(([examId, list]) => `
+    const groupHtml = [...groups.entries()].map(([examId, list]) => {
+      // The meter, stated where the cards are: the free tier opens the first
+      // share of each exam's case studies; the rest are cards, not buttons,
+      // with the price next to them. list is already in stable order
+      // (position, id), so "first" means the same studies for everybody.
+      const entitled = entitledForExam(user.id, examId);
+      const freeTake = entitled ? list.length : Math.max(1, Math.ceil(list.length * FREE_SHARE));
+      const price = formatPrice('sprint', bandForRequest(req).band);
+      const cards = list.map((cs, i) => {
+        if (i < freeTake) {
+          return `
+            <a class="course-card" href="/exam/case/${cs.id}">
+              <div class="course-card-top">${badge(examLabel(cs.exam_id, examsById), 'exam')}</div>
+              <h3>${escapeHtml(cs.title)}</h3>
+              <p class="muted">${escapeHtml(`${(cs.questions || []).length} questions · timed simulation`)}</p>
+            </a>`;
+        }
+        return `
+          <div class="course-card is-muted">
+            <div class="course-card-top">${badge(examLabel(cs.exam_id, examsById), 'exam')}<span class="muted small">Sprint Pack</span></div>
+            <h3>${escapeHtml(cs.title)}</h3>
+            <p class="muted">${escapeHtml(`${(cs.questions || []).length} questions · timed simulation`)}</p>
+            <div class="card-actions">
+              <a class="btn btn-primary btn-sm" href="/pricing?exam=${encodeURIComponent(examId)}&plan=sprint">Unlock with the Sprint Pack (${escapeHtml(price)})</a>
+            </div>
+          </div>`;
+      }).join('\n');
+      const unlockedNote = entitled
+        ? ''
+        : `<p class="muted small">The first ${freeTake} case ${freeTake === 1 ? 'study' : 'studies'} of ${list.length} ${list.length === 1 ? 'is' : 'are'} free. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>`;
+
+      return `
       <section class="panel">
         <div class="panel-row">
           <h2>${escapeHtml(examLabel(examId, examsById))}</h2>
           ${badge(`${list.length} case ${list.length === 1 ? 'study' : 'studies'}`, 'exam')}
         </div>
         <div class="grid-cards">
-          ${list.map((cs) => `
-            <a class="course-card" href="/exam/case/${cs.id}">
-              <div class="course-card-top">${badge(examLabel(cs.exam_id, examsById), 'exam')}</div>
-              <h3>${escapeHtml(cs.title)}</h3>
-              <p class="muted">${escapeHtml(`${(cs.questions || []).length} questions · timed simulation`)}</p>
-            </a>`).join('\n')}
+          ${cards}
         </div>
-      </section>`).join('\n');
+        ${unlockedNote}
+      </section>`;
+    }).join('\n');
 
     const content = `
       ${pageHeader('Exam simulator', 'Timed case studies plus the locked-backward drill. No enrollment needed.')}
@@ -187,6 +216,30 @@ export function registerExamRoutes(router) {
     const cs = getCaseStudy(params.id);
     if (!cs) {
       return sendHtml(res, layout({ title: 'Not found', user, active: 'examsim', content: emptyState('Case study not found', 'No such case study.') }), 404);
+    }
+    // The meter enforced on the door itself, not just on the cards: a study
+    // beyond the free share of its exam needs the Sprint Pack, All-Access or
+    // a licence. Free studies open for anybody signed in.
+    if (cs.exam_id) {
+      const siblings = listCaseStudies(cs.exam_id);
+      const freeTake = Math.max(1, Math.ceil(siblings.length * FREE_SHARE));
+      const position = siblings.findIndex((s) => s.id === cs.id);
+      if (position >= freeTake && !entitledForExam(user.id, cs.exam_id)) {
+        const examLabelName = examLabel(cs.exam_id, new Map(listExams().map((e) => [e.id, e])));
+        const price = formatPrice('sprint', bandForRequest(req).band);
+        return sendHtml(res, layout({
+          title: `${cs.title} — Sprint Pack`, user, active: 'examsim',
+          content: `<div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
+          <section class="panel">
+            <h2>“${escapeHtml(cs.title)}” is part of the Sprint Pack</h2>
+            <p class="muted">This case study is beyond the free share of ${escapeHtml(examLabelName)} — the first ${freeTake} of ${siblings.length} are open to every signed-in learner. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>
+            <div class="quiz-actions">
+              <a class="btn btn-primary" href="/pricing?exam=${encodeURIComponent(cs.exam_id)}&plan=sprint">See the Sprint Pack</a>
+              <a class="btn btn-ghost" href="/exam">Back to the free case studies</a>
+            </div>
+          </section>`,
+        }));
+      }
     }
     const questions = (cs.questions || []).map((q, i) => normalizeQuestion(q, i));
     if (!questions.length) {

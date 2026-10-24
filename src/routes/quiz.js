@@ -3,9 +3,10 @@
 import { requireUser } from '../auth.js';
 import { all, get, logActivity, run } from '../db.js';
 import {
-  attemptSummary, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
+  attemptSummary, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
   lessonTasks, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
+import { entitledForExam } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion } from '../views.js';
 import { flagButton, quizPalette, quizStickyHeader } from '../components.js';
@@ -22,6 +23,19 @@ export function registerQuizRoutes(router) {
     const questions = lessonQuestions(lesson.id);
     if (!questions.length) {
       return sendHtml(res, layout({ title: lesson.title, user, active: 'library', content: emptyState('No quiz', 'This lesson has no questions yet.') }), 404);
+    }
+
+    // The meter for the knowledge check: a lesson on an exam whose Sprint Pack
+    // the learner does not hold shows only the free share of the bank it sits
+    // in. Same slice the practice draw is scoped to, by the same rule, so the
+    // free tier is one number everywhere it appears.
+    let lockedCount = 0;
+    let freeSet = null;
+    if (lesson.exam_id && !entitledForExam(user.id, lesson.exam_id)) {
+      freeSet = new Set(examFreeIds(lesson.exam_id));
+      const open = questions.filter((q) => freeSet.has(q.id));
+      lockedCount = questions.length - open.length;
+      questions = open;
     }
 
     const url = new URL(req.url, 'http://localhost');
@@ -57,7 +71,7 @@ export function registerQuizRoutes(router) {
     const form = `
       <div class="breadcrumb"><a href="/lessons/${lesson.id}">← ${escapeHtml(lesson.title)}</a></div>
       <h1>${escapeHtml(lesson.title)} — knowledge check</h1>
-      <p class="muted">${questions.length} questions${attempt && attempt.attempts ? ` · ${attempt.attempts} previous attempt${attempt.attempts === 1 ? '' : 's'}, best ${attempt.best}/${attempt.total || questions.length}` : ''}</p>
+      <p class="muted">${questions.length} questions${attempt && attempt.attempts ? ` · ${attempt.attempts} previous attempt${attempt.attempts === 1 ? '' : 's'}, best ${attempt.best}/${attempt.total || questions.length}` : ''}${lockedCount ? ` · ${lockedCount} more of this lesson unlock with the <a href="/pricing?exam=${encodeURIComponent(lesson.exam_id)}&plan=sprint">Sprint Pack</a>` : ''}</p>
       ${isRetake ? `<p class="muted small">This is a fresh mix: ${quizQuestions.length} of the ${questions.length} questions, in a new order. A retake is meant to test what you know, not what you remember.</p>` : ''}
       ${quizStickyHeader(quizQuestions.length)}
       ${quizPalette(quizQuestions, flagged)}

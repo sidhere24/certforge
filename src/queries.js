@@ -884,6 +884,25 @@ export function examPool(examId) {
   );
 }
 
+// ---- the free share of the bank -----------------------------------------------
+//
+// The free tier reaches the first FREE_SHARE of every exam's published bank —
+// a stable slice (lowest ids first), not a per-user choice, so what "free"
+// means cannot drift between surfaces. Lessons, the Recall deck and the drill
+// are not part of this; they are free in full.
+
+export const FREE_SHARE = 0.2;
+
+export function examFreeIds(examId) {
+  const pool = examPool(examId).sort((a, b) => a.id - b.id);
+  const take = Math.max(1, Math.ceil(pool.length * FREE_SHARE));
+  return pool.slice(0, take).map((r) => r.id);
+}
+
+export function examFreeCount(examId) {
+  return examFreeIds(examId).length;
+}
+
 export function unseenCount(userId, examId) {
   if (!userId) return examPool(examId).length;
   const row = get(
@@ -943,9 +962,16 @@ function shuffle(list) {
 // questions from the same bank, and what stops a retake being the same twenty
 // questions in the same order. A tier that is too small is topped up from the
 // others, so the requested size is met whenever the pool can meet it.
-export function drawPracticeQuestions(userId, examId, total) {
-  const pool = examPool(examId);
+// The pool rows the draw may reach. `allowedIds` (a Set, or null = the whole
+// pool) is how the free share of the bank and the entitlement gate scope the
+// draw: free learners draw from their slice, always by these rules, no matter
+// which route opened the draw.
+export function drawPracticeQuestions(userId, examId, total, allowedIds = null) {
+  const rawPool = examPool(examId);
+  if (!rawPool.length) return { ids: [], mix: { easy: 0, medium: 0, hard: 0, toppedUp: 0 }, poolSize: 0 };
+  const pool = allowedIds ? rawPool.filter((r) => allowedIds.has(r.id)) : rawPool;
   if (!pool.length) return { ids: [], mix: { easy: 0, medium: 0, hard: 0, toppedUp: 0 }, poolSize: 0 };
+  const inScope = (r) => !allowedIds || allowedIds.has(r.id);
 
   const seenRows = userId
     ? all('SELECT question_id, last_seen_at FROM question_seen WHERE user_id = ?', userId)
@@ -975,7 +1001,7 @@ export function drawPracticeQuestions(userId, examId, total) {
   // weights are the exam's, so the set has the same shape as the real thing.
   const blueprint = examBlueprint(examId);
   if (blueprint.length) {
-    const poolRows = all(
+    const rows = all(
       `SELECT q.id, q.difficulty, l.source_key
          FROM questions q
          JOIN lessons l ON l.id = q.lesson_id
@@ -983,9 +1009,9 @@ export function drawPracticeQuestions(userId, examId, total) {
          JOIN courses c ON c.id = m.course_id
         WHERE c.exam_id = ? AND c.published = 1`,
       examId,
-    );
+    ).filter(inScope);
     const byKey = new Map();
-    for (const r of poolRows) {
+    for (const r of rows) {
       if (!r.source_key) continue;
       if (!byKey.has(r.source_key)) byKey.set(r.source_key, []);
       byKey.get(r.source_key).push(r);

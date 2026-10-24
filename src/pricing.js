@@ -448,6 +448,14 @@ export function hasEntitlement(userId, scope, examId = null) {
   });
 }
 
+// The one question the content gates ask: does this learner reach the whole
+// bank for this exam? True for the exam's own Sprint Pack, All-Access and a
+// self-hosted licence; false for the free tier. Every metered surface uses
+// this one function so the tier cannot drift between pages.
+export function entitledForExam(userId, examId) {
+  return hasEntitlement(userId, 'exam', examId) || hasEntitlement(userId, 'all', examId) || hasEntitlement(userId, 'licence');
+}
+
 // The entitlements a learner holds, for the account page.
 export function listEntitlements(userId) {
   return all(
