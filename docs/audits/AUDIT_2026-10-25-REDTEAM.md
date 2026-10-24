@@ -70,7 +70,8 @@ and applied it at the top of both handlers. The POST now answers a locked case w
 upsell page the GET shows, byte for byte. No behavioural change for entitled learners: verified
 live by granting the attacker an exam entitlement (the way a paid order would, `grant.js`) —
 after which the GET opens the study and the POST grades it and shows its 2 review items again.
-Committed in `c1b3de0` (swept by auto-save; the semantic edit is `doc'd` here).
+Committed in `c1b3de0` (swept by auto-save alongside the planCard form conversion; the shared
+helper is what the POST gate now calls).
 
 ### Fix B — order placement is a CSRF-protected POST, band comes from detection only
 
