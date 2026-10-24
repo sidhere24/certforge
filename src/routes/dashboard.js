@@ -483,7 +483,7 @@ function renderLanding(req, res) {
     title: 'Home', user: null, active: 'today', content,
     meta: pageMeta(req, {
       path: '/',
-      description: 'Free certification preparation for life: every lesson, every practice question and every flashcard at no cost. Take a timed mock scored against the vendor\'s own pass mark, find your weakest domains, prepare for the interview, and book the exam with the facts in front of you.',
+      description: 'Free certification preparation for life: every lesson, the first 20% of every practice bank and every flashcard at no cost. Take a timed mock scored against the vendor\'s own pass mark, find your weakest domains, prepare for the interview, and book the exam with the facts in front of you.',
       jsonLd: [
         ...siteJsonLd(req),
         {

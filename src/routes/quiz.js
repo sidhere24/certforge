@@ -20,7 +20,7 @@ export function registerQuizRoutes(router) {
     if (!lesson) return sendHtml(res, layout({ title: 'Not found', user, content: emptyState('Lesson not found', 'No such lesson.') }), 404);
     if (!isEnrolled(user.id, lesson.course_id)) return redirect(res, `/courses/${encodeURIComponent(lesson.course_slug)}`);
 
-    const questions = lessonQuestions(lesson.id);
+    let questions = lessonQuestions(lesson.id);
     if (!questions.length) {
       return sendHtml(res, layout({ title: lesson.title, user, active: 'library', content: emptyState('No quiz', 'This lesson has no questions yet.') }), 404);
     }

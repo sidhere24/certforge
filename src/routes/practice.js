@@ -186,7 +186,7 @@ export function registerPracticeRoutes(router) {
           ? `${questions.length} questions · ${timedMinutes} minutes on the clock · one question at a time · the time is up means the time is up.`
           : fullBank
             ? `${questions.length} questions drawn from ${exam.pool} · balanced easy / medium / hard and weighted to the exam's own domains · questions already seen are held back.`
-            : `${questions.length} questions from the free first ${escapeHtml(String(freeIds.size))} of this exam's ${exam.pool} · The Sprint Pack reaches the whole bank and unlimited like this.`,
+            : `${questions.length} questions from the free ${escapeHtml(String(freeIds.size))} of this exam's ${exam.pool} · The Sprint Pack reaches the whole bank and unlimited like this.`,
       )}
       ${isMock ? quizStickyHeader(questions.length, timedMinutes) : ''}
       <div class="panel-row" style="margin-bottom:1rem">

@@ -894,9 +894,35 @@ export function examPool(examId) {
 export const FREE_SHARE = 0.2;
 
 export function examFreeIds(examId) {
-  const pool = examPool(examId).sort((a, b) => a.id - b.id);
-  const take = Math.max(1, Math.ceil(pool.length * FREE_SHARE));
-  return pool.slice(0, take).map((r) => r.id);
+  // Per lesson, not per bank: the free share of each lesson's questions,
+  // lowest ids first, so every lesson stays partially open. A bank-wide
+  // "first N ids" slice would empty whole lessons for free learners,
+  // which is a dead page, not a taste of the material.
+  const pool = all(
+    `SELECT q.id, l.id AS lesson_id
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.exam_id = ? AND c.published = 1
+      ORDER BY l.id, q.id`,
+    examId,
+  );
+  const free = [];
+  let lesson = null;
+  let bucket = [];
+  const flush = () => {
+    if (!bucket.length) return;
+    const take = Math.max(1, Math.ceil(bucket.length * FREE_SHARE));
+    free.push(...bucket.slice(0, take));
+    bucket = [];
+  };
+  for (const row of pool) {
+    if (row.lesson_id !== lesson) { flush(); lesson = row.lesson_id; }
+    bucket.push(row.id);
+  }
+  flush();
+  return free;
 }
 
 export function examFreeCount(examId) {

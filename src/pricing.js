@@ -1,11 +1,13 @@
 // The price list, the orders and the entitlements.
 //
 // WHAT IS SOLD
-// The lessons, the question banks, the practice draws, the Recall deck and the
-// exam simulator are free. The paid layer is the VERDICT: the timed mock, the
-// per-domain readiness breakdown and the readiness certificate. That is the
-// recommendation in docs/audit/CEO_AND_BUSINESS.md, and it is the only thing
-// here a free question bank cannot do.
+// The lessons, the first 20% of every question bank and case-study set, the
+// practice draws from that share, the Recall deck and the drill are free.
+// The paid layer is DEPTH and the VERDICT: the whole bank, every case study,
+// unlimited timed mocks, the per-domain readiness breakdown and the printable
+// readiness certificate. That is the metered model set on 2026-10-25; every
+// surface repeats it through entitledForExam() and examFreeIds() so the pages
+// cannot drift apart.
 //
 // THREE SKUS
 //   sprint     one exam: $29 / 499 rupees

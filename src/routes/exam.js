@@ -165,7 +165,7 @@ export function registerExamRoutes(router) {
       }).join('\n');
       const unlockedNote = entitled
         ? ''
-        : `<p class="muted small">The first ${freeTake} case ${freeTake === 1 ? 'study' : 'studies'} of ${list.length} ${list.length === 1 ? 'is' : 'are'} free. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>`;
+        : `<p class="muted small">The first ${freeTake} case ${freeTake === 1 ? 'study' : 'studies'} of ${list.length} ${freeTake === 1 ? 'is' : 'are'} free. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>`;
 
       return `
       <section class="panel">

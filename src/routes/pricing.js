@@ -117,7 +117,7 @@ function bandCBlock(user, examId) {
 const FAQ = [
   {
     q: 'What is free, and what am I paying for?',
-    a: 'Every lesson, the first 20% of every question bank with its per-option reasoning, the first 20% of every exam\'s timed case studies, the practice draws, the Recall deck and the drill are free, and they stay free. What you pay for is depth and the verdict: the whole question bank, every case study, unlimited timed mocks scored against the vendor\'s own pass mark, every domain broken down, and a printable readiness certificate.',
+    a: 'Every lesson, the first 20% of every question bank with its per-option reasoning, the first 20% of every exam\'s timed case studies, the practice draws from that free share, the Recall deck and the drill are free, and they stay free. What you pay for is depth and the verdict: the whole question bank, every case study, unlimited timed mocks scored against the vendor\'s own pass mark, every domain broken down, and a printable readiness certificate.',
   },
   {
     q: 'Is the certificate a certification?',
