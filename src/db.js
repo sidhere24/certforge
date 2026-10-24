@@ -42,11 +42,12 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-  id         TEXT PRIMARY KEY,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  expires_at TEXT NOT NULL,
-  user_agent TEXT
+  id           TEXT PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at   TEXT NOT NULL,
+  user_agent   TEXT,
+  last_seen_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
@@ -541,7 +542,18 @@ function migrate(database) {
   // a refresh used to throw a half-sat 40-question mock away.
   addColumnIfMissing(database, 'practice_sessions', 'answers', "answers TEXT NOT NULL DEFAULT '{}'");
   addColumnIfMissing(database, 'practice_sessions', 'flagged', "flagged TEXT NOT NULL DEFAULT '[]'");
+  // The referral credit that paid for this drawn mock, if any. The submit
+  // transaction reads it: a sitting that was drawn on a credit was already
+  // paid for exactly once, at draw time, and the free-quota check must not
+  // bill it a second time by throwing the attempt away.
+  addColumnIfMissing(database, 'practice_sessions', 'paid_credit_id', 'paid_credit_id INTEGER');
   addColumnIfMissing(database, 'exams', 'exam_url', 'exam_url TEXT');
+  // The sliding idle timeout. Sessions die after three hours of inactivity
+  // even though the cookie lives two weeks - the cookie is what the browser
+  // remembers, the check is what keeps a shared or stolen tab from being a
+  // standing unlocked key. Old rows have no value; reads fall back to
+  // created_at so nobody is logged out by the migration itself.
+  addColumnIfMissing(database, 'sessions', 'last_seen_at', 'last_seen_at TEXT');
   // What a lesson's walkthrough video is, so the page can name it instead of
   // showing an anonymous player.
   addColumnIfMissing(database, 'lessons', 'video_title', 'video_title TEXT');

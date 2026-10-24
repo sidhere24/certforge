@@ -8,6 +8,13 @@ import { cookieSecure, parseCookies, sendHtml } from './util.js';
 
 export const SESSION_COOKIE = 'lms_session';
 const SESSION_DAYS = 14;
+// The sliding idle timeout, in minutes of no request from the session. The
+// cookie still lives two weeks, but a tab that sat untouched for three hours
+// stops being a key: inactivity is what makes a shared or stolen browser
+// signin dangerous. Three hours is generous enough to span a working
+// evening without re-signing-in; the session row itself is deleted, so the
+// account page shows only sessions that are still alive.
+const SESSION_IDLE_MINUTES = 180;
 const SCRYPT_KEYLEN = 64;
 const MAX_PASSWORD_LENGTH = 200;
 
@@ -17,6 +24,14 @@ const DUMMY_HASH = (() => {
   const salt = crypto.randomBytes(16).toString('hex');
   return `scrypt$${salt}$${crypto.scryptSync('not-a-real-password', salt, SCRYPT_KEYLEN).toString('hex')}`;
 })();
+
+// A SQLite datetime string ('YYYY-MM-DD HH:MM:SS', stored UTC) as a
+// JavaScript ms timestamp; 0 when absent or unparsable.
+function sqlTs(value) {
+  if (!value) return 0;
+  const ms = Date.parse(`${String(value).replace(' ', 'T')}Z`);
+  return Number.isFinite(ms) ? ms : 0;
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -86,7 +101,8 @@ export function currentUser(req) {
   if (!id) return (req._user = null);
   const row = get(
     `SELECT u.id, u.email, u.name, u.role, u.status, u.avatar_url, u.email_verified_at,
-            u.locked_until, u.failed_logins, s.expires_at,
+            u.locked_until, u.failed_logins, u.last_seen_at AS u_last_seen_at,
+            s.expires_at, s.created_at AS s_created_at, s.last_seen_at AS s_last_seen_at,
             COALESCE(p.theme, 'studio-light')   AS theme,
             COALESCE(p.accent, 'default')       AS accent,
             COALESCE(p.avatar_id, 'initials')   AS avatar_id,
@@ -101,11 +117,25 @@ export function currentUser(req) {
     run('DELETE FROM sessions WHERE id = ?', id);
     return (req._user = null);
   }
+  // The sliding idle timeout: a session untouched for SESSION_IDLE_MINUTES
+  // is dead and its row is deleted. The reference moment falls back to
+  // created_at, so sessions that predate the column are grandfathered on
+  // their first read instead of being logged out by the migration.
+  const idleRef = sqlTs(row.s_last_seen_at) || sqlTs(row.s_created_at);
+  if (idleRef && Date.now() - idleRef > SESSION_IDLE_MINUTES * 60000) {
+    run('DELETE FROM sessions WHERE id = ?', id);
+    return (req._user = null);
+  }
+  // Touch the session's own last_seen at most every five minutes; touching
+  // it on every request would turn pageviews into writes on the busiest
+  // table in the database.
+  if (Date.now() - (sqlTs(row.s_last_seen_at) || 0) > 5 * 60000) {
+    run("UPDATE sessions SET last_seen_at = datetime('now') WHERE id = ?", id);
+  }
   // Every page view used to write to the database, which turned each request
   // into a write lock on a file the content tools are also writing. Once a
   // minute is plenty for "last seen".
-  const lastSeen = row.last_seen_at ? Date.parse(`${String(row.last_seen_at).replace(' ', 'T')}Z`) : 0;
-  if (!lastSeen || Date.now() - lastSeen > 60000) {
+  if (Date.now() - (sqlTs(row.u_last_seen_at) || 0) > 60000) {
     run("UPDATE users SET last_seen_at = datetime('now') WHERE id = ?", row.id);
   }
   return (req._user = {

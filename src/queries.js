@@ -1162,6 +1162,15 @@ export function discardPracticeSession(id) {
   run('DELETE FROM practice_sessions WHERE id = ?', id);
 }
 
+// A referral credit that paid for this drawn mock, linked one session per
+// credit exactly once. null/undefined simply clears the link.
+export function markSessionPaidCredit(id, creditId) {
+  run(
+    'UPDATE practice_sessions SET paid_credit_id = ? WHERE id = ?',
+    Number.isInteger(creditId) ? creditId : null, id,
+  );
+}
+
 // The in-progress state of a drawn mock: what was answered and what was
 // flagged, posted quietly by the page while the learner works. Only an open
 // session can be updated - once the mock is submitted, the attempt is the
@@ -1901,6 +1910,17 @@ export function consumeReferralCredit(id) {
     id,
   );
   return Number(info.changes || 0) > 0;
+}
+
+// Un-consumed. A drawn mock is a promise reserved; the promise is delivered
+// by a submitting, not a drawing. When a credit-paid sitting is thrown away
+// before any grade - a deliberate re-draw, a change of mind - the credit goes
+// back on the shelf instead of being burned.
+export function restoreReferralCredit(id) {
+  run(
+    'UPDATE referral_credits SET consumed_at = NULL WHERE id = ? AND consumed_at IS NOT NULL',
+    id,
+  );
 }
 
 // How a referral is doing, and what it has earned.

@@ -30,11 +30,11 @@ export function registerReferralRoutes(router) {
       'I am preparing for a certification exam with CertForge.',
       'The mock is the shape of the real exam and it is scored against the vendor\'s own pass mark,',
       'so you can see which domains you are weak in before you book.',
-      `Use my link and you get ${REFERRAL_SPRINT_PCT}% off your first Sprint Pack, plus an extra mock:`,
+      `Use my link and you get ${REFERRAL_SPRINT_PCT}% off your first Sprint Pack, plus an extra mock on that exam:`,
       link,
     ].join(' ');
 
-    const mailBody = `I am preparing for a certification exam with CertForge. The mock is the shape of the real exam, scored against the vendor's own pass mark, so you can see which domains you are weak in before you book.\n\nUse my link and you get 20% off your first Sprint Pack, plus an extra mock:\n${link}\n`;
+    const mailBody = `I am preparing for a certification exam with CertForge. The mock is the shape of the real exam, scored against the vendor's own pass mark, so you can see which domains you are weak in before you book.\n\nUse my link and you get 20% off your first Sprint Pack, plus an extra mock on that exam:\n${link}\n`;
 
     const credits = summary.credits || [];
     const discountCredits = credits.filter((c) => c.kind === 'discount');

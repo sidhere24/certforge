@@ -22,8 +22,8 @@ import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, tx } from '../db.js';
 import {
   completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
-  getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
-  questionTopics, recordQuestionsSeen, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
+  getPracticeAttempt, listExams, markSessionPaidCredit, openPracticeSession, practiceQuestionsByIds,
+  questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
@@ -292,6 +292,11 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     // session. ?new=1 is the deliberate "give me a different set" button.
     let session = openPracticeSession(user.id, exam.id);
     if (session && url.searchParams.get('new') === '1') {
+      // A draw that was paid by a referral credit and never reached a grade
+      // refunds its credit. The promise is delivered by a submitting, not a
+      // drawing; otherwise a learner pressing "give me a different set" would
+      // burn their earned reward on a sitting nobody took.
+      if (session.paid_credit_id) restoreReferralCredit(session.paid_credit_id);
       discardPracticeSession(session.id);
       session = null;
     }
@@ -342,9 +347,15 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
 
       // If this mock was paid for by a referral credit, the credit is spent
       // here - at the moment the mock it pays for is drawn. A credit that is
-      // never spent is a promise the site does not keep.
+      // never spent is a promise the site does not keep. The spent credit is
+      // linked to this session, so the submit transaction knows the sitting
+      // was drawn on the credit and must not be thrown away by the free-quota
+      // check.
       if (!entitled && mockCredits.length && used >= 1) {
-        consumeReferralCredit(mockCredits[0].id);
+        const credit = mockCredits[0];
+        if (consumeReferralCredit(credit.id)) {
+          markSessionPaidCredit(session.id, credit.id);
+        }
       }
     }
 
@@ -462,7 +473,18 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     // the quota check inside it, so that two simultaneous submissions cannot
     // both pass the check and both be recorded.
     const attemptId = tx(() => {
-      if (!entitled && mocksInWindow(user.id, exam.id) >= 1) {
+      // This session was drawn on a referral credit that was consumed at draw
+      // time, so the sitting was already paid for - exactly once - and the
+      // free-quota check must not bill it a second time by discarding the
+      // attempt. The credit row itself is checked, not just the stored link,
+      // so a session that points at nothing still follows the ordinary rule.
+      const credited = session.paid_credit_id
+        ? !!get(
+          'SELECT id FROM referral_credits WHERE id = ? AND user_id = ?',
+          session.paid_credit_id, user.id,
+        )
+        : false;
+      if (!entitled && !credited && mocksInWindow(user.id, exam.id) >= 1) {
         completePracticeSession(session.id);
         return null;
       }
