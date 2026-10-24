@@ -217,15 +217,27 @@ export function quizPalette(questions, flagged = new Set()) {
 }
 
 // ---- FIX 1: Sticky quiz header ----
-export function quizStickyHeader(questionCount, timedMinutes = 0) {
+export function quizStickyHeader(questionCount, timedMinutes = 0, initialSeconds = 0) {
+  // A resumed mock starts from the seconds the server says are left, not from
+  // the top of the hour: the clock kept running while the learner was away,
+  // exactly as it would at the exam centre.
+  const secs = initialSeconds > 0
+    ? Math.round(initialSeconds)
+    : Math.round((Number(timedMinutes) || 0) * 60);
   const timerHtml = timedMinutes > 0
-    ? `<span class="quiz-timer" id="quizTimer" data-minutes="${timedMinutes}">${String(timedMinutes).padStart(2, '0')}:00</span>`
+    ? `<span class="quiz-timer" id="quizTimer" data-minutes="${timedMinutes}" data-seconds="${secs}">${formatClock(secs)}</span>`
     : '';
   return `<div class="quiz-sticky-header" id="quizStickyHeader">
     ${timerHtml}
     <span class="quiz-progress-text" id="quizProgressText">Question 1 of ${questionCount}</span>
     <span class="quiz-flag-count" id="quizFlagCount">0 flagged</span>
   </div>`;
+}
+
+function formatClock(totalSeconds) {
+  const m = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const s = String(totalSeconds % 60).padStart(2, '0');
+  return `${m}:${s}`;
 }
 
 // ---- FIX 1: Flag button ----

@@ -22,7 +22,7 @@ import { get, logActivity, all, logAudit, tx } from '../db.js';
 import {
   completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, openPracticeSession, practiceQuestionsByIds,
-  questionTopics, recordQuestionsSeen, savePracticeAttempt, startPracticeSession, unspentReferralCredits,
+  questionTopics, recordQuestionsSeen, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
@@ -44,6 +44,46 @@ const MOCK_SIZE = 40;
 function examById(id) {
   const key = String(id || '').trim();
   return listExams().find((e) => e.id === key || e.short_code?.toUpperCase() === key.toUpperCase()) || null;
+}
+
+// ---- mock persistence -----------------------------------------------------
+//
+// The drawn question set was already stored on the session. The answers and
+// the flags were not: they lived in the DOM and died with the tab. On a phone
+// the tab is killed every time the learner switches apps, so a 40-question,
+// 60-minute sitting was lost on the first notification banner. These helpers
+// move that state where it belongs - on the session row, server-side.
+
+function parseAnswersMap(text, allowedIds) {
+  const out = {};
+  try {
+    const value = JSON.parse(text || '{}');
+    if (value && typeof value === 'object') {
+      for (const [key, raw] of Object.entries(value)) {
+        const id = Number(key);
+        if (!allowedIds.has(id)) continue;
+        const choices = Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [];
+        out[id] = [...new Set(choices)].slice(0, 10);
+      }
+    }
+  } catch { /* a broken save degrades to a fresh start */ }
+  return out;
+}
+
+function parseFlaggedList(text, allowedIds) {
+  const out = new Set();
+  try {
+    const value = JSON.parse(text || '[]');
+    if (Array.isArray(value)) for (const n of value.map(Number)) if (allowedIds.has(n)) out.add(n);
+  } catch { /* a broken save degrades to a fresh start */ }
+  return out;
+}
+
+// Seconds elapsed since the draw. SQLite's datetime('now') is UTC, and it is
+// stored without a zone, so the string is read as UTC on purpose.
+function elapsedSeconds(createdAt) {
+  const t = Date.parse(`${createdAt}Z`.replace(' ', 'T'));
+  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((Date.now() - t) / 1000));
 }
 
 // The course that prepares for an exam, so the verdict can send the learner
@@ -320,15 +360,43 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       ? Math.max(10, Math.min(180, exam.duration_minutes))
       : Math.max(10, Math.min(180, Math.round(questions.length * MINUTES_PER_QUESTION)));
 
+    // Everything the learner did before the tab died comes back: the answers,
+    // the flags, the question they were on, and a clock that never stopped,
+    // because the clock at the exam centre would not have stopped either.
+    const allowedIds = new Set(questions.map((q) => q.id));
+    const savedAnswers = parseAnswersMap(session.answers, allowedIds);
+    const savedFlags = parseFlaggedList(session.flagged, allowedIds);
+    const elapsed = elapsedSeconds(session.created_at);
+    const totalSeconds = Math.round(minutes * 60);
+    const remainSeconds = Math.max(0, totalSeconds - elapsed);
+
+    // The clock ran out while the learner was away: submit what they had,
+    // exactly as the invigilator would collect the paper at the exam centre.
+    if (elapsed > 0 && remainSeconds === 0) {
+      return submitMock(user, res, exam, session, savedAnswers);
+    }
+
+    const answeredCount = Object.values(savedAnswers).filter((v) => Array.isArray(v) && v.length).length;
+    const resumeIndex = (() => {
+      const firstOpen = questions.findIndex((q) => !(savedAnswers[q.id] || []).length);
+      return firstOpen >= 0 ? firstOpen : questions.length - 1;
+    })();
+    const isResume = elapsed > 20;
+    const resumeNote = isResume
+      ? `<div class="notice" style="margin:1rem 0"><strong>Mock resumed.</strong> ${answeredCount ? `${answeredCount} of ${questions.length} answered` : 'No answers saved yet'} — your answers came back with the page, and the clock kept running while you were away, as it would on exam day.</div>`
+      : '';
+
     const content = `
       <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
       ${pageHeader(
         `${escapeHtml(exam.short_code || exam.id)} mock exam`,
         `${questions.length} questions · ${minutes} minutes on the clock · weighted to the exam's own domains · scored against the ${mark.published ? "vendor's" : 'reference'} pass mark of ${mark.pct}%.`,
       )}
-      ${quizStickyHeader(questions.length, minutes)}
+      ${resumeNote}
+      ${quizStickyHeader(questions.length, minutes, remainSeconds)}
       <div class="notice" style="margin:1rem 0">
         <strong>How this mock works.</strong> The questions are drawn in the shape of the real exam, you get ${MINUTES_PER_QUESTION} minutes a question, and the clock does not stop for a break.
+        ${elapsed > 0 ? 'Your progress now saves as you answer - a refresh, a dead battery or a phone call will not throw the attempt away.' : 'Your progress saves as you answer, so a refresh or an app switch costs you nothing.'}
         The score is measured against ${mark.published ? "the vendor's own pass mark" : 'the reference pass mark'}${mark.published ? '' : ' (this vendor does not publish one)'}.
         ${escapeHtml(mark.note)}
         ${exam.item_count ? `<br>The real exam has ${exam.item_count} items in ${exam.duration_minutes} minutes; this mock is the same shape.` : ''}
@@ -339,6 +407,10 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         hidden: `<input type="hidden" name="session" value="${session.id}">`,
         submitLabel: 'Submit the mock',
         timedMinutes: minutes,
+        saved: savedAnswers,
+        flagged: savedFlags,
+        resumeIndex,
+        mock: true,
       })}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Leave</a></p>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
@@ -356,47 +428,34 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     }));
   });
 
-  // ---- grade ---------------------------------------------------------------
-  router.post('/mock/:exam', (req, res, { params, body }) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    const exam = examById(params.exam);
-    if (!exam) return redirect(res, '/readiness');
-
-    const sessionId = Number(body.session);
-    const session = openPracticeSession(user.id, exam.id);
-    if (!session || session.id !== sessionId) return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
-
-    // The free tier is checked again here, not only where the session was
-    // drawn. A session can outlive the check that allowed it to be drawn, and
-    // the first mock of the month is the one that must be allowed through.
-    //
-    // The check and the save are one transaction. Two requests arriving at
-    // the same moment used to both read "no mocks yet" and both save, which
-    // is two free mocks in the month; BEGIN IMMEDIATE takes the write lock
-    // first, so the second one waits and then sees the first.
-    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
-    if (!entitled && mocksInWindow(user.id, exam.id) >= 1) {
+  // ---- the shared grading path --------------------------------------------
+  //
+  // Both the normal submit and the "the clock ran out while you were away"
+  // auto-submit go through the same function, with the same quota check in
+  // the same transaction, so nobody can end up with two saved runs or - the
+  // learner-side version - a sitting thrown away because the page died.
+  function submitMock(user, res, exam, session, state) {
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    if (!questions.length) {
       completePracticeSession(session.id);
       return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
     }
-
-    const ids = JSON.parse(session.question_ids || '[]');
-    const questions = practiceQuestionsByIds(ids);
+    const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
     const answers = questions.map((q) => {
-      const chosen = chosenFor(body, q.id);
+      const chosenRaw = state[q.id];
+      const chosen = Array.isArray(chosenRaw) && chosenRaw.length ? chosenRaw : -1;
       return {
         questionId: q.id,
         prompt: q.prompt,
         options: q.options,
         optionReasons: q.optionReasons || [],
-        chosen: chosen.length ? chosen : -1,
+        chosen,
         correct: q.correct_index,
         correctIndices: correctOptions(q),
         explanation: q.explanation,
       };
     });
-
     const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
     // The attempt is written and the session closed in one transaction, with
     // the quota check inside it, so that two simultaneous submissions cannot
@@ -415,8 +474,54 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
     }
     logActivity(user.id, Math.max(5, Math.round(questions.length * MINUTES_PER_QUESTION)));
-
     redirect(res, `/mock/review/${attemptId}`);
+  }
+
+  // ---- save, out-of-band ---------------------------------------------------
+  //
+  // The browser posts here quietly while the learner answers (and once more
+  // when the tab is hidden or closing). A save is idempotent, holds only ids
+  // that belong to this session, and never touches the grade: submitting the
+  // mock is the one thing the save route cannot do.
+  router.post('/mock/:exam/save', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const json = (payload) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
+    const exam = examById(params.exam);
+    const session = exam ? openPracticeSession(user.id, exam.id) : null;
+    if (!session) return json({ ok: false, error: 'no open session' });
+
+    const allowedIds = new Set((() => { try { return JSON.parse(session.question_ids || '[]'); } catch { return []; } })());
+    const answers = parseAnswersMap(body?.answers ? JSON.stringify(body.answers) : '{}', allowedIds);
+    const flagged = parseFlaggedList(body?.flagged ? JSON.stringify(body.flagged) : '[]', allowedIds);
+    savePracticeSessionState(session.id, JSON.stringify(answers), JSON.stringify([...flagged]));
+    return json({ ok: true, saved: Object.values(answers).filter((v) => v.length).length });
+  });
+
+  // ---- grade ---------------------------------------------------------------
+  router.post('/mock/:exam', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const exam = examById(params.exam);
+    if (!exam) return redirect(res, '/readiness');
+
+    const sessionId = Number(body.session);
+    const session = openPracticeSession(user.id, exam.id);
+    if (!session || session.id !== sessionId) return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    if (!questions.length) {
+      completePracticeSession(session.id);
+      return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+    }
+    // The free tier was checked when the session was drawn, and the first
+    // mock of the month must be allowed through even if the learner took a
+    // month to come back; submitMock re-checks inside the transaction, which
+    // is also what protects against two submissions racing.
+    const state = {};
+    for (const q of questions) state[q.id] = chosenFor(body, q.id);
+    return submitMock(user, res, exam, session, state);
   });
 
   // ---- the verdict ---------------------------------------------------------

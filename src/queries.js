@@ -1110,6 +1110,17 @@ export function discardPracticeSession(id) {
   run('DELETE FROM practice_sessions WHERE id = ?', id);
 }
 
+// The in-progress state of a drawn mock: what was answered and what was
+// flagged, posted quietly by the page while the learner works. Only an open
+// session can be updated - once the mock is submitted, the attempt is the
+// record and the session state is irrelevant.
+export function savePracticeSessionState(id, answersJson, flaggedJson) {
+  run(
+    `UPDATE practice_sessions SET answers = ?, flagged = ? WHERE id = ? AND completed = 0`,
+    answersJson, flaggedJson, id,
+  );
+}
+
 export function recordQuestionsSeen(userId, entries) {
   for (const e of entries) {
     run(

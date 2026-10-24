@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupQuizFlags();
   setupQuizKeyboard();
   setupQuizTimer();
+  setupMockAutosave();
   setupOnboarding();
   setupCatalog();
   setupBookingDesk();
@@ -654,7 +655,10 @@ function setupQuizPalette() {
 
   if (single && stage) {
     cards.forEach((c) => c.classList.add('is-staged'));
-    show(0);
+    // A resumed mock opens on the question the learner was actually on, not
+    // on question 1: the server says where they were, and it knows because
+    // the answers were saved while they answered.
+    show(Number(form.dataset.resumeIndex) || 0);
     const prev = document.getElementById('qPrev');
     const next = document.getElementById('qNext');
     if (prev) prev.addEventListener('click', () => show(current - 1));
@@ -793,8 +797,29 @@ function setupQuizFlags() {
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
       const questionId = Number(btn.dataset.flagQuestion);
-      const lessonId = btn.closest('form')?.action.match(/\/lessons\/(\d+)/)?.[1];
-      if (!questionId || !lessonId) return;
+      const quizForm = btn.closest('form');
+      const lessonId = quizForm?.action.match(/\/lessons\/(\d+)/)?.[1];
+      if (!questionId || (!lessonId && quizForm?.dataset.mock !== '1')) return;
+
+      // The mock's flags are saved with the mock's answers, on the session;
+      // they used to be dead buttons because this handler only knew the
+      // /lessons/ path a mock form never has.
+      if (quizForm?.dataset.mock === '1') {
+        const nowFlagged = !btn.classList.contains('is-flagged');
+        btn.classList.toggle('is-flagged', nowFlagged);
+        btn.setAttribute('aria-pressed', String(nowFlagged));
+        btn.setAttribute('aria-label', nowFlagged ? 'Remove flag' : 'Flag for review');
+        const qIndex = btn.closest('.question')?.dataset.questionIndex;
+        const cell = document.querySelector(`.palette-cell[data-question-index="${qIndex}"]`);
+        if (cell) cell.classList.toggle('is-flagged', nowFlagged);
+        const flagCount = document.getElementById('quizFlagCount');
+        if (flagCount) {
+          const count = document.querySelectorAll('.flag-btn.is-flagged').length;
+          flagCount.textContent = `${count} flagged`;
+        }
+        window.__mockAutosave?.saveNow();
+        return;
+      }
 
       const data = await postJson(`/lessons/${lessonId}/quiz/flag`, { question_id: questionId });
       if (data.ok) {
@@ -815,6 +840,81 @@ function setupQuizFlags() {
         }
       }
     });
+  });
+}
+
+// ---- mock autosave ----
+//
+// A save is quiet: no toast, no spinner, no interruption. If one fails, the
+// next answer or the 15-second tick retries, and the pagehide save still has
+// a chance. The server keeps the answers on the mock session, so a reload,
+// an app switch, or a phone that killed the browser costs the learner
+// seconds of their work, not the whole sitting.
+function setupMockAutosave() {
+  const form = document.getElementById('quizForm');
+  if (!form || form.dataset.mock !== '1') return;
+  const sessionId = form.querySelector('input[name="session"]')?.value;
+  if (!sessionId) return;
+  const saveUrl = `${form.getAttribute('action')}/save`;
+  let lastPayload = '';
+  let pending = null;
+
+  const collect = () => {
+    const answers = {};
+    form.querySelectorAll('fieldset.question').forEach((fs) => {
+      const id = Number(fs.dataset.question);
+      if (!Number.isInteger(id)) return;
+      const boxes = [...fs.querySelectorAll('input[type="radio"], input[type="checkbox"]')];
+      answers[id] = boxes.filter((b) => b.checked).map((b) => Number(b.value));
+    });
+    const flagged = [...form.querySelectorAll('.flag-btn.is-flagged')]
+      .map((b) => Number(b.dataset.flagQuestion))
+      .filter(Number.isInteger);
+    return { session: Number(sessionId), answers, flagged };
+  };
+
+  const push = async () => {
+    const payload = collect();
+    const text = JSON.stringify(payload);
+    if (text === lastPayload) return;
+    lastPayload = text;
+    try { await postJson(saveUrl, payload); } catch { /* retried on the next change or tick */ }
+  };
+
+  const schedule = () => {
+    if (pending) return;
+    pending = setTimeout(() => { pending = null; push(); }, 700);
+  };
+
+  const saveNow = () => {
+    if (pending) { clearTimeout(pending); pending = null; }
+    push();
+  };
+  window.__mockAutosave = { saveNow };
+
+  form.addEventListener('change', schedule);
+  for (const id of ['qPrev', 'qNext']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.addEventListener('click', schedule);
+  }
+  setInterval(saveNow, 15000);
+
+  // The tab is closing or hiding: one keepalive post. iOS Safari may drop
+  // it, but the 15-second tick and the change saves make that a worst case
+  // of seconds, not the whole attempt.
+  window.addEventListener('pagehide', () => {
+    const payload = collect();
+    const text = JSON.stringify(payload);
+    if (text === lastPayload) return;
+    lastPayload = text;
+    try {
+      fetch(saveUrl, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken() },
+        body: text,
+      });
+    } catch { /* nothing else can be done while the page unloads */ }
   });
 }
 
@@ -876,7 +976,9 @@ function setupQuizTimer() {
   const minutes = Number(timer.dataset.minutes) || 0;
   if (!minutes) return;
 
-  let remaining = minutes * 60;
+  // A resumed mock continues from the seconds the server says are left, not
+  // from the top of the hour - the clock did not stop while they were away.
+  let remaining = Math.max(0, Math.round(Number(timer.dataset.seconds) || minutes * 60));
   const interval = setInterval(() => {
     remaining--;
     if (remaining <= 0) {
