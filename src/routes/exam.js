@@ -208,6 +208,32 @@ export function registerExamRoutes(router) {
   });
 
   // ---- timed case study -----------------------------------------------------
+  // The meter, enforced on the door (GET) and, since the 2026-10-25 red-team
+  // pass, on the submission (POST) too. The POST used to skip this check, so
+  // a free learner could hand-build a form for a locked case study and
+  // receive the full graded review - every correct answer and every
+  // explanation - instead of the lock page the GET shows.
+  function caseLockMarkup(user, cs, req) {
+    if (!cs.exam_id) return null;
+    const siblings = listCaseStudies(cs.exam_id);
+    const freeTake = Math.max(1, Math.ceil(siblings.length * FREE_SHARE));
+    const position = siblings.findIndex((s) => s.id === cs.id);
+    if (position >= freeTake && !entitledForExam(user.id, cs.exam_id)) {
+      const examLabelName = examLabel(cs.exam_id, new Map(listExams().map((e) => [e.id, e])));
+      const price = formatPrice('sprint', bandForRequest(req).band);
+      return `<div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
+      <section class="panel">
+        <h2>“${escapeHtml(cs.title)}” is part of the Sprint Pack</h2>
+        <p class="muted">This case study is beyond the free share of ${escapeHtml(examLabelName)} — the first ${freeTake} of ${siblings.length} are open to every signed-in learner. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>
+        <div class="quiz-actions">
+          <a class="btn btn-primary" href="/pricing?exam=${encodeURIComponent(cs.exam_id)}&plan=sprint">See the Sprint Pack</a>
+          <a class="btn btn-ghost" href="/exam">Back to the free case studies</a>
+        </div>
+      </section>`;
+    }
+    return null;
+  }
+
   router.get('/exam/case/:id', (req, res, { params }) => {
     const user = currentUser(req);
     if (!user) {
@@ -220,26 +246,9 @@ export function registerExamRoutes(router) {
     // The meter enforced on the door itself, not just on the cards: a study
     // beyond the free share of its exam needs the Sprint Pack, All-Access or
     // a licence. Free studies open for anybody signed in.
-    if (cs.exam_id) {
-      const siblings = listCaseStudies(cs.exam_id);
-      const freeTake = Math.max(1, Math.ceil(siblings.length * FREE_SHARE));
-      const position = siblings.findIndex((s) => s.id === cs.id);
-      if (position >= freeTake && !entitledForExam(user.id, cs.exam_id)) {
-        const examLabelName = examLabel(cs.exam_id, new Map(listExams().map((e) => [e.id, e])));
-        const price = formatPrice('sprint', bandForRequest(req).band);
-        return sendHtml(res, layout({
-          title: `${cs.title} — Sprint Pack`, user, active: 'examsim',
-          content: `<div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
-          <section class="panel">
-            <h2>“${escapeHtml(cs.title)}” is part of the Sprint Pack</h2>
-            <p class="muted">This case study is beyond the free share of ${escapeHtml(examLabelName)} — the first ${freeTake} of ${siblings.length} are open to every signed-in learner. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>
-            <div class="quiz-actions">
-              <a class="btn btn-primary" href="/pricing?exam=${encodeURIComponent(cs.exam_id)}&plan=sprint">See the Sprint Pack</a>
-              <a class="btn btn-ghost" href="/exam">Back to the free case studies</a>
-            </div>
-          </section>`,
-        }));
-      }
+    const lock = caseLockMarkup(user, cs, req);
+    if (lock) {
+      return sendHtml(res, layout({ title: `${cs.title} — Sprint Pack`, user, active: 'examsim', content: lock }));
     }
     const questions = (cs.questions || []).map((q, i) => normalizeQuestion(q, i));
     if (!questions.length) {
@@ -311,6 +320,12 @@ export function registerExamRoutes(router) {
     if (!user) return;
     const cs = getCaseStudy(params.id);
     if (!cs) return redirect(res, '/exam');
+    // The same lock as the door: a graded POST must never serve content the
+    // GET would have refused.
+    const lock = caseLockMarkup(user, cs, req);
+    if (lock) {
+      return sendHtml(res, layout({ title: `${cs.title} — Sprint Pack`, user, active: 'examsim', content: lock }));
+    }
     const questions = (cs.questions || []).map((q, i) => normalizeQuestion(q, i));
 
     const answers = questions.map((q, i) => {

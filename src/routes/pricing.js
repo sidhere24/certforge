@@ -77,13 +77,24 @@ export function pricingJsonLd(req, band) {
   };
 }
 
-function planCard(plan, band, query) {
+function planCard(plan, band, fields) {
   const p = PLANS[plan];  if (!p) return '';
   const isLicence = plan === 'licence';
   const price = isLicence ? 'From $2,400' : formatPrice(plan, band);
+  // Placing an order changes what the server remembers - order rows, referral
+  // credits, discount history - so it is a POST, never a link. A link can be
+  // crawled, prefetched, shared and embedded in a cross-site page; a POST with
+  // the CSRF token cannot. The token itself is injected into every POST form
+  // by prepareHtml when the page is sent.
+  const f = fields || {};
+  const hidden = [
+    `<input type="hidden" name="plan" value="${escapeHtml(plan)}">`,
+    f.examId ? `<input type="hidden" name="exam" value="${escapeHtml(f.examId)}">` : '',
+    f.ref ? `<input type="hidden" name="ref" value="${escapeHtml(f.ref)}">` : '',
+  ].join('');
   const cta = isLicence
     ? '<a class="btn btn-ghost" href="mailto:hello@certforge.example?subject=Self-hosted%20licence">Ask about a licence</a>'
-    : `<a class="btn btn-primary" href="/pricing/order?plan=${plan}${query}">Get the ${escapeHtml(p.name)}</a>`;
+    : `<form method="post" action="/pricing/order" class="inline-form">${hidden}<button class="btn btn-primary" type="submit">Get the ${escapeHtml(p.name)}</button></form>`;
   return `<article class="panel price-card is-${plan}">
     <h2>${escapeHtml(p.name)}</h2>
     <p class="muted small">${escapeHtml(p.blurb)}</p>
@@ -261,9 +272,9 @@ export function registerPricingRoutes(router) {
       </div>
       ${band === 'C' ? bandCBlock(user, examId) : ''}
       <div class="grid-cards price-grid">
-        ${planCard('sprint', band, `${examId ? `&exam=${encodeURIComponent(examId)}` : ''}${refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : ''}`)}
-        ${planCard('all', band, refInfo ? `&ref=${encodeURIComponent(refInfo.code)}` : '')}
-        ${planCard('licence', band, '')}
+        ${planCard('sprint', band, { examId, ref: refInfo ? refInfo.code : '' })}
+        ${planCard('all', band, { ref: refInfo ? refInfo.code : '' })}
+        ${planCard('licence', band, {})}
       </div>
       <div class="notice">Card payment is not switched on yet. An order is recorded and an administrator
         confirms it by hand, usually the same day. Nothing is charged automatically, and everything free stays open.</div>
