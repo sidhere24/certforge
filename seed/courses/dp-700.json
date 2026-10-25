@@ -2618,7 +2618,7 @@
               "options": [
                 "A mirrored replica copy",
                 "A Delta transaction log",
-                "A source data reference",
+                "Data reference path",
                 "A physical data copy"
               ],
               "correct": 2,
@@ -2654,7 +2654,7 @@
             {
               "prompt": "A supported operational database must stay synchronized into Fabric without a scheduled extract pipeline. Which feature fits?",
               "options": [
-                "Mirroring feature",
+                "Mirroring mode",
                 "Copy activity job",
                 "Shortcut caching",
                 "Scheduled refresh"
@@ -2878,6 +2878,1086 @@
                 "Correct: The shortcut's source connection and credential are the direct failure boundary."
               ],
               "source": "Microsoft Learn - Troubleshoot OneLake shortcuts"
+            }
+          ]
+        },
+        {
+          "title": "Transform batch data and handle data-quality edge cases",
+          "overview": "Choose Dataflow Gen2, notebooks, T-SQL, or KQL for a batch transformation, then denormalize, aggregate, join, and handle duplicate, missing, late, and malformed records.",
+          "content": "## Pick the transformation engine\nThe engine should follow the data store and the team's skills.\n\n- **Dataflow Gen2** is best for connector-based ingestion with visual Power Query steps, reusable queries, and supported output destinations. It is approachable and good for standard cleansing, but complex procedural logic becomes awkward.\n- **Notebook (PySpark)** is best for large-scale transformations, nested or semi-structured data, custom Python, and precise Delta writes. It gives the most control and the most responsibility.\n- **T-SQL** is best inside the warehouse: joins, views, stored procedures, and set-based transformations over relational tables.\n- **KQL** is best in Eventhouse for telemetry and time-series aggregation, not for building a relational star schema.\n\nThe exam may describe the same business result in two valid tools and ask which one fits the stated constraints. Look for clues such as \"visual maintenance,\" \"custom library,\" \"T-SQL procedure,\" or \"KQL window.\"\n\n## Denormalize and model\n**Denormalization** reduces the number of joins a consumer must write by combining related tables into a wider table, often a dimension or a curated fact. It trades storage and duplicate attributes for simpler, faster queries. It is not the same as dropping data quality; a denormalized table still needs a defined grain and consistent keys.\n\nA star schema keeps facts narrow and dimensions descriptive. When preparing facts, resolve surrogate keys, preserve the event date, and store measures at the declared grain. When preparing dimensions, deduplicate the natural key and decide how history is represented. Do not aggregate a fact before joining a dimension unless the business question is explicitly at the aggregated grain; otherwise you lose the ability to slice by dimension attributes.\n\n## Group and aggregate\nAggregation changes grain. A daily sales total cannot be joined back to an order-line fact without duplicating the total for every line. Use a window function when you need both detail and an aggregate, such as a row number for deduplication or a running total. Use `GROUP BY` when the output should be one row per grouping key.\n\nIn PySpark, `groupBy(...).agg(...)` and window functions are the standard tools. In T-SQL, use `GROUP BY`, `SUM`, `COUNT`, and window functions such as `ROW_NUMBER()`. In KQL, use `summarize` with time bins for telemetry. The syntax differs; the grain discipline does not.\n\n## Duplicate, missing, and late data\nDuplicates can be exact copies or multiple versions of the same business key. For exact copies, `dropDuplicates` or `DISTINCT` works. For versions, use `ROW_NUMBER()` over a partition by the business key ordered by the update timestamp, then keep the latest row. Make the choice deterministic when timestamps tie.\n\nMissing values need a policy, not a blanket fill. A missing numeric measure may become zero only when zero has the same business meaning as \"no activity.\" A missing dimension key may need an unknown-member row. A missing required business key should usually be rejected and quarantined rather than silently invented.\n\nLate-arriving facts are a modeling problem as well as a pipeline problem. If the target is an append-only fact, insert the late row with its true event date. If the target is a daily aggregate, recompute the affected date. If a late fact references a dimension version that was not current at the event time, use the version effective on the event date, not the current version.\n\n## Joins and schema drift\nJoin on the correct key and verify cardinality before and after. A many-to-many join can multiply rows and inflate measures. For dimensions with history, join on both the natural key and the effective-date range. Keep an unknown member for unresolved references so facts are not dropped silently.\n\nSchema drift is normal when source files evolve. Land the raw data, validate expected columns and types, and decide whether to add columns, reject the batch, or quarantine the file. A notebook that selects columns by position will break when a new column appears; select by name and validate the schema explicitly.\n\n## A quality gate\n1. Validate schema and required keys.\n2. Deduplicate deterministically.\n3. Join dimensions and check row counts.\n4. Apply null and late-data policies.\n5. Write to the target with an idempotent pattern.\n6. Record rejected rows and publish a quality metric.\n\n## Exam traps\nDenormalization is not the same as aggregation. A left join can multiply rows if the right side is not unique. A null is not always zero. A late fact needs its event date preserved. And a successful notebook run is not evidence that the row count and grain are correct.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/data-engineering/transform-data",
+          "doc_label": "Microsoft Learn: Transform data in Microsoft Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "Use PySpark to deduplicate a table by business key and keep the latest update.",
+            "Build a star-schema join from a fact table to a Type 2 dimension using effective dates.",
+            "Aggregate sales to a daily grain and verify that the total matches the line-level source.",
+            "Handle a null customer key with an unknown-member row and record the affected fact count.",
+            "Quarantine rows with a missing required key and publish a rejected-row metric."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between denormalization and aggregation?",
+              "a": "Denormalization combines related attributes into a wider table to reduce joins. Aggregation reduces rows to a coarser grain. A denormalized table can still hold detail rows, while an aggregate has already changed the grain."
+            },
+            {
+              "q": "How do you deduplicate multiple versions of a business key?",
+              "a": "Partition by the business key, order by the update timestamp, and keep the latest row with a window function such as ROW_NUMBER(). Define a deterministic tie-breaker for equal timestamps."
+            },
+            {
+              "q": "Why keep an unknown dimension member?",
+              "a": "It lets facts with an unresolved reference load without dropping the measure, while making the data-quality gap visible. A null or invented key can break joins and reporting."
+            },
+            {
+              "q": "When should a late fact update an aggregate?",
+              "a": "When the published table is at an aggregated grain, recompute the affected period so the late fact is included. An append-only detail fact can simply receive the late row with its event date."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A curated sales table combines customer, product, and date attributes to reduce joins for report authors. Which transformation is this?",
+              "options": [
+                "Denormalization",
+                "Aggregation step",
+                "Partitioning step",
+                "Normalization step"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Denormalization combines related attributes into a wider table, while aggregation changes grain and partitioning organizes files.",
+              "optionReasons": [
+                "Correct: The wider table reduces joins by combining related attributes.",
+                "Wrong: Aggregation reduces rows to a coarser grain rather than adding attributes.",
+                "Wrong: Partitioning organizes data files and does not widen the row.",
+                "Wrong: Normalization splits data into related tables rather than combining them."
+              ],
+              "source": "Microsoft Learn - Dimensional modeling in Fabric"
+            },
+            {
+              "prompt": "A team wants a visual, connector-driven cleanup that analysts can maintain without Python. Which engine fits best?",
+              "options": [
+                "KQL query job",
+                "Dataflow Gen2",
+                "PySpark notebook",
+                "T-SQL procedure"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Dataflow Gen2 provides a visual Power Query experience for connector-driven cleanup; notebooks need code, T-SQL targets the warehouse, and KQL targets Eventhouse.",
+              "optionReasons": [
+                "Wrong: KQL is the Eventhouse query language, not the connector transformation tool.",
+                "Correct: The visual Power Query steps are maintainable by analysts without custom code.",
+                "Wrong: A PySpark notebook requires code and is heavier than the stated need.",
+                "Wrong: A T-SQL procedure is relational code rather than a visual cleanup flow."
+              ],
+              "source": "Microsoft Learn - Dataflows Gen2 in Microsoft Fabric"
+            },
+            {
+              "prompt": "A warehouse team wants a reusable set-based transformation expressed as a view and a stored procedure. Which language fits?",
+              "options": [
+                "PySpark notebook",
+                "Power Query M code",
+                "T-SQL view logic",
+                "KQL query pipeline"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "T-SQL is the warehouse's relational language for views and procedures; KQL, PySpark, and Power Query serve other engines.",
+              "optionReasons": [
+                "Wrong: PySpark is a Spark language rather than the warehouse's native T-SQL.",
+                "Wrong: Power Query M is used in dataflows and not for warehouse stored procedures.",
+                "Correct: T-SQL provides the views and procedures used in the warehouse.",
+                "Wrong: KQL is designed for Eventhouse telemetry queries."
+              ],
+              "source": "Microsoft Learn - Fabric Data Warehouse T-SQL"
+            },
+            {
+              "prompt": "An Eventhouse analyst needs a per-minute count of failed requests over the last hour. Which language should be used?",
+              "options": [
+                "T-SQL report query",
+                "PySpark notebook",
+                "Power Query M code",
+                "KQL time query"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "KQL's summarize and time-bin operators are designed for Eventhouse telemetry; the other languages target different engines.",
+              "optionReasons": [
+                "Wrong: T-SQL targets the relational warehouse rather than Eventhouse.",
+                "Wrong: PySpark runs in Spark and is not the Eventhouse query language.",
+                "Wrong: Power Query M is a data preparation language, not the telemetry query engine.",
+                "Correct: KQL provides the time-binned aggregation needed for the request count."
+              ],
+              "source": "Microsoft Learn - KQL time-series analysis"
+            },
+            {
+              "prompt": "A fact query returns more rows after joining a dimension than the fact table contains. Which condition should the engineer check?",
+              "options": [
+                "Dimension key check",
+                "Fact table compression",
+                "Workspace domain size",
+                "Spark runtime version"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A non-unique dimension key causes a many-to-many join and multiplies fact rows; compression, domain, and runtime do not change join cardinality.",
+              "optionReasons": [
+                "Correct: Duplicate dimension keys can multiply each fact row.",
+                "Wrong: Fact compression changes storage and not the number of joined rows.",
+                "Wrong: Domain size organizes workspaces and does not affect a join.",
+                "Wrong: The Spark runtime version does not determine key uniqueness."
+              ],
+              "source": "Microsoft Learn - Dimensional joins in Fabric"
+            },
+            {
+              "prompt": "A daily sales aggregate must have one row per date and region. Which operation creates that grain?",
+              "options": [
+                "Drop the date column fully",
+                "Group by date and region",
+                "Join every dimension table",
+                "Sort by the order number"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Grouping by the two keys and aggregating measures creates the requested grain; joins, sorting, and dropping the date do not define date-region totals.",
+              "optionReasons": [
+                "Wrong: Removing the date prevents the required daily grouping.",
+                "Correct: GROUP BY date and region produces one row per requested combination.",
+                "Wrong: Adding joins does not reduce the fact to the date-region grain.",
+                "Wrong: Sorting changes order rather than the number of rows."
+              ],
+              "source": "Microsoft Learn - Aggregate data in Fabric"
+            },
+            {
+              "prompt": "A source measure is null for some stores, and the business defines null as \"no sales reported.\" Which handling is appropriate?",
+              "options": [
+                "Use a random replacement",
+                "Join another fact table",
+                "Replace null with zero",
+                "Drop affected store rows"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "When null means no reported sales, zero matches the business semantics; dropping rows or inventing random values would distort the measure.",
+              "optionReasons": [
+                "Wrong: A random value would create a false measure.",
+                "Wrong: Another fact table does not resolve the null semantics.",
+                "Correct: Zero represents no sales for this defined business meaning.",
+                "Wrong: Dropping the store rows removes a valid store from the result."
+              ],
+              "source": "Microsoft Learn - Handling missing values in Fabric"
+            },
+            {
+              "prompt": "An order fact arrives two days after its order date and the target is a daily aggregate. What should the pipeline do?",
+              "options": [
+                "Insert without the date",
+                "Discard the late fact",
+                "Change the event date",
+                "Recompute affected day"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The affected daily aggregate must be recomputed to include the late fact; discarding it loses revenue, dropping the date loses context, and changing the date falsifies history.",
+              "optionReasons": [
+                "Wrong: Inserting without a date breaks the aggregate grain.",
+                "Wrong: Discarding the fact understates the business result.",
+                "Wrong: Changing the event date misrepresents when the order occurred.",
+                "Correct: Recomputing the affected day incorporates the late fact into the aggregate."
+              ],
+              "source": "Microsoft Learn - Late-arriving facts in Fabric"
+            },
+            {
+              "prompt": "A table contains several versions of each customer record, and the latest update must win. Which approach is correct?",
+              "options": [
+                "Row number by update",
+                "Keep the first file row",
+                "Sum the versions together",
+                "Join the table to itself"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A row-number window ordered by update time identifies the latest version per key; keeping an arbitrary row, summing versions, or a self-join does not deterministically select the latest.",
+              "optionReasons": [
+                "Correct: ROW_NUMBER() partitioned by key and ordered by update time selects the latest version.",
+                "Wrong: The first physical row is arbitrary and may be stale.",
+                "Wrong: Summing versions combines conflicting records rather than choosing one.",
+                "Wrong: A self-join does not establish which version is latest."
+              ],
+              "source": "Microsoft Learn - Deduplicate data with window functions"
+            },
+            {
+              "prompt": "A report needs each customer's latest order while retaining all order detail rows. Which SQL feature supports this?",
+              "options": [
+                "A clustered index rebuild",
+                "Window function ranking",
+                "A cross join to dates",
+                "A scalar subquery call"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A ranking window can mark the latest order per customer while leaving the detail rows available; a cross join, scalar subquery, or index rebuild does not provide the ranking.",
+              "optionReasons": [
+                "Wrong: An index rebuild changes physical storage, not row ranking.",
+                "Correct: The window ranks orders within each customer and identifies the latest.",
+                "Wrong: A date cross join expands rows and does not rank orders.",
+                "Wrong: A scalar subquery returns a value rather than marking a detail row."
+              ],
+              "source": "Microsoft Learn - Window functions in Fabric"
+            },
+            {
+              "prompt": "A fact references a customer key that is missing from the dimension. Which design keeps the measure visible?",
+              "options": [
+                "Create a random key",
+                "Change the fact grain",
+                "Use unknown member",
+                "Drop the fact row"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An unknown dimension member preserves the fact while making the unresolved reference visible; dropping the row loses the measure, and a random key creates a false relationship.",
+              "optionReasons": [
+                "Wrong: A random key invents a relationship that does not exist.",
+                "Wrong: Changing the fact grain does not resolve the missing key.",
+                "Correct: The unknown member gives the fact a valid placeholder reference.",
+                "Wrong: Dropping the fact hides revenue or activity that occurred."
+              ],
+              "source": "Microsoft Learn - Unknown dimension members in Fabric"
+            },
+            {
+              "prompt": "A transformation requires a custom Python library unavailable in Dataflow Gen2. Which engine should own the step?",
+              "options": [
+                "Dataflow Gen2 job",
+                "T-SQL view logic",
+                "KQL query task",
+                "PySpark notebook"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A notebook can install and use a custom Python library with Spark, while a dataflow, T-SQL view, or KQL query does not provide that custom runtime.",
+              "optionReasons": [
+                "Wrong: Dataflow Gen2 is a visual Power Query surface without arbitrary custom libraries.",
+                "Wrong: A T-SQL view runs relational SQL and cannot import the Python library.",
+                "Wrong: KQL is a query language for Eventhouse and not a Python runtime.",
+                "Correct: The notebook environment can include the custom library and run Spark code."
+              ],
+              "source": "Microsoft Learn - Notebook libraries in Microsoft Fabric"
+            },
+            {
+              "prompt": "A JSON source contains an array of order lines, and each line must become its own row. Which PySpark operation fits?",
+              "options": [
+                "Explode the array",
+                "Group by the array",
+                "Drop the array column",
+                "Join array to dates"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Explode turns each array element into a row; grouping would aggregate, dropping would lose the lines, and a date join does not expand the array.",
+              "optionReasons": [
+                "Correct: The explode operation expands the array into one row per element.",
+                "Wrong: Grouping reduces rows instead of expanding the array.",
+                "Wrong: Dropping the array removes the order-line detail.",
+                "Wrong: A date join adds attributes and does not flatten the array."
+              ],
+              "source": "Microsoft Learn - Transform nested data with PySpark"
+            },
+            {
+              "prompt": "A monthly report needs columns for three product categories even though the fact stores one category per row. Which transformation pattern fits?",
+              "options": [
+                "Deduplicate by category",
+                "Pivot category columns",
+                "Union three fact tables",
+                "Partition by category"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Pivoting turns category values into columns; union adds rows, partitioning organizes files, and deduplication removes rows rather than reshaping them.",
+              "optionReasons": [
+                "Wrong: Deduplication reduces duplicate rows and does not pivot values.",
+                "Correct: The pivot reshapes category values into the three report columns.",
+                "Wrong: A union stacks rows and does not create category columns.",
+                "Wrong: Partitioning changes storage layout, not the report shape."
+              ],
+              "source": "Microsoft Learn - Pivot and unpivot data in Fabric"
+            },
+            {
+              "prompt": "A Type 2 dimension join must return the version that was current when the sale occurred. Which join condition is required?",
+              "options": [
+                "Key match, first row",
+                "Key and filename field",
+                "Key and date range",
+                "Key and data version"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The join must match the natural key and the event date within the version's effective range; key-only joins can select the wrong historical version.",
+              "optionReasons": [
+                "Wrong: A first-match key join can pick an old or future version arbitrarily.",
+                "Wrong: A file name does not establish the effective period.",
+                "Correct: The effective-date range selects the dimension version valid at sale time.",
+                "Wrong: Row presentation attributes are unrelated to version validity."
+              ],
+              "source": "Microsoft Learn - Type 2 dimension joins in Fabric"
+            },
+            {
+              "prompt": "An upstream CSV adds a new optional column, and a notebook fails because it selects columns by position. Which fix is appropriate?",
+              "options": [
+                "Ignore the new column",
+                "Delete the source file",
+                "Change capacity region",
+                "Select by column name"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Selecting by name is resilient to added columns and makes the expected schema explicit; ignoring, deleting, or changing region does not fix positional coupling.",
+              "optionReasons": [
+                "Wrong: Ignoring the column does not address the positional read failure.",
+                "Wrong: Deleting the source loses the data instead of adapting the transformation.",
+                "Wrong: A region change has no effect on schema handling.",
+                "Correct: Name-based selection keeps the intended fields stable when columns are inserted."
+              ],
+              "source": "Microsoft Learn - Schema drift in Fabric"
+            },
+            {
+              "prompt": "A batch contains rows with a missing required order key, and the team must not publish them. Which handling is appropriate?",
+              "options": [
+                "Quarantine bad rows",
+                "Replace keys with zero",
+                "Publish to a side table",
+                "Drop the entire batch"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Quarantining invalid rows preserves them for diagnosis while keeping them out of the published table; inventing keys corrupts joins, and dropping the whole batch discards valid rows.",
+              "optionReasons": [
+                "Correct: The quarantine table isolates invalid rows and records the failure reason.",
+                "Wrong: A zero key creates a false relationship to a real or unknown member.",
+                "Wrong: Publishing them to another visible table still exposes invalid data.",
+                "Wrong: Dropping the whole batch discards valid records along with the bad ones."
+              ],
+              "source": "Microsoft Learn - Data quality quarantine patterns in Fabric"
+            }
+          ]
+        },
+        {
+          "title": "Ingest and transform streaming data",
+          "overview": "Choose Eventstream, Spark structured streaming, or KQL for a real-time workload, then apply native-table, shortcut, windowing, checkpointing, and late-event decisions correctly.",
+          "content": "## The streaming choices\nFabric offers three overlapping ways to process events:\n\n- **Eventstream** is the low-code event routing and transformation service. It ingests from sources such as Event Hubs, Kafka, and custom app endpoints, applies processing nodes, and routes to destinations.\n- **Spark structured streaming** is code. It is the right choice when the transformation needs PySpark, custom libraries, complex state, or a Delta sink that the team already operates.\n- **KQL and Eventhouse** provide high-volume ingestion, real-time query, and windowed analytics. KQL is also the query surface analysts use after events land.\n\nThese are not mutually exclusive. An Eventstream can route raw events to an Eventhouse for immediate KQL analysis and to a lakehouse for longer-term Delta processing. A Spark job can read the same stream when the transformation is too complex for the no-code path.\n\n## Eventstream processing\nAn Eventstream has sources, operators, and destinations. Operators can filter, manage fields, aggregate, group, and expand data, depending on the capability. The output can be a derived stream that feeds another operator or a destination. Eventstream is attractive when the team wants a visual, low-code pipeline and the transformation fits the supported operators.\n\nEventstream is not a general-purpose replacement for Spark. If the logic needs a custom Python package, a large stateful join, or precise control over Delta commit behavior, use a notebook or Spark job and let Eventstream handle ingestion and routing.\n\n## Native tables versus shortcuts\nAn **Eventhouse native table** ingests data into the KQL database. It is indexed and governed by the database's retention and caching policies, and it is the usual choice for high-volume, low-latency operational analytics.\n\nA **OneLake shortcut** in Real-Time Intelligence exposes data that remains in OneLake or an external store. It avoids a copy, but query latency depends on reading the remote data. **Query acceleration** for a OneLake shortcut caches data to improve query performance for the accelerated scope. It is not the same as ingesting the data into a native table, and it does not make every query instantaneous. Choose a native table when ingestion and KQL-optimized storage are required; choose a shortcut when the data must stay authoritative in OneLake and the query pattern can tolerate the shortcut path.\n\n## Windowing and time\nStreaming questions usually hinge on time. **Event time** is when the event happened; **processing time** is when the engine saw it. Windowing groups events into intervals. Tumbling windows do not overlap, hopping windows can overlap, and sliding or session windows answer different questions. KQL provides time-binning and window operators; Spark provides `window()` with watermarking.\n\nA watermark tells the engine how long to wait for late events and when it can finalize a window. A long watermark improves completeness but adds latency and state. A short watermark lowers latency but may drop late data. State the business tolerance and test with late events.\n\n## Checkpoints and delivery\nSpark structured streaming uses a checkpoint to record offsets and state. On restart, the query resumes from the checkpoint rather than replaying the entire source. The checkpoint does not make the sink transactional by itself. Effective exactly-once requires a sink that supports idempotent or transactional writes together with checkpointed progress.\n\nEventstream delivery also needs an idempotent destination if duplicates are possible. Deduplicate on an event identifier or business key, and decide whether the destination is append-only or an upsert. A downstream query that sums raw events will double-count a redelivery even if the latest value is correct in a separate table.\n\n## A streaming design checklist\n1. Choose Eventstream for supported low-code routing and KQL for immediate analysis.\n2. Choose Spark when custom code or stateful processing is required.\n3. Decide native table versus shortcut based on latency, retention, and authority of the source.\n4. Define event time, window type, and allowed lateness.\n5. Checkpoint the Spark query and make the sink idempotent.\n6. Test restart, duplicate, late, and schema-change scenarios.\n\n## Exam traps\nEventstream is not Spark. A shortcut is not an ingested native table. Query acceleration is not the same as ingestion. A watermark is not a retention policy. And a checkpoint is not a guarantee that the sink wrote exactly once.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/overview",
+          "doc_label": "Microsoft Learn: Real-Time Intelligence in Microsoft Fabric",
+          "est_minutes": 32,
+          "tasks": [
+            "Create an Eventstream with a source, a filter operator, and a destination.",
+            "Route the same events to an Eventhouse table and a lakehouse destination and compare latency.",
+            "Write a Spark structured streaming query with a watermark and a tumbling window.",
+            "Create a OneLake shortcut in Real-Time Intelligence and enable query acceleration for a scoped query.",
+            "Stop and restart a streaming job and verify that the checkpoint resumes without duplicating results."
+          ],
+          "interview": [
+            {
+              "q": "When would you use Eventstream rather than a Spark notebook?",
+              "a": "Use Eventstream when the transformation fits its supported low-code operators and the team wants visual routing. Use Spark when the logic needs custom code, complex state, or precise control over the sink."
+            },
+            {
+              "q": "What is the difference between a native Eventhouse table and a OneLake shortcut?",
+              "a": "A native table ingests data into the KQL database and is indexed under its retention and caching policies. A shortcut references data in place and may have higher latency; query acceleration can cache a scope but does not ingest the table."
+            },
+            {
+              "q": "What does a watermark control?",
+              "a": "It bounds how long a streaming query waits for late events before finalizing a window. It trades completeness against latency and state size; it is not a data-retention setting."
+            },
+            {
+              "q": "Does a checkpoint provide exactly-once delivery?",
+              "a": "No. The checkpoint restores stream progress and state, but exactly-once also needs an idempotent or transactional sink. A checkpoint plus an upsert keyed by event ID is a common effective pattern."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team wants a visual stream that filters events, renames fields, and routes them to two destinations with minimal code. Which service fits?",
+              "options": [
+                "Deployment pipeline",
+                "Eventstream tool",
+                "Spark notebook job",
+                "Dataflow Gen2 job"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Eventstream provides low-code sources, operators, and destinations for event routing; notebooks need code, dataflows are batch-oriented, and deployment pipelines release items.",
+              "optionReasons": [
+                "Wrong: A deployment pipeline promotes item definitions between stages.",
+                "Correct: Eventstream supplies the visual operators and multiple destinations described.",
+                "Wrong: A Spark notebook would require custom streaming code.",
+                "Wrong: Dataflow Gen2 is aimed at batch and connector transformations."
+              ],
+              "source": "Microsoft Learn - Eventstream in Microsoft Fabric"
+            },
+            {
+              "prompt": "A streaming transformation needs a custom Python library and a stateful join across two event streams. Which engine fits?",
+              "options": [
+                "KQL summarize query",
+                "Copy activity job",
+                "Structured Spark job",
+                "Eventstream operators"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Spark structured streaming supports custom code and stateful processing; Eventstream operators and KQL cover simpler routing or aggregation, and Copy is batch movement.",
+              "optionReasons": [
+                "Wrong: KQL summarize is a query aggregation, not a custom stateful application.",
+                "Wrong: A Copy activity moves batch data rather than running a streaming join.",
+                "Correct: Spark provides the custom runtime and stateful streaming operators.",
+                "Wrong: Eventstream's supported operators do not provide arbitrary Python libraries or complex state."
+              ],
+              "source": "Microsoft Learn - Spark structured streaming in Fabric"
+            },
+            {
+              "prompt": "An Eventhouse analyst needs counts per five-minute event-time interval. Which query feature is appropriate?",
+              "options": [
+                "Delta MERGE operation",
+                "Copy mapping rules",
+                "Git branch policy",
+                "Time-bin summaries"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "KQL time-bin summarization groups events by event-time intervals; MERGE, Copy, and Git policy are not the Eventhouse windowing mechanism.",
+              "optionReasons": [
+                "Wrong: MERGE applies row changes to a Delta table rather than binning events.",
+                "Wrong: A Copy mapping describes batch field movement.",
+                "Wrong: A Git branch policy governs source control.",
+                "Correct: Time-bin summarization produces the five-minute counts."
+              ],
+              "source": "Microsoft Learn - KQL time windows in Real-Time Intelligence"
+            },
+            {
+              "prompt": "A high-volume event table must be indexed and governed by KQL database retention policies. Which storage choice fits?",
+              "options": [
+                "Eventhouse table",
+                "OneLake shortcut",
+                "Lakehouse folder",
+                "Warehouse dimension"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A native Eventhouse table ingests and indexes data under the KQL database's retention and caching policies; a shortcut references remote data and does not provide the same native lifecycle.",
+              "optionReasons": [
+                "Correct: The native table provides ingestion, indexing, and KQL retention control.",
+                "Wrong: A shortcut leaves data in place and does not create the native table lifecycle.",
+                "Wrong: A lakehouse folder is storage rather than a KQL indexed table.",
+                "Wrong: A warehouse dimension is relational and not the Eventhouse ingestion target."
+              ],
+              "source": "Microsoft Learn - Eventhouse and KQL databases"
+            },
+            {
+              "prompt": "A team queries a OneLake shortcut from Real-Time Intelligence and needs faster repeated queries without ingesting the data. Which feature should it enable?",
+              "options": [
+                "Copy activity job",
+                "Query acceleration",
+                "Native table ingestion",
+                "A larger Spark pool"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Query acceleration caches a scoped shortcut to improve repeated query performance without making it a native table; ingestion, Spark sizing, and Copy are different approaches.",
+              "optionReasons": [
+                "Wrong: A Copy activity moves data and does not accelerate the existing shortcut.",
+                "Correct: Query acceleration improves shortcut query performance within its scope.",
+                "Wrong: Native ingestion creates a table and copies the data rather than accelerating the shortcut.",
+                "Wrong: A Spark pool sizes compute for notebooks, not KQL shortcut queries."
+              ],
+              "source": "Microsoft Learn - Query acceleration for OneLake shortcuts"
+            },
+            {
+              "prompt": "A Spark streaming query must resume from the last processed offset after a restart. Which mechanism should the job use?",
+              "options": [
+                "A new consumer group",
+                "Shorter trigger cycle",
+                "Stream checkpoint",
+                "A larger batch size"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A checkpoint stores stream progress and state so the restarted query resumes from a known point; batch size, consumer group, and trigger interval do not restore the position.",
+              "optionReasons": [
+                "Wrong: A consumer group affects source reads and does not restore the query checkpoint.",
+                "Wrong: A shorter trigger changes frequency rather than recovery.",
+                "Correct: The checkpoint preserves offsets and state for restart recovery.",
+                "Wrong: A larger batch changes processing size, not restart position."
+              ],
+              "source": "Microsoft Learn - Checkpointing in Spark structured streaming"
+            },
+            {
+              "prompt": "A streaming job needs an output mode that updates only rows whose aggregate changed. Which mode fits?",
+              "options": [
+                "Complete output mode",
+                "Append output mode",
+                "Batch output mode",
+                "Update output mode"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Update mode emits only changed aggregate rows, complete mode rewrites the full result, append mode adds new rows, and batch mode is not a streaming output mode.",
+              "optionReasons": [
+                "Wrong: Complete mode emits the entire result table on each trigger.",
+                "Wrong: Append mode handles new rows and does not update existing aggregates.",
+                "Wrong: Batch mode describes a bounded query rather than a streaming output mode.",
+                "Correct: Update mode sends the changed aggregate rows to the sink."
+              ],
+              "source": "Microsoft Learn - Output modes in Spark structured streaming"
+            },
+            {
+              "prompt": "A stream must tolerate events that arrive up to twenty minutes late before finalizing a window. Which setting expresses that tolerance?",
+              "options": [
+                "Watermark delay",
+                "Retention period",
+                "Trigger interval",
+                "Checkpoint path"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The watermark delay defines how long the query waits for late events; retention is storage lifetime, trigger interval is execution cadence, and the checkpoint path is recovery storage.",
+              "optionReasons": [
+                "Correct: The watermark delay allows the specified lateness before finalizing.",
+                "Wrong: Retention controls how long data is stored, not window finalization.",
+                "Wrong: The trigger interval controls how often micro-batches run.",
+                "Wrong: The checkpoint path stores progress but does not set lateness tolerance."
+              ],
+              "source": "Microsoft Learn - Watermarks in Spark structured streaming"
+            },
+            {
+              "prompt": "An Eventstream operator must send only events with a specific status to a downstream destination. Which operator fits?",
+              "options": [
+                "Expand array field",
+                "Filter event status",
+                "Aggregate event counts",
+                "Group events by type"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A filter removes events that do not match the condition; aggregate and group by change the data shape, and expand turns arrays into rows.",
+              "optionReasons": [
+                "Wrong: Expand splits array content into multiple rows.",
+                "Correct: The filter passes only events that satisfy the status condition.",
+                "Wrong: Aggregate computes values across events rather than selecting them.",
+                "Wrong: Group by organizes events into groups for aggregation."
+              ],
+              "source": "Microsoft Learn - Eventstream processing operators"
+            },
+            {
+              "prompt": "A team with no coding capacity needs to move events from a source to a destination with simple field mapping. Which service is the lowest-effort fit?",
+              "options": [
+                "KQL database store",
+                "Fabric notebook job",
+                "Eventstream tool",
+                "Spark streaming job"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Eventstream provides a no-code visual path for source, simple transformation, and destination; Spark and notebooks require code, and KQL is primarily the query layer.",
+              "optionReasons": [
+                "Wrong: A KQL database is the analytics store rather than the no-code routing tool.",
+                "Wrong: A notebook requires code and is not the lowest-effort path.",
+                "Correct: Eventstream is designed for low-code event routing and field mapping.",
+                "Wrong: Spark streaming requires programming and operational setup."
+              ],
+              "source": "Microsoft Learn - Eventstream in Microsoft Fabric"
+            },
+            {
+              "prompt": "An Eventhouse table must keep raw events for 30 days and serve queries over the most recent seven days from cache. Which policies control this?",
+              "options": [
+                "Watermark and trigger",
+                "Checkpoint and offset",
+                "Shortcut and mirror",
+                "Retention plus cache"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Retention governs how long data remains available and caching governs the hot query window; watermark, checkpoint, shortcut, and mirror are different concepts.",
+              "optionReasons": [
+                "Wrong: Watermark and trigger control stream completeness and execution cadence.",
+                "Wrong: A checkpoint and offset support restart recovery.",
+                "Wrong: Shortcuts and mirrors reference or replicate data rather than set table policy.",
+                "Correct: Retention and caching policies define the storage and hot-query windows."
+              ],
+              "source": "Microsoft Learn - KQL database retention and caching policies"
+            },
+            {
+              "prompt": "A shortcut query is much slower than an equivalent native table query. Which explanation is most likely?",
+              "options": [
+                "Remote data access",
+                "Larger event schema",
+                "Wrong window type",
+                "Missing checkpoint"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A standard shortcut reads data at its original location, adding latency; schema size, window choice, and checkpoints do not explain the native-versus-shortcut difference.",
+              "optionReasons": [
+                "Correct: The shortcut path depends on remote data access rather than local ingestion.",
+                "Wrong: A larger schema may add cost but does not define the shortcut architecture.",
+                "Wrong: A window type affects aggregation semantics, not the storage path.",
+                "Wrong: A checkpoint belongs to stream processing and not KQL shortcut reads."
+              ],
+              "source": "Microsoft Learn - OneLake shortcuts in Real-Time Intelligence"
+            },
+            {
+              "prompt": "The same event ID can arrive twice, and a downstream count must not increase. Which design handles this?",
+              "options": [
+                "Remove the checkpoint",
+                "Deduplicate event IDs",
+                "Increase the batch size",
+                "Change the window type"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Deduplicating on a stable event ID collapses redelivery; batch size, window type, and checkpoint removal do not make the count idempotent.",
+              "optionReasons": [
+                "Wrong: Removing the checkpoint increases replay risk.",
+                "Correct: Event-ID deduplication ensures the second copy does not add to the count.",
+                "Wrong: A larger batch can contain both copies without resolving them.",
+                "Wrong: The window type changes grouping, not duplicate identity."
+              ],
+              "source": "Microsoft Learn - Deduplication in streaming pipelines"
+            },
+            {
+              "prompt": "A report needs non-overlapping hourly totals for each device. Which window type fits?",
+              "options": [
+                "Session window",
+                "Snapshot window",
+                "Tumbling bins",
+                "Hopping window"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Tumbling windows are fixed, non-overlapping intervals; hopping windows overlap, session windows group activity with gaps, and a snapshot is not a window type.",
+              "optionReasons": [
+                "Wrong: A session window depends on inactivity gaps rather than a fixed hour.",
+                "Wrong: A snapshot describes a point-in-time view rather than a window.",
+                "Correct: The tumbling window yields one non-overlapping interval per hour and device.",
+                "Wrong: A hopping window can overlap and produce more than one interval per hour."
+              ],
+              "source": "Microsoft Learn - Windowing in stream processing"
+            },
+            {
+              "prompt": "A streaming source adds an optional field, and the Spark job fails on a strict schema. Which approach is most resilient?",
+              "options": [
+                "Pin the source format",
+                "Disable checkpoints",
+                "Reduce the batch size",
+                "Allow schema change"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Allowing supported schema evolution and explicitly handling new fields lets the job continue; pinning, disabling checkpoints, or changing batch size does not reconcile the schema.",
+              "optionReasons": [
+                "Wrong: Pinning the format does not handle the added field in the incoming data.",
+                "Wrong: Disabling checkpoints affects recovery and worsens restart risk.",
+                "Wrong: Batch size does not determine schema compatibility.",
+                "Correct: Schema evolution accommodates the optional field without a hard failure."
+              ],
+              "source": "Microsoft Learn - Schema evolution in streaming"
+            },
+            {
+              "prompt": "A streaming job writes to a sink that cannot deduplicate, and the source can redeliver events. Which guarantee is realistic?",
+              "options": [
+                "At-least-once mode",
+                "Exactly-once delivery",
+                "At-most-once delivery",
+                "No delivery guarantee"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Without a deduplicating or transactional sink, redelivery can produce duplicates, so the practical guarantee is at-least-once; exactly-once requires sink support, and at-most-once would drop events.",
+              "optionReasons": [
+                "Correct: Redelivery with a non-idempotent sink yields at-least-once semantics.",
+                "Wrong: Exactly-once requires sink-side idempotence or transactions that are absent.",
+                "Wrong: At-most-once could lose events and is not implied by redelivery.",
+                "Wrong: The source and sink still deliver records, so a no-delivery guarantee is inaccurate."
+              ],
+              "source": "Microsoft Learn - Delivery guarantees in stream processing"
+            },
+            {
+              "prompt": "An Eventstream must split an array-valued field so each element becomes a separate event before routing. Which operator fits?",
+              "options": [
+                "Join the streams",
+                "Expand the array",
+                "Filter the events",
+                "Aggregate the events"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Expand turns array elements into separate rows or events; filter selects, aggregate summarizes, and join combines streams.",
+              "optionReasons": [
+                "Wrong: Join combines data from multiple inputs.",
+                "Correct: Expand flattens the array into individual events.",
+                "Wrong: Filter selects events by a condition rather than expanding arrays.",
+                "Wrong: Aggregate computes summaries across events."
+              ],
+              "source": "Microsoft Learn - Eventstream processing operators"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Monitor and optimize an analytics solution (30–35%)",
+      "summary": "Monitor ingestion, transformation, refresh, and capacity behaviour; diagnose failures across Fabric engines; and tune lakehouse tables, pipelines, Spark, warehouse queries, Eventstream, and Eventhouse for reliable performance.",
+      "lessons": [
+        {
+          "title": "Monitor Fabric items",
+          "overview": "Use the Monitoring hub, run history, Spark diagnostics, refresh history, capacity metrics, and alerts to answer whether a Fabric process ran, how long it took, and whether it is healthy.",
+          "content": "## Monitoring is a set of lenses\nNo single Fabric screen answers every operational question. Use four lenses together:\n\n1. **Monitoring hub** - a cross-item activity view of pipeline runs, notebook runs, dataflow refreshes, semantic model refreshes, and other job types, with status and duration.\n2. **Item run history** - the detailed history for one pipeline, notebook, dataflow, or model, including activity-level errors and timings.\n3. **Engine diagnostics** - the Spark UI for stages, tasks, shuffle, and skew; Eventstream and Eventhouse metrics for ingestion and query health.\n4. **Capacity metrics** - the Fabric Capacity Metrics app for capacity-unit consumption, throttling, and overload across workspaces.\n\nA process can be \"successful\" and still be unhealthy. A pipeline that copied zero rows, a notebook that wrote an empty table, or a refresh that took four times longer than usual needs a data-quality or performance check, not just a green status.\n\n## Monitoring hub and run history\nThe Monitoring hub is the first stop when a user asks, \"Did the nightly load run?\" Filter by time, item, status, or owner, then open the run. For a pipeline, the run view shows each activity's start, end, status, input, and output. A failed activity often points to a downstream symptom; trace back to the first failing step.\n\nRun history is retained for a period that depends on the item and service configuration. For long-term operational evidence, export metrics or log summaries to a store you control. Do not assume the portal history is an indefinite audit archive.\n\n## Spark and notebook monitoring\nWhen a notebook is slow or fails, open the Spark UI from the run. Check the number of stages, task duration distribution, shuffle volume, spill, and input size. A few long tasks among many short ones indicate skew. Repeated retries can indicate executor loss or a bad node. The notebook's own logs and exception should be read alongside the Spark stages; a Python error and a Spark memory failure have different fixes.\n\nFor structured streaming, watch input rate, processing rate, batch duration, and watermark progress. A growing batch duration with a stable input rate usually points to state growth, shuffle, or a slow sink rather than the source.\n\n## Dataflow and semantic model monitoring\nA Dataflow Gen2 refresh has its own history and error detail. Check whether the failure is in a source query, a transformation step, or the output destination. A dataflow that succeeds but writes fewer rows than expected may have hit a filter or an upstream schema change.\n\nSemantic model refresh history shows status, duration, and failure messages. A refresh failure can come from credentials, a gateway, a source timeout, or a query that exceeded limits. Refresh duration trends matter: a model that grows steadily may need partitioning, aggregation, or a narrower refresh.\n\n## Eventstream and Eventhouse\nMonitor Eventstream for source and destination errors, throughput, and backlog. A healthy stream with a growing destination lag suggests the sink is the bottleneck. In Eventhouse, monitor ingestion failures, query duration, and the balance between cached and retained data.\n\n## Alerts\nFabric Activator can detect conditions in real-time data and trigger actions such as an email, Teams message, or Power Automate flow. Use it for threshold and pattern alerts, not as a replacement for run history. Capacity admins can also use Azure Monitor and capacity metrics for resource-level signals. Define the alert's owner and runbook; an alert without a response path is noise.\n\n## A monitoring checklist\n1. Confirm the run status and duration in the Monitoring hub.\n2. Check activity-level errors and row counts.\n3. For Spark, inspect stages, skew, shuffle, and spill.\n4. For models, check refresh history and credentials.\n5. For streams, compare input rate, processing rate, and sink lag.\n6. Correlate with capacity metrics and alert history.\n7. Record the evidence for the next occurrence.\n\n## Exam traps\nThe Monitoring hub is not an audit log. A successful run is not a data-quality guarantee. Spark UI shows execution detail, not business row counts. Capacity metrics explain resource pressure, not a source credential failure. And Activator triggers on conditions; it does not repair the pipeline.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/monitor-hub/overview",
+          "doc_label": "Microsoft Learn: Monitoring hub in Microsoft Fabric",
+          "est_minutes": 28,
+          "tasks": [
+            "Find a pipeline run in the Monitoring hub and trace the first failing activity.",
+            "Open the Spark UI for a notebook run and identify the longest stage and any task skew.",
+            "Review a semantic model's refresh history and compare the last three durations.",
+            "Create an Activator alert for a streaming threshold and route it to a Teams channel.",
+            "Use the Capacity Metrics app to identify the workspace consuming the most capacity over a day."
+          ],
+          "interview": [
+            {
+              "q": "What does the Monitoring hub show that a Git commit history does not?",
+              "a": "The Monitoring hub shows runtime activity: which jobs ran, their status, duration, and errors. Git history shows source revisions, not whether a pipeline executed or how long it took."
+            },
+            {
+              "q": "How do you diagnose a slow Spark notebook?",
+              "a": "Open the Spark UI and inspect stage and task durations, shuffle, spill, input size, and retries. Look for a few long tasks that indicate skew, then correlate with the notebook log and executor memory."
+            },
+            {
+              "q": "What is the difference between the Monitoring hub and the Capacity Metrics app?",
+              "a": "The Monitoring hub is item- and run-oriented. The Capacity Metrics app is capacity-oriented, showing consumption, throttling, and overload across workspaces. Use them together when a run is slow because the capacity is under pressure."
+            },
+            {
+              "q": "Why can a green pipeline still be an incident?",
+              "a": "The activity completed, but it may have copied zero rows, written an empty table, or missed a source. Monitoring must include volume and quality checks, not only the run status."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "An operator needs one view of recent pipeline, notebook, dataflow, and semantic model runs across a workspace. Which Fabric feature fits?",
+              "options": [
+                "Capacity Metrics app",
+                "OneLake catalog view",
+                "Monitoring hub view",
+                "Git commit records"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The Monitoring hub centralizes recent item activity and run status; Git shows source history, capacity metrics show resource use, and the catalog is for discovery.",
+              "optionReasons": [
+                "Wrong: The Capacity Metrics app focuses on resource consumption across the capacity.",
+                "Wrong: The OneLake catalog helps users discover data items.",
+                "Correct: The Monitoring hub provides the cross-item run view described.",
+                "Wrong: Git history records source revisions rather than runtime activity."
+              ],
+              "source": "Microsoft Learn - Monitoring hub in Microsoft Fabric"
+            },
+            {
+              "prompt": "A nightly pipeline reports success, but the target table has zero new rows. Which check should the operator perform first?",
+              "options": [
+                "Git branch status",
+                "Domain image settings",
+                "Capacity SKU size",
+                "Activity row counts"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A successful status does not prove data arrived, so activity-level row counts and source filters are the first check; Git, domain, and SKU settings do not explain missing rows.",
+              "optionReasons": [
+                "Wrong: Git branch status concerns source revisions, not rows loaded.",
+                "Wrong: A domain image is catalog presentation metadata.",
+                "Wrong: Capacity size affects resources rather than the row count.",
+                "Correct: Activity row counts reveal whether the copy or transformation produced data."
+              ],
+              "source": "Microsoft Learn - Monitor pipeline runs in Fabric"
+            },
+            {
+              "prompt": "A notebook stage has many short tasks and a few extremely long tasks. Which condition should the engineer investigate?",
+              "options": [
+                "Data skew pattern",
+                "Credential expiry",
+                "Missing Git commit",
+                "Domain misassignment"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A small number of long tasks among many short ones is a classic skew pattern; credentials, Git, and domains do not explain uneven task duration.",
+              "optionReasons": [
+                "Correct: Skewed partitions make a few tasks process far more data than others.",
+                "Wrong: Credential expiry typically fails the job rather than skewing task durations.",
+                "Wrong: A missing Git commit affects source state, not Spark task balance.",
+                "Wrong: Domain assignment is a catalog concern and not a Spark execution cause."
+              ],
+              "source": "Microsoft Learn - Spark UI in Microsoft Fabric"
+            },
+            {
+              "prompt": "A semantic model refresh has failed three times at the same time of day. Where should the engineer look for duration and error history?",
+              "options": [
+                "Git branch policies",
+                "Refresh run history",
+                "OneLake shortcut list",
+                "Workspace domains"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Semantic model refresh history records status, duration, and error messages; shortcuts, domains, and Git policies do not show model refresh outcomes.",
+              "optionReasons": [
+                "Wrong: Git branch policies govern source changes.",
+                "Correct: Refresh history provides the run times and failure detail for the model.",
+                "Wrong: Shortcut lists describe data references, not model refresh results.",
+                "Wrong: Domains organize workspaces and do not record refresh failures."
+              ],
+              "source": "Microsoft Learn - Semantic model refresh history"
+            },
+            {
+              "prompt": "A capacity administrator needs to find which workspace is driving capacity-unit consumption during a slow afternoon. Which tool fits?",
+              "options": [
+                "Spark UI run view",
+                "OneLake catalog",
+                "Capacity metrics",
+                "Monitoring hub view"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The Capacity Metrics app reports capacity-unit consumption and throttling by workspace and item; the Monitoring hub, Spark UI, and catalog do not provide the capacity-wide cost view.",
+              "optionReasons": [
+                "Wrong: Spark UI covers one Spark application rather than the whole capacity.",
+                "Wrong: The catalog is for discovering data assets.",
+                "Correct: Capacity Metrics shows consumption and pressure across the capacity.",
+                "Wrong: The Monitoring hub shows run status but not the full capacity cost breakdown."
+              ],
+              "source": "Microsoft Learn - Microsoft Fabric Capacity Metrics app"
+            },
+            {
+              "prompt": "A team wants an alert when a streaming value crosses a threshold and needs a Teams notification. Which Fabric capability fits?",
+              "options": [
+                "A Git pull request",
+                "A deployment rule",
+                "A OneLake shortcut",
+                "Activator rule"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Activator detects real-time conditions and triggers actions such as Teams messages; Git, deployment rules, and shortcuts do not provide condition-based alerting.",
+              "optionReasons": [
+                "Wrong: A pull request is a source-review workflow, not a real-time alert.",
+                "Wrong: A deployment rule adapts an item during promotion.",
+                "Wrong: A shortcut references data and does not evaluate a threshold.",
+                "Correct: Activator monitors the condition and starts the notification action."
+              ],
+              "source": "Microsoft Learn - Activator in Microsoft Fabric"
+            },
+            {
+              "prompt": "A pipeline failure occurred in the transformation step after the copy succeeded. Which evidence should the operator inspect first?",
+              "options": [
+                "First failed step",
+                "Capacity SKU history",
+                "Workspace domain list",
+                "Git tag history"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The first failing activity identifies the actual error rather than downstream symptoms; capacity, domain, and tag information do not pinpoint the failed step.",
+              "optionReasons": [
+                "Correct: The first failing activity carries the error that started the cascade.",
+                "Wrong: Capacity history may explain pressure but not the specific transformation error.",
+                "Wrong: Domain lists organize workspaces and do not contain run errors.",
+                "Wrong: Git tags label source revisions and do not show pipeline activity failure."
+              ],
+              "source": "Microsoft Learn - Monitor pipeline runs in Fabric"
+            },
+            {
+              "prompt": "A Dataflow Gen2 refresh succeeds but the destination has fewer rows than the source. Which area should the engineer inspect?",
+              "options": [
+                "Git commit author name",
+                "Transformation filter",
+                "Spark executor count",
+                "Capacity region name"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A successful dataflow can still filter or join away rows, so the transformation steps are the likely cause; Spark, capacity region, and Git authorship do not reduce the output.",
+              "optionReasons": [
+                "Wrong: The commit author is source metadata and does not filter output.",
+                "Correct: A filter, join, or type conversion in the query can remove rows.",
+                "Wrong: Executor count affects performance, not a dataflow's row filtering.",
+                "Wrong: Region placement does not change the query result count."
+              ],
+              "source": "Microsoft Learn - Monitor Dataflow Gen2 refreshes"
+            },
+            {
+              "prompt": "An Eventstream is healthy at the source, but destination lag keeps growing. Which component should the engineer investigate?",
+              "options": [
+                "Workspace domain name",
+                "Git branch label name",
+                "Sink throughput limit",
+                "Source schema field"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A growing sink backlog while input is healthy points to destination throughput or errors; schema naming, domain, and branch names do not control sink capacity.",
+              "optionReasons": [
+                "Wrong: Domain assignment organizes the workspace and not event delivery.",
+                "Wrong: A branch name has no effect on streaming throughput.",
+                "Correct: The destination may be unable to keep up with the incoming event rate.",
+                "Wrong: The source schema name is metadata and does not throttle the sink."
+              ],
+              "source": "Microsoft Learn - Monitor Eventstream"
+            },
+            {
+              "prompt": "A KQL query that was fast last week is now slow over the same table. Which metric should the engineer check first?",
+              "options": [
+                "Git commit size value",
+                "Workspace role count",
+                "Shortcut name length",
+                "Query duration trend"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The query-duration trend shows when the regression began and supports correlation with data growth or policy changes; Git, roles, and names do not explain query latency.",
+              "optionReasons": [
+                "Wrong: Commit size concerns source changes rather than query latency.",
+                "Wrong: Role count affects authorization and not KQL execution time.",
+                "Wrong: A shortcut name is metadata and does not determine query speed.",
+                "Correct: The trend locates the performance change and its timing."
+              ],
+              "source": "Microsoft Learn - Monitor Eventhouse queries"
+            },
+            {
+              "prompt": "A team needs to know whether a scheduled Dataflow Gen2 refresh completed before the next report refresh. Which evidence is most direct?",
+              "options": [
+                "Dataflow refresh log",
+                "Spark UI stage view",
+                "Git commit timestamps",
+                "Domain membership list"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The dataflow's refresh history records start, finish, and status; Spark stages, Git commits, and domains do not answer when the dataflow finished.",
+              "optionReasons": [
+                "Correct: Refresh history gives the start, end, and outcome of each dataflow run.",
+                "Wrong: Spark UI describes Spark jobs, not the dataflow refresh schedule.",
+                "Wrong: Git timestamps record source changes rather than refresh completion.",
+                "Wrong: Domain membership does not contain run timing."
+              ],
+              "source": "Microsoft Learn - Monitor Dataflow Gen2 refreshes"
+            },
+            {
+              "prompt": "A real-time operations team wants an alert when temperature exceeds a threshold for ten consecutive minutes. Which design fits?",
+              "options": [
+                "A daily capacity report",
+                "Stateful alert rule",
+                "A one-time manual check",
+                "A Git branch policy"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Activator can evaluate a sustained condition over time and trigger an action; a manual check, Git policy, or daily report does not provide the timely sustained alert.",
+              "optionReasons": [
+                "Wrong: A daily report is too late for a real-time threshold alert.",
+                "Correct: The stateful rule tracks the condition across the ten-minute period.",
+                "Wrong: A manual check depends on a person noticing the condition.",
+                "Wrong: A Git policy governs source changes, not temperature telemetry."
+              ],
+              "source": "Microsoft Learn - Activator rules and conditions"
+            },
+            {
+              "prompt": "A Spark job spills heavily to disk and has large shuffle reads. Which area should the engineer optimize first?",
+              "options": [
+                "Git commit message",
+                "OneLake shortcut name",
+                "Partition and shuffle",
+                "Workspace domain image"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Spill and shuffle volume point to partition layout, join strategy, and executor memory; catalog, Git, and naming changes do not reduce shuffle.",
+              "optionReasons": [
+                "Wrong: A commit message does not affect Spark execution.",
+                "Wrong: A shortcut name has no effect on shuffle volume.",
+                "Correct: Better partitioning and shuffle tuning can reduce spill and data movement.",
+                "Wrong: A domain image is presentation metadata."
+              ],
+              "source": "Microsoft Learn - Optimize Spark performance in Fabric"
+            },
+            {
+              "prompt": "A semantic model refresh fails with a source timeout while the warehouse query works interactively. Which cause is most likely?",
+              "options": [
+                "The model has no domain",
+                "The workspace has no repo",
+                "The capacity has no image",
+                "Refresh query is heavier"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A refresh can run a broader or longer query than an interactive test, so a timeout under refresh load is plausible; domain, Git, and image settings do not cause the timeout.",
+              "optionReasons": [
+                "Wrong: Domain membership does not affect source query timeout.",
+                "Wrong: Git integration is unrelated to refresh credentials or duration.",
+                "Wrong: A capacity image is not a configuration that affects queries.",
+                "Correct: The refresh workload can exceed the interactive query's duration or resources."
+              ],
+              "source": "Microsoft Learn - Troubleshoot semantic model refresh"
+            },
+            {
+              "prompt": "A capacity is repeatedly throttling during business hours, and several workspaces are affected. Which action is most appropriate first?",
+              "options": [
+                "Review capacity usage",
+                "Add another Git branch",
+                "Create another domain",
+                "Increase Spark timeout"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Throttling is a capacity pressure symptom, so utilization and workload timing should be reviewed before changing unrelated workspace settings.",
+              "optionReasons": [
+                "Correct: Capacity utilization identifies the workloads and periods driving pressure.",
+                "Wrong: A Git branch does not change capacity demand.",
+                "Wrong: A domain organizes content and does not add compute.",
+                "Wrong: A longer timeout can hold resources longer rather than reduce pressure."
+              ],
+              "source": "Microsoft Learn - Capacity throttling in Microsoft Fabric"
+            },
+            {
+              "prompt": "A team needs evidence of a pipeline failure from six months ago, but the Monitoring hub only shows recent runs. What should the team have done?",
+              "options": [
+                "Changed Spark runtime",
+                "Exported run evidence",
+                "Created more domains",
+                "Increased Git tag count"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Portal run history is not an indefinite archive, so exporting run evidence to controlled storage preserves it; domains, tags, and runtime changes do not extend history.",
+              "optionReasons": [
+                "Wrong: The Spark runtime does not affect Monitoring hub retention.",
+                "Correct: Exporting run details preserves evidence beyond the portal retention window.",
+                "Wrong: Domains organize workspaces and do not retain run history.",
+                "Wrong: Git tags label source revisions, not pipeline runs."
+              ],
+              "source": "Microsoft Learn - Monitoring hub retention and export"
+            },
+            {
+              "prompt": "An administrator must compare capacity-unit pressure across all workspaces during a month-end peak. Which evidence is most appropriate?",
+              "options": [
+                "One pipeline run view",
+                "The OneLake catalog view",
+                "Capacity Metrics app",
+                "One notebook Spark UI"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "The Capacity Metrics app aggregates consumption across workspaces and time, while a single Spark UI, pipeline run, or catalog view cannot show the capacity-wide pattern.",
+              "optionReasons": [
+                "Wrong: A pipeline run view shows one process rather than capacity-wide pressure.",
+                "Wrong: The catalog is a discovery surface and not a capacity utilization report.",
+                "Correct: Capacity Metrics provides the cross-workspace consumption view for the peak.",
+                "Wrong: One Spark UI covers a single application and not all workspaces."
+              ],
+              "source": "Microsoft Learn - Microsoft Fabric Capacity Metrics app"
             }
           ]
         }
