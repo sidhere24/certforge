@@ -802,7 +802,7 @@
               "prompt": "A colleague outside the workspace needs to consume one semantic model without gaining access to every workspace item. What should the owner do?",
               "options": [
                 "Share the semantic model",
-                "Grant capacity admin",
+                "Grant capacity admin rights",
                 "Publish a Power BI app",
                 "Add a deployment stage"
               ],
@@ -860,7 +860,7 @@
               "options": [
                 "Call Fabric public APIs",
                 "Replace a capacity",
-                "Store Git history",
+                "Manage Git history",
                 "Access Azure storage"
               ],
               "correct": 3,
@@ -897,7 +897,7 @@
               "prompt": "A user can open a shared report from a direct link but cannot see the workspace or its other items. What explains this?",
               "options": [
                 "Tenant administration",
-                "Item-only access",
+                "Item-scoped access",
                 "Workspace membership",
                 "Capacity administration"
               ],
@@ -917,7 +917,7 @@
               "options": [
                 "Personal bookmark set",
                 "Capacity SKU choice",
-                "Entra group assignment",
+                "Group-based access",
                 "Browser UI preference"
               ],
               "correct": 2,
@@ -993,7 +993,7 @@
               "options": [
                 "Viewer role assignment",
                 "Power BI app publishing",
-                "Service principal access",
+                "Service principal call",
                 "Workspace identity setup"
               ],
               "correct": 2,
@@ -1082,6 +1082,722 @@
                 "Wrong: Git status reports source changes, not who can view the report."
               ],
               "source": "Microsoft Learn - Manage item permissions in Fabric"
+            }
+          ]
+        },
+        {
+          "title": "Implement row-level, column-level, object-level, and file-level access controls",
+          "overview": "Apply Warehouse T-SQL security and OneLake security roles so users see only the schemas, tables, folders, rows, and columns their role permits, and use masking as a supplement rather than a substitute.",
+          "content": "## Start with the data boundary\nWorkspace and item permissions decide who can open a lakehouse or warehouse. Data-level controls decide what they can read after they are inside. Fabric provides two related toolkits: T-SQL security in the Data Warehouse and SQL analytics endpoint, and **OneLake security roles** for lakehouse and mirrored data. The exam expects you to recognize which control fits the data shape and which engine enforces it.\n\n## Object-level security in the Warehouse\nWarehouse objects follow familiar SQL Server-style permissions. Grant or deny rights on schemas, tables, views, and procedures to database users or roles. For example, a reporting role can receive `SELECT` on a curated schema rather than on the whole database. A `DENY` generally overrides a grant, so deny is useful for exceptions but dangerous when applied broadly.\n\nObject-level security in OneLake applies to **tables and folders**. A Delta table is represented as a folder, and a schema is also a folder. A role can therefore grant access to one schema, one table, or one path under `Files`, while leaving siblings invisible. This is the control for unstructured files, where row and column rules have no meaning.\n\n## Row-level security\nWarehouse RLS uses a predicate function and a security policy. An inline table-valued function evaluates the caller and returns the rows that caller may see; the security policy binds that predicate to a table. Queries then return a filtered rowset without the application having to add a `WHERE` clause. RLS protects ad hoc queries and reporting tools that query the warehouse, but a semantic model can also define its own RLS. Understand which layer owns the rule before promising a user that they will see filtered data in every client.\n\nOneLake security also supports RLS for tabular data. A role can carry a row filter, and compatible engines that read through OneLake apply it. RLS is not available for non-tabular folders because rows are a tabular concept.\n\n## Column-level security\nWarehouse CLS grants or denies access to specific columns. A user can query the table but cannot select the restricted column. This differs from masking: CLS removes the column from the permitted surface, while masking returns a substitute value. If a query names a denied column, it fails rather than returning a mask.\n\nOneLake roles support column-level restrictions on tables. When a role combines object-level, row-level, and column-level rules, OneLake applies their **intersection**: the user gets the tables the role allows, filtered to the rows the role allows, with only the columns the role allows.\n\n## Dynamic data masking\nDynamic data masking replaces sensitive values at query time. Fabric Warehouse supports masking functions such as default, email, partial, and random. A user with `UNMASK` sees the real value; other users see the masked result. Masking is defined on the column and does not rewrite stored data.\n\nMasking is **not a complete security boundary**. A user can infer information from predicates, ordering, and aggregates even when the projected value is masked. Microsoft explicitly recommends combining DDM with CLS and RLS. Use masking to reduce accidental exposure, not to protect a column from a determined analyst who still has broad query rights.\n\n## OneLake security roles in practice\nA role has members, permissions, and a scope. Supported permissions include read and read-write. Scopes can cover all data or selected schemas, tables, and folders. RLS and CLS are configured on tabular scopes. OneLake roles are **grant-only**: there is no deny role that subtracts access. Effective access is the union of grants, and the role's internal OLS, RLS, and CLS rules narrow what that role exposes.\n\nThe default reader is the usual trap. If a lakehouse still grants `DefaultReader` to a broad group, a narrow custom role does not remove that broader read path. Remove or constrain the default grant before testing the custom role with a real member account.\n\n## Designing the control set\n1. Classify the data as tabular or files.\n2. For files, use folder-level OneLake roles.\n3. For tables, choose object scope first, then add row and column rules only where needed.\n4. For Warehouse users, use database roles plus schema and object grants, then RLS and CLS.\n5. Add DDM where accidental display is the risk, and pair it with CLS for true column protection.\n6. Test effective access with a member of each Entra group, not with a workspace administrator.\n\n## Exam traps\nObject-level security is not the same as workspace access. RLS filters rows; CLS blocks columns; DDM substitutes values. OneLake roles do not support deny. A table and its schema can both be represented as folders. And a security policy that is created but not enabled does not filter anything.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/onelake/security/table-column-row-security",
+          "doc_label": "Microsoft Learn: OneLake table, column, and row-level security",
+          "est_minutes": 32,
+          "tasks": [
+            "Create a Warehouse role, grant SELECT on one schema, and confirm that a table in another schema is inaccessible.",
+            "Implement a predicate function and security policy for RLS, then test it with two different database users.",
+            "Grant SELECT on selected columns and verify that selecting a denied column fails.",
+            "Add an email mask to a column and compare the result for a user with and without UNMASK.",
+            "Create a OneLake role scoped to one table and folder, remove DefaultReader, and test access with a group member."
+          ],
+          "interview": [
+            {
+              "q": "When would you use column-level security instead of dynamic data masking?",
+              "a": "Use CLS when the column must be inaccessible to the user. Use DDM when the user may query the column but should see a substitute value. Masking still permits inference through predicates, so CLS is the stronger control for a sensitive column."
+            },
+            {
+              "q": "How do OneLake object, row, and column rules combine?",
+              "a": "They intersect. The role must grant the object, the row filter must allow the row, and the column rules must allow the column. A failure at any layer removes that data from the result."
+            },
+            {
+              "q": "Why can a custom OneLake role fail to restrict a user?",
+              "a": "OneLake roles are grant-only, so a separate broad grant such as DefaultReader can still provide access. Effective access is the union of grants; the broad grant must be removed or constrained."
+            },
+            {
+              "q": "Does dynamic data masking change the stored value?",
+              "a": "No. Masking is applied when the query returns data. The underlying column value is unchanged, and a user with UNMASK sees the original value."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A privacy team wants sensitive values replaced in query results while the underlying warehouse data stays unchanged. Which feature should the team use?",
+              "options": [
+                "Row-level security",
+                "Object-level permissions",
+                "Folder-level permissions",
+                "Dynamic data masking"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Dynamic data masking substitutes values at query time without changing stored data; RLS filters rows and the other controls grant objects or paths.",
+              "optionReasons": [
+                "Wrong: RLS limits which rows are returned, not how a column value is displayed.",
+                "Wrong: Object grants control access to a table or schema, not value presentation.",
+                "Wrong: Folder roles apply to OneLake paths rather than Warehouse column output.",
+                "Correct: Masking returns a substitute value while preserving the stored value."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "A reporting role must read a customers table but must not read its tax identifier column. Which Warehouse control fits?",
+              "options": [
+                "Column-level grant",
+                "Row filter policy",
+                "Folder-level role",
+                "Dynamic mask with grant"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Column-level security grants access to named columns and excludes the sensitive one; RLS filters rows, folder roles target OneLake paths, and a mask still returns a value.",
+              "optionReasons": [
+                "Correct: A column-level grant can include the permitted columns and omit the tax identifier.",
+                "Wrong: A row filter changes which rows are visible, not which columns are readable.",
+                "Wrong: Folder-level roles govern OneLake paths rather than Warehouse columns.",
+                "Wrong: A mask displays a substitute but still permits the column to be queried."
+              ],
+              "source": "Microsoft Learn - Column-level security in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "A warehouse must automatically limit a regional manager to rows for that manager's region. Which mechanism implements the restriction?",
+              "options": [
+                "Sensitivity label policy",
+                "Predicate filter policy",
+                "Column grant with deny",
+                "OneLake folder shortcut"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Warehouse RLS is implemented by a predicate function bound to the table through a security policy; the other features control columns, paths, or labels.",
+              "optionReasons": [
+                "Wrong: A sensitivity label classifies data and does not filter query rows.",
+                "Correct: The predicate evaluates the caller and the policy filters the table rows.",
+                "Wrong: Column grants control horizontal access to attributes, not row membership.",
+                "Wrong: A shortcut references data and does not enforce a row predicate."
+              ],
+              "source": "Microsoft Learn - Row-level security in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "A lakehouse role must expose one table and one Files folder while hiding sibling data. Which OneLake scope should the administrator configure?",
+              "options": [
+                "Column masks on folders",
+                "Workspace Viewer role",
+                "Table and folder rules",
+                "Row filters on files"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "OneLake object-level security scopes a role to selected tables and folders; rows and columns apply to tabular data, and Viewer is a workspace role, not a data scope.",
+              "optionReasons": [
+                "Wrong: Column masks apply to table columns rather than folder contents.",
+                "Wrong: Viewer grants workspace-wide viewing and is not a data-level scope.",
+                "Correct: Selected table and folder scopes expose only the intended objects.",
+                "Wrong: Row filters apply to tabular rows and cannot be defined for file folders."
+              ],
+              "source": "Microsoft Learn - OneLake security roles, permissions, and scopes"
+            },
+            {
+              "prompt": "A OneLake role must return only orders belonging to the signed-in user's organization. Which rule type should the role include?",
+              "options": [
+                "Column-level mask",
+                "Folder-level grant",
+                "Workspace-level share",
+                "Row-level filtering"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A row filter evaluates the caller and limits tabular rows, while column masks, folder grants, and workspace sharing do not filter by organization.",
+              "optionReasons": [
+                "Wrong: A column mask changes displayed values but does not choose rows.",
+                "Wrong: A folder grant controls path access rather than row membership.",
+                "Wrong: A workspace share broadens access and does not apply a row predicate.",
+                "Correct: The role's row-level rule filters orders by the caller's organization."
+              ],
+              "source": "Microsoft Learn - OneLake table, column, and row-level security"
+            },
+            {
+              "prompt": "A role grants a table but hides the salary column and limits rows to one department. What data does a member see?",
+              "options": [
+                "Both restrictions combined",
+                "Rows before the column rule",
+                "Columns before the row rule",
+                "Neither restriction applied"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "OneLake applies object, row, and column rules together as an intersection, so the member sees only permitted rows and permitted columns.",
+              "optionReasons": [
+                "Correct: The effective result satisfies the row filter and the column restriction.",
+                "Wrong: The column rule is not discarded when a row filter exists.",
+                "Wrong: The row rule is not discarded when a column restriction exists.",
+                "Wrong: Configured rules apply to the role's members rather than being ignored."
+              ],
+              "source": "Microsoft Learn - OneLake security access control model"
+            },
+            {
+              "prompt": "A user can select only masked salary values but can still infer pay bands by filtering on the salary column. What does this demonstrate?",
+              "options": [
+                "CLS removes the column",
+                "Inference via masks",
+                "Masking encrypts values",
+                "RLS blocks the filter"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Dynamic data masking does not prevent inference through predicates or aggregates, which is why Microsoft recommends pairing it with CLS and RLS.",
+              "optionReasons": [
+                "Wrong: CLS would block the column, but the user is able to query it.",
+                "Correct: The filter results reveal information even though the projected values are masked.",
+                "Wrong: Masking substitutes displayed values rather than encrypting stored data.",
+                "Wrong: RLS is not filtering this table in the scenario."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "Finance users still see every lakehouse table after a narrow OneLake role is assigned. Which action should the administrator take before retesting?",
+              "options": [
+                "Grant workspace Admin",
+                "Enable a sensitivity label",
+                "Remove DefaultReader",
+                "Add a second custom role"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "DefaultReader can grant broad read access that survives the narrow role; additional roles or broader workspace access would worsen the problem, and a label does not remove data grants.",
+              "optionReasons": [
+                "Wrong: Workspace Admin would increase access substantially.",
+                "Wrong: A sensitivity label classifies data but does not revoke table permissions.",
+                "Correct: Removing the broad default grant leaves the narrow role as the effective path.",
+                "Wrong: A second grant role adds access rather than removing the broad path."
+              ],
+              "source": "Microsoft Learn - OneLake security roles, permissions, and scopes"
+            },
+            {
+              "prompt": "A warehouse column contains email addresses, and analysts should see a masked address rather than the full value. Which masking function fits?",
+              "options": [
+                "Mask with random()",
+                "Mask with partial()",
+                "Mask with default()",
+                "Mask with email()"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The email masking function preserves an email-like shape while hiding the address; random, partial, and default are different masking behaviours.",
+              "optionReasons": [
+                "Wrong: random() produces a random numeric value rather than an email shape.",
+                "Wrong: partial() exposes selected prefix and suffix characters.",
+                "Wrong: default() applies a type-appropriate default mask, not an email presentation.",
+                "Correct: email() is the built-in masking function intended for email-shaped values."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking functions"
+            },
+            {
+              "prompt": "A compliance officer must see unmasked values during an investigation while other analysts continue to see masks. Which permission should the officer receive?",
+              "options": [
+                "UNMASK permission",
+                "SELECT schema grant",
+                "Workspace Admin role",
+                "OneLake ReadWrite"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "UNMASK allows the principal to see the underlying value of masked columns; broader schema, workspace, or OneLake grants do not target the masking behaviour.",
+              "optionReasons": [
+                "Correct: UNMASK is the permission that reveals values under dynamic data masking.",
+                "Wrong: Schema SELECT controls object access and does not bypass a mask.",
+                "Wrong: Workspace Admin is broader than required and not the masking permission.",
+                "Wrong: ReadWrite changes data access scope, not masked value visibility."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking permissions"
+            },
+            {
+              "prompt": "A security architect wants a OneLake role that explicitly removes access granted by another role. Which capability should the architect expect?",
+              "options": [
+                "Explicit deny scopes",
+                "Grant-based roles",
+                "Deny role precedence",
+                "Inherited deny rules"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "OneLake security supports grant roles and does not provide deny roles that subtract access, so conflicting broad grants must be removed rather than overridden.",
+              "optionReasons": [
+                "Wrong: Explicit deny scopes are not a supported OneLake role type.",
+                "Correct: The model is grant-only, so a deny role is not the available mechanism.",
+                "Wrong: OneLake roles do not implement a deny-with-precedence model.",
+                "Wrong: There is no inherited deny rule that subtracts access in this model."
+              ],
+              "source": "Microsoft Learn - OneLake security access control model"
+            },
+            {
+              "prompt": "A role must hide a schema while allowing one table inside it. How should the administrator reason about the scope?",
+              "options": [
+                "Tables lack scoping",
+                "Folders apply to files",
+                "Both appear as folders",
+                "Schemas bypass all roles"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "In OneLake, schemas and Delta tables are represented as folders, so object scope must account for both levels; the other statements misstate the model.",
+              "optionReasons": [
+                "Wrong: Tables can be selected as scoped objects in a OneLake role.",
+                "Wrong: Folder-level security applies to schemas and tables as well as files.",
+                "Correct: Both schema and table appear as folder paths in the OneLake hierarchy.",
+                "Wrong: A schema is part of the scoped hierarchy and does not bypass roles."
+              ],
+              "source": "Microsoft Learn - OneLake table, column, and row-level security"
+            },
+            {
+              "prompt": "A user has a Warehouse database role with SELECT on a table but no workspace role. What governs their table access?",
+              "options": [
+                "Workspace Viewer role",
+                "Capacity administrator",
+                "Git repository policy",
+                "SQL grants on objects"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Warehouse data access follows SQL permissions on database objects; a workspace role, capacity role, or repository policy does not replace the SQL grant.",
+              "optionReasons": [
+                "Wrong: Workspace Viewer is a separate layer and is not the SQL permission.",
+                "Wrong: Capacity administration manages resources rather than table grants.",
+                "Wrong: Repository policy governs source code and not warehouse queries.",
+                "Correct: The database role and object grant authorize the table query."
+              ],
+              "source": "Microsoft Learn - Security in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "A OneLake role grants access to a parent folder but not a child path. What should the administrator verify about effective access?",
+              "options": [
+                "Inherited path scopes",
+                "Capacity region placement",
+                "Spark runtime version",
+                "Git branch protection"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Folder access depends on the role's scope paths and inheritance, while region, runtime, and branch settings do not decide OneLake path permissions.",
+              "optionReasons": [
+                "Correct: The role's folder scopes and inherited path rules determine the child access.",
+                "Wrong: Capacity region controls data placement, not path permission.",
+                "Wrong: Spark runtime controls compute and does not grant file access.",
+                "Wrong: Git branch protection applies to source control."
+              ],
+              "source": "Microsoft Learn - OneLake security roles and scopes"
+            },
+            {
+              "prompt": "A warehouse RLS predicate is created but users still see all rows. Which condition should the administrator check first?",
+              "options": [
+                "Capacity is paused",
+                "Policy is enabled",
+                "Masking is enabled",
+                "Folder role is removed"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A security policy must be enabled for its predicate to filter queries; masking, folder roles, and capacity state do not explain unfiltered rows.",
+              "optionReasons": [
+                "Wrong: Capacity pause affects availability rather than the policy state.",
+                "Correct: The policy must be enabled on the table for RLS to take effect.",
+                "Wrong: Masking affects displayed values and does not enable row filtering.",
+                "Wrong: Folder roles are a OneLake control and do not enable Warehouse RLS."
+              ],
+              "source": "Microsoft Learn - Row-level security in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "A team wants to prevent a column from being selected while still allowing the rest of the table. Which combination is appropriate?",
+              "options": [
+                "RLS plus folder grant",
+                "OLS plus file grant",
+                "CLS plus table grant",
+                "DDM plus table grant"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Column-level security removes the column while a table grant preserves access to the remaining columns; masking still permits the column, and row or folder controls do not hide it.",
+              "optionReasons": [
+                "Wrong: RLS filters rows and does not make a column unselectable.",
+                "Wrong: OLS scopes tables or folders rather than individual columns.",
+                "Correct: CLS restricts the column and the table grant covers the other columns.",
+                "Wrong: DDM still allows selecting the column and returns a masked value."
+              ],
+              "source": "Microsoft Learn - Column-level security in Fabric Data Warehouse"
+            },
+            {
+              "prompt": "An auditor asks which principals can read a lakehouse table through a OneLake role. Where should the administrator review membership?",
+              "options": [
+                "Spark pool settings",
+                "Deployment stage rules",
+                "Capacity utilization",
+                "Role membership list"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The OneLake security role's membership list identifies the users and groups that receive its scope; compute, deployment, and capacity views do not list data-role members.",
+              "optionReasons": [
+                "Wrong: Spark pool settings describe compute, not who can read a table.",
+                "Wrong: Deployment rules adapt items between stages and do not list data readers.",
+                "Wrong: Capacity metrics report resource use rather than role membership.",
+                "Correct: Role membership shows the principals granted the data access."
+              ],
+              "source": "Microsoft Learn - OneLake security roles, permissions, and scopes"
+            }
+          ]
+        },
+        {
+          "title": "Apply sensitivity labels, endorse items, and use Fabric audit logs",
+          "overview": "Distinguish classification from endorsement, apply labels and trust badges correctly, and use audit events to answer who did what to which Fabric item.",
+          "content": "## Two different signals\nA **sensitivity label** answers \"how sensitive is this data and what protection should follow it?\" An **endorsement** answers \"how much should a consumer trust this item?\" They are not interchangeable. A label comes from Microsoft Purview Information Protection and can carry encryption or content-marking policy. An endorsement is a Fabric catalog badge that helps users find trusted content. A highly sensitive item can be uncertified, and a certified item can still carry a restrictive label.\n\n## Sensitivity labels\nFabric integrates with Purview sensitivity labels. An authorized user applies a label to a supported item, such as a lakehouse, warehouse, semantic model, or report. The label travels with the item's metadata and appears in Fabric and downstream experiences that honor it. Label availability depends on publishing the label to the right users or groups in Purview, so a missing label is often a label-policy scoping problem rather than a Fabric bug.\n\nLabels can be inherited in supported flows. For example, when a new item is derived from a labeled upstream item, the downstream item may receive the label automatically. Inheritance is not a universal guarantee across every item type and creation path. Before telling a team that a report is protected because its lakehouse is labeled, verify that the specific flow supports inheritance and that the label's protection settings apply to the destination.\n\nA **default label** can be configured so new items receive a baseline classification. That is different from a workspace setting and different from an endorsement. Default labels reduce the chance of unlabeled content, but users can still change a label if policy permits. Where a downgrade or label removal is allowed, the label policy can require a justification, which is then available for audit and review.\n\nLabels do not replace permissions. A Confidential label does not remove a workspace Viewer or a broad OneLake role. Use labels to classify and, where supported, to apply protection; use workspace, item, and data-level permissions to enforce who can read the content. The two controls complement each other.\n\n## Endorsements\nFabric supports endorsement badges that surface in the OneLake catalog and item headers. The two core states are:\n\n- **Promoted** - the item owner or another authorized collaborator marks the item as ready for broader use. It signals confidence but is not a central quality guarantee.\n- **Certified** - an authorized certifier confirms that the item meets organizational standards. Certification is controlled by tenant settings and a designated group of certifiers, so not every content author can certify.\n\nEndorsement is about discoverability and trust. It does not grant access, encrypt data, or change a label. Removing an endorsement removes the badge but does not delete the item or alter its permissions. A catalog with many promoted items and few certified items is normal: promotion is self-service, certification is a governed review.\n\n## Fabric audit logs\nFabric activity is recorded in the Microsoft Purview audit log. Administrators can search activity events by user, date range, workload, item, and operation. Typical events include item creation, updates, sharing, permission changes, and other user actions. Audit records answer compliance questions such as who shared a report, when a workspace role changed, or which user accessed a governed item.\n\nAudit retention is governed by the organization's Microsoft 365 and Purview configuration, not by the Fabric workspace. Export or retain records externally when the required investigation window is longer than the configured retention. Also remember that audit logging is not the same as item version history: audit shows actions, while Git or item history shows content revisions.\n\n## A governance routine\n1. Publish a small label taxonomy and scope it to the right users.\n2. Set a default label for new content and define when a downgrade needs justification.\n3. Verify label inheritance for each important upstream-to-downstream flow.\n4. Let owners promote content; reserve certification for a small, trained group.\n5. Review audit events for sharing, permission changes, and label changes.\n6. Keep labels, endorsements, permissions, and audit retention in one governance document so owners know which control does what.\n\n## Exam traps\nA label is not an endorsement. Certification is not self-service for every user. Promotion does not grant access. A label does not override a workspace role. Audit logs are searched in Purview and have a retention policy that is separate from the workspace. And a default label is not a guarantee that every existing item has been classified.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/governance/information-protection",
+          "doc_label": "Microsoft Learn: Information protection in Microsoft Fabric",
+          "est_minutes": 26,
+          "tasks": [
+            "Publish a sensitivity label in Purview and apply it to a Fabric lakehouse.",
+            "Compare the Promoted and Certified badges and identify who can assign each in your tenant.",
+            "Test label inheritance by creating a downstream item from a labeled source and checking its label.",
+            "Search the Purview audit log for a sharing event on a specific report and record the fields returned.",
+            "Document the difference between removing an endorsement and removing access to an item."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a sensitivity label and an endorsement?",
+              "a": "A sensitivity label classifies data and can carry protection policy from Purview. An endorsement is a Fabric trust badge, such as Promoted or Certified, that helps consumers judge whether content is ready to use. One governs protection, the other signals quality."
+            },
+            {
+              "q": "Who can certify an item?",
+              "a": "Only users authorized by the tenant's certification configuration, typically members of a designated security group. Promotion is broader and can be applied by authorized item collaborators."
+            },
+            {
+              "q": "Where are Fabric audit events reviewed?",
+              "a": "Fabric activity is available in the Microsoft Purview audit log, where administrators can search by user, date, item, and operation. Retention follows the organization's Purview and Microsoft 365 configuration."
+            },
+            {
+              "q": "Does applying a Confidential label remove existing access?",
+              "a": "No. Labels classify and can apply protection where supported, but they do not replace workspace, item, or OneLake permissions. Access must still be reviewed and reduced separately."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A data owner needs to classify a lakehouse as containing regulated data and attach the organization's protection policy. Which control should the owner use?",
+              "options": [
+                "Sensitivity label",
+                "Promotion badge",
+                "Certification badge",
+                "Workspace domain"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A sensitivity label supplies the classification and Purview protection policy; endorsements signal trust and a domain groups workspaces for discovery.",
+              "optionReasons": [
+                "Correct: The sensitivity label is the classification and protection control.",
+                "Wrong: Promotion is a trust signal and does not classify regulated data.",
+                "Wrong: Certification is a quality endorsement rather than a protection policy.",
+                "Wrong: A domain organizes workspaces and does not apply a data label."
+              ],
+              "source": "Microsoft Learn - Sensitivity labels in Microsoft Fabric"
+            },
+            {
+              "prompt": "A catalog item has been reviewed against organizational standards and approved by the designated quality team. Which endorsement fits?",
+              "options": [
+                "Unendorsed",
+                "Certified",
+                "Promoted",
+                "Master data"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Certified is the governed endorsement assigned by authorized certifiers; Promoted is a broader self-service signal, and unendorsed carries no quality badge.",
+              "optionReasons": [
+                "Wrong: Unendorsed means no trust badge has been applied.",
+                "Correct: Certification reflects review by the organization's authorized certifiers.",
+                "Wrong: Promotion signals confidence but does not require the governed certification review.",
+                "Wrong: Master data is a separate concept for reference data, not this approval."
+              ],
+              "source": "Microsoft Learn - Endorse items in Microsoft Fabric"
+            },
+            {
+              "prompt": "A content author wants to mark a new report as ready for the team to discover, but the tenant restricts certification to a quality group. Which endorsement can the author apply?",
+              "options": [
+                "Sensitivity label",
+                "Domain assignment",
+                "Promoted",
+                "Certified"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Promotion is the self-service endorsement available to authorized collaborators, while certification is restricted and labels and domains serve different purposes.",
+              "optionReasons": [
+                "Wrong: A sensitivity label classifies data and is not a trust badge.",
+                "Wrong: Domain assignment organizes the workspace and does not endorse the report.",
+                "Correct: The author can promote the report without joining the certifier group.",
+                "Wrong: Certification requires authorization the author does not have."
+              ],
+              "source": "Microsoft Learn - Endorse items in Microsoft Fabric"
+            },
+            {
+              "prompt": "A catalog consumer sees two otherwise similar semantic models, one Promoted and one Certified. What does the Certified badge indicate?",
+              "options": [
+                "Broader data access",
+                "Stronger encryption",
+                "Higher capacity priority",
+                "Governed quality review"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Certification indicates an authorized quality review; it does not grant access, change encryption, or alter capacity scheduling.",
+              "optionReasons": [
+                "Wrong: Endorsement does not grant data access to consumers.",
+                "Wrong: Encryption comes from label protection, not the badge.",
+                "Wrong: Capacity priority is a compute concern and is unrelated to endorsement.",
+                "Correct: Certification signals that an authorized reviewer approved the item."
+              ],
+              "source": "Microsoft Learn - Endorsement in Microsoft Fabric"
+            },
+            {
+              "prompt": "A compliance analyst must determine who shared a report with an external user last week. Where should the analyst search?",
+              "options": [
+                "Purview audit log",
+                "Spark job history",
+                "Capacity metrics app",
+                "Git commit history"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Sharing is a Fabric activity event recorded in the Purview audit log, while Spark history, capacity metrics, and Git history capture different telemetry.",
+              "optionReasons": [
+                "Correct: The audit log records sharing and permission events with user and time details.",
+                "Wrong: Spark history describes notebook and job execution rather than item sharing.",
+                "Wrong: Capacity metrics report resource consumption.",
+                "Wrong: Git history records source changes, not report sharing."
+              ],
+              "source": "Microsoft Learn - Audit logs in Microsoft Fabric"
+            },
+            {
+              "prompt": "An administrator needs to find every Fabric permission change made by a departing employee during the last 30 days. Which audit filter is most direct?",
+              "options": [
+                "Domain image and owner",
+                "User and date range",
+                "Capacity SKU and region",
+                "Spark runtime and pool"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Audit search is organized around activity, user, and time; capacity, Spark, and domain metadata are not the primary filters for a user's permission changes.",
+              "optionReasons": [
+                "Wrong: Domain presentation metadata does not answer the activity question.",
+                "Correct: Filtering by the user and the 30-day window isolates the relevant events.",
+                "Wrong: Capacity attributes do not identify which user changed permissions.",
+                "Wrong: Spark settings describe compute and are not audit dimensions."
+              ],
+              "source": "Microsoft Learn - Search the audit log"
+            },
+            {
+              "prompt": "A labeled lakehouse is used to build a report, and the team assumes the report inherits the label. What should the administrator verify first?",
+              "options": [
+                "The capacity is paused",
+                "The workspace has a domain",
+                "Inheritance is supported",
+                "The report has a Pro license"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Label inheritance depends on the item type and creation flow, so the administrator must confirm that the specific downstream path supports it; licensing, capacity state, and domain membership do not establish inheritance.",
+              "optionReasons": [
+                "Wrong: A paused capacity affects availability and not the label metadata.",
+                "Wrong: Domain membership organizes content but does not propagate a label.",
+                "Correct: Supported inheritance must be confirmed for the exact item flow.",
+                "Wrong: A Pro license affects user capabilities, not label propagation."
+              ],
+              "source": "Microsoft Learn - Sensitivity label inheritance in Fabric"
+            },
+            {
+              "prompt": "A new item is created without a label even though a default label policy exists. Which condition should the administrator check?",
+              "options": [
+                "Capacity region",
+                "Spark node family",
+                "Git branch policy",
+                "Label policy scope"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A default label applies only to users and workloads covered by the label policy, while capacity, Spark, and Git settings do not control label publishing.",
+              "optionReasons": [
+                "Wrong: The capacity region affects data placement, not label defaults.",
+                "Wrong: Spark node family controls compute, not information protection.",
+                "Wrong: Git branch policy governs source control and not label assignment.",
+                "Correct: The default label policy must cover the user and item creation path."
+              ],
+              "source": "Microsoft Learn - Sensitivity labels in Microsoft Fabric"
+            },
+            {
+              "prompt": "A team applies a Confidential label but continues to see the data through a broad workspace Viewer role. What does this show?",
+              "options": [
+                "Labels do not replace permissions",
+                "Labels grant workspace access",
+                "Viewer role removes labels",
+                "Certification overrides labels"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Sensitivity labels classify and can protect supported content, but they do not revoke an existing workspace or item grant; access must be reduced separately.",
+              "optionReasons": [
+                "Correct: The label and the permission layer are separate controls.",
+                "Wrong: A label does not add a user to a workspace or grant item access.",
+                "Wrong: The Viewer role does not remove label metadata.",
+                "Wrong: Certification is a trust endorsement and does not override labels."
+              ],
+              "source": "Microsoft Learn - Information protection in Microsoft Fabric"
+            },
+            {
+              "prompt": "A user searches the catalog for trustworthy content and filters by endorsement. Which outcome does the badge affect?",
+              "options": [
+                "Query performance",
+                "Discoverability and trust",
+                "Data encryption at rest",
+                "Workspace membership"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Endorsement is a catalog trust signal and improves discoverability; it does not encrypt data, grant membership, or change query speed.",
+              "optionReasons": [
+                "Wrong: Query performance depends on compute and data layout.",
+                "Correct: The badge helps consumers identify content the organization stands behind.",
+                "Wrong: Encryption is a label protection capability, not an endorsement.",
+                "Wrong: Endorsement does not alter workspace roles or membership."
+              ],
+              "source": "Microsoft Learn - Endorsement in Microsoft Fabric"
+            },
+            {
+              "prompt": "An investigator needs audit records from three years ago, but the tenant's Purview retention is shorter. What should the organization have done?",
+              "options": [
+                "Increased Spark nodes",
+                "Created a domain image",
+                "Exported audit records",
+                "Enabled Git integration"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Audit retention is a Purview and Microsoft 365 setting; when the required window is longer, records should be exported or retained externally, while the other actions do not extend audit retention.",
+              "optionReasons": [
+                "Wrong: More Spark nodes change compute capacity and not retention.",
+                "Wrong: A domain image is catalog presentation metadata.",
+                "Correct: Exporting preserves records beyond the configured audit retention period.",
+                "Wrong: Git integration versions item definitions, not audit events."
+              ],
+              "source": "Microsoft Learn - Audit log retention in Microsoft Purview"
+            },
+            {
+              "prompt": "A tenant administrator wants only a named quality group to certify Fabric items. Which control must be configured?",
+              "options": [
+                "Workspace Viewer role",
+                "Default sensitivity label",
+                "Capacity delegation",
+                "Certification authorization"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Certification is governed by tenant configuration and authorized certifiers; workspace roles, labels, and capacity delegation do not decide who may certify.",
+              "optionReasons": [
+                "Wrong: Viewer is a read role and does not grant certification rights.",
+                "Wrong: A default label classifies new content and does not authorize certifiers.",
+                "Wrong: Capacity delegation manages resources rather than catalog quality.",
+                "Correct: The tenant must designate the group authorized to certify items."
+              ],
+              "source": "Microsoft Learn - Endorse items in Microsoft Fabric"
+            },
+            {
+              "prompt": "A privacy officer needs to classify a warehouse that stores customer records before analysts connect to it. Which action applies the classification?",
+              "options": [
+                "Apply a sensitivity label",
+                "Promote the warehouse",
+                "Assign a domain",
+                "Create a shortcut"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A sensitivity label assigns the classification and any associated protection; promotion, domain assignment, and shortcuts do not classify the data.",
+              "optionReasons": [
+                "Correct: The label is the classification mechanism for the warehouse.",
+                "Wrong: Promotion signals quality and does not classify customer records.",
+                "Wrong: A domain groups workspaces for browsing and does not label data.",
+                "Wrong: A shortcut references a data location and does not apply a classification."
+              ],
+              "source": "Microsoft Learn - Apply sensitivity labels in Fabric"
+            },
+            {
+              "prompt": "An item owner removes the Certified badge because the content is out of date. What else changes?",
+              "options": [
+                "The workspace capacity",
+                "Only the trust badge",
+                "The item's permissions",
+                "The stored data"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Removing an endorsement removes the trust signal but does not delete data, revoke permissions, or move the item to another capacity.",
+              "optionReasons": [
+                "Wrong: Capacity assignment is independent of endorsement.",
+                "Correct: Endorsement removal changes the catalog badge and nothing else described.",
+                "Wrong: Item permissions remain unless separately changed.",
+                "Wrong: The stored data is not deleted by removing a badge."
+              ],
+              "source": "Microsoft Learn - Endorsement in Microsoft Fabric"
+            },
+            {
+              "prompt": "A security team wants evidence that a report was shared with a vendor group. Which audit event is most relevant?",
+              "options": [
+                "Capacity resize event",
+                "Git clone event",
+                "Item sharing event",
+                "Spark session start"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Sharing produces an item-sharing activity event; Spark, capacity, and Git events describe compute, resource changes, and source operations instead.",
+              "optionReasons": [
+                "Wrong: Capacity resize events concern resource allocation.",
+                "Wrong: A Git clone concerns source code rather than report access.",
+                "Correct: The sharing event records the item and recipient context.",
+                "Wrong: A Spark session start shows compute activity, not report sharing."
+              ],
+              "source": "Microsoft Learn - Audit logs in Microsoft Fabric"
+            },
+            {
+              "prompt": "A workspace is moved into a governed domain, but its reports remain unendorsed. What is the effect of the domain assignment?",
+              "options": [
+                "Certifies every item",
+                "Applies a sensitivity label",
+                "Grants tenant-wide access",
+                "Improves catalog grouping"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A domain organizes workspaces and items for discovery; it does not certify items, apply labels, or grant access.",
+              "optionReasons": [
+                "Wrong: Domain membership does not confer Certified status.",
+                "Wrong: A domain does not apply a sensitivity label to its items.",
+                "Wrong: Domain assignment is not an access grant.",
+                "Correct: Domain assignment changes catalog organization and filtering."
+              ],
+              "source": "Microsoft Learn - Fabric domains"
+            },
+            {
+              "prompt": "A label policy allows users to downgrade a Confidential item only with a recorded reason. Which control enforces that requirement?",
+              "options": [
+                "Downgrade justification",
+                "Capacity autoscale",
+                "Git branch policy",
+                "Workspace domain rule"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Purview label policy can require a justification when a user lowers or removes a label; capacity, Git, and domain settings do not govern label downgrades.",
+              "optionReasons": [
+                "Correct: The label policy's justification requirement records why the downgrade occurred.",
+                "Wrong: Autoscaling changes compute allocation and not label changes.",
+                "Wrong: A Git policy governs source changes, not information protection.",
+                "Wrong: A domain rule organizes workspaces and does not control labels."
+              ],
+              "source": "Microsoft Learn - Sensitivity label policies in Microsoft Purview"
             }
           ]
         }

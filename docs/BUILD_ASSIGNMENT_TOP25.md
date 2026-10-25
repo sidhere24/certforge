@@ -10,7 +10,7 @@ duplicated on purpose: every exam belongs to exactly one builder.
 | Exam | OpenCode model | Session |
 |---|---|---|
 | AI-900 | opencode/mimo-v2.6-flash-free | ses_e8b9ac8aeffelltkuLDrTj2PTM |
-| AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b9ac8a9ffeUZYPH76QdQjING |
+| AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b919a8cffePExzEw11xgqsP8 (retry; first run ses_e8b9ac8a9ffeUZYPH76QdQjING died at launch: endpoint unavailable) |
 | AZ-800, AZ-801 | opencode/beam-free | ses_e8b9ac8a5ffeJCQcvksU1X5x2j |
 | DP-700, AZ-400 | opencode/deepseek-v4.1-flash-free | ses_e8b9ac888ffefsqS6Qm9W3Z27k |
 | AZ-140, PL-400 | opencode/nemotron-3.5-super-vl-free | ses_e8b9ac883ffeKAPofL86P2iEzM |
