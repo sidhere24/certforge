@@ -123,7 +123,7 @@
             {
               "prompt": "A Fabric administrator wants business domain administrators to assign workspaces to their own domains without granting them tenant-wide control. Which configuration supports that delegation?",
               "options": [
-                "Domain admin delegation",
+                "Domain delegation role",
                 "Workspace Viewer access",
                 "Capacity surge control",
                 "Repository folder rules"
@@ -366,6 +366,722 @@
                 "Wrong: A capacity reader role does not grant administrative rights in the workspace."
               ],
               "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            }
+          ]
+        },
+        {
+          "title": "Implement lifecycle management in Fabric",
+          "overview": "Use Git integration, SQL database projects, and deployment pipelines to move Fabric item definitions through review, test, and production without hand-editing each environment.",
+          "content": "## Three mechanisms, three jobs\nFabric lifecycle management is not one feature. **Git integration** versions item definitions. **Database projects** treat a relational schema as source code that can be built and deployed. **Deployment pipelines** promote a set of workspace items from one stage to the next. A mature solution uses them together, but each answers a different question: what changed, does it build, and how does it reach the next environment?\n\n## Git integration\nA workspace can be connected to a Git repository in Azure Repos or GitHub. The connection selects a repository, branch, and folder. Fabric serializes supported item definitions into that folder, so the repository becomes the reviewable history of the workspace. Edits made in the Fabric UI appear as pending changes; an administrator or editor commits them, and changes committed by others can be synchronized into the workspace. A workspace uses one repository and one branch at a time. That constraint is why teams commonly connect separate development, test, and production workspaces to separate branches.\n\nNot every item type is supported. Unsupported items can continue to exist in the workspace, but they are not represented in the Git folder, so they sit outside the versioned lifecycle. Before designing a branching model, check the supported-item list for the experiences you use.\n\nGit is not a deployment engine. It records and transports definitions, while a pipeline or a deployment pipeline performs promotion. A pull request can require a review and a build check, but the merge itself does not publish a semantic model or create a production workspace.\n\n## SQL database projects\nA database project keeps schema objects - tables, views, stored procedures, and security objects - as SQL files in source control. The project builds to a deployable schema package. Build and deployment are separate events: a successful build proves that the model is internally consistent, while deployment applies it to a target database. Schema comparison shows what differs between the project and a target before deployment. This is the database equivalent of compiling application code before releasing it.\n\nIn a Fabric lifecycle, commit the project, validate it in a pull request build, then deploy the built artifact through an approved release process. Keep environment-specific values such as connection details outside the schema definition and supply them at deployment time.\n\n## Deployment pipelines\nA Fabric deployment pipeline defines stages, commonly Development, Test, and Production. Each stage is assigned a workspace. The pipeline compares item definitions between adjacent stages, lets you select the items to deploy, and copies the selected definitions forward. It is a promotion tool, not a backup tool and not a source-control system.\n\n**Deployment rules** adapt items to the target stage. A data-source rule can point a semantic model at the test or production source instead of the development source. A parameter rule can replace a parameter value for a stage. Rules reduce manual edits after promotion, but they must be designed before the first deployment or the target will briefly reference the wrong resource.\n\nPermissions matter. A user needs access to the pipeline and to the relevant workspaces. Being a capacity administrator does not automatically grant deployment rights, and being a workspace administrator for development does not grant production access. Separate the roles so that a developer can deploy to test while release approval remains with the operations team.\n\n## A workable promotion flow\n1. Develop in a feature branch and open a pull request.\n2. Run build validation, including the database project build and any tests.\n3. Merge to the branch connected to the development workspace.\n4. Sync the workspace and verify the items.\n5. Use the deployment pipeline to compare development with test, deploy selected items, and apply stage rules.\n6. Repeat for production after approval.\n\n## Recovery and traps\nFabric deployment pipelines do not replace a rollback plan. If a bad definition reaches production, the reliable recovery path is to restore the known-good definition from source control and deploy it again, then verify the data and security rules. Recreating a workspace is disruptive and loses permissions and history.\n\nCommon exam traps: Git integration does not deploy items; a deployment pipeline does not require every item to be committed first; a database project's build is not its deployment; and deployment rules change connections or parameters, not the item's schema. Also remember that a workspace can be connected to only one repository and branch at a time.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/cicd/cicd-overview",
+          "doc_label": "Microsoft Learn: Lifecycle management in Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "Connect a development workspace to a Git branch and commit one notebook change, then inspect the serialized item definition.",
+            "Create a feature branch, open a pull request, and add a reviewer and a build validation policy.",
+            "Build a SQL database project and compare its schema with a target database without deploying.",
+            "Create a three-stage deployment pipeline and assign a separate workspace to each stage.",
+            "Add a data-source rule to a semantic model and verify that the connection changes only in the target stage."
+          ],
+          "interview": [
+            {
+              "q": "Why use both Git integration and a deployment pipeline?",
+              "a": "Git provides history, review, and a recoverable definition of each item. The deployment pipeline moves a selected set of those definitions through assigned workspaces and applies stage-specific rules. Git answers what changed; the deployment pipeline answers how it is promoted."
+            },
+            {
+              "q": "What happens to an item type that Fabric Git integration does not support?",
+              "a": "The item can remain in the workspace, but it is not serialized into the Git folder and therefore is not versioned or promoted by that path. The team needs a separate lifecycle process for it."
+            },
+            {
+              "q": "What is the difference between building and deploying a database project?",
+              "a": "The build validates the project and produces a deployable schema package. Deployment applies that package to a target database. A successful build does not change the target."
+            },
+            {
+              "q": "How should a team recover from a bad production deployment?",
+              "a": "Restore the known-good item definitions from source control and redeploy them through the controlled path, then verify data and security. Recreating the workspace would discard permissions, history, and configuration."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A Fabric team needs a reviewable history of notebook and semantic model definitions in Azure Repos. Which capability should the team enable?",
+              "options": [
+                "Capacity metrics",
+                "Git integration",
+                "Deployment pipeline",
+                "OneLake shortcut"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Git integration serializes supported workspace item definitions into a repository branch, while deployment pipelines promote items and the other features handle data access or monitoring.",
+              "optionReasons": [
+                "Wrong: Capacity metrics report resource use and are unrelated to source history.",
+                "Correct: Git integration stores supported item definitions in the connected repository.",
+                "Wrong: A deployment pipeline promotes items between stages but does not provide repository history.",
+                "Wrong: A OneLake shortcut references data and does not version workspace definitions."
+              ],
+              "source": "Microsoft Learn - Fabric Git integration"
+            },
+            {
+              "prompt": "A platform team wants one controlled mechanism to move a tested set of Fabric items from development to test and then production. Which capability fits?",
+              "options": [
+                "Execute Spark notebooks",
+                "Store OneLake files",
+                "Promote items by stage",
+                "Version item source code"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "A deployment pipeline defines stages and promotes selected items between their assigned workspaces; source versioning, notebook execution, and storage are separate concerns.",
+              "optionReasons": [
+                "Wrong: Notebook execution runs code and is not a promotion mechanism.",
+                "Wrong: OneLake stores data rather than managing release stages.",
+                "Correct: Deployment pipelines are designed to promote selected items across assigned stages.",
+                "Wrong: Versioning records definitions but does not perform stage promotion."
+              ],
+              "source": "Microsoft Learn - Deployment pipelines overview"
+            },
+            {
+              "prompt": "A workspace is already connected to a Git repository and the team asks to add a second repository for the same branch. What should the administrator explain?",
+              "options": [
+                "Two repositories per stage",
+                "One repository per domain",
+                "Multiple repositories per item",
+                "One repository and branch"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A workspace Git connection is limited to one repository and one branch at a time, so a second repository requires a different workspace or a deliberate reconnection.",
+              "optionReasons": [
+                "Wrong: A stage does not add a second repository connection to the same workspace.",
+                "Wrong: Domains organize workspaces and do not create multiple Git connections.",
+                "Wrong: An item is not connected to several repositories independently of its workspace.",
+                "Correct: The workspace supports one repository and branch connection at a time."
+              ],
+              "source": "Microsoft Learn - Fabric Git integration"
+            },
+            {
+              "prompt": "A semantic model in the development stage points at a development SQL database, but production must use a different server. Which deployment pipeline feature should the team configure?",
+              "options": [
+                "Target connection override",
+                "Target schema rebuild plan",
+                "Workspace region reassignment",
+                "Git branch reset policy"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A data-source deployment rule replaces the connection for the target stage, while schema rebuilds, region moves, and branch resets do not adapt the deployed connection.",
+              "optionReasons": [
+                "Correct: A data-source rule changes the connection used in the destination stage.",
+                "Wrong: A rebuild plan changes database objects rather than the semantic model connection.",
+                "Wrong: Region reassignment changes placement and does not redirect a data source.",
+                "Wrong: Resetting a Git branch affects source history, not the deployed connection."
+              ],
+              "source": "Microsoft Learn - Deployment rules in Fabric deployment pipelines"
+            },
+            {
+              "prompt": "A database project successfully builds in a pull request. What does that build produce for the deployment stage?",
+              "options": [
+                "Mirrored database copy",
+                "Schema deploy artifact",
+                "Spark environment wheel",
+                "Semantic model definition"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A database project build validates the schema and produces a deployable package; Spark wheels, semantic models, and mirrored copies are different artifact types.",
+              "optionReasons": [
+                "Wrong: A mirrored database copy replicates data rather than building a schema project.",
+                "Correct: The build output is the schema package that deployment applies to a target.",
+                "Wrong: A Spark environment wheel packages Python or JVM libraries for compute.",
+                "Wrong: A semantic model definition describes an analytics model, not the SQL schema artifact."
+              ],
+              "source": "Microsoft Learn - SQL database projects in Fabric"
+            },
+            {
+              "prompt": "An engineer edits a notebook directly in a Git-connected workspace but has not committed it. What state does the workspace show?",
+              "options": [
+                "New deployment stage",
+                "Capacity reassignment",
+                "Pending Git changes",
+                "Automatic merged commits"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Workspace edits not yet committed appear as pending changes in Git integration; they are not merged automatically and do not create stages or move capacity.",
+              "optionReasons": [
+                "Wrong: A deployment stage is a pipeline construct and is not created by an edit.",
+                "Wrong: Editing an item does not change its capacity assignment.",
+                "Correct: The edited item is a pending change until the user commits it to the branch.",
+                "Wrong: Integration does not commit and merge workspace edits automatically."
+              ],
+              "source": "Microsoft Learn - Fabric Git integration"
+            },
+            {
+              "prompt": "A deployment pipeline has Development, Test, and Production stages. What must be assigned to each stage before items can be promoted?",
+              "options": [
+                "Each stage to a repository",
+                "Each stage to a capacity",
+                "Each stage to a domain",
+                "Each stage to a workspace"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Each deployment stage is backed by a workspace whose items are compared and promoted; repositories, capacities, and domains are not the unit assigned to each stage.",
+              "optionReasons": [
+                "Wrong: A repository feeds one workspace connection rather than each pipeline stage.",
+                "Wrong: A capacity can host several stages and is not the stage assignment.",
+                "Wrong: A domain groups workspaces for discovery and does not define a stage.",
+                "Correct: A workspace assignment gives each stage a concrete set of items."
+              ],
+              "source": "Microsoft Learn - Deployment pipelines overview"
+            },
+            {
+              "prompt": "A deployment pipeline comparison shows ten changed items, but only two are ready for the test stage. What should the operator do?",
+              "options": [
+                "Deploy chosen items",
+                "Deploy full workspace",
+                "Rebuild target schema",
+                "Skip compare stage"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Deployment pipelines support selective deployment, so the operator can promote the two reviewed items without sending the rest; a full deployment would include unreviewed changes.",
+              "optionReasons": [
+                "Correct: Selective deployment promotes the reviewed subset of changed items.",
+                "Wrong: Deploying the full workspace would also promote the eight unreviewed items.",
+                "Wrong: Rebuilding the schema does not select which Fabric items are promoted.",
+                "Wrong: Skipping comparison removes the review signal rather than narrowing the deployment."
+              ],
+              "source": "Microsoft Learn - Deploy items in a Fabric deployment pipeline"
+            },
+            {
+              "prompt": "A report parameter must have a different value in test and production, while the report definition stays the same. Which deployment pipeline rule should the team use?",
+              "options": [
+                "Resize the capacity SKU",
+                "Override a parameter",
+                "Replace source repository",
+                "Transfer item ownership"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A parameter rule substitutes a stage-specific value without changing the item definition; repository, ownership, and capacity changes do not adapt report parameters.",
+              "optionReasons": [
+                "Wrong: Capacity size affects resources and does not alter report configuration.",
+                "Correct: A parameter rule supplies the different value required by each stage.",
+                "Wrong: Changing the repository changes source history and does not set a report parameter.",
+                "Wrong: Ownership affects permissions, not the parameter value used by the item."
+              ],
+              "source": "Microsoft Learn - Deployment rules in Fabric deployment pipelines"
+            },
+            {
+              "prompt": "Two engineers edited the same notebook on different branches, and Git reports a merge conflict. What must happen before the combined change can be committed?",
+              "options": [
+                "Recreate the workspace",
+                "Change capacity region",
+                "Resolve the conflict",
+                "Ignore the warning"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A merge conflict requires a deliberate resolution that preserves the intended parts of both edits; ignoring it, rebuilding the workspace, or moving capacity does not reconcile the histories.",
+              "optionReasons": [
+                "Wrong: Recreating the workspace discards context and does not merge the branches.",
+                "Wrong: A region change has no effect on source-control conflicts.",
+                "Correct: The conflicting changes must be reconciled in Git before the merge completes.",
+                "Wrong: Ignoring the conflict leaves the branches unreconciled."
+              ],
+              "source": "Microsoft Learn - Resolve Git conflicts in Fabric"
+            },
+            {
+              "prompt": "A database team wants schema changes reviewed as text rather than as a live database diff. Which artifact should be committed to the repository?",
+              "options": [
+                "Compiled binaries in Git",
+                "Notebook output in Git",
+                "Pipeline history in Git",
+                "Schema files in Git"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A database project keeps schema objects as reviewable SQL files, while compiled binaries, notebook output, and run history are not the editable schema source.",
+              "optionReasons": [
+                "Wrong: Build binaries are generated artifacts and are poor review material.",
+                "Wrong: Notebook output is a result, not the database schema definition.",
+                "Wrong: Pipeline history records runs and does not define database objects.",
+                "Correct: The SQL schema files are the reviewable source of the database project."
+              ],
+              "source": "Microsoft Learn - SQL database projects in Fabric"
+            },
+            {
+              "prompt": "A developer can deploy to the test stage but receives an access error on production. Which permissions should the administrator review?",
+              "options": [
+                "Deployment permissions",
+                "Capacity admin access",
+                "Tenant admin access",
+                "Repository owner rights"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Stage operations require both pipeline and destination workspace permissions; capacity, tenant, and repository ownership do not by themselves grant production deployment rights.",
+              "optionReasons": [
+                "Correct: The user needs the pipeline role and access to the production workspace.",
+                "Wrong: Capacity administration manages resources, not deployment stage access.",
+                "Wrong: Tenant administration is broader than the workspace and pipeline permissions required.",
+                "Wrong: Repository ownership controls source code, not the production stage."
+              ],
+              "source": "Microsoft Learn - Deployment pipelines permissions"
+            },
+            {
+              "prompt": "A team connects its development, test, and production workspaces to separate Git branches. Which branching pattern does this implement?",
+              "options": [
+                "Branches stored in OneLake",
+                "One branch per stage",
+                "One shared main branch",
+                "Branch for every item"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Mapping each workspace to its own branch gives each stage an isolated branch, whereas a shared branch would blur stage history and per-item branches are not the Fabric workspace model.",
+              "optionReasons": [
+                "Wrong: Branches live in the Git repository rather than in OneLake storage.",
+                "Correct: Each stage workspace tracks the branch that represents that environment.",
+                "Wrong: A shared main branch would connect all stages to the same changing definitions.",
+                "Wrong: Fabric connects a workspace to a branch, not each item to its own branch."
+              ],
+              "source": "Microsoft Learn - Fabric Git integration best practices"
+            },
+            {
+              "prompt": "A workspace contains an item type that Fabric Git integration does not support. How does that item behave in the versioned lifecycle?",
+              "options": [
+                "Converts to supported type",
+                "Copies into the repository",
+                "Is excluded from Git sync",
+                "Blocks workspace commits"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Unsupported items remain in the workspace but are not serialized into the Git folder, so they stay outside the sync and need another lifecycle process.",
+              "optionReasons": [
+                "Wrong: Fabric does not change an item's type to make it versionable.",
+                "Wrong: The integration does not invent a representation for an unsupported item.",
+                "Correct: The item is not part of the supported set and therefore is not synchronized.",
+                "Wrong: An unsupported item does not prevent supported items from being committed."
+              ],
+              "source": "Microsoft Learn - Fabric Git integration supported items"
+            },
+            {
+              "prompt": "A pull request must prove that the database project still builds before reviewers can merge it. Which control should the team configure?",
+              "options": [
+                "Capacity autoscale rule",
+                "OneLake lifecycle rule",
+                "Workspace domain policy",
+                "Build validation gate"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A build validation branch policy runs the required build before merge; capacity, storage lifecycle, and domain policies do not validate the project.",
+              "optionReasons": [
+                "Wrong: Autoscaling changes compute allocation and does not run a schema build.",
+                "Wrong: A lifecycle rule manages stored objects rather than pull request validation.",
+                "Wrong: A domain policy governs catalog organization, not code validation.",
+                "Correct: Branch build validation blocks the merge when the project fails to build."
+              ],
+              "source": "Microsoft Learn - Branch policies and build validation"
+            },
+            {
+              "prompt": "A bad item definition reaches production through a deployment pipeline. Which recovery approach best preserves permissions and history?",
+              "options": [
+                "Redeploy prior commit",
+                "Restore capacity backup",
+                "Revert OneLake tier",
+                "Recreate the workspace"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "Restoring the known-good definition from source control and redeploying keeps the workspace, permissions, and history intact; the other actions either do not restore definitions or discard useful state.",
+              "optionReasons": [
+                "Correct: Redeploying the prior known-good commit restores the item through the controlled path.",
+                "Wrong: A capacity backup is not the item-level definition recovery mechanism described here.",
+                "Wrong: Changing the storage tier does not restore a bad item definition.",
+                "Wrong: Recreating the workspace is disruptive and discards permissions and history."
+              ],
+              "source": "Microsoft Learn - Fabric lifecycle management"
+            },
+            {
+              "prompt": "A database project is ready for review, but the target database must not change yet. Which action should the engineer take first?",
+              "options": [
+                "Export the capacity metrics",
+                "Commit the project files",
+                "Publish the target database",
+                "Run the deployment pipeline"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Committing the project files makes the schema reviewable without touching the target; publishing or running a deployment pipeline would apply a change, and metrics export is unrelated.",
+              "optionReasons": [
+                "Wrong: Exporting metrics does not prepare the schema for review.",
+                "Correct: The commit captures the schema source for review before any deployment.",
+                "Wrong: Publishing applies the schema and violates the stated constraint.",
+                "Wrong: A deployment pipeline run would promote the change towards a target."
+              ],
+              "source": "Microsoft Learn - SQL database projects in Fabric"
+            }
+          ]
+        },
+        {
+          "title": "Implement workspace-level and item-level access controls",
+          "overview": "Choose the right Fabric workspace role, share individual items without over-granting, and understand how workspace identities and service principals change the access model.",
+          "content": "## The layers of Fabric access\nFabric authorizes at several layers. A **tenant setting** can enable or restrict a capability. A **capacity** supplies compute. A **workspace role** grants a set of actions across the workspace. An **item permission** grants access to one item. **OneLake security roles** restrict the data inside a lakehouse or mirrored database. A good design grants the smallest layer that satisfies the need, then verifies that no broader inherited grant defeats it.\n\n## Workspace roles\nFabric has four workspace roles:\n\n| Role | Typical capability |\n|---|---|\n| Admin | Manage the workspace, membership, settings, and all items |\n| Member | Add users, create and edit items, share content |\n| Contributor | Create, edit, and run items, but not manage workspace membership |\n| Viewer | View and interact with existing content, without editing |\n\nThese are broad roles. A Contributor can change every item in the workspace, not just the notebook they own. A Viewer can open content but cannot create items or change permissions. Workspace roles are inherited through Microsoft Entra security groups, so adding a group can grant access to every current and future member of that group. Use groups for stable teams and direct assignments for exceptions, then review both.\n\n## Item-level sharing\nSharing an item grants access to that item without making the recipient a workspace member. The exact permissions depend on the item type. For a semantic model, **Read** allows consuming reports built on the model, while **Build** allows creating new reports and other content from it. Reshare controls whether the recipient can pass access on. For a lakehouse, sharing can grant read access to data, but OneLake security roles may further restrict which tables, folders, rows, or columns are visible.\n\nItem sharing is useful for a consumer who needs one report or model. It is a poor substitute for a team workspace when the person must collaborate across many items. Also remember that sharing an item does not add the user to the workspace, so they may not see the workspace item list even though a direct link works.\n\n## Workspace identity\nA **workspace identity** is a managed identity associated with a workspace. Fabric items can use it to authenticate to supported Azure resources, such as a storage account, without storing a secret in a notebook or pipeline. It is scoped to the workspace and is managed by workspace administrators. It is not a general replacement for a Microsoft Entra app registration when calling Fabric public APIs; those API scenarios normally use a service principal or delegated user context, subject to tenant settings.\n\nA service principal is an Entra application identity. It can be granted workspace or item access and can call APIs when the tenant permits service principals. Service principals are common for automation, but they need credential rotation or federated credentials. A workspace identity avoids a stored credential for supported data-plane access but cannot be moved to another workspace.\n\n## OneLake's default reader\nA new lakehouse commonly has a **DefaultReader** role that grants read access across its data. If a team creates a narrower custom role but leaves DefaultReader in place, users can still read everything through the broad role. Effective access is the union of grants unless a deny mechanism applies. When implementing least privilege, remove or constrain the broad default before declaring the custom role effective.\n\n## Practical access design\n1. Start with the workspace role: Viewer for consumers, Contributor for builders, Member or Admin for a small administration group.\n2. Use Entra groups rather than long lists of named users.\n3. Share individual items only when the consumer does not need workspace collaboration.\n4. Add OneLake roles for data-level restrictions, and verify the default role does not bypass them.\n5. Use a workspace identity for supported Azure resource access and a service principal for automated Fabric API calls.\n6. Review item permissions and workspace membership together; an item grant can outlive the project that justified it.\n\n## Exam traps\nAdmin is not the same as capacity administrator. Member and Contributor both edit content, but membership management distinguishes them. Build is not the same as Read on a semantic model. A workspace identity is not a service principal and is not portable. Sharing an item does not grant workspace membership, and a custom OneLake role does not override a broader default role.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/security/workspace-roles",
+          "doc_label": "Microsoft Learn: Roles in workspaces in Microsoft Fabric",
+          "est_minutes": 28,
+          "tasks": [
+            "List the four workspace roles and write one least-privilege scenario for each.",
+            "Add an Entra security group to a workspace as Viewer and confirm that a group member can open but not edit an item.",
+            "Share a semantic model with a user outside the workspace and compare Read with Build access.",
+            "Create a workspace identity and grant it read access to a storage account used by a notebook.",
+            "Inspect a lakehouse's OneLake roles and determine whether DefaultReader would defeat a narrower custom role."
+          ],
+          "interview": [
+            {
+              "q": "When should you share an item instead of adding a user to the workspace?",
+              "a": "Share an item when the user needs only that report, model, or dataset and does not need to collaborate across the workspace. Add them to the workspace when they must browse, create, or manage multiple items."
+            },
+            {
+              "q": "What does Build permission on a semantic model allow?",
+              "a": "Build allows a user to create new content, such as reports, from the semantic model. Read allows consumption of existing content but not authoring against the model."
+            },
+            {
+              "q": "Why might a custom OneLake role appear ineffective?",
+              "a": "The lakehouse may still have a broad DefaultReader role that grants read access to all data. Effective access includes that grant, so the broad role must be removed or constrained."
+            },
+            {
+              "q": "How does a workspace identity differ from a service principal?",
+              "a": "A workspace identity is a managed identity tied to one workspace and used for supported Azure resource access. A service principal is an Entra application identity that can be granted access across resources and can call Fabric APIs, typically with credentials or federation."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A business user needs to open existing reports and lakehouse content but must not create or edit items. Which workspace role should the administrator assign?",
+              "options": [
+                "Member workspace role",
+                "Admin workspace role",
+                "Viewer workspace role",
+                "Contributor workspace role"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The Viewer role is the read-oriented workspace role; Contributor and Member can create or edit content, and Admin also manages the workspace.",
+              "optionReasons": [
+                "Wrong: Member can create items and add users, which is broader than viewing.",
+                "Wrong: Admin includes workspace and membership management.",
+                "Correct: Viewer can view and interact with existing content without editing it.",
+                "Wrong: Contributor can create and edit items, which exceeds the stated need."
+              ],
+              "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            },
+            {
+              "prompt": "A team lead must add and remove workspace members but does not need to change capacity settings. Which workspace role is sufficient?",
+              "options": [
+                "Workspace Member role",
+                "Workspace Contributor role",
+                "Workspace Viewer role",
+                "Workspace Admin role"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Workspace Admin manages membership and settings; Member, Contributor, and Viewer do not provide full membership administration, and capacity settings are a separate capacity role.",
+              "optionReasons": [
+                "Wrong: Member can collaborate and add some users but is not the full membership administrator.",
+                "Wrong: Contributor edits items and does not manage workspace membership.",
+                "Wrong: Viewer has read access and no membership control.",
+                "Correct: Admin can manage workspace membership without needing capacity administration."
+              ],
+              "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            },
+            {
+              "prompt": "A colleague outside the workspace needs to consume one semantic model without gaining access to every workspace item. What should the owner do?",
+              "options": [
+                "Share the semantic model",
+                "Grant capacity admin",
+                "Publish a Power BI app",
+                "Add a deployment stage"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Sharing the model grants item-scoped access, while capacity administration, an app, or a deployment stage either over-grants or addresses a different delivery mechanism.",
+              "optionReasons": [
+                "Correct: Item sharing gives the colleague access to that model without workspace membership.",
+                "Wrong: Capacity administration grants broad resource control rather than one model.",
+                "Wrong: An app can distribute content but is a heavier publishing pattern than direct item access.",
+                "Wrong: A deployment stage is a lifecycle construct and does not grant consumer access."
+              ],
+              "source": "Microsoft Learn - Share items in Microsoft Fabric"
+            },
+            {
+              "prompt": "A report author outside the workspace needs to create new reports from an existing semantic model. Which permission should the author receive?",
+              "options": [
+                "Item Reshare permission",
+                "Model Build permission",
+                "Report Read permission",
+                "Viewer workspace role"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Build permission allows authoring new content from a semantic model; Read, Viewer, and Reshare do not grant model-based authoring.",
+              "optionReasons": [
+                "Wrong: Reshare controls passing access onward and does not itself grant build rights.",
+                "Correct: Build permission lets the author create reports and other content from the model.",
+                "Wrong: Read allows consumption of existing content but not new report authoring.",
+                "Wrong: Viewer is a workspace role for consuming items, not for building against a model."
+              ],
+              "source": "Microsoft Learn - Semantic model permissions in Fabric"
+            },
+            {
+              "prompt": "A workspace Contributor tries to add a new colleague to the workspace and cannot complete the action. Which task requires a broader role?",
+              "options": [
+                "Run and edit pipelines",
+                "Publish supported items",
+                "Add workspace members",
+                "Create and edit notebooks"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Membership management belongs to Admin or Member; a Contributor can create, edit, and run content but does not administer workspace membership.",
+              "optionReasons": [
+                "Wrong: Running and editing pipelines is within the Contributor role.",
+                "Wrong: Publishing supported items is an item-authoring action available to Contributors.",
+                "Correct: Adding members is a membership-management action outside the Contributor role.",
+                "Wrong: Creating and editing notebooks is normal Contributor work."
+              ],
+              "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            },
+            {
+              "prompt": "A notebook must read an Azure storage account without embedding a secret. Which Fabric capability is designed for that supported data-plane scenario?",
+              "options": [
+                "Call Fabric public APIs",
+                "Replace a capacity",
+                "Store Git history",
+                "Access Azure storage"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A workspace identity can authenticate supported items to Azure resources; Fabric API automation, capacity replacement, and Git storage are different scenarios.",
+              "optionReasons": [
+                "Wrong: Fabric public API automation normally uses a service principal or delegated identity.",
+                "Wrong: A workspace identity does not replace a capacity or change its assignment.",
+                "Wrong: Git history belongs to the repository, not to the workspace identity.",
+                "Correct: A workspace identity provides managed authentication to supported Azure resources."
+              ],
+              "source": "Microsoft Learn - Workspace identity in Microsoft Fabric"
+            },
+            {
+              "prompt": "A lakehouse has a custom OneLake role for the finance team, but finance users can still read every table. Which condition most likely explains the result?",
+              "options": [
+                "DefaultReader scope",
+                "Custom role precedence",
+                "Viewer data denial",
+                "Capacity data access"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "The broad DefaultReader role can still grant read access across the lakehouse, so effective access includes it even when a narrower custom role exists.",
+              "optionReasons": [
+                "Correct: DefaultReader grants broad read access that can defeat the intended restriction.",
+                "Wrong: A custom role does not automatically override a separate broad grant.",
+                "Wrong: The Viewer workspace role does not remove OneLake data permissions.",
+                "Wrong: Capacity roles manage resources and do not grant lakehouse table access."
+              ],
+              "source": "Microsoft Learn - OneLake security roles and permissions"
+            },
+            {
+              "prompt": "A user can open a shared report from a direct link but cannot see the workspace or its other items. What explains this?",
+              "options": [
+                "Tenant administration",
+                "Item-only access",
+                "Workspace membership",
+                "Capacity administration"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Sharing grants access to the item, not membership in the workspace, so the user can open the link without browsing the workspace.",
+              "optionReasons": [
+                "Wrong: Tenant administration is broader than the observed item-level access.",
+                "Correct: The user has item-scoped permission and no workspace role.",
+                "Wrong: Workspace membership would normally expose the workspace item list.",
+                "Wrong: Capacity administration is unrelated to the direct report link."
+              ],
+              "source": "Microsoft Learn - Share items in Microsoft Fabric"
+            },
+            {
+              "prompt": "An administrator wants access to follow joiners and leavers automatically as the team changes. Which assignment method is the best fit?",
+              "options": [
+                "Personal bookmark set",
+                "Capacity SKU choice",
+                "Entra group assignment",
+                "Browser UI preference"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An Entra security group inherits membership changes, while browser preferences, bookmarks, and capacity size do not control workspace access.",
+              "optionReasons": [
+                "Wrong: Bookmarks organize navigation but do not confer permissions.",
+                "Wrong: Capacity SKU selection changes compute, not identity membership.",
+                "Correct: Group membership changes flow into the workspace role assignment.",
+                "Wrong: A browser preference is local to the user and grants no access."
+              ],
+              "source": "Microsoft Learn - Manage workspace access"
+            },
+            {
+              "prompt": "A user has Read permission on a lakehouse and needs to query its SQL analytics endpoint. Which permission is the relevant starting point?",
+              "options": [
+                "Build on the model",
+                "Viewer on the capacity",
+                "Admin on the workspace",
+                "Read on the lakehouse"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Read access on the lakehouse item is the basis for consuming its data through the endpoint; Build, capacity Viewer, and workspace Admin are not the item-level read grant.",
+              "optionReasons": [
+                "Wrong: Build applies to a semantic model and does not grant lakehouse SQL access.",
+                "Wrong: Capacity Viewer is not a data permission on the lakehouse.",
+                "Wrong: Workspace Admin is broader than necessary and not the specific grant described.",
+                "Correct: The lakehouse Read permission allows data consumption through its endpoint."
+              ],
+              "source": "Microsoft Learn - Lakehouse access control"
+            },
+            {
+              "prompt": "A Power BI app publishes a sales report to a group of external reviewers without workspace membership. Which access mechanism is being used?",
+              "options": [
+                "App audience access",
+                "Workspace Admin role",
+                "Item Reshare link",
+                "Capacity Contributor"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A Power BI app audience receives published content through the app, while workspace roles, individual reshare links, and capacity roles are different access paths.",
+              "optionReasons": [
+                "Correct: The app audience is the distribution boundary that grants reviewers access.",
+                "Wrong: Workspace Admin would grant broad collaboration rights, not app consumption.",
+                "Wrong: An item Reshare link is a direct item grant rather than an app audience.",
+                "Wrong: Capacity Contributor is not a standard Fabric role for app consumers."
+              ],
+              "source": "Microsoft Learn - Distribute content with Power BI apps"
+            },
+            {
+              "prompt": "A user receives workspace access because they belong to an Entra group. Which factor determines their effective workspace role?",
+              "options": [
+                "Capacity SKU choice",
+                "Group-based access",
+                "Browser UI preference",
+                "Personal bookmark set"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The role assigned to the Entra group flows to its members; browser preferences, bookmarks, and capacity size do not determine authorization.",
+              "optionReasons": [
+                "Wrong: Capacity SKU controls compute resources, not workspace roles.",
+                "Correct: The group's role assignment is the source of the inherited access.",
+                "Wrong: Browser preferences are client settings and confer no permission.",
+                "Wrong: Bookmarks affect navigation convenience only."
+              ],
+              "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            },
+            {
+              "prompt": "An automation account must call Fabric public APIs with its own identity and no signed-in user. Which identity should the administrator configure?",
+              "options": [
+                "Viewer role assignment",
+                "Power BI app publishing",
+                "Service principal access",
+                "Workspace identity setup"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A service principal provides an application identity for API automation, subject to tenant settings; a workspace identity, Viewer role, or app publishing does not provide that automation identity.",
+              "optionReasons": [
+                "Wrong: Viewer is an access role for a person or group, not an automation identity.",
+                "Wrong: Publishing an app distributes content and does not create an API identity.",
+                "Correct: A service principal can authenticate automation to Fabric APIs when enabled.",
+                "Wrong: A workspace identity is scoped to supported resource access and one workspace."
+              ],
+              "source": "Microsoft Learn - Service principal support in Fabric"
+            },
+            {
+              "prompt": "A CI script needs an Entra application identity with a client secret to call Fabric REST APIs. Which object must the administrator register?",
+              "options": [
+                "Fabric workspace identity",
+                "OneLake shortcut token",
+                "Git access credential",
+                "Entra app registration"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "An Entra app registration creates the application identity and credential used for API authentication; the other objects are not Fabric API application identities.",
+              "optionReasons": [
+                "Wrong: A workspace identity is managed by Fabric and is not an Entra app registration.",
+                "Wrong: A shortcut token authenticates a storage reference, not a Fabric API client.",
+                "Wrong: A Git credential authenticates source control operations.",
+                "Correct: The app registration provides the client ID and credential for the REST call."
+              ],
+              "source": "Microsoft Learn - Fabric API authentication"
+            },
+            {
+              "prompt": "A team wants a managed identity that cannot be reused by another workspace and is intended for supported Azure resource access. Which option matches?",
+              "options": [
+                "Tied to one workspace",
+                "Requires app secret",
+                "Spans multiple tenants",
+                "Calls Fabric public APIs"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A workspace identity belongs to one workspace and is designed for supported resource authentication; it does not require a stored app secret or span tenants, and Fabric API calls use a different identity pattern.",
+              "optionReasons": [
+                "Correct: The identity's lifecycle and scope are bound to the workspace.",
+                "Wrong: A managed workspace identity does not rely on a stored application secret.",
+                "Wrong: It is scoped to a workspace and does not span tenants.",
+                "Wrong: Fabric public API automation is not the identity's primary supported use."
+              ],
+              "source": "Microsoft Learn - Workspace identity in Microsoft Fabric"
+            },
+            {
+              "prompt": "A user with the Viewer workspace role wants to run an existing notebook that writes to a lakehouse. Which outcome should the administrator expect?",
+              "options": [
+                "Create workspace items",
+                "Open and view content",
+                "Edit existing content",
+                "Manage item permissions"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Viewer can open and view content but cannot edit items, manage permissions, or create new workspace items; running a write operation exceeds the read-oriented role.",
+              "optionReasons": [
+                "Wrong: Creating workspace items requires Contributor or higher.",
+                "Correct: Viewing content is the capability consistent with the Viewer role.",
+                "Wrong: Editing content requires Contributor or higher.",
+                "Wrong: Permission management requires an administrative role."
+              ],
+              "source": "Microsoft Learn - Roles in workspaces in Microsoft Fabric"
+            },
+            {
+              "prompt": "An administrator needs to identify who currently has access to a single report without reviewing the entire workspace. Where should they look?",
+              "options": [
+                "Open capacity metrics",
+                "Browse catalog tags",
+                "Audit item access",
+                "Review Git status"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The item's permission management view shows direct and inherited access, while Git status, capacity metrics, and catalog tags do not list report permissions.",
+              "optionReasons": [
+                "Wrong: Capacity metrics describe resource consumption.",
+                "Wrong: Catalog tags help discovery and do not enumerate permissions.",
+                "Correct: Item permissions show the users and groups with access to that report.",
+                "Wrong: Git status reports source changes, not who can view the report."
+              ],
+              "source": "Microsoft Learn - Manage item permissions in Fabric"
             }
           ]
         }
