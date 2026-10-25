@@ -1,0 +1,1089 @@
+{
+  "exam": "AZ-800",
+  "slug": "az-800-windows-server-hybrid-core-infrastructure",
+  "courseSlug": "az-800-windows-server-hybrid-core-infrastructure",
+  "source": "authored",
+  "title": "AZ-800: Administering Windows Server Hybrid Core Infrastructure",
+  "summary": "Prepare for the AZ-800 exam by administering Windows Server hybrid core infrastructure across Active Directory Domain Services, hybrid management, virtual machines and containers, networking, and storage and file services.",
+  "description": "An associate-depth course built from the five domains of the published AZ-800 study guide: Deploy and manage AD DS in on-premises and cloud environments, Manage Windows Servers and workloads in a hybrid environment, Manage virtual machines and containers, Implement and manage an on-premises and hybrid networking infrastructure, and Manage storage and file services. Each lesson walks the technology and configuration steps and ends with exam-style questions, each option explained.",
+  "modules": [
+    {
+      "title": "Deploy and manage Active Directory Domain Services (AD DS) in on-premises and cloud environments",
+      "summary": "Deploy and manage domain controllers on-premises, in Azure and as RODCs; configure multi-site, multi-domain and multi-forest environments; create security principals; implement hybrid identities with Microsoft Entra; and apply domain-based Group Policy.",
+      "lessons": [
+        {
+          "title": "Deploy and manage AD DS domain controllers",
+          "overview": "Deploy and manage domain controllers on-premises, in Azure and as read-only domain controllers, and manage and troubleshoot FSMO roles.",
+          "content": "## What this is\nA **domain controller (DC)** is a Windows Server that hosts the Active Directory Domain Services (AD DS) database and answers authentication and directory queries for a domain. Every domain needs at least one DC, and most production domains run at least two for availability. This lesson covers installing a DC on-premises, in Azure, deploying a **read-only domain controller (RODC)**, and managing the **flexible single master operations (FSMO)** roles that handle operations that cannot be multi-master.\n\n## What you will be able to do\n- Install and promote a server to a domain controller on-premises\n- Deploy a domain controller in an Azure virtual machine\n- Deploy and configure a read-only domain controller\n- Identify and transfer the five FSMO roles\n- Troubleshoot FSMO role placement and seize a role when a holder is offline\n\n## The key ideas\n**Promoting a server** to a DC is done with the Active Directory Domain Services Configuration Wizard in Server Manager, or with the `Install-ADDSForest`, `Install-ADDSDomain` and `Install-ADDSDomainController` PowerShell cmdlets. A new forest creates the first DC; an additional DC joins an existing domain and receives a replica of the directory database. The database and log files are stored under `%SystemRoot%\\NTDS` by default and should be placed on separate volumes from the OS for performance.\n\n**RODCs** are DCs that hold a read-only copy of the AD DS database and do not accept writes. They are designed for branch offices where physical security is weak. Because they hold no writable copy, they cannot replicate password changes outward; instead they cache passwords for users who authenticate through them, controlled by the **Password Replication Policy (PRP)**. The PRP has two lists: the **Allowed RODC Password Replication Group** and the **Denied RODC Password Replication Group**. By default, the Denied group contains high-privilege accounts such as Domain Admins and Enterprise Admins, so their passwords are never cached on an RODC. RODCs also cannot originate replication; they only pull changes.\n\n**FSMO roles** exist because some operations must be single-master. There are five: **Schema Master** and **Domain Naming Master** (forest-wide, one per forest), and **RID Master**, **PDC Emulator** and **Infrastructure Master** (domain-wide, one per domain). The Schema Master controls schema changes. The Domain Naming Master adds and removes domains. The RID Master allocates relative ID pools to DCs for creating security principals. The PDC Emulator is the authoritative time source, handles password changes, and is the target for legacy clients. The Infrastructure Master updates cross-domain object references. By default all five roles are held by the first DC in a new forest.\n\n**Managing FSMO roles**: use `Get-ADDomainController -Filter * | Select-Object Name, OperationMasterRoles` or the Active Directory Users and Computers / Domains and Trusts / Schema snap-ins. Transfer a role with `Move-ADDirectoryServerOperationMasterRole` when the current holder is online. If the holder is offline and will not return, **seize** the role with the same cmdlet and the `-Force` parameter; seizing is a last resort because the old holder must never be brought back online without first demoting it.\n\n**Azure DCs**: you can run DCs in Azure IaaS VMs, typically in an availability set or availability zone, with the directory database on a data disk that has write caching disabled. Azure Load Balancer can provide a virtual IP for LDAP/DC locator. You should not use Azure Site Recovery to replicate a DC; instead deploy a new DC in the region and let AD replication converge.\n\n## What you will configure\n- Server Manager > Add Roles and Features > Active Directory Domain Services, then promote\n- `Install-ADDSDomainController -DomainName corp.contoso.com -InstallDns` for an additional DC\n- `Install-ADDSForest -DomainName corp.contoso.com -InstallDns` for a new forest\n- Active Directory Sites and Services to place DCs in sites\n- `Move-ADDirectoryServerOperationMasterRole -Identity DC2 -OperationMasterRole SchemaMaster,PdcEmulator`\n\n## Common pitfalls\n- Placing the NTDS database and logs on the same volume as the OS in production\n- Seizing a FSMO role and then bringing the old holder back online, causing a split-brain\n- Forgetting that an RODC cannot originate replication or accept writes\n- Caching passwords of privileged accounts on an RODC by misconfiguring the PRP",
+          "doc_url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/deploy/install-active-directory-domain-services",
+          "doc_label": "Microsoft Learn: Install Active Directory Domain Services",
+          "est_minutes": 30,
+          "tasks": [
+            "Promote a Windows Server to the first domain controller in a new forest using Server Manager and verify the AD DS and DNS roles are installed.",
+            "Add a second domain controller to an existing domain with Install-ADDSDomainController and confirm replication with repadmin /showrepl.",
+            "Deploy a read-only domain controller in a branch site and review the Password Replication Policy groups.",
+            "Run Get-ADDomainController to list which server holds each of the five FSMO roles in your lab forest.",
+            "Practice transferring the PDC Emulator role between two DCs and confirm the change with netdom query fsmo."
+          ],
+          "interview": [
+            {
+              "q": "What are the five FSMO roles and which are forest-wide versus domain-wide?",
+              "a": "Schema Master and Domain Naming Master are forest-wide (one per forest). RID Master, PDC Emulator and Infrastructure Master are domain-wide (one per domain)."
+            },
+            {
+              "q": "When would you seize a FSMO role instead of transferring it?",
+              "a": "Only when the current role holder is offline and will not return; transfer requires the holder to be online. Seizing is a last resort and the old holder must be demoted before it comes back."
+            },
+            {
+              "q": "Why is an RODC useful in a branch office?",
+              "a": "It holds a read-only copy of the directory, cannot accept writes or originate replication, and caches passwords only for accounts allowed by the Password Replication Policy, reducing exposure if the server is compromised."
+            },
+            {
+              "q": "Which FSMO role is the authoritative time source for the domain?",
+              "a": "The PDC Emulator. It is also the target for password changes and legacy client authentication."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Contoso is building a new Active Directory forest for a greenfield data centre. Which cmdlet creates the first domain controller and the forest root domain in a single step?",
+              "options": [
+                "Install-ADDSDomainController",
+                "Install-ADDSDomain",
+                "Install-ADDSForest",
+                "Install-ADDSReadOnlyReplica"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Install-ADDSForest creates the first DC and the forest root domain. Install-ADDSDomainController adds a DC to an existing domain, Install-ADDSDomain creates a child domain, and there is no Install-ADDSReadOnlyReplica cmdlet.",
+              "optionReasons": [
+                "Wrong: Install-ADDSDomainController adds a controller to an existing domain, it does not create a forest.",
+                "Wrong: Install-ADDSDomain creates a new domain in an existing forest, not the forest root.",
+                "Correct: Install-ADDSForest creates the first domain controller and the forest root domain together.",
+                "Wrong: There is no Install-ADDSReadOnlyReplica cmdlet; RODCs are deployed with Install-ADDSDomainController and the -ReadOnlyReplica switch."
+              ],
+              "source": "Microsoft Learn - Install Active Directory Domain Services"
+            },
+            {
+              "prompt": "A branch office in Lima has a single server with no physical security. The administrator wants a domain controller there that cannot accept writes and must not cache Domain Admin passwords. Which deployment meets both requirements?",
+              "options": [
+                "A writable DC in an RODC site",
+                "An RODC with default PRP",
+                "An RODC with Domain Admins in the Allowed group",
+                "A full DC behind a firewall"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "An RODC is read-only and cannot accept writes, and its default Password Replication Policy denies password caching for privileged groups such as Domain Admins. The other options are either writable or cache the wrong accounts.",
+              "optionReasons": [
+                "Wrong: A writable DC accepts writes, which violates the requirement.",
+                "Correct: An RODC is read-only and its default PRP denies caching for Domain Admins.",
+                "Wrong: Placing Domain Admins in the Allowed group would cache their passwords on the RODC.",
+                "Wrong: A full DC is writable and does not reduce the cached-password exposure."
+              ],
+              "source": "Microsoft Learn - RODC Password Replication Policy"
+            },
+            {
+              "prompt": "Northwind Traders must identify which server holds the role that allocates relative ID pools to domain controllers. Which role is responsible?",
+              "options": [
+                "RID Master",
+                "PDC Emulator",
+                "Schema Master",
+                "Infrastructure Master"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The RID Master allocates relative ID pools that DCs use when creating security principals. The PDC Emulator is the time source, the Schema Master controls schema changes, and the Infrastructure Master updates cross-domain references.",
+              "optionReasons": [
+                "Correct: The RID Master allocates relative ID pools for security principal creation.",
+                "Wrong: The PDC Emulator is the time source and password-change target, not the RID allocator.",
+                "Wrong: The Schema Master controls changes to the Active Directory schema.",
+                "Wrong: The Infrastructure Master updates references to objects in other domains."
+              ],
+              "source": "Microsoft Learn - FSMO roles"
+            },
+            {
+              "prompt": "Fabrikam's Schema Master is on a server that suffered a hardware failure and will not be repaired. The administrator needs the role available again today. Which action is appropriate?",
+              "options": [
+                "Transfer the role to another DC",
+                "Seize the role on another DC",
+                "Reinstall AD DS on the failed server",
+                "Wait for the server to be rebuilt"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "When the current holder is offline and will not return, the role must be seized on another DC with Move-ADDirectoryServerOperationMasterRole -Force. Transfer requires the holder to be online.",
+              "optionReasons": [
+                "Wrong: Transfer requires the current holder to be online, which it is not.",
+                "Correct: Seizing moves the role to another DC when the holder cannot be reached.",
+                "Wrong: Reinstalling AD DS does not move the FSMO role off the failed server.",
+                "Wrong: Waiting leaves the role unavailable and blocks schema changes."
+              ],
+              "source": "Microsoft Learn - Manage FSMO roles"
+            },
+            {
+              "prompt": "An RODC at a branch site needs to cache passwords for the sales team but never for the IT admin team. Which configuration achieves this?",
+              "options": [
+                "Add sales to the Denied group and IT to the Allowed group",
+                "Add sales to the Allowed group and leave IT in the default Denied group",
+                "Remove both groups from all PRP lists",
+                "Add both groups to the Allowed group"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The Password Replication Policy controls caching through Allowed and Denied groups. Adding sales to the Allowed group permits caching, while the default Denied group already contains privileged accounts such as Domain Admins.",
+              "optionReasons": [
+                "Wrong: That reverses the intent and would cache IT passwords while blocking sales.",
+                "Correct: Sales in the Allowed group can cache; IT stays in the default Denied group.",
+                "Wrong: Empty lists do not grant caching to sales.",
+                "Wrong: Caching both groups would expose privileged IT passwords."
+              ],
+              "source": "Microsoft Learn - RODC Password Replication Policy"
+            },
+            {
+              "prompt": "Litware wants to run a domain controller in an Azure VM for a hybrid deployment. Which placement practice does Microsoft recommend for the AD DS database?",
+              "options": [
+                "Store the database on the OS disk with write caching enabled",
+                "Store the database on a separate data disk with write caching disabled",
+                "Store the database in Azure Blob storage",
+                "Store the database on a temporary disk"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Azure DCs should place the directory database on a separate data disk with write caching disabled. The OS disk and temporary disk are not suitable, and Blob storage is not supported.",
+              "optionReasons": [
+                "Wrong: The OS disk with write caching enabled risks corruption of the directory database.",
+                "Correct: A separate data disk with write caching disabled is the documented placement.",
+                "Wrong: Azure Blob storage is not a supported location for the AD DS database.",
+                "Wrong: The temporary disk is ephemeral and unsuitable for the directory database."
+              ],
+              "source": "Microsoft Learn - Deploy AD DS in Azure VMs"
+            },
+            {
+              "prompt": "Which FSMO role must be available for a new domain to be created in an existing forest?",
+              "options": [
+                "Schema Master",
+                "Domain Naming Master",
+                "RID Master",
+                "Infrastructure Master"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The Domain Naming Master controls the addition and removal of domains in the forest. The Schema Master controls schema changes, the RID Master allocates RID pools, and the Infrastructure Master updates cross-domain references.",
+              "optionReasons": [
+                "Wrong: The Schema Master controls schema changes, not domain creation.",
+                "Correct: The Domain Naming Master authorises new domains and application partitions.",
+                "Wrong: The RID Master allocates relative IDs for security principals.",
+                "Wrong: The Infrastructure Master updates cross-domain object references."
+              ],
+              "source": "Microsoft Learn - FSMO roles"
+            },
+            {
+              "prompt": "Two statements are correct about RODCs. First, can an RODC originate replication to other DCs? Second, where must the RODC account be prestaged before deployment?",
+              "options": [
+                "Yes; in the Domain Controllers OU",
+                "No; in the RODC prestaged accounts container",
+                "No; in any OU with delegation",
+                "Yes; in the Users container"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "An RODC cannot originate replication; it only pulls changes. Its computer account is prestaged in Active Directory before deployment, typically in the Domain Controllers OU via the RODC prestaging workflow.",
+              "optionReasons": [
+                "Wrong: An RODC cannot originate replication, so the first statement is false.",
+                "Correct: An RODC does not originate replication, and its account is prestaged before installation.",
+                "Wrong: An RODC does not originate replication, and prestaging is not delegated to an arbitrary OU.",
+                "Wrong: An RODC does not originate replication, and the account is not created in the Users container."
+              ],
+              "source": "Microsoft Learn - RODC deployment"
+            },
+            {
+              "prompt": "Woodgrove Bank runs a single forest with three domains. After a planned migration, the Infrastructure Master in one domain is on a DC that is also a global catalog server. Which problem can occur?",
+              "options": [
+                "Replication stops for the whole forest",
+                "Cross-domain object references may not update correctly",
+                "The PDC Emulator stops issuing RIDs",
+                "Schema changes are blocked"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "The Infrastructure Master should not run on a global catalog server in a multi-domain forest unless all DCs are global catalogs. Otherwise cross-domain object references may not be updated correctly.",
+              "optionReasons": [
+                "Wrong: Replication continues; the issue is reference updates, not replication failure.",
+                "Correct: The Infrastructure Master on a non-GC-safe holder can leave cross-domain references stale.",
+                "Wrong: RID issuance is handled by the RID Master, not the Infrastructure Master.",
+                "Wrong: Schema changes are controlled by the Schema Master."
+              ],
+              "source": "Microsoft Learn - FSMO roles"
+            },
+            {
+              "prompt": "An administrator needs to confirm which server holds all five FSMO roles in a single command. Which PowerShell command does this?",
+              "options": [
+                "Get-ADForest | Select SchemaMaster,DomainNamingMaster",
+                "Get-ADDomain | Select RIDMaster,PDCEmulator,InfrastructureMaster",
+                "Get-ADDomainController -Filter * | Select Name,OperationMasterRoles",
+                "Get-ADRootDSE"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Get-ADDomainController with OperationMasterRoles lists the roles held by each DC, which together cover all five roles. The other commands each cover only a subset or unrelated data.",
+              "optionReasons": [
+                "Wrong: This returns only the two forest-wide roles, not all five.",
+                "Wrong: This returns only the three domain-wide roles, not all five.",
+                "Correct: OperationMasterRoles lists the FSMO roles held by each DC, covering all five across the forest.",
+                "Wrong: Get-ADRootDSE returns directory service information, not FSMO role holders."
+              ],
+              "source": "Microsoft Learn - Manage FSMO roles"
+            },
+            {
+              "prompt": "Which FSMO role is responsible for processing password changes and acting as the time source for the domain?",
+              "options": [
+                "RID Master",
+                "PDC Emulator",
+                "Schema Master",
+                "Domain Naming Master"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The PDC Emulator processes password changes, handles account lockouts and is the authoritative time source for the domain. The other roles have different responsibilities.",
+              "optionReasons": [
+                "Wrong: The RID Master allocates relative ID pools.",
+                "Correct: The PDC Emulator handles password changes and time synchronisation.",
+                "Wrong: The Schema Master controls schema changes.",
+                "Wrong: The Domain Naming Master controls domain creation and removal."
+              ],
+              "source": "Microsoft Learn - FSMO roles"
+            },
+            {
+              "prompt": "A new DC is being promoted in an Azure VM. The wizard warns that the DNS zone for the domain cannot be created automatically. Which prerequisite is most likely missing?",
+              "options": [
+                "The VM is not in an availability set",
+                "The installing account is not a member of Domain Admins",
+                "DNS server role is not installed on the VM",
+                "The VM has no public IP address"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Promoting a DC that also hosts DNS requires the DNS Server role. If it is missing, the wizard cannot create or host the AD-integrated zone. Membership and availability set are unrelated to zone creation.",
+              "optionReasons": [
+                "Wrong: Availability sets affect VM availability, not DNS zone creation.",
+                "Wrong: Domain Admins is not required to install DNS; the role installation is the gap.",
+                "Correct: The DNS Server role must be installed for the wizard to create the AD-integrated zone.",
+                "Wrong: A public IP is not required for an internal AD-integrated zone."
+              ],
+              "source": "Microsoft Learn - Deploy AD DS in Azure VMs"
+            }
+          ]
+        },
+        {
+          "title": "Configure and manage multi-site, multi-domain, and multi-forest environments",
+          "overview": "Configure and manage forest and domain trusts, AD DS sites, and AD DS replication.",
+          "content": "## What this is\nMost organisations start with one domain and one site. Growth adds complexity: multiple physical locations need **sites** so clients find the nearest DC; acquisitions need **trusts** between separate forests; and large environments split into multiple domains. This lesson covers trusts, sites, and replication.\n\n## What you will be able to do\n- Create and manage forest and domain trusts\n- Configure AD DS sites, subnets and site links\n- Manage replication partners and troubleshoot replication\n- Explain when to use a child domain versus a separate forest\n\n## The key ideas\n**Trusts** establish authentication paths between domains or forests. A **tree-root trust** connects a new domain tree to a forest root. A **parent-child trust** connects a child domain to its parent. A **shortcut trust** speeds authentication between two domains in the same forest. **External trusts** connect a domain to a domain in another forest (non-transitive by default). **Forest trusts** connect two forests and are transitive across all domains in both. **Realm trusts** connect to a Kerberos v5 realm. Trust direction matters: in a one-way trust, users in the trusted domain can access resources in the trusting domain.\n\n**Sites** represent physical network locations. Each site contains subnets; DCs are assigned to sites. The **Knowledge Consistency Checker (KCC)** builds the replication topology automatically based on site links. **Site links** connect sites and define cost and replication frequency. **Bridgehead servers** handle inter-site replication. By default replication between sites occurs every 180 minutes with a cost of 100.\n\n**Replication** is multi-master for most objects; only FSMO roles are single-master. Intra-site replication is notification-based and fast; inter-site replication follows the schedule. Use `repadmin /showrepl` to view replication status, `repadmin /replsummary` for a summary, and `dcdiag` to test DC health. Lingering objects occur when a deleted object replicates back from a DC that was offline; prevent with strict replication consistency.\n\n## Configuration\n- Active Directory Domains and Trusts for trusts\n- Active Directory Sites and Services for sites, subnets, site links\n- `repadmin /showrepl`, `repadmin /syncall`\n- `dcdiag /test:replications`\n\n## Common pitfalls\n- Creating a forest trust when an external trust suffices\n- Forgetting to create subnets, so clients are assigned to the wrong site\n- Ignoring replication failures until they cause lingering objects",
+          "doc_url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/ad-ds-sites",
+          "doc_label": "Microsoft Learn: Active Directory sites",
+          "est_minutes": 25,
+          "tasks": [
+            "Create a child domain and verify the parent-child trust appears in Active Directory Domains and Trusts.",
+            "Define two sites, assign subnets, and move a DC between sites.",
+            "Create a site link with a custom cost and replication interval, then view the KCC-generated connection objects.",
+            "Run repadmin /replsummary and dcdiag on a DC and interpret the output.",
+            "Create a forest trust between two lab forests and test authentication from a user in one forest to a resource in the other."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between an external trust and a forest trust?",
+              "a": "An external trust connects one domain to one domain in another forest and is non-transitive. A forest trust connects two entire forests and is transitive across all domains in both."
+            },
+            {
+              "q": "How does AD DS decide which DC a client uses?",
+              "a": "The client's IP address is matched to a subnet, the subnet is assigned to a site, and the client queries a DC in that site; site links and costs guide cross-site referrals."
+            },
+            {
+              "q": "What is the KCC?",
+              "a": "The Knowledge Consistency Checker is a process on each DC that builds and maintains the replication topology automatically based on sites and site links."
+            },
+            {
+              "q": "How do you detect a replication failure?",
+              "a": "Use repadmin /showrepl and repadmin /replsummary on the DCs, and dcdiag to test DC health; event logs also record replication errors."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Contoso acquires Fabrikam and must let Fabrikam users access Contoso resources while keeping both forests separate. Which trust type is appropriate?",
+              "options": [
+                "Parent-child trust",
+                "Forest trust",
+                "External trust",
+                "Shortcut trust"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A forest trust connects two forests and is transitive across all domains in both, letting users in either forest access resources in the other while both forests remain separate.",
+              "optionReasons": [
+                "Wrong: A parent-child trust exists between domains in the same forest, not between separate forests.",
+                "Correct: A forest trust connects two entire forests transitively.",
+                "Wrong: An external trust connects one domain to one domain and is non-transitive by default.",
+                "Wrong: A shortcut trust speeds authentication between two domains in the same forest."
+              ],
+              "source": "Microsoft Learn - Forest trusts"
+            },
+            {
+              "prompt": "A company has two domains in the same forest that authenticate slowly because the path goes through the forest root. Which trust reduces the authentication hop count?",
+              "options": [
+                "External trust",
+                "Realm trust",
+                "Shortcut trust",
+                "Forest trust"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A shortcut trust is created between two domains in the same forest to shorten the authentication path and improve logon times.",
+              "optionReasons": [
+                "Wrong: An external trust connects domains in different forests.",
+                "Wrong: A realm trust connects to a Kerberos v5 realm.",
+                "Correct: A shortcut trust shortens the authentication path between two domains in the same forest.",
+                "Wrong: A forest trust connects two forests, not two domains in one forest."
+              ],
+              "source": "Microsoft Learn - Trust types"
+            },
+            {
+              "prompt": "A client in the London site is authenticating to a DC in New York even though a DC exists in London. Which configuration is most likely missing?",
+              "options": [
+                "A site link between London and New York",
+                "A subnet assignment for the London IP range",
+                "A forest trust",
+                "A shortcut trust"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "If the subnet containing the client's IP is not assigned to the London site, AD DS cannot determine that a local DC exists, so the client may be referred to a DC in another site.",
+              "optionReasons": [
+                "Wrong: A site link controls replication between sites, not client site assignment.",
+                "Correct: Without a subnet assignment, the client's IP is not mapped to the London site.",
+                "Wrong: A forest trust is unrelated to client site selection.",
+                "Wrong: A shortcut trust is unrelated to client site selection."
+              ],
+              "source": "Microsoft Learn - AD DS sites"
+            },
+            {
+              "prompt": "By default, how often does inter-site replication occur?",
+              "options": [
+                "Every 15 seconds",
+                "Every 5 minutes",
+                "Every 15 minutes",
+                "Every 180 minutes"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "Inter-site replication follows the site link schedule, which defaults to every 180 minutes. Intra-site replication is notification-based and much faster.",
+              "optionReasons": [
+                "Wrong: 15 seconds is not a default replication interval.",
+                "Wrong: 5 minutes is not the default inter-site interval.",
+                "Wrong: 15 minutes is not the default inter-site interval.",
+                "Correct: The default inter-site replication interval is 180 minutes."
+              ],
+              "source": "Microsoft Learn - Site link replication"
+            },
+            {
+              "prompt": "An administrator needs a one-way trust so that users in the trusted domain can access resources in the trusting domain. Which statement describes the direction correctly?",
+              "options": [
+                "Users in the trusting domain access resources in the trusted domain",
+                "Users in the trusted domain access resources in the trusting domain",
+                "Both directions are always allowed",
+                "Direction does not matter for one-way trusts"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "In a one-way trust, users in the trusted domain can access resources in the trusting domain. The trusting domain holds the resources and trusts the other domain.",
+              "optionReasons": [
+                "Wrong: This reverses the direction of a one-way trust.",
+                "Correct: Users in the trusted domain access resources in the trusting domain.",
+                "Wrong: One-way trusts are unidirectional by definition.",
+                "Wrong: Direction is the defining property of a one-way trust."
+              ],
+              "source": "Microsoft Learn - Trust direction"
+            },
+            {
+              "prompt": "Which tool builds the replication topology automatically between sites?",
+              "options": [
+                "Bridgehead server",
+                "Knowledge Consistency Checker",
+                "Repadmin",
+                "Dcdiag"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The Knowledge Consistency Checker (KCC) builds and maintains the replication topology based on sites and site links. Bridgehead servers handle the actual replication traffic.",
+              "optionReasons": [
+                "Wrong: The bridgehead server carries replication traffic but does not build the topology.",
+                "Correct: The KCC builds the replication topology automatically.",
+                "Wrong: Repadmin manages and displays replication but does not build topology.",
+                "Wrong: Dcdiag tests DC health but does not build topology."
+              ],
+              "source": "Microsoft Learn - KCC"
+            },
+            {
+              "prompt": "A DC was offline for three weeks and has been brought back. An object deleted during that time reappears. Which problem has occurred?",
+              "options": [
+                "Lingering object",
+                "USN rollback",
+                "Replication storm",
+                "Schema mismatch"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A lingering object is a deleted object that reappears because a DC that was offline missed the deletion and replicates the old version back. Strict replication consistency helps prevent this.",
+              "optionReasons": [
+                "Correct: A lingering object reappears after a DC returns from extended downtime.",
+                "Wrong: USN rollback is caused by restoring a DC from a snapshot without proper support.",
+                "Wrong: A replication storm is excessive replication traffic, not a reappearance of deleted objects.",
+                "Wrong: A schema mismatch involves differing schema versions, not deleted objects."
+              ],
+              "source": "Microsoft Learn - Lingering objects"
+            },
+            {
+              "prompt": "Which command displays a summary of replication health across all DCs?",
+              "options": [
+                "repadmin /showrepl",
+                "repadmin /replsummary",
+                "dcdiag /test:replications",
+                "nltest /dsgetdc"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "repadmin /replsummary provides a concise summary of replication health. repadmin /showrepl shows detailed per-partner status, dcdiag tests DC health, and nltest locates DCs.",
+              "optionReasons": [
+                "Wrong: /showrepl shows detailed per-partner replication status.",
+                "Correct: /replsummary summarises replication health across DCs.",
+                "Wrong: dcdiag tests DC health rather than summarising replication.",
+                "Wrong: nltest locates domain controllers, not replication health."
+              ],
+              "source": "Microsoft Learn - repadmin"
+            },
+            {
+              "prompt": "Fabrikam needs to let a specific application in Domain A authenticate users from Domain B in the same forest without changing the default authentication path. Which trust type fits?",
+              "options": [
+                "External trust",
+                "Realm trust",
+                "Shortcut trust",
+                "Parent-child trust"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A shortcut trust is added between two domains in the same forest to speed authentication for a specific path without altering the default parent-child topology.",
+              "optionReasons": [
+                "Wrong: External trusts connect domains in different forests.",
+                "Wrong: Realm trusts connect to Kerberos realms.",
+                "Correct: A shortcut trust optimises a specific authentication path within a forest.",
+                "Wrong: Parent-child trusts are created automatically when a child domain is added."
+              ],
+              "source": "Microsoft Learn - Trust types"
+            },
+            {
+              "prompt": "Two statements are correct. First, can a DC in one site replicate directly to a DC in another site without a site link? Second, which server type handles inter-site replication traffic?",
+              "options": [
+                "No; a bridgehead server",
+                "Yes; any DC",
+                "No; a global catalog server",
+                "Yes; a PDC Emulator"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Sites must be connected by a site link for replication; without one, no replication occurs. Bridgehead servers in each site handle the inter-site replication traffic.",
+              "optionReasons": [
+                "Correct: Replication between sites requires a site link, and bridgehead servers handle the traffic.",
+                "Wrong: A DC cannot replicate across sites without a site link.",
+                "Wrong: A global catalog server is not the designated inter-site replication handler.",
+                "Wrong: The PDC Emulator is a FSMO role holder, not the inter-site replication handler."
+              ],
+              "source": "Microsoft Learn - Site links"
+            },
+            {
+              "prompt": "When should an organisation create a separate forest instead of a child domain?",
+              "options": [
+                "When a new office opens in another country",
+                "When complete isolation of schema and configuration is required",
+                "When more users need to be added",
+                "When a new application is deployed"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A separate forest provides complete isolation of schema, configuration and global catalog. A child domain shares the forest schema and is used for administrative or geographic partitioning within one organisation.",
+              "optionReasons": [
+                "Wrong: Geographic location alone is handled with sites, not a new forest.",
+                "Correct: A separate forest is for complete isolation of schema and configuration.",
+                "Wrong: User count is handled within a domain, not by creating a forest.",
+                "Wrong: Application deployment does not require a new forest."
+              ],
+              "source": "Microsoft Learn - Forest design"
+            },
+            {
+              "prompt": "Which cmdlet forces replication between all partners of a DC?",
+              "options": [
+                "repadmin /syncall",
+                "repadmin /showrepl",
+                "dcdiag /fix",
+                "nltest /sc_change_pwd"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "repadmin /syncall pushes replication to all partners of a DC. /showrepl displays status, dcdiag tests health, and nltest manages secure channels.",
+              "optionReasons": [
+                "Correct: /syncall forces replication to all partners.",
+                "Wrong: /showrepl displays replication status only.",
+                "Wrong: dcdiag tests DC health rather than forcing replication.",
+                "Wrong: nltest manages secure channels, not replication."
+              ],
+              "source": "Microsoft Learn - repadmin"
+            }
+          ]
+        },
+        {
+          "title": "Create and manage AD DS security principals",
+          "overview": "Create and manage users and groups, manage them in multi-domain and multi-forest scenarios, choose and implement service account types, and join Windows Servers to AD DS, Microsoft Entra Domain Services and Microsoft Entra.",
+          "content": "## What this is\n**Security principals** are objects that can be authenticated and authorised: users, groups and computers. Managing them well means creating them consistently, choosing the right group scope, and selecting the right service account type for applications.\n\n## What you will be able to do\n- Create and manage users and groups with the right scope and type\n- Manage users and groups across domains and forests\n- Choose between managed service accounts, group managed service accounts and traditional accounts\n- Implement service accounts and join servers to AD DS, Entra Domain Services and Entra ID\n\n## The key ideas\n**Group scopes**: **Domain local** groups can contain members from any domain but are used only in their own domain to assign permissions to resources. **Global** groups contain members from their own domain and can be used in any domain. **Universal** groups can contain members from any domain and be used anywhere, but require a global catalog. Best practice: put users in global groups, global groups into domain local groups, and assign permissions to domain local groups (AGDLP).\n\n**Group types**: **Security** groups can be used for permissions and email; **Distribution** groups are email-only.\n\n**Service accounts**: A standard user account used as a service account is hard to manage (password changes break services). A **Managed Service Account (MSA)** is tied to one computer and has an automatically managed password. A **Group Managed Service Account (gMSA)** can be used on multiple servers and has an automatically managed password shared across them; it requires the KDS root key. A **virtual service account** is built into Windows Server for services running on a single machine.\n\n**Joining Windows Server**: A server can be joined to on-premises AD DS (domain join), to **Microsoft Entra Domain Services** (a managed domain in Azure), or to **Microsoft Entra ID** (Entra join, for cloud-only identity). Entra Domain Services provides a managed AD DS experience in Azure without deploying DCs.\n\n**Multi-domain/forest management**: Use universal groups for forest-wide membership; use trusts for cross-forest access. The **Active Directory Administrative Center** and **PowerShell** (New-ADUser, New-ADGroup, Add-ADGroupMember) are the primary tools.\n\n## Configuration\n- Active Directory Users and Computers\n- Active Directory Administrative Center\n- `New-ADUser`, `New-ADGroup`, `Add-ADGroupMember`\n- `Install-ADServiceAccount`, `New-ADServiceAccount -Name gmsa1$ -DNSHostName ...`\n- `Add-KdsRootKey -EffectiveImmediately`\n\n## Common pitfalls\n- Using global groups where universal groups are needed for forest-wide access\n- Creating a gMSA without the KDS root key\n- Using standard user accounts as service accounts and forgetting password rotation",
+          "doc_url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups",
+          "doc_label": "Microsoft Learn: Active Directory security groups",
+          "est_minutes": 25,
+          "tasks": [
+            "Create a domain local group, a global group and a universal group and add members to each.",
+            "Implement AGDLP by placing users in a global group, the global group in a domain local group, and assigning permissions to the domain local group.",
+            "Create a gMSA, install it on two servers and configure a service to run under it.",
+            "Join a Windows Server to Microsoft Entra Domain Services and verify group policy applies.",
+            "Use PowerShell to bulk-create 50 users from a CSV and add them to a group."
+          ],
+          "interview": [
+            {
+              "q": "What is AGDLP?",
+              "a": "Accounts into Global groups, Global groups into Domain Local groups, Permissions assigned to Domain Local groups. It is the recommended practice for assigning permissions in AD DS."
+            },
+            {
+              "q": "When do you need a universal group?",
+              "a": "When membership must span multiple domains in a forest and the group is used for permissions across domains; universal groups require a global catalog."
+            },
+            {
+              "q": "What is the difference between an MSA and a gMSA?",
+              "a": "An MSA is tied to a single computer. A gMSA can be used on multiple servers and shares an automatically managed password across them."
+            },
+            {
+              "q": "What prerequisite is required before creating a gMSA?",
+              "a": "The KDS root key must exist in the forest, created with Add-KdsRootKey."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Trey Research wants to assign permissions to a file share in a single domain, using members from multiple domains in the forest. Which group scope should hold the permissions?",
+              "options": [
+                "Global",
+                "Universal",
+                "Domain local",
+                "Distribution"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Domain local groups can contain members from any domain and are used to assign permissions to resources in their own domain. Global groups are for members from one domain, universal groups are for forest-wide membership and permissions, and distribution groups are for email.",
+              "optionReasons": [
+                "Wrong: Global groups contain members only from their own domain.",
+                "Wrong: Universal groups can be used anywhere but are not the recommended scope for resource permissions in a single domain.",
+                "Correct: Domain local groups accept members from any domain and assign permissions to local resources.",
+                "Wrong: Distribution groups cannot be used for permissions."
+              ],
+              "source": "Microsoft Learn - Group scopes"
+            },
+            {
+              "prompt": "An application runs on three load-balanced Windows Servers and needs a single service account with an automatically managed password. Which account type fits?",
+              "options": [
+                "Managed Service Account",
+                "Group Managed Service Account",
+                "Standard user account",
+                "Virtual service account"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A gMSA can be used on multiple servers and has an automatically managed password shared across them. An MSA is tied to one computer, a standard account needs manual password management, and a virtual service account is local to one machine.",
+              "optionReasons": [
+                "Wrong: An MSA is tied to a single computer.",
+                "Correct: A gMSA supports multiple servers with a shared managed password.",
+                "Wrong: A standard account requires manual password rotation and risks outages.",
+                "Wrong: A virtual service account is local to one machine."
+              ],
+              "source": "Microsoft Learn - gMSA"
+            },
+            {
+              "prompt": "Woodgrove Bank needs to grant forest-wide access to a SharePoint farm. Which group scope should the membership group use?",
+              "options": [
+                "Domain local",
+                "Global",
+                "Universal",
+                "Distribution"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Universal groups can contain members from any domain and can be used anywhere in the forest, making them suitable for forest-wide access. Domain local and global groups have narrower scope, and distribution groups cannot grant permissions.",
+              "optionReasons": [
+                "Wrong: Domain local groups are for permissions in one domain.",
+                "Wrong: Global groups contain members from one domain only.",
+                "Correct: Universal groups span the forest for membership and permissions.",
+                "Wrong: Distribution groups are for email, not permissions."
+              ],
+              "source": "Microsoft Learn - Group scopes"
+            },
+            {
+              "prompt": "Before creating a gMSA in a forest, which step must be completed first?",
+              "options": [
+                "Install the AD DS role on a second DC",
+                "Create the KDS root key",
+                "Raise the forest functional level to 2016",
+                "Enable the Recycle Bin"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The KDS root key must exist before a gMSA can be created; it is created with Add-KdsRootKey. The other steps are not prerequisites for gMSA creation.",
+              "optionReasons": [
+                "Wrong: A second DC is not required to create a gMSA.",
+                "Correct: The KDS root key is the prerequisite for gMSA creation.",
+                "Wrong: Raising the forest functional level is not required for gMSA creation.",
+                "Wrong: The Recycle Bin is unrelated to gMSA creation."
+              ],
+              "source": "Microsoft Learn - gMSA prerequisites"
+            },
+            {
+              "prompt": "An administrator wants a service account that is tied to a single server and has an automatically managed password. Which account type is the best fit?",
+              "options": [
+                "Group Managed Service Account",
+                "Managed Service Account",
+                "Standard user account",
+                "Virtual service account"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A Managed Service Account (MSA) is tied to one computer and has an automatically managed password. A gMSA supports multiple servers, a standard account needs manual management, and a virtual service account is a local built-in account.",
+              "optionReasons": [
+                "Wrong: A gMSA supports multiple servers, not a single one.",
+                "Correct: An MSA is tied to one computer with a managed password.",
+                "Wrong: A standard account requires manual password rotation.",
+                "Wrong: A virtual service account is a local account, not a domain-managed one."
+              ],
+              "source": "Microsoft Learn - MSA"
+            },
+            {
+              "prompt": "Which group type can be used to assign permissions to resources?",
+              "options": [
+                "Security group",
+                "Distribution group",
+                "Universal group",
+                "Global group"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Security groups can be used to assign permissions and for email. Distribution groups are email-only. Universal and global are scopes, not types.",
+              "optionReasons": [
+                "Correct: Security groups can assign permissions and receive email.",
+                "Wrong: Distribution groups are for email only.",
+                "Wrong: Universal is a scope, not a type.",
+                "Wrong: Global is a scope, not a type."
+              ],
+              "source": "Microsoft Learn - Group types"
+            },
+            {
+              "prompt": "Litware has a single-domain forest and wants to move to a model where users are placed in global groups, global groups in domain local groups, and permissions assigned to domain local groups. What is this model called?",
+              "options": [
+                "AGUDLP",
+                "AGDLP",
+                "AGLP",
+                "UGDL"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "AGDLP stands for Accounts, Global groups, Domain Local groups, Permissions. It is the recommended practice for assigning permissions in AD DS.",
+              "optionReasons": [
+                "Wrong: AGUDLP is not the standard abbreviation.",
+                "Correct: AGDLP is the recommended model.",
+                "Wrong: AGLP omits the global group layer.",
+                "Wrong: UGDL is not the standard abbreviation."
+              ],
+              "source": "Microsoft Learn - Permission assignment"
+            },
+            {
+              "prompt": "A Windows Server must be joined to a managed Active Directory domain in Azure without deploying domain controllers. Which service provides this?",
+              "options": [
+                "Microsoft Entra ID",
+                "Microsoft Entra Domain Services",
+                "Azure AD Connect",
+                "Azure Arc"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Microsoft Entra Domain Services provides a managed AD DS domain in Azure without deploying DCs. Entra ID is the cloud identity platform, Connect syncs identities, and Arc manages servers.",
+              "optionReasons": [
+                "Wrong: Entra ID is the cloud identity platform, not a managed AD DS domain.",
+                "Correct: Entra Domain Services provides a managed AD DS domain in Azure.",
+                "Wrong: Azure AD Connect synchronises identities, it does not provide a domain.",
+                "Wrong: Azure Arc manages servers, it does not provide a domain."
+              ],
+              "source": "Microsoft Learn - Entra Domain Services"
+            },
+            {
+              "prompt": "Which PowerShell cmdlet creates a new global security group in AD DS?",
+              "options": [
+                "New-ADUser",
+                "New-ADGroup",
+                "Add-ADGroupMember",
+                "New-ADOrganizationalUnit"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "New-ADGroup creates a group; you specify -GroupScope Global and -GroupCategory Security. New-ADUser creates users, Add-ADGroupMember adds members, and New-ADOrganizationalUnit creates OUs.",
+              "optionReasons": [
+                "Wrong: New-ADUser creates user accounts.",
+                "Correct: New-ADGroup creates groups with the specified scope and category.",
+                "Wrong: Add-ADGroupMember adds members to an existing group.",
+                "Wrong: New-ADOrganizationalUnit creates an organizational unit."
+              ],
+              "source": "Microsoft Learn - AD DS PowerShell"
+            },
+            {
+              "prompt": "An organisation needs to assign permissions to a resource that is accessed by users from a trusted forest. Which group scope can contain members from the trusted forest?",
+              "options": [
+                "Global",
+                "Universal",
+                "Domain local",
+                "Distribution"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Domain local groups can contain members from any domain, including trusted forests, and are used to assign permissions to resources in their own domain.",
+              "optionReasons": [
+                "Wrong: Global groups contain members only from their own domain.",
+                "Wrong: Universal groups can contain members from any domain in the same forest, not a trusted forest.",
+                "Correct: Domain local groups accept members from trusted domains and forests.",
+                "Wrong: Distribution groups cannot assign permissions."
+              ],
+              "source": "Microsoft Learn - Group scopes"
+            },
+            {
+              "prompt": "Which statement about gMSA password management is correct?",
+              "options": [
+                "The password is managed by an administrator manually",
+                "The password is managed automatically by Windows and shared across servers",
+                "The password never changes",
+                "The password is stored in plain text in AD DS"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A gMSA password is managed automatically by Windows and shared across the servers that use it. It changes on a schedule without administrator intervention.",
+              "optionReasons": [
+                "Wrong: Administrators do not manage gMSA passwords manually.",
+                "Correct: Windows manages and shares the gMSA password automatically.",
+                "Wrong: gMSA passwords do change on a schedule.",
+                "Wrong: Passwords are not stored in plain text in AD DS."
+              ],
+              "source": "Microsoft Learn - gMSA"
+            },
+            {
+              "prompt": "A service account must be used by a service running on a single server, and the password must be managed automatically. Which account type is the simplest fit?",
+              "options": [
+                "Group Managed Service Account",
+                "Managed Service Account",
+                "Standard user account",
+                "Virtual service account"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A virtual service account is a built-in local account with an automatically managed password, requiring no domain configuration. An MSA also fits but requires AD DS; the simplest local option is the virtual service account.",
+              "optionReasons": [
+                "Wrong: A gMSA is for multiple servers and requires domain configuration.",
+                "Wrong: An MSA requires AD DS and installation on the server.",
+                "Wrong: A standard account needs manual password management.",
+                "Correct: A virtual service account is local and has an automatically managed password."
+              ],
+              "source": "Microsoft Learn - Virtual service accounts"
+            }
+          ]
+        },
+        {
+          "title": "Implement and manage hybrid identities",
+          "overview": "Integrate Microsoft Entra ID, AD DS and Entra Domain Services; implement and manage Entra Connect Sync, Cloud Sync, Entra Domain Services, Connect Health; manage authentication in hybrid environments; and enable staged rollout features.",
+          "content": "## What this is\n**Hybrid identity** connects your on-premises AD DS with Microsoft Entra ID (formerly Azure AD) so users have a single identity across cloud and on-premises resources. The main tools are Microsoft Entra Connect Sync, Microsoft Entra Cloud Sync, and Microsoft Entra Domain Services.\n\n## What you will be able to do\n- Choose between Entra Connect Sync and Cloud Sync\n- Configure password hash synchronisation, pass-through authentication and federation\n- Manage Entra Domain Services and Connect Health\n- Enable staged rollout of cloud authentication\n\n## The key ideas\n**Microsoft Entra Connect Sync** is the traditional sync engine installed on-premises. It synchronises users, groups and contacts from AD DS to Entra ID. It supports **password hash synchronisation (PHS)**, **pass-through authentication (PTA)** and **federation with AD FS**. PHS is simplest and provides cloud-only authentication even if on-premises is down. PTA keeps authentication on-premises via agents. Federation uses AD FS and is the most complex.\n\n**Microsoft Entra Cloud Sync** is the newer, lighter sync engine. It runs as a cloud-provisioned agent and is managed from the cloud. It supports multiple forests and high availability with multiple agents, but historically had fewer features than Connect Sync; feature parity has been improving. Use Cloud Sync for new multi-forest or HA scenarios.\n\n**Microsoft Entra Domain Services** provides a managed AD DS domain in Azure for legacy applications that need LDAP/Kerberos/NTLM, without deploying DCs.\n\n**Microsoft Entra Connect Health** monitors the sync infrastructure and AD FS, providing alerts and usage analytics.\n\n**Staged rollout** lets you pilot cloud authentication (PHS or PTA) for a subset of users before switching the whole domain.\n\n**Authentication in hybrid environments**: with PHS, Entra ID validates the password using a hash; with PTA, an agent on-premises validates; with federation, AD FS validates. Password writeback lets users reset passwords in the cloud and have them written back to AD DS.\n\n## Configuration\n- Microsoft Entra Connect wizard\n- Microsoft Entra Cloud Sync agent\n- Entra Domain Services managed domain\n- Connect Health agent\n- Staged rollout in Entra ID\n\n## Common pitfalls\n- Choosing federation when PHS would suffice\n- Not planning for password writeback\n- Running Connect Sync and Cloud Sync together without understanding scope",
+          "doc_url": "https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/whatis-azure-ad-connect",
+          "doc_label": "Microsoft Learn: Microsoft Entra Connect Sync",
+          "est_minutes": 30,
+          "tasks": [
+            "Install Microsoft Entra Connect Sync in express mode and verify initial synchronisation.",
+            "Configure password hash synchronisation and test cloud sign-in for a synced user.",
+            "Deploy a second Cloud Sync agent for high availability in a multi-forest scenario.",
+            "Enable Connect Health and review the sync error report.",
+            "Enable staged rollout for 10 pilot users and verify they authenticate in the cloud."
+          ],
+          "interview": [
+            {
+              "q": "What is the simplest hybrid authentication method to deploy?",
+              "a": "Password hash synchronisation (PHS). It requires no on-premises agents beyond Connect Sync and keeps working if on-premises is unavailable."
+            },
+            {
+              "q": "When would you choose pass-through authentication over PHS?",
+              "a": "When organisational policy requires that passwords are never stored in the cloud, even as a hash; PTA validates passwords on-premises via agents."
+            },
+            {
+              "q": "What is staged rollout?",
+              "a": "A feature that lets you pilot cloud authentication for a subset of users before switching the entire domain."
+            },
+            {
+              "q": "What does Entra Domain Services provide?",
+              "a": "A managed AD DS domain in Azure for legacy applications needing LDAP, Kerberos or NTLM, without deploying domain controllers."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Litware wants the simplest hybrid identity setup where cloud sign-in keeps working even if the on-premises network is down. Which authentication method should they choose?",
+              "options": [
+                "Federation with AD FS",
+                "Pass-through authentication",
+                "Password hash synchronisation",
+                "Certificate-based authentication"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Password hash synchronisation stores a hash of the password in Entra ID, allowing cloud authentication even when on-premises is unavailable. PTA requires on-premises agents, federation requires AD FS, and certificate-based authentication is not a standard hybrid method here.",
+              "optionReasons": [
+                "Wrong: Federation requires AD FS to be available for authentication.",
+                "Wrong: Pass-through authentication requires on-premises agents to be reachable.",
+                "Correct: PHS allows cloud authentication independent of on-premises availability.",
+                "Wrong: Certificate-based authentication is not the standard simple hybrid method."
+              ],
+              "source": "Microsoft Learn - PHS"
+            },
+            {
+              "prompt": "An organisation must ensure passwords are never stored in the cloud, even as a hash. Which authentication method meets this requirement?",
+              "options": [
+                "Password hash synchronisation",
+                "Pass-through authentication",
+                "Federation with AD FS",
+                "Staged rollout"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Pass-through authentication validates passwords on-premises via agents and does not store password hashes in the cloud. PHS stores a hash, federation uses AD FS tokens, and staged rollout is a deployment feature.",
+              "optionReasons": [
+                "Wrong: PHS stores a password hash in Entra ID.",
+                "Correct: PTA validates passwords on-premises and stores no hash in the cloud.",
+                "Wrong: Federation relies on AD FS issuing tokens, not on storing hashes, but it is heavier than PTA.",
+                "Wrong: Staged rollout is a deployment feature, not an authentication method."
+              ],
+              "source": "Microsoft Learn - PTA"
+            },
+            {
+              "prompt": "Contoso has five forests and needs a lightweight sync solution with high availability. Which tool is the best fit?",
+              "options": [
+                "Microsoft Entra Connect Sync",
+                "Microsoft Entra Cloud Sync",
+                "AD FS",
+                "Microsoft Entra Domain Services"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Microsoft Entra Cloud Sync is lightweight, supports multiple forests, and provides high availability through multiple agents. Connect Sync is heavier and traditionally single-forest focused.",
+              "optionReasons": [
+                "Wrong: Connect Sync is heavier and traditionally designed for a single forest.",
+                "Correct: Cloud Sync is lightweight, multi-forest capable and supports HA via multiple agents.",
+                "Wrong: AD FS is a federation service, not a sync tool.",
+                "Wrong: Entra Domain Services is a managed domain, not a sync tool."
+              ],
+              "source": "Microsoft Learn - Cloud Sync"
+            },
+            {
+              "prompt": "Which service provides a managed Active Directory domain in Azure for legacy applications that need LDAP and Kerberos?",
+              "options": [
+                "Microsoft Entra ID",
+                "Microsoft Entra Domain Services",
+                "Microsoft Entra Connect Sync",
+                "Azure AD B2C"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Microsoft Entra Domain Services provides a managed AD DS domain in Azure. Entra ID is the cloud identity platform, Connect Sync synchronises identities, and B2C is for consumer identities.",
+              "optionReasons": [
+                "Wrong: Entra ID is the cloud identity platform, not a managed domain.",
+                "Correct: Entra Domain Services provides a managed AD DS domain in Azure.",
+                "Wrong: Connect Sync synchronises identities, it does not provide a domain.",
+                "Wrong: B2C is for consumer-facing identity."
+              ],
+              "source": "Microsoft Learn - Entra Domain Services"
+            },
+            {
+              "prompt": "An organisation wants to pilot cloud authentication for 50 users before switching the entire domain. Which feature enables this?",
+              "options": [
+                "Staged rollout",
+                "Password writeback",
+                "Conditional Access",
+                "Self-service password reset"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Staged rollout lets a subset of users authenticate in the cloud while the rest continue using on-premises authentication.",
+              "optionReasons": [
+                "Correct: Staged rollout pilots cloud authentication for a subset of users.",
+                "Wrong: Password writeback writes cloud password changes back to AD DS.",
+                "Wrong: Conditional Access controls access based on conditions, not authentication piloting.",
+                "Wrong: Self-service password reset lets users reset their own passwords."
+              ],
+              "source": "Microsoft Learn - Staged rollout"
+            },
+            {
+              "prompt": "Which tool monitors the health of Microsoft Entra Connect Sync and AD FS deployments?",
+              "options": [
+                "Microsoft Entra Connect Health",
+                "Microsoft Sentinel",
+                "Azure Monitor",
+                "Windows Admin Center"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Microsoft Entra Connect Health monitors sync and AD FS, providing alerts and analytics. Sentinel is a SIEM, Azure Monitor is general monitoring, and WAC manages servers.",
+              "optionReasons": [
+                "Correct: Connect Health monitors sync and AD FS deployments.",
+                "Wrong: Sentinel is a SIEM for security analytics.",
+                "Wrong: Azure Monitor is general infrastructure monitoring.",
+                "Wrong: Windows Admin Center manages servers, not sync health."
+              ],
+              "source": "Microsoft Learn - Connect Health"
+            },
+            {
+              "prompt": "Fabrikam uses federation with AD FS and wants users to be able to reset their passwords in the cloud. Which feature must be enabled?",
+              "options": [
+                "Password hash synchronisation",
+                "Password writeback",
+                "Pass-through authentication",
+                "Staged rollout"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Password writeback allows password changes made in the cloud to be written back to on-premises AD DS. PHS and PTA are authentication methods, and staged rollout is a deployment feature.",
+              "optionReasons": [
+                "Wrong: PHS is an authentication method, not a writeback feature.",
+                "Correct: Password writeback syncs cloud password changes to AD DS.",
+                "Wrong: PTA is an authentication method, not a writeback feature.",
+                "Wrong: Staged rollout pilots authentication, it does not write passwords back."
+              ],
+              "source": "Microsoft Learn - Password writeback"
+            },
+            {
+              "prompt": "Which authentication method requires an AD FS farm to be deployed on-premises?",
+              "options": [
+                "Password hash synchronisation",
+                "Pass-through authentication",
+                "Federation",
+                "Staged rollout"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Federation with Microsoft Entra ID requires an AD FS farm on-premises to issue security tokens. PHS and PTA do not require AD FS, and staged rollout is a deployment feature.",
+              "optionReasons": [
+                "Wrong: PHS does not require AD FS.",
+                "Wrong: PTA does not require AD FS.",
+                "Correct: Federation requires an AD FS farm on-premises.",
+                "Wrong: Staged rollout is a deployment feature, not an authentication method."
+              ],
+              "source": "Microsoft Learn - Federation"
+            },
+            {
+              "prompt": "An organisation runs Connect Sync and is considering adding Cloud Sync for a new forest. What must be considered?",
+              "options": [
+                "Cloud Sync cannot coexist with Connect Sync",
+                "Cloud Sync replaces Connect Sync entirely",
+                "The scope of each tool must be planned to avoid overlapping objects",
+                "Cloud Sync requires AD FS"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Connect Sync and Cloud Sync can coexist, but their scopes must be planned so objects are not synchronised twice. Cloud Sync does not require AD FS.",
+              "optionReasons": [
+                "Wrong: The two can coexist with careful scope planning.",
+                "Wrong: Cloud Sync does not automatically replace Connect Sync.",
+                "Correct: Scopes must be planned to avoid duplicate synchronisation of the same objects.",
+                "Wrong: Cloud Sync does not require AD FS."
+              ],
+              "source": "Microsoft Learn - Cloud Sync"
+            },
+            {
+              "prompt": "Which of the following is NOT a supported authentication method in Microsoft Entra Connect Sync?",
+              "options": [
+                "Password hash synchronisation",
+                "Pass-through authentication",
+                "Federation with AD FS",
+                "Certificate-based authentication as a primary method"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Connect Sync supports PHS, PTA and federation with AD FS. Certificate-based authentication as a primary method is not one of the three standard hybrid authentication options.",
+              "optionReasons": [
+                "Wrong: PHS is supported.",
+                "Wrong: PTA is supported.",
+                "Wrong: Federation with AD FS is supported.",
+                "Correct: Certificate-based authentication as a primary method is not a standard Connect Sync option."
+              ],
+              "source": "Microsoft Learn - Connect Sync authentication"
+            },
+            {
+              "prompt": "Woodgrove Bank wants cloud sign-in to work during an on-premises outage and also wants no password hashes in the cloud. Which combination is possible?",
+              "options": [
+                "PHS only",
+                "PTA only",
+                "Neither PHS nor PTA alone",
+                "PHS with password writeback"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "PHS stores a hash in the cloud, violating the no-hash requirement. PTA keeps no hash but requires on-premises agents, so cloud sign-in fails during an on-premises outage. Neither method alone satisfies both requirements.",
+              "optionReasons": [
+                "Wrong: PHS stores a password hash in the cloud.",
+                "Wrong: PTA requires on-premises agents, so it fails during an outage.",
+                "Correct: No single method provides both offline cloud sign-in and no cloud hash storage.",
+                "Wrong: PHS still stores a hash, so writeback does not remove it."
+              ],
+              "source": "Microsoft Learn - Hybrid authentication"
+            },
+            {
+              "prompt": "Which command or tool is used to verify the synchronisation status of Connect Sync?",
+              "options": [
+                "repadmin /showrepl",
+                "Microsoft Entra Connect Health",
+                "dcdiag",
+                "nltest /dsgetdc"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Microsoft Entra Connect Health monitors and reports on sync status and errors. repadmin and dcdiag are for AD DS replication and DC health, and nltest locates DCs.",
+              "optionReasons": [
+                "Wrong: repadmin is for AD DS replication, not cloud sync.",
+                "Correct: Connect Health reports sync status and errors.",
+                "Wrong: dcdiag tests DC health.",
+                "Wrong: nltest locates domain controllers."
+              ],
+              "source": "Microsoft Learn - Connect Health"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Manage Windows Servers and workloads in a hybrid environment",
+      "summary": "Configure remote management for Windows Servers in hybrid environments using Windows Admin Center, PowerShell remoting, JEA, SSH and RDP, and manage servers and workloads through Azure services such as Azure Arc, Azure Update Manager and Azure Automation.",
+      "lessons": []
+    },
+    {
+      "title": "Manage virtual machines and containers",
+      "summary": "Manage Hyper-V and guest virtual machines, create and manage Windows Server containers, and manage Windows Server virtual machines running on Azure.",
+      "lessons": []
+    },
+    {
+      "title": "Implement and manage an on-premises and hybrid networking infrastructure",
+      "summary": "Implement on-premises and hybrid name resolution with DNS, manage IP addressing with IPAM and DHCP, and implement hybrid network connectivity including Remote Access, Azure Network Adapter, VPN and Web Application Proxy.",
+      "lessons": []
+    },
+    {
+      "title": "Manage storage and file services",
+      "summary": "Configure and manage Azure Files and Azure File Sync, Windows Server file shares including FSRM, BranchCache, DFS and SMB over QUIC, and Windows Server storage including Storage Spaces, Storage Replica and iSCSI.",
+      "lessons": []
+    }
+  ]
+}
