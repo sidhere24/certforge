@@ -13,7 +13,7 @@ duplicated on purpose: every exam belongs to exactly one builder.
 | AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b919a8cffePExzEw11xgqsP8 (retry; first run ses_e8b9ac8a9ffeUZYPH76QdQjING died at launch: endpoint unavailable) |
 | ~~AZ-800, AZ-801~~ | opencode/beam-free | ✅ DONE 2026-10-26 (ses_e8b9ac8a5ffeJCQcvksU1X5x2j): 192 + 228 questions, 16 + 19 lessons, strict-validated. Polish follow-up: AZ-800 correct-answer position 1 at 36% (cap 30%); no level-5 questions in either bank — one answer-position pass and one hard-question pass each would finish them. |
 | ~~DP-700, AZ-400~~ | opencode/deepseek-v4.1-flash-free | ✅ DONE 2026-10-26 (ses_e8b9ac888ffefsqS6Qm9W3Z27k): 238 + 201 questions, 14 + 16 lessons, validator 0 errors 0 warnings. AZ-400 description carries the retirement statement once, plainly — identical date wording in catalogue, registry and course description. |
-| AZ-140, PL-400 | opencode/nemotron-3.5-super-vl-free | ses_e8b9ac883ffeKAPofL86P2iEzM |
+| ~~AZ-140, PL-400~~ | opencode/nemotron-3.5-super-vl-free | ✅ DONE 2026-10-26 (ses_e8b9ac883ffeKAPofL86P2iEzM): 188 + 192 questions, 12 + 15 lessons, validator 0 errors 1 benign warning. Domains follow the LIVE outlines - see the currency note below, the catalogue rows were corrected to match. (Agent recovered its own accidental overwrite with git restore.) |
 
 Each agent: reads docs/KNOWLEDGE_BANK_PROMPT.md, fetches the official "Skills
 measured" outline, writes seed/courses/<code>.json lesson by lesson, and runs
@@ -83,6 +83,18 @@ validation, import it once, deliberately:
 - GH-300 (GitHub Copilot) fills DP-100's demand slot: DP-100 retired 2026-06-01.
 - 200-301 is the current CCNA code; the catalogue also holds the CCNA row, and
   both stay (learners search by exam code).
+- Currency correction 2026-10-26, discovered while verifying AZ-140/PL-400:
+  the catalogue rows for both held stale (pre-restructure) domain lists. The
+  built courses tracked the LIVE outlines, fetched from learn.microsoft.com
+  that day - AZ-140 "as of July 20, 2026" (4 domains, infrastructure 40-45%)
+  and PL-400 "as of October 16, 2026" (4 domains, platform extension 35-40%).
+  Catalogue rows corrected to the live data; the built files were right.
+- Big catch from the PL-400 guide: PL-400 is transitioning to AB-400.
+  PL-400 registration closed 2026-10-16 and pre-registered learners can take
+  it only through 2026-10-30. Registered in exam-status.json as scheduled with
+  successor AB-400; the transition sentence appears verbatim in the catalogue
+  description, the registry note, and the pl-400.json course description.
+  AB-400 itself is a candidate row for the "the rest" staging (it is live now).
 - XK0-005, CAS-004, CAS-005 (as a duplicate), EX200, EX294, CSA-as-new-row and
   CV0-004 were all skipped on purpose - we already hold them or they are dead.
 
