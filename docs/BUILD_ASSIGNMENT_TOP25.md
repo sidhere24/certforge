@@ -29,17 +29,36 @@ exists, so held rows are not lost when the queue is rebuilt.)
 
 ## Track 2 - OpenRouter free models (scripted runner, self-pacing)
 
-Verified live on 2026-10-26 with tools/probe-models.mjs. Several free models
-(Xing4.0, Nemotron 3.5 Super VL, Gemma 4 31B) returned provider errors today;
-the binary OpenRouter free list this account can actually call is the three
-below. The account-wide free-day cap is shared by all three shards, so the
-shards pace through days, which is what the runner is built to do.
+Verified live on 2026-10-26 with tools/probe-models.mjs against OpenRouter's
+public model list (20 free IDs). Working today: recursive/flint-v1.0:free,
+cohere/north-mini-code:free, dots-studio/dots-3-note-preview:free,
+poolside/laguna-s-2.1:free, nvidia/nemotron-3.5-lightning:free,
+nvidia/nemotron-3-ultra-550b-a55b:free, openrouter/free. Erroring today:
+xingchen-agi/xing4.0-29b-a4b, nvidia/nemotron-3.5-super-vl,
+nvidia/nemotron-3-super-120b-a12b, google/gemma-4-31b-it (retryable -
+"provider returned error" is usually upstream capacity), and both Inklings
+(agentic-harness-only - they DO work as OpenCode subagent models, so they are
+the reserve if an OpenCode model dies).
+
+poolside/laguna-s-2.1:free is the designated reserve: if any shard's model
+dies, relaunch that shard with --model=poolside/laguna-s-2.1:free.
+
+Incident 2026-10-26: the openrouter/free router shard hallucinated two entire
+wrong exams (GH-300 became a Teams Voice course, NCA-GENL became Microsoft 365
+security operations). Both files were deleted; the auto-router is no longer
+assigned a dedicated exam. Root cause: the runner never showed models the
+official outline, so rare codes were built from training-data recall. Fix:
+generate-content.mjs now injects a GOVERNING FACTS block (official name,
+vendor, description, domains with weights, study-guide URL) from the catalogue
+row into the first build message; the vendor's live page still wins.
 
 | Shard file (data/queue-shards/) | Model | Exams |
 |---|---|---|
 | flint-v1.json | recursive/flint-v1.0:free | DP-600, DCA |
 | north-mini.json | cohere/north-mini-code:free | 200-301, GH-900 |
-| or-free-router.json | openrouter/free (auto-router) | GH-300, DA0-002, NCA-GENL |
+| nemotron-lightning.json | nvidia/nemotron-3.5-lightning:free | GH-300 |
+| nemotron-ultra.json | nvidia/nemotron-3-ultra-550b-a55b:free | DA0-002 |
+| dots-3.json | dots-studio/dots-3-note-preview:free | NCA-GENL |
 
 Runner command per shard (separate queue AND state file, so parallel instances
 never tread on each other):

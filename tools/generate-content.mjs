@@ -583,6 +583,28 @@ function mergeCourse(existing, incoming, code) {
   return { course: base, addedLessons, droppedQuestions, droppedList };
 }
 
+// Official facts for the exam being built, straight from the catalogue row. Free
+// models working from their own training data have invented whole wrong exams for
+// rare codes (GH-300 came out as a Teams Voice course, NCA-GENL as Microsoft 365
+// security operations). The official name, description, domains and the study-guide
+// URL anchor them; the vendor's live page still wins wherever it disagrees.
+function governingFacts(code) {
+  const wanted = String(code || '').toUpperCase();
+  const row = readCatalogue().find((c) => [c.id, c.code, c.shortCode].some((v) => String(v || '').toUpperCase() === wanted));
+  if (!row) return `Exam code: ${wanted}`;
+  const domains = (row.domains || [])
+    .map((d) => `- ${d.name}${d.weight == null ? '' : ` (${d.weight})`}`)
+    .join('\n');
+  return [
+    `GOVERNING FACTS FOR THIS EXAM - taken from the exam catalogue; the official page wins wherever it and this disagree:`,
+    `Official name: ${row.name}`,
+    `Vendor: ${row.vendor || 'unknown'}`,
+    row.studyGuideUrl ? `Official outline source (use its "Skills measured"/objectives, or say "recall" if you cannot browse): ${row.studyGuideUrl}` : '',
+    row.description ? `Scope: ${row.description}` : '',
+    domains ? `Published domains and weights:\n${domains}` : '',
+  ].filter(Boolean).join('\n');
+}
+
 function writeCourse(file, course) {
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(course, null, 2) + '\n');
@@ -617,7 +639,7 @@ async function buildExam(code, state, opts = {}) {
   const checkpoint = opts.checkpoint || ((data) => saveState(data));
   const history = state?.history?.length
     ? state.history
-    : [{ role: 'user', content: `${fillPrompt(loadPrompt(), code)}\n\nEXAM TO BUILD NOW: ${code}\nBuild only this exam. Do not switch to another one until it is complete.\nBegin now.` }];
+    : [{ role: 'user', content: `${fillPrompt(loadPrompt(), code)}\n\nEXAM TO BUILD NOW: ${code}\n${governingFacts(code)}\nBuild only this exam. Do not switch to another one until it is complete.\nBegin now.` }];
 
   let course = null;
   // opts.replace means the file on disk is placeholder content that must go. It is
