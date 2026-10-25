@@ -46,6 +46,8 @@ const entries = [
     id: 'AZ-400', code: 'AZ-400', shortCode: 'AZ-400',
     name: 'Microsoft Certified: DevOps Engineer Expert',
     level: 'Expert', workloadHours: 70,
+    status: 'scheduled',
+    retirementNote: 'Microsoft announced on 2026-10-15 that AZ-400 and the DevOps Engineer Expert certification retire on 2027-02-01, replaced by AZ-401 (Agentic DevOps Engineer Expert, beta as of 2026-10-25, GA planned December 2026). Still takeable on 2026-10-25; the Learn exam page had not yet listed the date when written.',
     description: 'Design and implement DevOps processes: source control, CI/CD pipelines, compliance, infrastructure-as-code, dependency management, telemetry and site-reliability practice.',
     domains: [
       sk('Design and implement processes and communications', '10%'),
@@ -169,56 +171,36 @@ const entries = [
     vendor: 'Microsoft',
   }),
   // ---------- CompTIA ----------
+  // ---------- CompTIA Linux+: SKIPPED on purpose ----------
+  // The catalogue already holds CT-LINUX-PLUS with code XK0-006 - the CURRENT
+  // generation (V8, launched 2025-07-15). XK0-005 retired 2026-01-13, so adding
+  // XK0-005 would have shipped a dead exam. Our engine refused the append; the
+  // demand source (the public /api/certs list) still shows XK0-005 as latest.
+  // ---------- CompTIA Data+ - corrected to the CURRENT generation DA0-002 ----------
+  // (The V2 landed 2025-10-14; DA0-001 retired 2026-04-14. The demand diff listed
+  // the dead code because the public source's listing is stale.)
   row({
-    id: 'CT-LINUX-PLUS', code: 'XK0-005', shortCode: 'XK0-005',
-    name: 'CompTIA Linux+',
-    level: 'Associate', workloadHours: 45, passingScore: null,
+    id: 'CT-DATA-PLUS', code: 'DA0-002', shortCode: 'DA0-002',
+    name: 'CompTIA Data+ (V2)',
+    level: 'Associate', workloadHours: 35, passingScore: 675,
     badgeClass: 'bg-blue-600/15 text-blue-300 border-blue-600/35',
-    description: 'Linux administration: system management, security, scripting and containers, troubleshooting.',
+    description: 'Analytics literacy: data concepts and environments, acquisition and preparation, analysis, visualization and reporting, and governance, with AI concepts now in scope.',
     domains: [
-      sk('System Management', '32%'),
-      sk('Security', '21%'),
-      sk('Scripting, Containers and Automation', '19%'),
-      sk('Troubleshooting', '28%'),
-    ],
-    studyGuideUrl: 'https://www.comptia.org/certifications/linux',
-    passingScoreNote: 'CompTIA publishes scores on a 100–900 scale; treat any community passing figure as an estimate, not a CompTIA number.',
-    vendor: 'CompTIA', passingScale: 900,
-  }),
-  row({
-    id: 'CT-DATA-PLUS', code: 'DA0-001', shortCode: 'DA0-001',
-    name: 'CompTIA Data+',
-    level: 'Associate', workloadHours: 35, passingScore: null,
-    badgeClass: 'bg-blue-600/15 text-blue-300 border-blue-600/35',
-    description: 'Analytics literacy: data concepts, mining, analysis, visualization, governance and quality.',
-    domains: [
-      sk('Data Concepts and Environments', '15%'),
-      sk('Data Mining', '25%'),
-      sk('Data Analysis', '36%'),
-      sk('Visualization', '20%'),
-      sk('Data Governance, Quality and Controls', '4%'),
+      sk('Data Concepts and Environments', '20%'),
+      sk('Data Acquisition and Preparation', '22%'),
+      sk('Data Analysis', '24%'),
+      sk('Visualization and Reporting', '20%'),
+      sk('Data Governance', '14%'),
     ],
     studyGuideUrl: 'https://www.comptia.org/certifications/data',
-    passingScoreNote: 'CompTIA publishes scores on a 100–900 scale; treat any community passing figure as an estimate, not a CompTIA number.',
-    vendor: 'CompTIA', passingScale: 900,
-  }),
-  row({
-    id: 'CT-CASP-004', code: 'CAS-004', shortCode: 'CAS-004',
-    name: 'CompTIA Advanced Security Practitioner (CASP+)',
-    level: 'Expert', workloadHours: 60, passingScore: null,
-    badgeClass: 'bg-blue-600/15 text-blue-300 border-blue-600/35',
-    description: 'Enterprise security architecture: secure enterprise networks and cloud, cryptography/PKI, endpoints, IAM, governance and zero-trust.',
-    domains: [
-      sk('Enterprise Security', '29%'),
-      sk('Enterprise Risk Management, Cryptography and PKI', '27%'),
-      sk('Technology and Tools Integrated', '23%'),
-      sk('Architecture, Systems, Infrastructure and Integration', '21%'),
-    ],
-    studyGuideUrl: 'https://www.comptia.org/certifications/comptia-advanced-security-practitioner',
-    passingScoreNote: 'CompTIA publishes scores on a 100–900 scale; treat any community passing figure as an estimate, not a CompTIA number.',
+    passingScoreNote: 'DA0-002 (V2, launched 2025-10-14) passes at 675 on a 100–900 scale. DA0-001 (V1) retired 2026-04-14 - never build or advertise the old code.',
     vendor: 'CompTIA', passingScale: 900,
     status: 'current',
   }),
+  // ---------- CompTIA CASP+ CAS-004: SKIPPED on purpose ----------
+  // CAS-004 (CASP+ V4) retired 2025-06-17, six months after CAS-005 launched. The
+  // successor SecurityX CAS-005 is already ours as CT-SECURITYX. Adding CAS-004
+  // would ship a dead exam for a credential we already cover.
   // ---------- Cisco ----------
   row({
     id: 'CCNA-200-301', code: '200-301', shortCode: '200-301',
@@ -239,25 +221,10 @@ const entries = [
     vendor: 'Cisco', passingScale: 1000,
   }),
   // ---------- ServiceNow ----------
-  row({
-    id: 'SN-CSA', code: 'CSA', shortCode: 'CSA',
-    name: 'ServiceNow Certified System Administrator (CSA)',
-    level: 'Associate', workloadHours: 40, passingScore: 70,
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-    description: 'ServiceNow platform administration: tables, forms, lists, access control, UI configuration, workflow, and the platform instance-administration curriculum tested by CSA.',
-    domains: [
-      sk('ServiceNow Platform overview', '10%'),
-      sk('Configure reports', '15%'),
-      sk('Configure change management', '15%'),
-      sk('Configure workflowStudio', '15%'),
-      sk('Configure the business service catalog', '15%'),
-      sk('Configure self-service', '15%'),
-      sk('Configure service level agreements', '15%'),
-    ],
-    studyGuideUrl: 'https://www.servicenow.com/services/training-and-certification.html',
-    passingScoreNote: 'ServiceNow CSA uses a percentage score (70% passing) over its own item weighting; the community acceptance of these domain names is approximate because ServiceNow curates them privately.',
-    vendor: 'ServiceNow',
-  }),
+  // ---------- ServiceNow CSA: SKIPPED on purpose ----------
+  // The catalogue already holds id SN-CSA / code SN-CSA (ServiceNow Certified
+  // System Administrator). We never lacked CSA - we hold it under the internal
+  // code; learners searching "CSA" land on the same row.
   // ---------- GitHub ----------
   row({
     id: 'GH-FOUNDATIONS', code: 'GH-900', shortCode: 'GH-900',
@@ -313,32 +280,42 @@ const entries = [
     vendor: 'NVIDIA',
   }),
   // ---------- Red Hat: skipped — EX200 (RHCSA) and EX294 (RHCE) already exist in the catalogue ----------
-  // ---------- Microsoft: DP-100 ----------
+  // ---------- Fill: GH-300 (replaces DP-100, which retired 2026-06-01) ----------
+  // Azure Data Scientist Associate (DP-100) was retired on 2026-06-01 per
+  // Microsoft's credential-retirement page, so it must NOT be built. GH-300 is
+  // live and sits on the critical path of the new Agentic DevOps Engineer Expert
+  // (AZ-401) certification.
   MS({
-    id: 'DP-100', code: 'DP-100', shortCode: 'DP-100',
-    name: 'Microsoft Certified: Azure Data Scientist Associate',
-    level: 'Associate', workloadHours: 50,
-    description: 'Train, evaluate and operationalize machine-learning models on Azure: data preparation, model design, training pipelines, deployment, and responsible AI in Azure Machine Learning.',
+    id: 'GH-300', code: 'GH-300', shortCode: 'GH-300',
+    name: 'Microsoft Certified: GitHub Copilot',
+    level: 'Fundamental', workloadHours: 20,
+    description: 'Working with GitHub Copilot: responsible-AI awareness, prompt crafting, agentic and multi-model workflows, and AI-assisted development, review and testing in day-to-day work.',
     domains: [
-      sk('Prepare data for modeling', '15–20%'),
-      sk('Design a machine learning solution', '20–25%'),
-      sk('Model training and evaluation', '20–25%'),
-      sk('Deploy and operationalize machine learning solutions', '25–30%'),
-      sk('Apply responsible AI principles and guidelines', '5–10%'),
+      { name: 'Responsible AI and Copilot fundamentals', weight: null },
+      { name: 'Prompt engineering and agentic workflows', weight: null },
+      { name: 'AI-assisted development, testing and code review', weight: null },
     ],
-    vendor: 'Microsoft',
+    studyGuideUrl: 'https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/gh-300',
+    passingScoreNote: 'Confirm the domain weights and the passing score on the GH-300 study guide before build; they were not pinned when this row was written (2026-10-25).',
+    vendor: 'GitHub',
   }),
 ];
 
-// filter out anything that collides with an existing code surface (regardless of case)
-const collisions = entries.filter(e => existing.has(String(e.code || '').toUpperCase()) || existing.has(String(e.id || '').toUpperCase()));
-if (collisions.length) {
-  console.log('REFUSING - collision with existing catalogue/queue/DB codes:');
-  for (const c of collisions) {
-    console.log('candidate:', c.code || c.id);
-    const hitRows = cat.filter(r => [r.id, r.code, r.shortCode].some(v => String(v || '').toUpperCase() === (c.code || c.id).toUpperCase()));
-    console.log('  matching file rows:', JSON.stringify(hitRows.map(r => ({ id: r.id, code: r.code, sc: r.shortCode }))));
+// Filter out anything that collides with an existing code surface (regardless of
+// case), AND say which key matched - the id can collide while the code looks free,
+// which is exactly how XK0-005 and CSA looked like "phantom" collisions before.
+const collisions = entries.filter(e => {
+  const on = [];
+  for (const k of ['code', 'id']) {
+    const v = String(e[k] || '').trim().toUpperCase();
+    if (v && existing.has(v)) on.push(k + '=' + v);
   }
+  if (on.length) { e._matched = on.join(', '); return true; }
+  return false;
+});
+if (collisions.length) {
+  console.log('REFUSING - collision with existing catalogue codes (key=value):');
+  for (const c of collisions) console.log(' ', (c.code || c.id), '->', c._matched);
   process.exit(1);
 }
 cat.push(...entries);
