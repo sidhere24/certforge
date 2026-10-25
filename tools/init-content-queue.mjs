@@ -116,6 +116,37 @@ for (const slug of unmatchedSeed) {
   });
 }
 
+// Carry forward registrar rows: exams a register-*.mjs tool queued while no
+// course file exists for them yet (a brand-new exam starts file-less). Without
+// this, re-running this script during a build would silently un-register every
+// pending new exam. A row without the pending flag is NOT carried: rows whose
+// course file was deliberately removed (retired exams, revoked placeholders)
+// stay out, exactly as the removal intended.
+const previous = (() => {
+  try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return null; }
+})();
+const carried = [];
+for (const e of (previous && Array.isArray(previous.queue) ? previous.queue : [])) {
+  if (!e.pending || !e.code) continue;
+  const code = primaryCode(String(e.code));
+  if (rows.some((r) => String(r.code).toUpperCase() === String(e.code).toUpperCase())) continue;
+  if (byVendorCode.get(code)) continue; // a course file now exists - the normal queue covers it
+  rows.push({
+    code,
+    slug: e.slug || code.toLowerCase(),
+    courseSlug: e.courseSlug || code.toLowerCase(),
+    name: e.name || code,
+    vendor: e.vendor || vendorFor(code),
+    level: e.level || '',
+    questions: 0,
+    lessons: 0,
+    replace: false,
+    rank: 0,
+    pending: true,
+  });
+  carried.push(code);
+}
+
 const vendorOrder = { Microsoft: 0, AWS: 1, 'Google Cloud': 2, Cisco: 3, other: 4 };
 rows.sort((a, b) => (Number(a.questions >= DONE_AT) - Number(b.questions >= DONE_AT))
   || (vendorOrder[a.vendor] ?? 9) - (vendorOrder[b.vendor] ?? 9)
@@ -128,6 +159,8 @@ const spec = {
     'Run them all with: Build-All-Content.bat   (or: node tools/generate-content.mjs --until-done)',
     `An exam counts as built once its file holds ${DONE_AT}+ questions, or the model says it is done.`,
     'status/replace are read by the runner; everything else is information for a human.',
+    'pending: true marks an exam registered for its first build that has no course file yet.',
+    'Those rows survive re-runs of this script until their file exists.',
     'Re-order by moving lines. Delete a line to leave that exam alone.',
   ],
   doneAt: DONE_AT,
@@ -142,6 +175,7 @@ const spec = {
     questions: r.questions,
     lessons: r.lessons,
     replace: r.replace,
+    pending: r.pending,
   })),
 };
 

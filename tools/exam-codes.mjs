@@ -35,6 +35,9 @@ export function vendorFor(code) {
   if (/^(SC|AZ|MS|MD|MB|AI|DP|PL|DA|AB)-/.test(c)) return 'Microsoft';
   if (/^GCP/.test(c)) return 'Google Cloud';
   if (/^(CCNA|CCNP|CCIE|CCST|CCDE)/.test(c)) return 'Cisco';
+  if (/^GH-/.test(c)) return 'GitHub';
+  if (/^NCA-/.test(c)) return 'NVIDIA';
+  if (/^DCA$/.test(c)) return 'Docker';
   if (Object.prototype.hasOwnProperty.call(VENDOR_CODE, c)) return 'AWS';
   if (/^(CLF|SAA|DVA|SOA|DEA|MLA|SAP|DOP|SCS|ANS|AIF)-/.test(c)) return 'AWS';
   return 'other';
