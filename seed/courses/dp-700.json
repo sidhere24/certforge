@@ -636,7 +636,7 @@
                 "Branches stored in OneLake",
                 "One branch per stage",
                 "One shared main branch",
-                "Branch for every item"
+                "Per-item branch model"
               ],
               "correct": 1,
               "difficulty": 4,
@@ -1332,8 +1332,8 @@
               "options": [
                 "Tables lack scoping",
                 "Folders apply to files",
-                "Both appear as folders",
-                "Schemas bypass all roles"
+                "Both are folder paths",
+                "Schemas ignore roles"
               ],
               "correct": 2,
               "difficulty": 4,
@@ -2429,26 +2429,26 @@
             {
               "prompt": "A large fact table is partitioned by date, and only today's partition changed. Which incremental strategy minimizes rewrite?",
               "options": [
-                "Merge all dimensions",
+                "Merge the dimensions",
                 "Rebuild the warehouse",
                 "Read new partitions",
-                "Reload every partition"
+                "Reload the partitions"
               ],
               "correct": 2,
               "difficulty": 3,
               "explanation": "Reading and replacing only the changed date partition minimizes work; a full partition reload, dimension merge, or warehouse rebuild is broader than necessary.",
               "optionReasons": [
-                "Wrong: Merging all dimensions does not address the fact partition.",
+                "Wrong: Merging the dimensions does not address the fact partition.",
                 "Wrong: Rebuilding the warehouse is a much larger operation.",
                 "Correct: The changed date partition is the smallest unit that must be rewritten.",
-                "Wrong: Reloading every partition repeats work for unchanged dates."
+                "Wrong: Reloading the partitions repeats work for unchanged dates."
               ],
               "source": "Microsoft Learn - Partitioned loads in Fabric"
             },
             {
               "prompt": "A CDC feed exposes inserts, updates, and deletes for a source table. Which load logic should the target apply?",
               "options": [
-                "Rebuild all dimensions",
+                "Rebuild the dimensions",
                 "Archive change history",
                 "Ignore deleted rows",
                 "Apply change rows"
@@ -3014,7 +3014,7 @@
               "options": [
                 "Drop the date column fully",
                 "Group by date and region",
-                "Join every dimension table",
+                "Join each dimension table",
                 "Sort by the order number"
               ],
               "correct": 1,
@@ -3756,7 +3756,7 @@
                 "First failed step",
                 "Capacity SKU history",
                 "Workspace domain list",
-                "Git tag history"
+                "Git tag event log"
               ],
               "correct": 0,
               "difficulty": 3,
@@ -3793,7 +3793,7 @@
               "options": [
                 "Workspace domain name",
                 "Git branch label name",
-                "Sink throughput limit",
+                "Sink throughput cap",
                 "Source schema field"
               ],
               "correct": 2,
@@ -3958,6 +3958,722 @@
                 "Wrong: One Spark UI covers a single application and not all workspaces."
               ],
               "source": "Microsoft Learn - Microsoft Fabric Capacity Metrics app"
+            }
+          ]
+        },
+        {
+          "title": "Identify and resolve errors",
+          "overview": "Trace failures across pipelines, Dataflow Gen2, notebooks, Eventhouse, Eventstream, T-SQL, and OneLake shortcuts by reading the first error, locating the failing layer, and repairing the cause instead of masking it.",
+          "content": "## Read the failure chain before changing anything\nFabric surfaces errors at several levels: the item run, the activity, the engine, and the data source. Start with the first failing activity rather than the last red box. A notebook that fails because its input table is empty is a downstream symptom; the copy activity that wrote zero rows is the real event. Record the activity run ID, error code, message, and timestamp before editing. Those identifiers let you correlate the portal, Spark logs, and capacity metrics.\n\n## Pipeline errors\nA pipeline failure usually belongs to one of four groups:\n\n- **Connection or authorization.** The source or sink rejected the request. Check the connection, credential, and the identity's permission on the exact container, folder, or table.\n- **Expression or parameter.** A dynamic expression returned an empty value, the wrong type, or a name that does not exist. Inspect the activity input and the resolved parameter values.\n- **Data shape.** A column is missing, a type cannot convert, or the sink rejects a duplicate key.\n- **Transient platform pressure.** A timeout, throttling response, or unavailable compute. Retry with backoff rather than changing the data logic.\n\nThe pipeline run view exposes per-activity input, output, duration, and error. When a run fails midway, use rerun from the failed activity so completed work is not repeated. Rerunning the whole pipeline is appropriate when earlier activities have side effects that must be replayed.\n\n## Dataflow Gen2 errors\nDataflow refresh history separates a source query failure, a transformation failure, and a destination write failure. Scheduled refreshes use stored connection credentials, so a flow that works interactively but fails on schedule often has an expired or missing credential. A destination error can also mean the target schema changed, a required column disappeared, or the write mode conflicts with the existing table. Query folding warnings are performance signals, not failure causes.\n\n## Notebook errors\nRead the notebook exception before opening the Spark UI. A Python import error points to the environment or an inline package install; a path error points to the attached lakehouse or a relative path; a schema error points to the input contract. For a Spark failure, open the failing stage and compare task durations, shuffle read and write, spill, and executor loss. A few long tasks indicate skew; many failed tasks with executor loss indicate memory or node pressure. Increasing cluster size without identifying the stage that spills usually raises cost without fixing the cause.\n\n## Eventhouse errors\nIngestion failures commonly come from a mismatched ingestion mapping, an unexpected format, a missing column, or a permission problem on the source. Retention and caching policies do not reject incoming data. An update policy runs after ingestion, so a bad update query can leave raw data present while the derived table is empty. Check the ingestion operation log and the mapping version that was active at the time.\n\n## Eventstream errors\nEventstream separates source errors, processing errors, and destination errors. A source error is usually a connection, authentication, or serialization problem. A destination error is usually permission, schema, or throughput. If the source is healthy and destination lag grows, inspect the sink's capacity and rejected events before changing the source. Event routing and window settings change what is emitted, not whether the sink can accept it.\n\n## T-SQL errors\nInvalid object names usually mean the query is running in the wrong database or schema, or the object was never deployed. Permission errors on a view can differ from permission on its base tables. Conversion errors identify the column and value that cannot be cast. In a Fabric warehouse, read the full message and the object name; many \"not found\" errors are context errors rather than missing data.\n\n## OneLake shortcut errors\nA shortcut is a pointer, not a copy. Errors usually mean the target path changed, the shortcut identity lost access, the target format is unsupported, or the shortcut type does not match the source. Verify the target URI, the credential used by the shortcut, and whether the source still exists at that path. Deleting and recreating the shortcut without checking authorization simply reproduces the same failure.\n\n## Repair the cause\nChange one variable at a time, rerun the smallest unit that reproduces the failure, and confirm both the row count and the content. Add a failure path or alert so the next occurrence is visible before a consumer reports it.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/data-engineering/troubleshoot-pipeline",
+          "doc_label": "Microsoft Learn: Troubleshoot pipelines in Microsoft Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "Open a failed pipeline run and identify the first failing activity, its error code, and the upstream activity that produced its input.",
+            "Reproduce a Dataflow Gen2 refresh failure with a scheduled run and compare the stored credential with the interactive credential.",
+            "Use the Spark UI to classify a notebook failure as skew, memory pressure, or a code or package error.",
+            "Inspect an Eventhouse ingestion failure and confirm whether the mapping, format, or source permission caused it.",
+            "Break a OneLake shortcut deliberately and record the error returned for a missing path versus missing authorization."
+          ],
+          "interview": [
+            {
+              "q": "Why start with the first failing activity instead of the last error?",
+              "a": "Later failures are often consequences of missing or empty input. The first failing activity identifies the change that actually broke the chain."
+            },
+            {
+              "q": "How do you distinguish a Dataflow Gen2 credential problem from a transformation problem?",
+              "a": "A credential problem fails before source rows are read or at the destination connection, and manual versus scheduled runs behave differently. A transformation error names a step and usually reproduces interactively."
+            },
+            {
+              "q": "What does executor loss with shuffle spill suggest in a Spark notebook?",
+              "a": "The stage is under memory pressure, often from skew or an oversized shuffle. Inspect task size distribution before adding nodes."
+            },
+            {
+              "q": "Why can an Eventhouse update policy leave a derived table empty while raw data arrives?",
+              "a": "The update policy runs after ingestion. If its query fails or its mapping is wrong, raw rows remain but the derived table receives nothing."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A pipeline copies data successfully and then fails in a notebook activity. Which evidence should the operator inspect first?",
+              "options": [
+                "Workspace role list",
+                "Copy duration trend",
+                "Capacity usage chart",
+                "First failed step"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The notebook activity is the first failure; the copy succeeded, so duration, capacity, and role lists are not the cause.",
+              "optionReasons": [
+                "Wrong: Workspace roles do not report notebook activity errors.",
+                "Wrong: Copy duration describes an earlier successful step.",
+                "Wrong: Capacity usage may explain pressure but not this exception.",
+                "Correct: The activity error identifies the exception that stopped the run."
+              ],
+              "source": "Microsoft Learn - Monitor pipeline runs in Fabric"
+            },
+            {
+              "prompt": "A copy activity fails with an authorization message while reading an ADLS Gen2 source. Which setting should be checked first?",
+              "options": [
+                "Source credential",
+                "Sink table mapping",
+                "Pipeline trigger time",
+                "Notebook package set"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The source rejected the identity, so its credential and path permissions are the first check; sink schema and unrelated settings cannot authorize a read.",
+              "optionReasons": [
+                "Correct: The source connection must be allowed to read the requested path.",
+                "Wrong: The sink schema affects writes, not the failed source read.",
+                "Wrong: The trigger time determines when the run starts, not access.",
+                "Wrong: Notebook packages are unrelated to a copy activity."
+              ],
+              "source": "Microsoft Learn - Copy activity in Fabric pipelines"
+            },
+            {
+              "prompt": "A Dataflow Gen2 refresh fails only when it runs on schedule, while an interactive refresh succeeds. What is the most likely cause?",
+              "options": [
+                "Query folding disabled",
+                "Stored secret expiry",
+                "Destination table name",
+                "Source file encoding"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Scheduled refresh uses stored credentials rather than the interactive session, so an expired secret explains the difference; folding, naming, and encoding would usually fail in both modes.",
+              "optionReasons": [
+                "Wrong: Folding affects performance and would not depend on run mode.",
+                "Correct: The saved connection may no longer be authorized for the source.",
+                "Wrong: A destination name error would also fail interactively.",
+                "Wrong: Encoding is a data property and does not change by schedule."
+              ],
+              "source": "Microsoft Learn - Dataflow Gen2 refresh history"
+            },
+            {
+              "prompt": "A notebook fails with an out-of-memory error during a wide aggregation. Which action is the best first step?",
+              "options": [
+                "Recreate the Delta table",
+                "Restart the whole capacity",
+                "Open the failing stage",
+                "Switch the Git branch"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The Spark stage shows whether skew, shuffle size, or spill caused the failure, which determines the fix; the other actions are broad and do not diagnose it.",
+              "optionReasons": [
+                "Wrong: Recreating the table does not change the aggregation plan.",
+                "Wrong: A capacity restart disrupts other workloads without diagnosis.",
+                "Correct: Stage and task metrics reveal where memory was exhausted.",
+                "Wrong: The branch does not control runtime memory use."
+              ],
+              "source": "Microsoft Learn - Spark UI in Fabric"
+            },
+            {
+              "prompt": "An Eventhouse stops ingesting after a new source column is added. Which configuration most likely needs updating?",
+              "options": [
+                "Database shortcut",
+                "Retention policy",
+                "Query acceleration",
+                "Ingestion mapping"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The ingestion mapping binds source fields to table columns, so an added field can break the mapping; retention, acceleration, and shortcuts do not define that binding.",
+              "optionReasons": [
+                "Wrong: A shortcut points at storage rather than defining columns.",
+                "Wrong: Retention controls how long data is kept after ingestion.",
+                "Wrong: Query acceleration speeds reads and does not parse input.",
+                "Correct: The mapping must describe how the new field is handled."
+              ],
+              "source": "Microsoft Learn - Eventhouse ingestion mappings"
+            },
+            {
+              "prompt": "An Eventstream reports destination errors while its source continues to deliver events. Which item should be checked first?",
+              "options": [
+                "Sink connection link",
+                "Source retention days",
+                "Workspace domain name",
+                "Eventhouse query plan"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A destination error points at the sink connection, permissions, or schema; source retention, domain naming, and a query plan do not control event delivery.",
+              "optionReasons": [
+                "Correct: The sink must be reachable and authorized to accept events.",
+                "Wrong: Source retention affects stored events, not delivery errors.",
+                "Wrong: A domain organizes workspaces and does not route events.",
+                "Wrong: A query plan is unrelated to Eventstream output."
+              ],
+              "source": "Microsoft Learn - Monitor Eventstream"
+            },
+            {
+              "prompt": "A T-SQL query fails with an invalid object name although the table exists in the warehouse. What should be checked first?",
+              "options": [
+                "Table statistics freshness",
+                "Schema and DB context",
+                "Result set cache status",
+                "Capacity smoothing policy"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Object resolution depends on the current database and schema, so context is the first check; statistics, caching, and capacity do not change name resolution.",
+              "optionReasons": [
+                "Wrong: Stale statistics affect plans, not object existence.",
+                "Correct: The query may be resolving the name in another schema.",
+                "Wrong: The result cache does not resolve object names.",
+                "Wrong: Capacity smoothing controls throttling, not name lookup."
+              ],
+              "source": "Microsoft Learn - Query the warehouse in Fabric"
+            },
+            {
+              "prompt": "A OneLake shortcut returns a path-not-found error, but the source container is visible in storage. What is the likely cause?",
+              "options": [
+                "Workspace role name",
+                "Capacity SKU tier",
+                "Shortcut target URI",
+                "Spark pool node size"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The shortcut stores a target URI, so a moved folder or wrong path produces this error; capacity, role names, and pool size do not define the pointer.",
+              "optionReasons": [
+                "Wrong: A role name does not determine the target URI.",
+                "Wrong: The SKU affects compute, not the shortcut path.",
+                "Correct: The stored target may no longer match the source location.",
+                "Wrong: Node size is unrelated to resolving a shortcut."
+              ],
+              "source": "Microsoft Learn - OneLake shortcuts"
+            },
+            {
+              "prompt": "A pipeline reports success, but the destination table contains no new rows. Which check is most direct?",
+              "options": [
+                "Domain assignment list",
+                "Capacity smoothing chart",
+                "Git branch timeline",
+                "Row counts per activity"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Per-activity row counts show whether the copy read and wrote data, which separates an empty source from a filter or write problem.",
+              "optionReasons": [
+                "Wrong: Domain assignment is unrelated to data volume.",
+                "Wrong: Capacity data does not show how many rows moved.",
+                "Wrong: Git history records source revisions, not row counts.",
+                "Correct: Activity metrics reveal where the row count dropped to zero."
+              ],
+              "source": "Microsoft Learn - Monitor data ingestion in Fabric"
+            },
+            {
+              "prompt": "Which failure is a data problem rather than a platform or permission problem?",
+              "options": [
+                "Type conversion error",
+                "Expired credential",
+                "Missing role assignment",
+                "Unavailable gateway"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A value that cannot be cast belongs to the data itself; credentials, roles, and gateway availability are access or infrastructure conditions.",
+              "optionReasons": [
+                "Correct: The source value does not match the expected data type.",
+                "Wrong: An expired credential is an authorization condition.",
+                "Wrong: A missing role is a permission condition.",
+                "Wrong: An unavailable gateway is an infrastructure condition."
+              ],
+              "source": "Microsoft Learn - Troubleshoot data integration in Fabric"
+            },
+            {
+              "prompt": "A pipeline fails after several successful activities and must continue without repeating completed work. Which option fits?",
+              "options": [
+                "Change the trigger schedule",
+                "Rerun from failed activity",
+                "Clone the entire workspace",
+                "Edit the copy mapping"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Rerunning from the failed activity resumes at the failure point; changing schedule, cloning, or editing a mapping does not preserve completed work.",
+              "optionReasons": [
+                "Wrong: The trigger controls future runs, not this recovery.",
+                "Correct: The run resumes at the activity that failed.",
+                "Wrong: Cloning duplicates items instead of resuming the run.",
+                "Wrong: Editing the mapping may change data rather than resume work."
+              ],
+              "source": "Microsoft Learn - Rerun a pipeline in Fabric"
+            },
+            {
+              "prompt": "A notebook cannot import a Python package that is installed on the author's laptop. What should be configured?",
+              "options": [
+                "Git branch policy set",
+                "Workspace role scope",
+                "Environment libraries",
+                "Capacity region choice"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Fabric notebooks use the attached environment or inline installation for libraries; roles, branch policy, and region do not install packages.",
+              "optionReasons": [
+                "Wrong: Branch policy governs merges, not runtime libraries.",
+                "Wrong: Workspace roles control access, not Python imports.",
+                "Correct: Add the library to the environment used by the notebook.",
+                "Wrong: Capacity region affects placement, not package availability."
+              ],
+              "source": "Microsoft Learn - Manage libraries in Fabric environments"
+            },
+            {
+              "prompt": "An Eventstream shows a growing destination backlog while source events arrive normally. Which fix addresses the bottleneck?",
+              "options": [
+                "Rebuild the source query",
+                "Shorten source retention",
+                "Change the workspace domain",
+                "Scale or repair the sink"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The sink cannot keep up or is rejecting events, so its capacity or configuration is the constraint; the other changes do not increase sink throughput.",
+              "optionReasons": [
+                "Wrong: The source is already delivering events normally.",
+                "Wrong: Source retention does not increase sink throughput.",
+                "Wrong: Domain assignment does not process events.",
+                "Correct: The destination needs more capacity or a corrected connection."
+              ],
+              "source": "Microsoft Learn - Eventstream performance"
+            },
+            {
+              "prompt": "A user can select from a table but receives a permission error when selecting from a view over it. What explains the difference?",
+              "options": [
+                "View permission missing",
+                "Warehouse collation mismatch",
+                "Result cache is disabled",
+                "Statistics are outdated"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Permission on a view is granted separately from permission on its base table; collation, caching, and statistics do not grant access.",
+              "optionReasons": [
+                "Correct: The user needs permission on the view object itself.",
+                "Wrong: Collation affects comparison, not authorization.",
+                "Wrong: Cache availability does not control object permissions.",
+                "Wrong: Statistics affect query plans, not access checks."
+              ],
+              "source": "Microsoft Learn - Warehouse permissions in Fabric"
+            },
+            {
+              "prompt": "A pipeline expression fails while resolving a parameter that is supplied by a trigger. What should be verified first?",
+              "options": [
+                "Integration runtime size",
+                "Resolved parameter value",
+                "Capacity remaining units",
+                "Trigger history retention"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The resolved value and expression syntax determine whether the parameter can be used; runtime size, capacity, and history retention do not resolve it.",
+              "optionReasons": [
+                "Wrong: Runtime size affects execution resources, not expressions.",
+                "Correct: Inspect the value and type produced by the expression.",
+                "Wrong: Capacity units do not supply missing parameter values.",
+                "Wrong: History retention does not affect expression evaluation."
+              ],
+              "source": "Microsoft Learn - Pipeline expressions and parameters"
+            },
+            {
+              "prompt": "A copy activity intermittently fails against a source that returns throttling responses. Which response is most appropriate?",
+              "options": [
+                "Increase file size",
+                "Disable activity logs",
+                "Retry with backoff",
+                "Move workspace region"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Throttling is transient, so a bounded retry with increasing delay is the designed response; the other options hide evidence or change unrelated properties.",
+              "optionReasons": [
+                "Wrong: Larger files increase pressure rather than reduce it.",
+                "Wrong: Disabling logging removes the evidence needed to confirm recovery.",
+                "Correct: Backoff gives the source time to recover between attempts.",
+                "Wrong: Region changes do not address source-side throttling."
+              ],
+              "source": "Microsoft Learn - Copy activity fault tolerance"
+            },
+            {
+              "prompt": "A Dataflow Gen2 refresh succeeds but writes far fewer rows than the source contains. Which explanation is most plausible?",
+              "options": [
+                "The credential has expired",
+                "The gateway is offline",
+                "The capacity is paused",
+                "A filter dropped rows"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A successful refresh with fewer rows points to transformation logic; an offline gateway, paused capacity, or expired credential would normally fail the refresh.",
+              "optionReasons": [
+                "Wrong: Expired credentials would block access rather than filter rows.",
+                "Wrong: An offline gateway would produce a connection failure.",
+                "Wrong: A paused capacity would prevent the refresh from running.",
+                "Correct: A filter, join, or mapping step can reduce the row set."
+              ],
+              "source": "Microsoft Learn - Dataflow Gen2 transformation errors"
+            }
+          ]
+        },
+        {
+          "title": "Optimize lakehouse tables, pipelines, and Spark",
+          "overview": "Reduce scan volume, file count, shuffle, and repeated work by tuning Delta layout, pipeline concurrency, and Spark execution instead of adding capacity to a poorly shaped job.",
+          "content": "## Optimize from evidence\nPerformance work starts with a measurement: query duration, bytes scanned, file count, shuffle size, spill, or capacity units. Change one thing, rerun the same workload, and compare. Adding capacity can hide a bad layout or a full reload for a while, but it does not remove the work.\n\n## Lakehouse table layout\nA Delta table is a directory of Parquet files plus a transaction log. Read cost depends on how many files the engine must open and how much data it must scan.\n\n- **Small files.** Thousands of tiny files create per-file overhead in listing, opening, and planning. Compaction rewrites them into fewer, larger files. In Fabric Spark, run OPTIMIZE on the table or on a partition.\n- **Partitioning.** Partition columns become directories. A low-cardinality column such as date works well when queries filter by date. Partitioning by a high-cardinality identifier creates enormous directory counts and small files, which usually hurts more than it helps.\n- **Data skipping.** Z-order rewrites data so that values of the chosen columns are clustered, letting the engine skip more files for filters. Choose columns used in frequent selective predicates, not every column.\n- **V-Order.** V-Order is a write-time layout that improves read performance for Fabric engines. It costs CPU during writes, so a write-heavy landing table may not benefit as much as a table read repeatedly by reports.\n- **Vacuum.** VACUUM removes files that are no longer referenced and are older than the retention threshold. It reduces storage, but aggressive retention shortens time travel and can break readers that still expect an older version.\n- **Optimize write.** This setting reduces the number of files produced by a write by adding a shuffle and coalescing output. It trades write time for fewer files and better read performance.\n\nDo not partition and Z-order by the same column by habit. Match the layout to the filters and joins that dominate the workload.\n\n## Pipeline optimization\nA pipeline is a dependency graph, not a queue. Independent copy activities can run in parallel. A For Each activity has a concurrency setting that controls how many iterations run at once. Raising it increases throughput until the source, sink, or capacity becomes the constraint.\n\nOther common wins:\n\n- **Move less data.** Filter and project at the source when the source can do it, and avoid staging raw data that no downstream step reads.\n- **Load incrementally.** Use a watermark or change feed to process new and changed rows, then MERGE into the target. A nightly full reload of a large fact table repeats work every night.\n- **Reuse compute.** A notebook that starts a new session for every small task pays startup cost repeatedly. Group related work or use high concurrency where isolation is not required.\n- **Avoid unnecessary dependencies.** A sequential chain forces waiting. Express only real dependencies so independent branches overlap.\n- **Right-size the copy.** More parallel readers help with many files or partitions; fewer, larger requests help when the source throttles.\n\n## Spark optimization\nSpark spends most of its time on I/O and shuffle. Reduce both before increasing node count.\n\n- **Partition count.** Too few partitions leave cores idle; too many create scheduling overhead and tiny output files. Coalesce before writing when reducing partitions is enough, because coalesce avoids a full shuffle. Repartition when you need an even distribution or a new partition key.\n- **Joins.** Broadcast a small dimension table so the large fact table does not move. Let adaptive query execution coalesce shuffle partitions and split skewed partitions. For a key that is inherently skewed, salting spreads hot values across tasks.\n- **Caching.** Cache a DataFrame only when it is reused multiple times. Caching a one-pass DataFrame consumes memory without saving work.\n- **Projection and filters.** Select only needed columns and filter early so Parquet statistics and predicate pushdown eliminate files and row groups.\n- **UDFs.** Prefer built-in functions. A Python UDF crosses the JVM boundary and prevents some optimizer rules.\n- **Driver limits.** collect() pulls the result to the driver. Aggregate or write from the distributed dataset instead of collecting a large result.\n\n## Match the engine to the job\nA lakehouse with Spark is strong for large files, complex transformations, and Python. A warehouse is strong for T-SQL, multi-table relational modeling, and familiar governance. A KQL database is strong for high-volume event queries. Choosing the wrong engine creates optimization work that no setting can fully remove.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/data-engineering/delta-optimization-and-v-order",
+          "doc_label": "Microsoft Learn: Delta table optimization and V-Order in Fabric",
+          "est_minutes": 32,
+          "tasks": [
+            "Measure a Delta table's file count and average file size, then compact it and compare scan time for the same query.",
+            "Partition a small test table by a high-cardinality column and observe the directory and file growth it creates.",
+            "Run a pipeline with independent copy activities sequentially, then raise For Each concurrency and compare duration.",
+            "Use the Spark UI to identify a shuffle-heavy join, apply a broadcast hint, and compare shuffle bytes.",
+            "Replace a collect() call on a large DataFrame with an aggregate or direct write and record the driver memory change."
+          ],
+          "interview": [
+            {
+              "q": "When does partitioning hurt a Delta table?",
+              "a": "When the partition column has high cardinality or is not used in filters. The table gains many small directories and files, increasing planning and listing overhead without improving pruning."
+            },
+            {
+              "q": "Why can V-Order be a poor choice for a landing table?",
+              "a": "It adds CPU cost to every write. A table written once and rarely read does not earn that cost back; a table read repeatedly by reports does."
+            },
+            {
+              "q": "What is the difference between repartition and coalesce?",
+              "a": "Repartition performs a full shuffle and can change the distribution; coalesce reduces partitions without a full shuffle and is cheaper when you only need fewer output files."
+            },
+            {
+              "q": "How do you fix a skewed join key in Spark?",
+              "a": "Confirm the skew in the Spark UI, then salt the hot key or let adaptive query execution split skewed partitions. Broadcasting a small side also avoids the shuffle entirely."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A Delta table has thousands of files smaller than 1 MB, and scans are slow. Which maintenance action helps most?",
+              "options": [
+                "Compact the small files",
+                "Disable the transaction log",
+                "Increase the VACUUM age",
+                "Convert the table to CSV"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Compaction rewrites small files into fewer larger ones and reduces per-file overhead; the other actions either remove safety or make the format less efficient.",
+              "optionReasons": [
+                "Correct: OPTIMIZE groups small files into larger ones.",
+                "Wrong: The transaction log is required for Delta correctness.",
+                "Wrong: A longer retention keeps more old files, not fewer.",
+                "Wrong: CSV loses statistics and columnar efficiency."
+              ],
+              "source": "Microsoft Learn - Delta table optimization in Fabric"
+            },
+            {
+              "prompt": "A team plans to partition a large fact table by customer ID, which has millions of values. What is the likely result?",
+              "options": [
+                "Faster reads for most queries",
+                "Too many small partitions",
+                "Automatic Z-order coverage",
+                "Lower write amplification"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "High-cardinality partitioning creates a huge number of directories and small files, which increases overhead; it does not automatically improve pruning for every query.",
+              "optionReasons": [
+                "Wrong: Reads improve only when queries filter that exact key.",
+                "Correct: Millions of partition values produce tiny directories and files.",
+                "Wrong: Partitioning does not create Z-order coverage.",
+                "Wrong: Many tiny writes usually increase overhead."
+              ],
+              "source": "Microsoft Learn - Partitioning guidance for lakehouse tables"
+            },
+            {
+              "prompt": "Queries frequently filter a large table by region, but the table is partitioned by date. Which layout change can improve skipping?",
+              "options": [
+                "Remove table statistics",
+                "Partition by order ID",
+                "Z-order by region key",
+                "Store the table as JSON"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Z-order clusters region values within files so selective region filters skip more data; order ID would add cardinality and JSON removes columnar statistics.",
+              "optionReasons": [
+                "Wrong: Removing statistics reduces the optimizer's information.",
+                "Wrong: Order ID has high cardinality and is rarely filtered.",
+                "Correct: Z-order targets the column used in selective filters.",
+                "Wrong: JSON is not a columnar analytical format."
+              ],
+              "source": "Microsoft Learn - Z-order and data skipping"
+            },
+            {
+              "prompt": "A table is overwritten hourly and storage grows with old versions that are no longer read. Which action reclaims space?",
+              "options": [
+                "Add a Z-order column",
+                "Disable deletion vectors",
+                "Raise the file size limit",
+                "Run VACUUM on the table"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "VACUUM removes unreferenced files past the retention threshold; file size, deletion vectors, and Z-order do not reclaim old versions by themselves.",
+              "optionReasons": [
+                "Wrong: Z-order reorganizes live data rather than removing old files.",
+                "Wrong: Deletion vectors affect updates, not old file retention.",
+                "Wrong: A file size limit changes new writes, not existing files.",
+                "Correct: VACUUM deletes files that are no longer referenced."
+              ],
+              "source": "Microsoft Learn - VACUUM in Delta Lake"
+            },
+            {
+              "prompt": "A pipeline copies 200 independent tables one after another, and the nightly window is too short. Which change is most direct?",
+              "options": [
+                "Run copies in parallel",
+                "Reduce the copy timeout",
+                "Disable activity retries",
+                "Move the pipeline to Git"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Independent copies can run concurrently, so parallel execution shortens the critical path; timeout, retry, and source-control changes do not add throughput.",
+              "optionReasons": [
+                "Correct: A For Each concurrency setting or parallel branches overlap work.",
+                "Wrong: A shorter timeout cancels work sooner rather than finishing it.",
+                "Wrong: Retries affect recovery, not steady-state duration.",
+                "Wrong: Git integration does not change runtime parallelism."
+              ],
+              "source": "Microsoft Learn - Pipeline concurrency in Fabric"
+            },
+            {
+              "prompt": "A copy activity reads tens of thousands of tiny source files and throughput is poor. Which action is most appropriate?",
+              "options": [
+                "Raise the retry count",
+                "Merge source files",
+                "Enable schema drift",
+                "Shorten the file path"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Per-file overhead dominates when files are tiny, so consolidating them reduces requests; retries, schema drift, and path length do not address the file count.",
+              "optionReasons": [
+                "Wrong: Retries repeat the same slow reads after failures.",
+                "Correct: Fewer, larger files reduce per-file overhead.",
+                "Wrong: Schema drift handles new columns, not file count.",
+                "Wrong: A shorter path does not change I/O volume."
+              ],
+              "source": "Microsoft Learn - Copy activity performance"
+            },
+            {
+              "prompt": "A nightly job reloads a 2 TB fact table in full even though only the last day changed. Which design reduces the work?",
+              "options": [
+                "More copy retries",
+                "Larger Spark cluster",
+                "Watermark loading",
+                "Shorter VACUUM age"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An incremental load processes only new or changed rows and merges them, while a larger cluster or retries repeat the same full read and retention affects storage cleanup.",
+              "optionReasons": [
+                "Wrong: Retries do not reduce the volume of data read.",
+                "Wrong: More compute makes the full reload faster but not smaller.",
+                "Correct: A watermark limits each run to new or changed rows.",
+                "Wrong: VACUUM retention is unrelated to load scope."
+              ],
+              "source": "Microsoft Learn - Incremental loading patterns"
+            },
+            {
+              "prompt": "A Spark job produces 400 partitions of only a few megabytes each before writing. Which change reduces output overhead?",
+              "options": [
+                "Disable adaptive execution",
+                "Increase shuffle partitions",
+                "Cache DataFrames first",
+                "Coalesce before the write"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Coalescing reduces the number of output partitions without a full shuffle; more shuffle partitions, broad caching, and disabling adaptive execution add overhead.",
+              "optionReasons": [
+                "Wrong: Adaptive execution can coalesce partitions automatically.",
+                "Wrong: More shuffle partitions creates even smaller units.",
+                "Wrong: Caching does not reduce the number of output files.",
+                "Correct: Coalesce combines small partitions into fewer output files."
+              ],
+              "source": "Microsoft Learn - Tune Spark partition counts"
+            },
+            {
+              "prompt": "A large fact table joins a small dimension table and the plan shows a shuffle of both sides. Which hint is appropriate?",
+              "options": [
+                "Broadcast dimension",
+                "Repartition the fact",
+                "Cache the fact table",
+                "Salt the dimension key"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Broadcasting the small side sends it to each executor and avoids shuffling the large fact; repartitioning, caching, or salting add work without removing the need to move the fact.",
+              "optionReasons": [
+                "Correct: A broadcast join replicates the small table to executors.",
+                "Wrong: Repartitioning the fact increases shuffle rather than avoiding it.",
+                "Wrong: Caching the fact consumes memory and still requires a join.",
+                "Wrong: Salting helps skew, not a small-side shuffle."
+              ],
+              "source": "Microsoft Learn - Broadcast joins in Spark"
+            },
+            {
+              "prompt": "One Spark task processes far more data than its peers and the stage takes hours. What is the most likely cause?",
+              "options": [
+                "Too many executors",
+                "Skewed join key",
+                "Missing file header",
+                "Expired credential"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A few oversized tasks alongside many short ones indicate skew in the partitioning key; executor count, headers, and credentials do not create that imbalance.",
+              "optionReasons": [
+                "Wrong: More executors do not split one oversized task.",
+                "Correct: A hot key concentrates rows in a small number of tasks.",
+                "Wrong: A header affects parsing, not task size distribution.",
+                "Wrong: Credentials either allow access or fail the job."
+              ],
+              "source": "Microsoft Learn - Diagnose data skew in Spark"
+            },
+            {
+              "prompt": "A notebook calls collect() on a 50 GB DataFrame and then loops over the rows. What is the main problem?",
+              "options": [
+                "Missing broadcast join",
+                "Too many partitions",
+                "Driver memory limits",
+                "Heavy file compression"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Collecting moves the entire result to the driver, which can exhaust its memory and defeat distributed processing; the other issues are unrelated to that call.",
+              "optionReasons": [
+                "Wrong: A broadcast hint does not change the collected volume.",
+                "Wrong: Partition count is not the reason collect is dangerous.",
+                "Correct: The driver must hold the full result in memory.",
+                "Wrong: Compression affects storage, not driver memory."
+              ],
+              "source": "Microsoft Learn - Avoid collecting large results in Spark"
+            },
+            {
+              "prompt": "A PySpark query reads a wide table and selects four columns after a filter. Which change helps the optimizer most?",
+              "options": [
+                "Convert the table to text",
+                "Cache the entire table",
+                "Increase driver cores",
+                "Prune columns and filter"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Selecting only needed columns and filtering before other operations enables column pruning and predicate pushdown, reducing I/O; caching, driver cores, and text format do not.",
+              "optionReasons": [
+                "Wrong: Text format loses columnar pruning.",
+                "Wrong: Caching the full table increases memory use.",
+                "Wrong: Driver cores do not reduce scan volume.",
+                "Correct: Early projection and filters reduce bytes read."
+              ],
+              "source": "Microsoft Learn - Optimize Spark SQL queries"
+            },
+            {
+              "prompt": "A partitioned table write produces many files per partition because Spark's shuffle parallelism is high. Which approach reduces file count while preserving partition layout?",
+              "options": [
+                "Repartition by table key",
+                "Disable the transaction log",
+                "Switch to a single executor",
+                "Remove the partitioning"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Repartitioning by the partition key groups rows so each partition writes fewer files; disabling the log or using one executor harms correctness or scalability, and removing partitioning changes the design.",
+              "optionReasons": [
+                "Correct: Repartition by the key aligns tasks with table partitions.",
+                "Wrong: The transaction log is required for Delta writes.",
+                "Wrong: One executor reduces throughput and can still write many files.",
+                "Wrong: Removing partitioning abandons the intended layout."
+              ],
+              "source": "Microsoft Learn - Optimize writes to partitioned tables"
+            },
+            {
+              "prompt": "A reporting table is read many times per day but written once nightly. How does V-Order affect it?",
+              "options": [
+                "Faster writes, higher read cost",
+                "Faster reads, higher write cost",
+                "No effect on either operation",
+                "Smaller storage with no tradeoff"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "V-Order adds write-time work to produce a layout that accelerates Fabric reads, which suits a read-heavy table; the other descriptions reverse or deny that tradeoff.",
+              "optionReasons": [
+                "Wrong: Write cost rises rather than falls.",
+                "Correct: The nightly write pays CPU so repeated reads are faster.",
+                "Wrong: The layout changes read performance.",
+                "Wrong: There is a compute tradeoff, not a free reduction."
+              ],
+              "source": "Microsoft Learn - V-Order in Microsoft Fabric"
+            },
+            {
+              "prompt": "A pipeline runs a chain of notebooks every night even when the source has no new files. Which change avoids the wasted run?",
+              "options": [
+                "Add more retry attempts",
+                "Increase the notebook timeout",
+                "Check for new source data",
+                "Enable V-Order on output"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A gate that checks for new files or a watermark can skip downstream work; timeout, retries, and V-Order do not prevent an unnecessary run.",
+              "optionReasons": [
+                "Wrong: Retries repeat work after a failure.",
+                "Wrong: A longer timeout lets the wasted run continue.",
+                "Correct: A validation or metadata check can short-circuit the run.",
+                "Wrong: V-Order changes table layout, not scheduling."
+              ],
+              "source": "Microsoft Learn - Event-based and conditional pipeline runs"
+            },
+            {
+              "prompt": "Several short notebooks spend most of their time starting Spark sessions. Which Fabric feature addresses that overhead?",
+              "options": [
+                "Longer Git history",
+                "Larger Delta files",
+                "More VACUUM runs",
+                "High concurrency"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "High concurrency shares Spark sessions across notebooks in the same workspace, reducing startup; file layout, vacuum, and Git history do not affect session startup.",
+              "optionReasons": [
+                "Wrong: Git history is unrelated to Spark runtime.",
+                "Wrong: Larger files help scans, not session creation.",
+                "Wrong: VACUUM reclaims storage and does not start sessions.",
+                "Correct: Session sharing removes repeated startup for short jobs."
+              ],
+              "source": "Microsoft Learn - High concurrency mode for Fabric notebooks"
+            },
+            {
+              "prompt": "A target table must reflect inserts, updates, and deletes from a weekly feed without rewriting unchanged rows. Which write pattern fits?",
+              "options": [
+                "MERGE into the target",
+                "Overwrite the whole table",
+                "Append each feed row",
+                "Drop and rebuild table"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "MERGE applies matched updates and deletes plus unmatched inserts in one transactional operation; overwrite rewrites everything, append duplicates rows, and recreate loses history.",
+              "optionReasons": [
+                "Correct: MERGE handles each change type against the existing keys.",
+                "Wrong: Overwrite replaces all rows and repeats unchanged work.",
+                "Wrong: Append does not apply updates or deletes.",
+                "Wrong: Recreating the table discards existing data and history."
+              ],
+              "source": "Microsoft Learn - Upsert with MERGE in Delta Lake"
             }
           ]
         }
