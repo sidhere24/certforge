@@ -9,7 +9,7 @@ duplicated on purpose: every exam belongs to exactly one builder.
 
 | Exam | OpenCode model | Session |
 |---|---|---|
-| AI-900 | opencode/mimo-v2.6-flash-free | ses_e8b9ac8aeffelltkuLDrTj2PTM |
+| ~~AI-900~~ | opencode/mimo-v2.6-flash-free | ✅ DONE 2026-10-26, pilot exam (ses_e8b9ac8aeffelltkuLDrTj2PTM): 222 questions, 16 lessons, validator 0 errors 0 warnings. First bank with level-5 questions (9%) and every answer-position band inside target — it sets the quality bar for the remaining OpenCode builds. |
 | AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b919a8cffePExzEw11xgqsP8 (retry; first run ses_e8b9ac8a9ffeUZYPH76QdQjING died at launch: endpoint unavailable) |
 | ~~AZ-800, AZ-801~~ | opencode/beam-free | ✅ DONE 2026-10-26 (ses_e8b9ac8a5ffeJCQcvksU1X5x2j): 192 + 228 questions, 16 + 19 lessons, strict-validated. Polish follow-up: AZ-800 correct-answer position 1 at 36% (cap 30%); no level-5 questions in either bank — one answer-position pass and one hard-question pass each would finish them. |
 | ~~DP-700, AZ-400~~ | opencode/deepseek-v4.1-flash-free | ✅ DONE 2026-10-26 (ses_e8b9ac888ffefsqS6Qm9W3Z27k): 238 + 201 questions, 14 + 16 lessons, validator 0 errors 0 warnings. AZ-400 description carries the retirement statement once, plainly — identical date wording in catalogue, registry and course description. |
