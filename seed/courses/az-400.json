@@ -1481,6 +1481,695 @@
               "source": "Microsoft Learn - Universal Packages"
             }
           ]
+        },
+        {
+          "title": "Design and implement a testing strategy for pipelines",
+          "overview": "Layer fast unit tests with integration, contract, UI, and load tests, publish results and coverage, gate promotion on evidence, and keep flaky tests from eroding trust.",
+          "content": "## Use a test pyramid, not a single gate\nA test strategy should give fast feedback on most changes and reserve slow, expensive tests for the risks they uniquely cover.\n\n- **Unit tests** run in seconds, isolate a function or component, and form the base of the pyramid.\n- **Integration tests** exercise a real database, queue, or service boundary. They catch wiring and contract errors that unit tests mock away.\n- **Contract tests** verify that a consumer and provider agree on a request and response shape without deploying both together.\n- **UI tests** cover a small number of critical journeys. They are slow and brittle, so do not use them to test business logic.\n- **Load and performance tests** run on dedicated agents against an isolated environment and answer capacity and latency questions, not functional correctness.\n\n## Quality gates\nA quality gate is a rule that stops promotion when evidence is missing or failing. Useful gates include:\n\n- All unit and integration tests pass.\n- Coverage meets a threshold for changed code, not only the whole repository.\n- No new critical or high security findings.\n- The artifact was built once and the same artifact is promoted.\n- A smoke test passes after deployment.\n\nGates should fail closed. A gate that can be skipped by an ordinary contributor without an audit trail is advisory, not a control. Keep an explicit, time-bound exception process for emergencies.\n\n## Test results and coverage\nPublish results in a format the pipeline can display, such as JUnit XML or TRX. A test that fails only in the pipeline is hard to diagnose without logs, attachments, and the agent image version. Record the test run against the build so a failure can be traced to a commit.\n\nCoverage is a signal, not a target to maximize. Line coverage can be high while assertions are weak. Prefer changed-code coverage and review the uncovered branches that carry risk. Do not let a coverage threshold reward tests that execute code without checking behavior.\n\n## Flaky tests\nA flaky test passes and fails without a relevant code change. Retrying it hides the symptom and slows feedback. Detect flakiness from historical results, quarantine the test from the blocking gate, assign an owner, and fix the root cause: shared state, time dependence, ordering, or an unstable environment. A retry can be a temporary mitigation, but it must be visible in the results.\n\n## Test data and environments\nTests must control their data. Create a unique schema or tenant per run, seed only what the test needs, and clean up or isolate afterward. Shared mutable test data creates order dependence and collisions when runs execute in parallel. For a service dependency, use a contract stub or a disposable container rather than a shared staging system that another team can change.\n\n## Match the agent to the test\nHosted agents are convenient but may lack a browser, Docker, or specialized tooling. A self-hosted agent or container job can provide a reproducible image with the required dependencies. Pin the image version so a test that passed yesterday does not fail because the agent image changed overnight.",
+          "doc_url": "https://learn.microsoft.com/en-us/devops/develop/testing-strategy",
+          "doc_label": "Microsoft Learn: Testing strategy for DevOps",
+          "est_minutes": 26,
+          "tasks": [
+            "Classify an existing test suite into unit, integration, contract, UI, and load layers and note gaps.",
+            "Configure a pipeline to publish JUnit or TRX results and fail when a test fails.",
+            "Add a changed-code coverage gate and verify that it blocks a pull request below the threshold.",
+            "Quarantine a flaky test and record its owner and root cause.",
+            "Run a load test on a dedicated agent against an isolated environment and record the baseline."
+          ],
+          "interview": [
+            {
+              "q": "Why not rely on UI tests for most coverage?",
+              "a": "UI tests are slow, brittle, and expensive to maintain. They are best for a few critical journeys, while unit and integration tests cover logic and wiring faster."
+            },
+            {
+              "q": "What makes a quality gate real?",
+              "a": "It fails closed, cannot be bypassed silently, and records any exception. An advisory check that anyone can skip is not a gate."
+            },
+            {
+              "q": "How should a flaky test be handled?",
+              "a": "Detect it from history, quarantine it from the blocking gate, assign an owner, and fix the cause. Retries hide the problem and slow feedback."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team wants fast feedback on business logic before integration tests run. Which layer should come first?",
+              "options": [
+                "Manual regression suite",
+                "UI journey test suite",
+                "Peak load test suite",
+                "Fast unit test layer"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Unit tests are fast and isolate logic; UI, load, and manual tests are slower and better suited to narrower risks.",
+              "optionReasons": [
+                "Wrong: Manual regression is slow and inconsistent.",
+                "Wrong: UI tests are slow and brittle for logic checks.",
+                "Wrong: Load tests measure capacity, not correctness.",
+                "Correct: Unit tests give the quickest signal on logic."
+              ],
+              "source": "Microsoft Learn - Test pyramid"
+            },
+            {
+              "prompt": "A change must be verified against a real database transaction. Which test layer fits?",
+              "options": [
+                "Integration test run",
+                "Unit tests with mocks",
+                "UI snapshot test suite",
+                "Peak load test runs"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Integration tests exercise the real database boundary; unit tests mock it, UI tests cover journeys, and load tests measure performance.",
+              "optionReasons": [
+                "Correct: Integration tests use the real dependency.",
+                "Wrong: A mock does not verify real transaction behavior.",
+                "Wrong: A UI snapshot does not test the database.",
+                "Wrong: Load tests measure throughput and latency."
+              ],
+              "source": "Microsoft Learn - Integration testing"
+            },
+            {
+              "prompt": "A team needs to know how the API behaves under expected peak traffic. Which test type fits?",
+              "options": [
+                "Fast unit tests",
+                "Load test profile",
+                "Contract test suite",
+                "Smoke test suite"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Load tests measure behavior under traffic; unit and contract tests check logic and interfaces, and a smoke test checks basic availability after deployment.",
+              "optionReasons": [
+                "Wrong: Unit tests do not generate production load.",
+                "Correct: Load testing exercises the peak traffic profile.",
+                "Wrong: Contract tests verify request and response shape.",
+                "Wrong: A smoke test checks a few basic paths."
+              ],
+              "source": "Microsoft Learn - Load testing"
+            },
+            {
+              "prompt": "A pull request lowers coverage below the agreed threshold. What should the quality gate do?",
+              "options": [
+                "Skip the test suite",
+                "Warn and continue",
+                "Block the merge now",
+                "Raise the coverage bar"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A gate that enforces coverage blocks the merge until the threshold is met; warning, skipping, or raising the threshold defeats the control.",
+              "optionReasons": [
+                "Wrong: Skipping tests removes the evidence.",
+                "Wrong: A warning does not enforce the threshold.",
+                "Correct: The gate fails closed on the coverage rule.",
+                "Wrong: Raising the threshold makes the gap larger."
+              ],
+              "source": "Microsoft Learn - Code coverage gates"
+            },
+            {
+              "prompt": "Test results run in a pipeline but reviewers cannot see which test failed. What should be configured?",
+              "options": [
+                "Shorten the build timeout",
+                "Increase the agent count",
+                "Disable test retries",
+                "Publish test results"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Publishing results in a supported format gives the pipeline a failure view; more agents, retry changes, and timeouts do not surface the failing test.",
+              "optionReasons": [
+                "Wrong: A shorter timeout hides rather than reports detail.",
+                "Wrong: More agents do not display test outcomes.",
+                "Wrong: Disabling retries changes execution, not reporting.",
+                "Correct: Published results attach failures to the run."
+              ],
+              "source": "Microsoft Learn - Publish test results"
+            },
+            {
+              "prompt": "A test fails intermittently on unchanged code and blocks every pull request. What is the best response?",
+              "options": [
+                "Quarantine with an owner",
+                "Retry until it passes",
+                "Delete the test permanently",
+                "Ignore the whole suite"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Quarantine removes the unreliable test from the blocking gate while an owner fixes the cause; retrying hides it, deleting loses coverage, and ignoring the suite removes all signal.",
+              "optionReasons": [
+                "Correct: Quarantine preserves visibility and restores flow.",
+                "Wrong: Retries mask the instability and slow feedback.",
+                "Wrong: Deletion removes a valid risk check.",
+                "Wrong: Ignoring the suite discards all test evidence."
+              ],
+              "source": "Microsoft Learn - Flaky test management"
+            },
+            {
+              "prompt": "Which check is most appropriate immediately before promoting an artifact to production?",
+              "options": [
+                "A larger build agent",
+                "A test evidence gate",
+                "A longer branch name",
+                "A new package prerelease"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Promotion should require passing tests, security results, and the tested artifact; agent size, branch names, and prereleases do not prove readiness.",
+              "optionReasons": [
+                "Wrong: Agent size affects speed, not readiness.",
+                "Correct: The gate verifies the evidence required for promotion.",
+                "Wrong: A branch name carries no test evidence.",
+                "Wrong: A prerelease is an artifact state, not a gate."
+              ],
+              "source": "Microsoft Learn - Release gates"
+            },
+            {
+              "prompt": "A build must stop when a new critical vulnerability is found. Which gate fits?",
+              "options": [
+                "A smoke test result",
+                "A coverage report",
+                "Security scan gate",
+                "A manual review pass"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A security gate fails the build on the configured severity; coverage, smoke tests, and review do not automatically block a critical finding.",
+              "optionReasons": [
+                "Wrong: A smoke test checks availability.",
+                "Wrong: Coverage does not detect vulnerabilities.",
+                "Correct: The gate evaluates scan severity before promotion.",
+                "Wrong: Manual review may miss a dependency finding."
+              ],
+              "source": "Microsoft Learn - Security quality gates"
+            },
+            {
+              "prompt": "A suite takes an hour because tests run one at a time. Which change improves feedback time?",
+              "options": [
+                "Disable test isolation",
+                "Add more assertions",
+                "Increase the timeout",
+                "Run tests in parallel"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Parallel execution uses available agents or workers to shorten wall-clock time; more assertions, a longer timeout, or disabled isolation do not.",
+              "optionReasons": [
+                "Wrong: Disabling isolation creates flaky interference.",
+                "Wrong: More assertions add work rather than reduce time.",
+                "Wrong: A timeout only allows a longer run.",
+                "Correct: Parallel jobs split the suite across workers."
+              ],
+              "source": "Microsoft Learn - Parallel testing"
+            },
+            {
+              "prompt": "Which tests should cover critical user journeys in a browser?",
+              "options": [
+                "A few UI journeys",
+                "Unit test coverage",
+                "Load test results",
+                "Contract test results"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "UI tests are expensive, so reserve them for a few critical journeys; unit, load, and contract tests cover different risks.",
+              "optionReasons": [
+                "Correct: A small UI suite protects the most important paths.",
+                "Wrong: Unit tests do not exercise the browser journey.",
+                "Wrong: Load tests measure traffic behavior.",
+                "Wrong: Contract tests verify interfaces, not screens."
+              ],
+              "source": "Microsoft Learn - UI testing strategy"
+            },
+            {
+              "prompt": "Parallel test runs collide because they share one database schema. What should change?",
+              "options": [
+                "Run tests serially forever",
+                "Isolate data per run",
+                "Increase the database size",
+                "Remove the cleanup step"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A unique schema or tenant per run prevents collisions and preserves parallelism; serial execution hides the design problem, and more storage or less cleanup worsens it.",
+              "optionReasons": [
+                "Wrong: Serial execution sacrifices parallel feedback.",
+                "Correct: Per-run isolation removes shared mutable state.",
+                "Wrong: A larger database still shares the same rows.",
+                "Wrong: Removing cleanup leaves data behind."
+              ],
+              "source": "Microsoft Learn - Test data isolation"
+            },
+            {
+              "prompt": "Two services are developed separately and must agree on an API response shape. Which test fits?",
+              "options": [
+                "Load test execution",
+                "UI test execution",
+                "Contract test suite",
+                "Smoke test execution"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Contract tests verify the consumer and provider agree on the interface without a full deployment; UI, load, and smoke tests answer different questions.",
+              "optionReasons": [
+                "Wrong: A load test checks capacity.",
+                "Wrong: A UI test checks a user journey.",
+                "Correct: The contract test checks the agreed request and response.",
+                "Wrong: A smoke test checks basic availability."
+              ],
+              "source": "Microsoft Learn - Contract testing"
+            },
+            {
+              "prompt": "Which coverage measure is more useful for a pull request than overall line coverage?",
+              "options": [
+                "Test execution time",
+                "Total repository lines",
+                "Number of test files",
+                "Changed-code coverage"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Changed-code coverage focuses on the new or modified logic in the review; total lines, file counts, and duration do not show whether the change is tested.",
+              "optionReasons": [
+                "Wrong: Duration is a speed measure.",
+                "Wrong: Total lines include untouched legacy code.",
+                "Wrong: File count says nothing about coverage.",
+                "Correct: It measures coverage of the code the PR changed."
+              ],
+              "source": "Microsoft Learn - Changed-code coverage"
+            },
+            {
+              "prompt": "Tests need Docker and a browser that the hosted agent does not provide. Which option fits?",
+              "options": [
+                "A container job image",
+                "A larger hosted agent",
+                "A longer job timeout",
+                "A second source branch"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A container job or self-hosted agent can supply the required image and tools; a timeout, branch, or standard hosted image does not add dependencies.",
+              "optionReasons": [
+                "Correct: The job image includes Docker and browser tooling.",
+                "Wrong: A hosted image may still lack the tools.",
+                "Wrong: A timeout does not install dependencies.",
+                "Wrong: A branch does not change the agent image."
+              ],
+              "source": "Microsoft Learn - Container jobs and self-hosted agents"
+            },
+            {
+              "prompt": "A test task reports failures but the pipeline still succeeds. What should be fixed?",
+              "options": [
+                "Add extra test cases",
+                "Fail the test task",
+                "Raise coverage level",
+                "Publish a report file"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The task must return a failing exit code or the job must treat the result as an error; more tests, coverage, or a report do not change the pipeline result.",
+              "optionReasons": [
+                "Wrong: More tests still pass if failures are ignored.",
+                "Correct: The task result must fail the job.",
+                "Wrong: Coverage does not affect the exit code.",
+                "Wrong: Publishing alone does not fail the run."
+              ],
+              "source": "Microsoft Learn - Test task failure handling"
+            },
+            {
+              "prompt": "After a deployment, which test gives the fastest confirmation that the service is reachable?",
+              "options": [
+                "A load test run",
+                "Full regression run",
+                "A smoke test run",
+                "A unit test run"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A smoke test checks a few critical paths immediately after deployment; regression and load tests take longer, and unit tests do not exercise the deployed service.",
+              "optionReasons": [
+                "Wrong: Load testing is not the first availability check.",
+                "Wrong: Full regression is slower than a smoke check.",
+                "Correct: The smoke test verifies basic availability and key paths.",
+                "Wrong: Unit tests run before deployment."
+              ],
+              "source": "Microsoft Learn - Post-deployment smoke tests"
+            }
+          ]
+        },
+        {
+          "title": "Design and implement pipelines",
+          "overview": "Choose GitHub Actions or Azure Pipelines, size hosted or self-hosted compute, write reusable YAML with correct triggers and dependencies, and gate environments with checks and approvals.",
+          "content": "## Choose the automation platform\nGitHub Actions and Azure Pipelines both run YAML workflows with hosted or self-hosted compute. Choose based on where the code and work items live, which integrations are native, and who maintains the runners. A public GitHub repository with GitHub-native reviews and packages usually fits GitHub Actions. An Azure DevOps organization with Boards, Artifacts, and environment approvals often fits Azure Pipelines. Mixed estates are normal; connect the systems rather than duplicating the pipeline.\n\n## Runners and agents\nA hosted runner is maintained for you, starts clean, and is billed per minute. It is the simplest default. A self-hosted runner or agent is useful when the job needs a private network, specialized hardware, licensed software, or a reproducible custom image. Self-hosted compute is not automatically cheaper: you own patching, scaling, isolation, and cleanup.\n\nNever run untrusted pull request code on a persistent self-hosted runner that holds credentials. Use an isolated, ephemeral runner, restrict which workflows can target it, and keep its identity scoped to the job.\n\n## Pipeline structure\nA YAML pipeline is a graph of stages, jobs, and steps. Stages group a phase such as build, test, or deploy. Jobs run on an agent and can run in parallel. Steps run sequentially inside a job. Use dependsOn to express real dependencies; independent jobs should not wait in a chain.\n\nTriggers decide when the graph runs:\n\n- **Continuous integration** on a push or pull request to a protected branch.\n- **Path filters** when only certain directories changed.\n- **Schedules** for nightly regression or dependency refresh.\n- **Manual** for a controlled release.\n\nA trigger that fires on every branch and every path wastes compute and creates duplicate runs. Scope it.\n\n## Reuse and configuration\nTemplates, task groups, and composite actions keep repeated steps in one place. A template can accept parameters and enforce a standard job shape. Variable groups centralize values, and a group linked to Azure Key Vault resolves secrets at runtime. Do not copy a YAML block into twenty pipelines; the twenty-first change will miss most of them.\n\nUse a matrix to run the same job across versions or platforms. Use parallelism for independent suites, not to hide a slow sequential dependency. Publish build output as an artifact so a later stage consumes the tested bytes rather than rebuilding from source.\n\n## Environments, checks, and approvals\nAn environment represents a deployment target and can carry checks: manual approval, a branch control, a business-hours window, or an exclusive lock. A deployment job targets the environment, and the check runs before the job starts. This is stronger than a manual step inside the pipeline because the control is attached to the target, not to one YAML file.\n\n## Integration between GitHub and Azure Pipelines\nAzure Pipelines can build a GitHub repository through a GitHub service connection. Protect the connection, limit its scope, and verify that pull request status is reported back to GitHub so branch protection can require it. A pipeline that runs but never reports status does not gate the merge.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/devops/pipelines/get-started/key-pipelines-concepts",
+          "doc_label": "Microsoft Learn: Key Azure Pipelines concepts",
+          "est_minutes": 28,
+          "tasks": [
+            "Create a YAML pipeline with build and test stages and make test depend on build.",
+            "Add a pull request trigger with a path filter and verify that an unrelated change does not run it.",
+            "Extract repeated steps into a parameterized template and consume it from two pipelines.",
+            "Configure a matrix across two runtime versions and compare the job graph.",
+            "Create an environment with an approval check and target it from a deployment job."
+          ],
+          "interview": [
+            {
+              "q": "When is a self-hosted runner justified?",
+              "a": "When the job needs private network access, specialized hardware or software, or a reproducible custom image. It adds patching, isolation, and scaling work."
+            },
+            {
+              "q": "Why attach an approval to an environment instead of a YAML step?",
+              "a": "The check belongs to the target and applies to every pipeline that deploys there. A step can be bypassed or omitted by another pipeline."
+            },
+            {
+              "q": "What is the difference between a stage, a job, and a step?",
+              "a": "A stage groups phases, a job runs on one agent, and a step is one task or script inside a job. Jobs can run in parallel; steps run in order."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A public project already uses GitHub issues, pull requests, and packages, and needs simple CI. Which platform fits best?",
+              "options": [
+                "Azure Pipelines",
+                "Jenkins server",
+                "Local scripts",
+                "GitHub Actions"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "GitHub Actions integrates natively with the repository, checks, issues, and packages; a separate pipeline service, Jenkins server, or local script adds integration and maintenance work.",
+              "optionReasons": [
+                "Wrong: Azure Pipelines needs a link to the GitHub repository and extra setup.",
+                "Wrong: Jenkins adds a separate server to patch and maintain.",
+                "Wrong: Local scripts have no shared hosted runs or status checks.",
+                "Correct: Actions runs from the repository and reports native checks."
+              ],
+              "source": "Microsoft Learn - GitHub Actions"
+            },
+            {
+              "prompt": "A pipeline must reach a database on a private network with no public endpoint. Which compute fits?",
+              "options": [
+                "Self-hosted agent",
+                "Hosted agent pool",
+                "Public runner pool",
+                "Cloud shell session"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A self-hosted agent can run inside the private network; hosted pools and public runners sit outside it, and a cloud shell is interactive rather than pipeline compute.",
+              "optionReasons": [
+                "Correct: The self-hosted agent has private network reach.",
+                "Wrong: A hosted pool runs outside the private network.",
+                "Wrong: A public runner has the same reachability limit.",
+                "Wrong: A cloud shell is an interactive session, not a pipeline agent."
+              ],
+              "source": "Microsoft Learn - Self-hosted agents"
+            },
+            {
+              "prompt": "A team needs repeatable build, test, and deploy phases defined in source control. Which approach fits?",
+              "options": [
+                "A manual checklist",
+                "A YAML pipeline",
+                "A local script",
+                "A shared document"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A YAML pipeline version-controls the phases and runs them consistently; a checklist, local script, or shared document is not automated or reviewable as code.",
+              "optionReasons": [
+                "Wrong: A checklist depends on manual discipline.",
+                "Correct: The YAML file defines stages that run from source.",
+                "Wrong: A local script is not a shared pipeline definition.",
+                "Wrong: A shared document cannot execute stages."
+              ],
+              "source": "Microsoft Learn - Multi-stage YAML pipelines"
+            },
+            {
+              "prompt": "A build should run for every pull request that targets main. Which trigger fits?",
+              "options": [
+                "A nightly job",
+                "A manual run",
+                "A PR trigger",
+                "A tag event"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A pull request trigger runs validation on the proposed merge; schedules, manual runs, and tag events do not validate each PR.",
+              "optionReasons": [
+                "Wrong: A nightly job runs at fixed times, not per PR.",
+                "Wrong: Manual runs depend on a person remembering.",
+                "Correct: The PR trigger runs checks against the proposed change.",
+                "Wrong: A tag event fires when a tag is created."
+              ],
+              "source": "Microsoft Learn - Pull request triggers"
+            },
+            {
+              "prompt": "A pipeline should run only when files under src/api change. Which configuration fits?",
+              "options": [
+                "A branch rule",
+                "A longer timeout",
+                "A bigger agent",
+                "A path filter"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A path filter includes or excludes changes by directory; a branch rule alone runs for any changed path, and timeout or agent size do not scope triggers.",
+              "optionReasons": [
+                "Wrong: A branch rule does not inspect changed paths.",
+                "Wrong: A timeout controls duration.",
+                "Wrong: Agent size is compute capacity.",
+                "Correct: The path filter limits the trigger to the API directory."
+              ],
+              "source": "Microsoft Learn - Path filters"
+            },
+            {
+              "prompt": "A regression suite must run every night without a person starting it. Which trigger fits?",
+              "options": [
+                "A cron trigger",
+                "A pull request run",
+                "A manual release",
+                "A release tag run"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A schedule runs at configured times; PR, manual, and tag triggers depend on an event or a person rather than the clock.",
+              "optionReasons": [
+                "Correct: The schedule starts the run each night.",
+                "Wrong: A PR trigger runs when a pull request changes.",
+                "Wrong: A manual release needs a person.",
+                "Wrong: A tag trigger fires on a tag event."
+              ],
+              "source": "Microsoft Learn - Scheduled triggers"
+            },
+            {
+              "prompt": "Twenty pipelines repeat the same build steps. How should the duplication be reduced?",
+              "options": [
+                "Copy the same steps",
+                "A YAML template",
+                "Add another stage",
+                "Add another agent"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A parameterized YAML template centralizes the steps and is consumed by each pipeline; copying, adding stages, or adding agents does not remove duplication.",
+              "optionReasons": [
+                "Wrong: Copying repeats the maintenance problem.",
+                "Correct: The template defines the steps once for all consumers.",
+                "Wrong: More stages add structure, not reuse.",
+                "Wrong: More agents add capacity, not shared definitions."
+              ],
+              "source": "Microsoft Learn - YAML templates"
+            },
+            {
+              "prompt": "A pipeline needs a database password stored in Azure Key Vault. Which configuration fits?",
+              "options": [
+                "A plain variable",
+                "A commit message",
+                "A vault group",
+                "A pipeline title"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A variable group linked to Key Vault resolves the secret at runtime; a plain variable exposes it, and a commit message or pipeline title is not a secret store.",
+              "optionReasons": [
+                "Wrong: A plain variable is visible in source.",
+                "Wrong: A commit message is not a secret store.",
+                "Correct: The linked group retrieves the secret from the vault.",
+                "Wrong: A pipeline title cannot hold a secret."
+              ],
+              "source": "Microsoft Learn - Link Key Vault to variable groups"
+            },
+            {
+              "prompt": "The same test job must run on three runtime versions. Which feature fits?",
+              "options": [
+                "A loop in one job",
+                "A manual checklist",
+                "A longer timeout",
+                "A matrix strategy"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A matrix expands one job definition across the versions and runs the combinations; a loop inside one job does not create parallel agents, and a checklist or timeout does not vary the runtime.",
+              "optionReasons": [
+                "Wrong: A loop in one job shares the same runtime.",
+                "Wrong: A checklist is manual.",
+                "Wrong: A timeout does not change the runtime.",
+                "Correct: The matrix creates one job per runtime version."
+              ],
+              "source": "Microsoft Learn - Matrix strategies"
+            },
+            {
+              "prompt": "Two independent test suites each take 20 minutes. Which change reduces wall-clock time?",
+              "options": [
+                "Run parallel jobs",
+                "Run them in one job",
+                "Increase the timeout",
+                "Disable one suite"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Parallel jobs run on separate agents at the same time; a single sequential job adds the durations, and a timeout or disabled suite does not preserve both results.",
+              "optionReasons": [
+                "Correct: Parallel jobs execute the suites concurrently.",
+                "Wrong: Sequential execution adds the two durations.",
+                "Wrong: A timeout allows more time rather than less.",
+                "Wrong: Disabling a suite removes coverage."
+              ],
+              "source": "Microsoft Learn - Parallel jobs"
+            },
+            {
+              "prompt": "A team has predictable, long-running builds and owned hardware available. Which runner choice may reduce cost?",
+              "options": [
+                "More hosted agents",
+                "Self-hosted agents",
+                "A bigger hosted image",
+                "A second subscription"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Self-hosted agents can use owned capacity for sustained workloads; more hosted agents, larger images, or another subscription add hosted spend without changing the utilization pattern.",
+              "optionReasons": [
+                "Wrong: More hosted agents increase per-minute spend.",
+                "Correct: Owned agents can serve sustained load at a fixed cost.",
+                "Wrong: A larger image increases the hosted rate.",
+                "Wrong: Another subscription does not reduce compute cost."
+              ],
+              "source": "Microsoft Learn - Agent cost considerations"
+            },
+            {
+              "prompt": "A production deployment must wait for a named approver. Which control fits?",
+              "options": [
+                "A build job timeout",
+                "A YAML comment line",
+                "An approval check",
+                "A branch name rule"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An environment check pauses the deployment job until the approver acts; comments, timeouts, and branch names do not enforce a human decision.",
+              "optionReasons": [
+                "Wrong: A timeout does not request approval.",
+                "Wrong: A comment has no enforcement.",
+                "Correct: The environment check gates the deployment job.",
+                "Wrong: A branch prefix is only a naming convention."
+              ],
+              "source": "Microsoft Learn - Environment approvals"
+            },
+            {
+              "prompt": "Azure Pipelines must build a repository hosted in GitHub. What is required?",
+              "options": [
+                "A self-hosted agent",
+                "A Git LFS pointer",
+                "A NuGet package feed",
+                "A GitHub connection"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A GitHub service connection authorizes Azure Pipelines to read the repository and report status; LFS, a package feed, or an agent does not establish the integration.",
+              "optionReasons": [
+                "Wrong: An agent runs jobs but does not authorize source access.",
+                "Wrong: LFS stores large files inside Git.",
+                "Wrong: A NuGet feed hosts .NET packages.",
+                "Correct: The service connection authorizes repository access."
+              ],
+              "source": "Microsoft Learn - Azure Pipelines with GitHub"
+            },
+            {
+              "prompt": "A release should start only when an operator decides to promote the current build. Which trigger fits?",
+              "options": [
+                "A manual trigger",
+                "A pull request run",
+                "A nightly schedule",
+                "A path filter rule"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A manual trigger waits for an operator; PR, schedule, and path triggers start from an event rather than a promotion decision.",
+              "optionReasons": [
+                "Correct: The operator starts the release explicitly.",
+                "Wrong: A PR trigger validates code changes.",
+                "Wrong: A schedule starts at a fixed time.",
+                "Wrong: A path filter scopes automatic triggers."
+              ],
+              "source": "Microsoft Learn - Manual pipeline runs"
+            },
+            {
+              "prompt": "A later deployment stage must consume the exact files built in the first stage. What should be used?",
+              "options": [
+                "A rebuild from source",
+                "A pipeline artifact",
+                "A release Git tag",
+                "A commit message line"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A pipeline artifact carries the built files to later stages; rebuilding creates different bytes, and a tag or message does not transfer the output.",
+              "optionReasons": [
+                "Wrong: A rebuild can produce different output.",
+                "Correct: The artifact preserves the tested build output.",
+                "Wrong: A tag identifies a commit, not the built files.",
+                "Wrong: A message cannot carry build output."
+              ],
+              "source": "Microsoft Learn - Publish and download pipeline artifacts"
+            },
+            {
+              "prompt": "A self-hosted runner is available to pull requests from forks. What is the main risk?",
+              "options": [
+                "The runner runs faster",
+                "The repo loses history",
+                "Untrusted code executes",
+                "The pipeline has few stages"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Fork code can execute on the runner and reach its credentials or network; speed, history loss, and stage count are not the security concern.",
+              "optionReasons": [
+                "Wrong: Faster execution is not the risk.",
+                "Wrong: Running a job does not erase repository history.",
+                "Correct: Untrusted code can abuse the runner and its identity.",
+                "Wrong: Stage count is unrelated to runner trust."
+              ],
+              "source": "Microsoft Learn - Self-hosted runner security"
+            },
+            {
+              "prompt": "A deploy stage must not start until the test stage succeeds. Which YAML setting expresses this?",
+              "options": [
+                "A longer timeout",
+                "A deploy path filter",
+                "A job matrix rule",
+                "dependsOn test job"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "dependsOn creates the stage dependency and prevents deployment when the test stage fails; timeout, path filters, and matrices do not order stages.",
+              "optionReasons": [
+                "Wrong: A timeout limits duration but does not order stages.",
+                "Wrong: A path filter scopes triggers.",
+                "Wrong: A matrix expands job combinations.",
+                "Correct: dependsOn links the deploy stage to the test result."
+              ],
+              "source": "Microsoft Learn - Stage dependencies"
+            }
+          ]
         }
       ]
     }
