@@ -391,6 +391,387 @@
               "source": "Microsoft Learn - Plan, implement, and manage networking for Azure Virtual Desktop"
             }
           ]
+        },
+        {
+          "title": "Plan and implement storage for Azure Virtual Desktop user data",
+          "overview": "Teaches FSLogix profile containers, Cloud Cache, storage accounts and file shares, and Azure NetApp Files for AVD user data.",
+          "content": "## What this is\nAzure Virtual Desktop user data must follow users from one session host to another. A user who signs in on a pooled host today may land on a different host tomorrow, so profiles, application settings, and files such as Outlook search data need to roam. FSLogix is the Microsoft-recommended solution: it captures a user profile in a VHDX file on a central file share and attaches that disk at sign-in. This lesson covers planning storage for AVD user data, implementing FSLogix profile components, choosing storage accounts and file shares, and using Azure NetApp Files.\n\n## What you will be able to do\n- Plan storage for Azure Virtual Desktop user data\n- Implement storage for FSLogix components\n- Implement storage accounts for Azure Virtual Desktop\n- Implement file shares for Azure Virtual Desktop\n- Implement Azure NetApp Files for Azure Virtual Desktop\n\n## The key ideas\nFSLogix profile containers. A profile container is a VHDX file stored on a central file share. At sign-in, FSLogix attaches the user's VHDX so the profile roams with the user; at sign-out it detaches the disk and writes changes back. The location must be a reachable SMB file share, such as Azure Files, Azure NetApp Files, or a Windows file server. Microsoft does not publish a single profile size that fits all users; size containers from observed profile growth and the organization's storage budget rather than a fixed number.\n\nCloud Cache. A Cloud Cache server holds a local copy of profile containers close to users, reducing WAN latency for branch offices. It still requires a central file share: Cloud Cache caches profile data rather than replacing the central share.\n\nFSLogix containers. Beyond the Profile Container, FSLogix provides the Office 365 File Container for Outlook search data and roaming signatures, and App Masking to control which applications can run in a session.\n\nStorage accounts and file shares. Azure Files provides SMB shares that session hosts mount, and it can authenticate domain-joined hosts through Active Directory Domain Services. Use a general-purpose v2 (StorageV2) account for file shares, and set redundancy from continuity requirements; Microsoft does not mandate one redundancy level for every scenario.\n\nAzure NetApp Files. Azure NetApp Files provides high-performance file storage organized into capacity pools and volumes. It fits FSLogix profile container disk workloads well, but it does not remove session hosts or replace the AVD gateway.\n\nConcurrent access. A VHDX profile container can be written by only one session host at a time, so a user should not run two concurrent AVD sessions writing to the same profile.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/virtual-desktop/",
+          "doc_label": "Microsoft Learn: Azure Virtual Desktop documentation",
+          "est_minutes": 25,
+          "tasks": [
+            "Size an FSLogix Profile Container VHDX from observed profile growth and record the size limit setting you would apply.",
+            "Create an Azure Files share, connect it to Active Directory Domain Services authentication, and mount it from a session host.",
+            "Deploy a Cloud Cache server in a branch office region and point FSLogix at both the cache and the central file share.",
+            "Create an Azure NetApp Files capacity pool and volume, then mount the volume to a session host subnet.",
+            "Test that two concurrent session hosts cannot both write to the same FSLogix profile VHDX, and note what happens."
+          ],
+          "interview": [
+            {
+              "q": "What is an FSLogix Profile Container?",
+              "a": "A VHDX file stored on a central SMB file share that holds a user profile; FSLogix attaches it at sign-in and detaches it at sign-out so the profile roams across session hosts."
+            },
+            {
+              "q": "Does Cloud Cache replace the central file share for FSLogix profiles?",
+              "a": "No. Cloud Cache keeps a local copy near users to cut WAN latency, but the central file share remains the authoritative store."
+            },
+            {
+              "q": "What is the Office 365 File Container used for?",
+              "a": "It holds Outlook search data, roaming signatures, and related mail profile data so they roam with the user."
+            },
+            {
+              "q": "Which protocol does Azure Files use for session hosts to mount a share?",
+              "a": "SMB; Windows session hosts mount the Azure Files share over SMB and can authenticate through Active Directory Domain Services."
+            },
+            {
+              "q": "What happens if two session hosts write to the same FSLogix profile VHDX at once?",
+              "a": "A VHDX can be written by only one session host at a time, so concurrent write access to the same profile container is blocked."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Where does an Azure Virtual Desktop FSLogix Profile Container store each user's profile by default?",
+              "options": [
+                "A VHDX file on a file share",
+                "The session host's local C: drive",
+                "An Azure Blob storage container",
+                "A managed disk attached to the user"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "FSLogix Profile Containers store each user profile in a VHDX file on a file share such as Azure Files or Azure NetApp Files.",
+              "optionReasons": [
+                "Correct: FSLogix Profile Containers store each user profile in a VHDX file on a file share such as Azure Files or Azure NetApp Files.",
+                "Wrong: The local C: drive is not the profile container location; profiles live on a central file share.",
+                "Wrong: Azure Blob storage is object storage, not the SMB file share FSLogix requires.",
+                "Wrong: Managed disks attach to virtual machines, not to individual users as profile containers."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which storage type must an FSLogix profile container location be presented as to the session host?",
+              "options": [
+                "A local disk volume",
+                "An SMB file share",
+                "A SQL database instance",
+                "A block blob container"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "FSLogix presents the profile container location as an SMB file share to the session host.",
+              "optionReasons": [
+                "Wrong: A local disk volume is not shared across session hosts, so profiles would not roam.",
+                "Correct: FSLogix presents the profile container location as an SMB file share to the session host.",
+                "Wrong: A SQL database instance is not the file-share protocol FSLogix uses.",
+                "Wrong: A block blob container is object storage, not an SMB file share."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "What problem does FSLogix Cloud Cache solve in an Azure Virtual Desktop deployment?",
+              "options": [
+                "It backs up session host operating system disks every night",
+                "It caches profile containers close to users to reduce WAN latency",
+                "It replaces the need for a file share for profile containers entirely",
+                "It encrypts profile containers with customer-managed keys"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Cloud Cache keeps a local copy of profile containers on a cache server near users, cutting WAN latency.",
+              "optionReasons": [
+                "Wrong: Cloud Cache does not back up operating system disks.",
+                "Correct: Cloud Cache keeps a local copy of profile containers on a cache server near users, cutting WAN latency.",
+                "Wrong: Cloud Cache still requires a central file share; it caches, not replaces, it.",
+                "Wrong: Cloud Cache is about latency and caching, not encryption keys."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which setting controls the maximum size of an FSLogix Profile Container VHDX file?",
+              "options": [
+                "The virtual machine size and SKU of the session host",
+                "The number of users assigned to the host pool",
+                "The VHDX size limit setting in the FSLogix profile",
+                "The host pool's load balancing algorithm"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The FSLogix profile settings include a VHDX size limit that caps each profile container file.",
+              "optionReasons": [
+                "Wrong: VM size affects host performance, not the profile container size limit.",
+                "Wrong: User count does not set the VHDX size limit.",
+                "Correct: The FSLogix profile settings include a VHDX size limit that caps each profile container file.",
+                "Wrong: Load balancing decides which host a user reaches, not profile size."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which FSLogix setting points to the network share that holds profile container VHDX files?",
+              "options": [
+                "The VHDX storage path setting",
+                "The session host computer name",
+                "Profile container location",
+                "The application group display name"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The VHDX storage path setting points FSLogix at the network share holding profile containers.",
+              "optionReasons": [
+                "Wrong: VHDX storage path is not the FSLogix setting name for the profile share.",
+                "Wrong: The session host name identifies the virtual machine, not the profile share.",
+                "Correct: The VHDX storage path setting points FSLogix at the network share holding profile containers.",
+                "Wrong: The application group name identifies published apps, not storage."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Why might an administrator choose Azure NetApp Files for FSLogix profile containers instead of Azure Files?",
+              "options": [
+                "It removes session hosts from the deployment design entirely now",
+                "It stores user profiles in Blob storage instead",
+                "It provides high throughput and low latency file storage",
+                "It gives high-performance file storage for profile containers"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Azure NetApp Files provides high-performance file storage well suited to FSLogix profile container disk workloads.",
+              "optionReasons": [
+                "Wrong: NetApp Files does not remove session hosts; it is storage for their profiles.",
+                "Wrong: NetApp Files is file storage, not Blob storage for profiles.",
+                "Wrong: Throughput and latency describe the performance, but they are not the defining reason to choose NetApp Files over Azure Files.",
+                "Correct: Azure NetApp Files gives high-performance file storage well suited to FSLogix profile container disk workloads."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which Azure Storage account kind supports Azure Files shares for FSLogix profile containers in a standard general-purpose account?",
+              "options": [
+                "StorageV2 general-purpose v2",
+                "BlobStorage blob-only account",
+                "BlockBlobStorage block blobs only",
+                "FileStorage premium file shares"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "General-purpose v2 (StorageV2) accounts support Azure Files shares used for FSLogix profile containers.",
+              "optionReasons": [
+                "Correct: General-purpose v2 (StorageV2) accounts support Azure Files shares used for FSLogix profile containers.",
+                "Wrong: BlobStorage accounts are blob-only and do not offer Azure Files shares.",
+                "Wrong: BlockBlobStorage accounts are for block blobs, not file shares.",
+                "Wrong: FileStorage is a premium account kind, while the standard general-purpose account is StorageV2."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which authentication method can an Azure Files share use for Azure Virtual Desktop session hosts joined to Active Directory?",
+              "options": [
+                "Azure AD guest accounts for file sign-in",
+                "Active Directory Domain Services authentication",
+                "Shared access signatures only for file share access",
+                "Anonymous public access to the file share"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Azure Files can authenticate domain-joined session hosts through Active Directory Domain Services.",
+              "optionReasons": [
+                "Wrong: Azure AD guest accounts are not how domain-joined session hosts authenticate to Azure Files.",
+                "Correct: Azure Files can authenticate domain-joined session hosts through Active Directory Domain Services.",
+                "Wrong: Shared access signatures are for delegated access, not the session host's domain authentication.",
+                "Wrong: Anonymous public access is not used for session host profile storage."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which FSLogix container holds Outlook search data and roams with the user's mail profile?",
+              "options": [
+                "FSLogix Profile Container",
+                "FSLogix Cloud Cache server role",
+                "FSLogix App Masking rules",
+                "Office 365 File Container"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The Office 365 File Container holds Outlook search data, roaming signatures, and related mail profile data.",
+              "optionReasons": [
+                "Wrong: The Profile Container holds the user profile, not Outlook search data specifically.",
+                "Wrong: Cloud Cache is a local cache server, not a container type.",
+                "Wrong: App Masking controls application access, not mail data.",
+                "Correct: The Office 365 File Container holds Outlook search data, roaming signatures, and related mail profile data."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "What must an FSLogix Profile Container location be before session hosts can use it?",
+              "options": [
+                "A reachable SMB file share",
+                "A local folder on each host",
+                "A SQL database table store",
+                "A Redis cache endpoint URL"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "An FSLogix profile container location must be a reachable SMB file share so all session hosts can read and write the VHDX files.",
+              "optionReasons": [
+                "Correct: An FSLogix profile container location must be a reachable SMB file share so all session hosts can read and write the VHDX files.",
+                "Wrong: A local folder on each host would not roam profiles across hosts.",
+                "Wrong: A SQL database table store is not an SMB file share for VHDX files.",
+                "Wrong: A Redis cache endpoint URL is a caching service, not file storage for profile containers."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Microsoft documents storage redundancy for Azure Files used with Azure Virtual Desktop. What should an administrator do when the required redundancy level is not stated?",
+              "options": [
+                "Select zone-redundant storage as the default",
+                "Apply the chosen redundancy to each profile share",
+                "Set redundancy from the organization's continuity needs",
+                "Select locally redundant storage for each profile share"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "When Microsoft does not state the required redundancy, set it from the organization's continuity needs.",
+              "optionReasons": [
+                "Wrong: The documentation does not mandate zone-redundant storage as the default.",
+                "Wrong: Redundancy is not optional; profile data needs a chosen redundancy level.",
+                "Correct: When Microsoft does not state the required redundancy, set it from the organization's continuity needs.",
+                "Wrong: Locally redundant storage is one option, not the required choice for every profile share."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "In Azure NetApp Files, what groups volumes into a capacity tier for purchase?",
+              "options": [
+                "An Azure Storage account resource",
+                "A capacity pool for volumes",
+                "A mount target IP address",
+                "A virtual network subnet"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A capacity pool groups Azure NetApp Files volumes into a purchased capacity tier.",
+              "optionReasons": [
+                "Wrong: A storage account is for Azure Storage services, not an ANF capacity tier.",
+                "Correct: A capacity pool groups Azure NetApp Files volumes into a purchased capacity tier.",
+                "Wrong: A mount target provides the network endpoint for a volume.",
+                "Wrong: A virtual network subnet hosts the mount target, not the capacity tier."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Microsoft does not publish a single FSLogix profile container size that fits all users. What should an administrator size it by?",
+              "options": [
+                "Observed profile growth and the storage budget",
+                "A fixed size limit for every user profile",
+                "The largest allowed VHDX size Microsoft publishes",
+                "The session host's available memory, CPU, and disk"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Size from observed profile growth and the organization's storage budget.",
+              "optionReasons": [
+                "Correct: Size from observed profile growth and the organization's storage budget.",
+                "Wrong: No single fixed size limit fits every user profile.",
+                "Wrong: Microsoft does not publish a largest allowed size to use as the target.",
+                "Wrong: Session host memory and CPU do not determine profile container size."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Where are Azure Virtual Desktop session host virtual machine disks stored by default?",
+              "options": [
+                "Azure NetApp Files volumes for user profiles",
+                "Azure Files file shares for profile data",
+                "Azure Blob storage containers for VM disks",
+                "Managed disks in an Azure Storage account"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Session host virtual machines use managed disks stored in an Azure Storage account.",
+              "optionReasons": [
+                "Wrong: NetApp Files is for profile containers and user data, not VM boot disks by default.",
+                "Wrong: Azure Files shares store FSLogix profiles, not session host VM disks.",
+                "Wrong: Blob storage containers are not the default store for managed VM disks.",
+                "Correct: Session host virtual machines use managed disks stored in an Azure Storage account."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Two considerations are correct when choosing between Azure Files and Azure NetApp Files for FSLogix. First, what do both support? Second, what differs between them?",
+              "options": [
+                "File-share protocol and performance tier options",
+                "Encryption at rest and the number of user profiles",
+                "A single shared VHDX and session host count",
+                "Virtual network and Active Directory join status"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Both offer file-share access with different performance and tier options.",
+              "optionReasons": [
+                "Correct: Both offer file-share access with different performance and tier options.",
+                "Wrong: The number of user profiles is a capacity sizing choice, not what both support.",
+                "Wrong: A single shared VHDX would cause corruption; each user needs their own VHDX.",
+                "Wrong: Virtual network and domain join are networking and identity settings, not the shared capability."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Session hosts mount an Azure Files share for FSLogix using which protocol?",
+              "options": [
+                "Network File System",
+                "Server Message Block",
+                "Internet SCSI (iSCSI)",
+                "File Transfer Protocol"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Azure Files shares use the SMB protocol, which Windows session hosts mount.",
+              "optionReasons": [
+                "Wrong: NFS is not the protocol Azure Files shares present to Windows session hosts.",
+                "Correct: Azure Files shares use the SMB protocol, which Windows session hosts mount.",
+                "Wrong: iSCSI is for block storage, not the Azure Files share protocol.",
+                "Wrong: FTP is for file transfer, not mounting a file share."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Where should an FSLogix Cloud Cache server be placed to reduce latency for users in a branch office?",
+              "options": [
+                "In the same Azure region as the profile file share",
+                "On a server inside each branch office location",
+                "On a server close to the branch office users",
+                "In Azure Blob storage in another region"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The Cloud Cache server is placed close to branch users so profile reads and writes stay local.",
+              "optionReasons": [
+                "Wrong: Putting the cache in the same region as the share does not help distant branch users.",
+                "Wrong: A server inside each user's office is not the centralized Cloud Cache design.",
+                "Correct: The Cloud Cache server is placed close to branch users so profile reads and writes stay local.",
+                "Wrong: Blob storage in another region is not a Cloud Cache server."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            },
+            {
+              "prompt": "Which FSLogix setting must be enabled for Profile Containers to work?",
+              "options": [
+                "App Masking rules",
+                "Cloud Cache server",
+                "Office 365 container",
+                "Profile Container"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "The Profile Container setting must be enabled for FSLogix profile containers to work.",
+              "optionReasons": [
+                "Wrong: App Masking rules control application access, not profile containers.",
+                "Wrong: Cloud Cache is optional and not required for Profile Containers.",
+                "Wrong: The Office 365 container holds mail data, not the profile itself.",
+                "Correct: The Profile Container setting must be enabled for FSLogix profile containers to work."
+              ],
+              "source": "Microsoft Learn - Plan and implement storage for Azure Virtual Desktop user data"
+            }
+          ]
         }
       ]
     }
