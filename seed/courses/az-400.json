@@ -3903,6 +3903,454 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Design and implement instrumentation (5–10%)",
+      "summary": "Collect metrics, logs, and traces across the delivery environment, alert on actionable symptoms, and read the signals that show whether delivery is improving.",
+      "lessons": [
+        {
+          "title": "Design and implement monitoring",
+          "overview": "Collect application and platform telemetry, trace requests across services, alert on symptoms that need action, and keep dashboards and retention aligned with cost and audit needs.",
+          "content": "## Telemetry layers\nMonitoring needs three kinds of data:\n\n- **Metrics** are numeric samples over time, such as request rate, latency, error count, and CPU. They are cheap to store and fast to chart.\n- **Logs** are discrete events with properties. They answer \"what happened\" and support detailed queries.\n- **Traces** follow one request across services and show where time was spent and where it failed.\n\nApplication Insights collects request, dependency, exception, and custom telemetry for an application. Azure Monitor collects platform metrics and activity logs. A Log Analytics workspace is the queryable store for logs and many metrics. The services work together; they are not competing choices.\n\n## Instrument for the question\nInstrument the user journey, not just the server. A request that succeeds at the web tier but times out in a dependency is a failure from the user's perspective. Capture a correlation ID at the edge, propagate it, and record dependency calls with duration and status.\n\nDistributed tracing depends on context propagation. If one service drops the trace header, the trace breaks into disconnected spans. Standard protocols such as W3C Trace Context keep the chain intact across runtimes.\n\n## Sampling\nHigh-volume telemetry is expensive and noisy. Sampling keeps a representative subset while preserving the shape of the data. Adaptive sampling adjusts the rate automatically; fixed-rate sampling is predictable. Keep errors and slow requests when possible, and record the sampling rate so a count can be interpreted.\n\nSampling is not the same as deleting data. It reduces volume at ingestion while keeping statistically useful trends. A team that needs every event for an audit should not sample that stream.\n\n## Alerts that deserve action\nAn alert should represent a symptom a person can act on: error rate above the objective, latency above the target, queue depth growing, or an availability test failing. A metric alert compares a signal with a threshold. An action group defines who is notified and how, such as email, SMS, chat, or a webhook.\n\nToo many low-value alerts create fatigue and hide the important one. Tune thresholds against a baseline, combine related signals, and route different severities to different channels. Review alerts that fire without action and remove or change them.\n\n## Availability tests\nA synthetic availability test calls an endpoint from one or more regions on a schedule. It catches a failure that internal metrics miss, such as a DNS, certificate, or regional routing problem. Pair it with a real-user signal so a passing ping does not hide a broken checkout.\n\n## Dashboards and retention\nA shared dashboard or workbook gives a review a consistent view of release health: requests, errors, latency, saturation, and deployment markers. Keep it small enough to read.\n\nRetention has a cost. Keep hot data long enough to investigate an incident and meet audit requirements, then archive or delete. A retention policy per table or workspace prevents silent growth.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/azure-monitor/overview",
+          "doc_label": "Microsoft Learn: Azure Monitor overview",
+          "est_minutes": 26,
+          "tasks": [
+            "Enable Application Insights for an app and inspect a request trace.",
+            "Query a Log Analytics workspace for failed requests by operation.",
+            "Create a metric alert with an action group for the on-call team.",
+            "Add an availability test from two regions.",
+            "Set a retention period and compare the estimated cost."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a metric and a log?",
+              "a": "A metric is a numeric sample over time and is cheap to chart; a log is a discrete event with properties and supports detailed queries."
+            },
+            {
+              "q": "Why does distributed tracing break between services?",
+              "a": "The trace context was not propagated, so each service starts a new trace. A standard header such as W3C Trace Context keeps the chain connected."
+            },
+            {
+              "q": "When should sampling not be used?",
+              "a": "When every event is required for audit or billing. Sampling reduces volume and is inappropriate for a stream that must be complete."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A request crosses several services and needs one trace. Which feature fits?",
+              "options": [
+                "A metric alert",
+                "A trace view",
+                "A status page",
+                "A log archive"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Distributed tracing follows one request across services; a metric alert, status page, or log archive does not connect the spans into a single trace.",
+              "optionReasons": [
+                "Wrong: A metric alert reports a threshold breach.",
+                "Correct: The trace links the request across every service.",
+                "Wrong: A status page communicates service state.",
+                "Wrong: A log archive stores events without linking a request."
+              ],
+              "source": "Microsoft Learn - Distributed tracing"
+            },
+            {
+              "prompt": "A team needs request, dependency, and exception telemetry for an app. Which service fits?",
+              "options": [
+                "Azure Pipelines",
+                "Azure Boards",
+                "App Insights",
+                "Azure Artifacts"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Application Insights collects application request, dependency, exception, and custom telemetry; Boards, Pipelines, and Artifacts serve planning, delivery, and packages.",
+              "optionReasons": [
+                "Wrong: Azure Pipelines runs builds and releases.",
+                "Wrong: Azure Boards tracks work items.",
+                "Correct: App Insights instruments the application telemetry.",
+                "Wrong: Azure Artifacts hosts packages."
+              ],
+              "source": "Microsoft Learn - Application Insights"
+            },
+            {
+              "prompt": "Logs from many resources must be queried in one place. Which resource fits?",
+              "options": [
+                "An event grid",
+                "A storage queue",
+                "A service bus",
+                "Log Analytics"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A Log Analytics workspace stores and queries logs from many resources; queues, service bus, and event grid move messages rather than provide a query store.",
+              "optionReasons": [
+                "Wrong: Event Grid dispatches events to handlers.",
+                "Wrong: A storage queue buffers messages.",
+                "Wrong: A service bus routes messages between systems.",
+                "Correct: The workspace is the central queryable log store."
+              ],
+              "source": "Microsoft Learn - Log Analytics workspaces"
+            },
+            {
+              "prompt": "An error rate above 5% must notify the on-call team. Which configuration fits?",
+              "options": [
+                "Metric alert",
+                "A work item",
+                "A release gate",
+                "A wiki page"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A metric alert evaluates the error rate and triggers an action group; a work item, release gate, or wiki page does not monitor the signal.",
+              "optionReasons": [
+                "Correct: The alert fires when the error rate crosses the threshold.",
+                "Wrong: A work item records a task after someone notices.",
+                "Wrong: A release gate controls deployment, not runtime monitoring.",
+                "Wrong: A wiki page documents a process."
+              ],
+              "source": "Microsoft Learn - Metric alerts"
+            },
+            {
+              "prompt": "A team needs to test endpoint availability from several regions. Which feature fits?",
+              "options": [
+                "A capacity test",
+                "Availability test",
+                "A regression test",
+                "A performance test"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "An availability test calls the endpoint from multiple locations on a schedule; capacity, regression, and performance tests measure other qualities.",
+              "optionReasons": [
+                "Wrong: A capacity test measures load limits.",
+                "Correct: The test checks reachability from each region.",
+                "Wrong: A regression test checks existing behavior.",
+                "Wrong: A performance test measures speed under load."
+              ],
+              "source": "Microsoft Learn - Availability tests"
+            },
+            {
+              "prompt": "Telemetry volume is high and the team needs trends, not every event. What should be enabled?",
+              "options": [
+                "More alert rules",
+                "Longer retention",
+                "Sampling rates",
+                "A second workspace"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Sampling keeps a representative subset and records the rate; longer retention, more alerts, or another workspace adds cost without reducing ingested volume.",
+              "optionReasons": [
+                "Wrong: More alert rules add evaluation, not sampling.",
+                "Wrong: Longer retention stores more data for longer.",
+                "Correct: Sampling reduces volume while preserving trends.",
+                "Wrong: A second workspace splits data and adds overhead."
+              ],
+              "source": "Microsoft Learn - Telemetry sampling"
+            },
+            {
+              "prompt": "On-call receives many alerts that do not need action. What should be done?",
+              "options": [
+                "Ignore the page",
+                "Add more alerts",
+                "Delete the alerts",
+                "Tune thresholds"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Tune thresholds and combine related signals so alerts reflect actionable symptoms; adding, deleting, or ignoring alerts does not improve signal quality.",
+              "optionReasons": [
+                "Wrong: Ignoring a page risks missing a real incident.",
+                "Wrong: More alerts increase fatigue.",
+                "Wrong: Deleting alerts removes coverage.",
+                "Correct: Better thresholds remove low-value pages."
+              ],
+              "source": "Microsoft Learn - Alert tuning"
+            },
+            {
+              "prompt": "A team needs one view of release health for a review. Which artifact fits?",
+              "options": [
+                "Health dashboard",
+                "A build artifact",
+                "A release overview",
+                "A test summary"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A shared dashboard or workbook gives the review a consistent release-health view; a build artifact, overview document, or test summary is not a live view.",
+              "optionReasons": [
+                "Correct: The dashboard shows the current health signals together.",
+                "Wrong: A build artifact is output, not a monitoring view.",
+                "Wrong: An overview describes a release but is not live.",
+                "Wrong: A test summary covers tests, not runtime health."
+              ],
+              "source": "Microsoft Learn - Azure dashboards"
+            },
+            {
+              "prompt": "Telemetry is kept longer than the audit requires and cost is high. Which setting fits?",
+              "options": [
+                "A longer timeout",
+                "Retention days",
+                "More sampling",
+                "A bigger agent"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A retention setting controls how long telemetry remains; timeout, sampling, and agent size do not shorten stored data.",
+              "optionReasons": [
+                "Wrong: A timeout limits request duration.",
+                "Correct: Fewer retention days removes older data.",
+                "Wrong: Sampling reduces ingestion, not retention.",
+                "Wrong: Agent size is compute capacity."
+              ],
+              "source": "Microsoft Learn - Data retention"
+            },
+            {
+              "prompt": "An alert must notify the on-call rotation. Which component fits?",
+              "options": [
+                "A log query",
+                "A metric chart",
+                "Action group",
+                "A dashboard"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An action group defines the notification targets and actions for an alert; a chart, query, or dashboard displays data without notifying anyone.",
+              "optionReasons": [
+                "Wrong: A query retrieves log records.",
+                "Wrong: A chart visualizes a metric.",
+                "Correct: The action group sends the notification to on-call.",
+                "Wrong: A dashboard displays selected signals."
+              ],
+              "source": "Microsoft Learn - Action groups"
+            }
+          ]
+        },
+        {
+          "title": "Analyze metrics and logs",
+          "overview": "Query telemetry with KQL, choose distributions over averages, define SLIs and error budgets, and use delivery metrics to show whether flow and reliability are improving.",
+          "content": "## Query the data\nKusto Query Language (KQL) is used by Azure Monitor, Log Analytics, and Application Insights. A query starts with a table, filters with where, shapes columns with project, aggregates with summarize, and orders with sort. A time chart usually groups by a time bucket.\n\nFor example, a failed-request trend groups by a five-minute bin:\n\n```kusto\nrequests\n| where timestamp > ago(1h)\n| where success == false\n| summarize failures = count() by bin(timestamp, 5m)\n| render timechart\n```\n\nMetrics and logs answer different questions. A metric is a numeric series that is cheap to chart over long periods. A log event carries detail for a specific request. Start with a metric for a trend, then use logs or traces to explain the outlier.\n\n## Averages hide outliers\nAn average latency can look healthy while a subset of users waits far longer. Use percentiles such as p50, p95, and p99. The p95 is the value below which 95 percent of requests fall. If the p95 is far above the median, the distribution has a long tail that a mean obscures.\n\nPair a latency percentile with a success rate and a volume signal. A fast response that returns an error is not good performance, and a low error rate on ten requests is not evidence of health.\n\n## Service level language\n- A **service level indicator (SLI)** is a measured ratio, such as the share of requests served under 300 ms.\n- A **service level objective (SLO)** is the target for that indicator, such as 99 percent over 30 days.\n- A **service level agreement (SLA)** is a contractual commitment, often with a consequence.\n- An **error budget** is the unreliability the SLO allows. If the SLO is 99 percent, the budget is 1 percent of requests in the window.\n\nThe error budget turns reliability into a shared decision. When the budget is exhausted, the team slows risky changes and invests in reliability rather than arguing about whether the service is \"good enough.\"\n\n## Delivery metrics\nFour metrics describe delivery flow and outcome:\n\n- **Deployment frequency** is how often a change reaches production.\n- **Lead time for changes** is the time from commit to production.\n- **Change failure rate** is the share of releases that cause an incident or require a hotfix.\n- **Mean time to recovery (MTTR)** is how long service restoration takes after an incident.\n\nRead them together. A team can deploy often by shipping small, risky changes and still have a poor failure rate. High deployment frequency with a low failure rate and short recovery is the healthier pattern.\n\n## Correlate with change\nPut deployment markers on the same chart as error rate and latency. A step change after a deployment is evidence to investigate that release, not proof, because traffic or a dependency can change at the same time. Correlate with traces and logs before concluding.\n\n## Avoid vanity metrics\nLines of code, number of commits, and hours worked do not show delivery or reliability. Prefer metrics that describe a user outcome or a flow constraint, and define each metric so two teams calculate it the same way.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/get-started-queries",
+          "doc_label": "Microsoft Learn: Get started with log queries",
+          "est_minutes": 28,
+          "tasks": [
+            "Write a KQL query for failed requests grouped by a five-minute bin.",
+            "Compare p50, p95, and p99 latency for one operation.",
+            "Define an SLI and an error budget for a service.",
+            "Chart deployment frequency and change failure rate together.",
+            "Add deployment markers to an error-rate chart."
+          ],
+          "interview": [
+            {
+              "q": "Why use p95 instead of average latency?",
+              "a": "An average hides a long tail. The p95 shows the experience of the slowest five percent, which is often where users feel the problem."
+            },
+            {
+              "q": "What is an error budget?",
+              "a": "The amount of unreliability an SLO permits in a period. It turns the reliability target into a concrete allowance for risky changes."
+            },
+            {
+              "q": "Why read deployment frequency with change failure rate?",
+              "a": "Frequent deployment is not healthy if each release fails. Together they show speed and stability."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team needs failed requests from the last hour. Which query language fits?",
+              "options": [
+                "A YAML step",
+                "SQL query",
+                "A REST call",
+                "KQL query"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "KQL queries Azure Monitor and Application Insights telemetry; SQL targets relational data, and a REST call or YAML step is not a log query language.",
+              "optionReasons": [
+                "Wrong: A YAML step defines automation.",
+                "Wrong: SQL queries relational stores, not this telemetry.",
+                "Wrong: A REST call can fetch data but is not the query language.",
+                "Correct: KQL filters the requests table by success and time."
+              ],
+              "source": "Microsoft Learn - KQL"
+            },
+            {
+              "prompt": "A team needs a numeric trend of CPU over time. Which signal fits?",
+              "options": [
+                "Metric data",
+                "A log stream",
+                "A trace span",
+                "An event feed"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Metrics are numeric samples over time and chart efficiently; logs, spans, and events carry detail but are not the numeric series itself.",
+              "optionReasons": [
+                "Correct: The metric series shows CPU over time.",
+                "Wrong: A log stream records discrete events.",
+                "Wrong: A trace span covers one operation.",
+                "Wrong: An event feed reports discrete occurrences."
+              ],
+              "source": "Microsoft Learn - Metrics"
+            },
+            {
+              "prompt": "Average latency looks fine but some users wait much longer. Which metric fits?",
+              "options": [
+                "Mean latency",
+                "p95 latency",
+                "Request count",
+                "Error count"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A high percentile exposes the slow tail that an average hides; request and error counts do not describe latency distribution.",
+              "optionReasons": [
+                "Wrong: The mean is pulled down by fast requests.",
+                "Correct: p95 shows the experience of the slowest five percent.",
+                "Wrong: Request count measures volume.",
+                "Wrong: Error count measures failures, not delay."
+              ],
+              "source": "Microsoft Learn - Percentile metrics"
+            },
+            {
+              "prompt": "A team defines the percentage of requests served under 300 ms. What is this?",
+              "options": [
+                "An SLA contract",
+                "An SLO target",
+                "An SLI value",
+                "An error budget"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The measured ratio is a service level indicator; an SLO is the target for it, an SLA is a contract, and an error budget is the allowed unreliability.",
+              "optionReasons": [
+                "Wrong: An SLA is a contractual commitment.",
+                "Wrong: The SLO is the target, not the measurement.",
+                "Correct: The measured percentage is the indicator.",
+                "Wrong: An error budget is derived from the SLO."
+              ],
+              "source": "Microsoft Learn - Service level indicators"
+            },
+            {
+              "prompt": "A team wants to know how much unreliability it can spend this quarter. What is this?",
+              "options": [
+                "An SLA credit",
+                "An SLI reading",
+                "A target SLO",
+                "Error budget"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "The error budget is the allowed unreliability implied by the SLO; an SLI is a measurement, an SLO is a target, and an SLA credit is a contractual remedy.",
+              "optionReasons": [
+                "Wrong: An SLA credit is a consequence of missing a contract.",
+                "Wrong: An SLI reading is a current measurement.",
+                "Wrong: An SLO is the target itself.",
+                "Correct: The budget is the remaining allowance for failures."
+              ],
+              "source": "Microsoft Learn - Error budgets"
+            },
+            {
+              "prompt": "A team wants the number of deployments to production per day. Which metric fits?",
+              "options": [
+                "Deployment rate",
+                "Lead time to change",
+                "Change failure rate",
+                "Mean recovery time"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Deployment frequency measures how often changes reach production; lead time, failure rate, and recovery time measure other parts of flow.",
+              "optionReasons": [
+                "Correct: The rate counts production deployments over time.",
+                "Wrong: Lead time measures commit-to-production duration.",
+                "Wrong: Failure rate measures releases that cause incidents.",
+                "Wrong: Recovery time measures restoration after an incident."
+              ],
+              "source": "Microsoft Learn - Deployment frequency"
+            },
+            {
+              "prompt": "A team measures time from commit to production. Which metric fits?",
+              "options": [
+                "Deployment rate",
+                "Lead time metric",
+                "Change failure rate",
+                "Mean recovery time"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Lead time for changes measures the commit-to-production interval; deployment rate, failure rate, and recovery time measure different outcomes.",
+              "optionReasons": [
+                "Wrong: Deployment rate counts releases.",
+                "Correct: The metric covers the elapsed time from commit to release.",
+                "Wrong: Failure rate measures incidents caused by releases.",
+                "Wrong: Recovery time starts after an incident."
+              ],
+              "source": "Microsoft Learn - Lead time"
+            },
+            {
+              "prompt": "A team measures the share of releases that cause an incident. Which metric fits?",
+              "options": [
+                "Lead time metric",
+                "Deployment rate",
+                "Change fail rate",
+                "Mean recovery time"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Change failure rate is the share of releases that cause an incident or need a hotfix; the other metrics describe frequency, duration, or recovery.",
+              "optionReasons": [
+                "Wrong: Lead time measures duration from commit.",
+                "Wrong: Deployment rate counts releases.",
+                "Correct: The rate divides failed releases by total releases.",
+                "Wrong: Recovery time measures restoration."
+              ],
+              "source": "Microsoft Learn - Change failure rate"
+            },
+            {
+              "prompt": "A team measures how long it takes to restore service after an incident. Which metric fits?",
+              "options": [
+                "Change fail rate",
+                "Lead time metric",
+                "Deployment rate",
+                "Recovery time"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Mean time to recovery measures restoration duration; lead time, deployment rate, and change failure rate measure other delivery outcomes.",
+              "optionReasons": [
+                "Wrong: Failure rate measures how many releases fail.",
+                "Wrong: Lead time covers commit to production.",
+                "Wrong: Deployment rate counts releases.",
+                "Correct: The metric starts at impact and ends at restoration."
+              ],
+              "source": "Microsoft Learn - Mean time to recovery"
+            },
+            {
+              "prompt": "A team needs the count of errors grouped into five-minute buckets. Which operator fits?",
+              "options": [
+                "summarize bin",
+                "project away",
+                "join two tables",
+                "extend a column"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "summarize with bin groups the rows into time buckets and aggregates them; project, join, and extend shape or combine data without time aggregation.",
+              "optionReasons": [
+                "Correct: summarize counts errors per five-minute bin.",
+                "Wrong: project selects or removes columns.",
+                "Wrong: join combines tables by a key.",
+                "Wrong: extend adds a calculated column."
+              ],
+              "source": "Microsoft Learn - Summarize operator"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
