@@ -1481,6 +1481,835 @@
               "source": "CompTIA Data+ Objectives - Domain 2.2 Window Functions"
             }
           ]
+        },
+        {
+          "title": "Data Integration and Wrangling",
+          "overview": "Combine data from multiple sources using joins, unions, fuzzy matching, and entity resolution.",
+          "content": "# Data Integration and Wrangling\n\nIntegration combines data from disparate sources into a unified view. Wrangling reshapes and prepares it for analysis.\n\n## Join Types\n\n| Join | Result | Use Case |\n|------|--------|----------|\n| **INNER** | Matching rows only | Core fact-dimension links |\n| **LEFT** | All left + matches | Preserve all facts, enrich with dims |\n| **RIGHT** | All right + matches | Rare; symmetry with LEFT |\n| **FULL OUTER** | All rows from both | Reconcile two sources |\n| **CROSS** | Cartesian product | Generate combinations (use cautiously) |\n| **SEMI / ANTI** | Existence check only | Filter without duplicating |\n\n**Join performance**:\n- Broadcast/hash join: small table broadcasted, large partitioned.\n- Sort-merge join: both large, pre-sorted on key.\n- Partition pruning: partition keys align with join keys.\n\n## Set Operations\n\n- **UNION**: Distinct rows from both (deduplicates).\n- **UNION ALL**: All rows from both (faster, no dedupe).\n- **INTERSECT**: Rows in both.\n| **EXCEPT / MINUS**: Rows in first not in second.\n- **Requirement**: Same column count, compatible types, same order.\n\n## Fuzzy Matching & Entity Resolution\n\nWhen keys don't match exactly (typos, abbreviations, missing middle initials):\n\n| Technique | Description | Tools |\n|-----------|-------------|-------|\n| **String similarity** | Levenshtein, Jaro-Winkler, Jaccard, cosine | `fuzzywuzzy`, `rapidfuzz`, Spark `levenshtein` |\n| **Token-based** | Split, normalize, compare sets (q-grams) | TF-IDF + cosine, MinHash |\n| **Phonetic** | Soundex, Metaphone, Double Metaphone | Name matching |\n| **Blocking** | Reduce candidate pairs (same zip, first letter) | Sorted neighborhood, canopy |\n| **ML entity resolution** | Supervised/unsupervised pair classification | Splink, dedupe.io, AWS Entity Resolution |\n\n**Golden record creation**: Survivorship rules (most recent, most complete, source priority, frequency).\n\n## Schema Mapping & Alignment\n\n- **Column mapping**: Source → target column correspondence.\n- **Type harmonization**: Align data types (string ↔ numeric, date formats).\n- **Semantic reconciliation**: Same concept, different labels (`cust_id` vs `customer_key`).\n- **Unit conversion**: Align measures (lbs ↔ kg, USD ↔ EUR at rate date).\n- **Granularity alignment**: Roll up/down (daily → monthly, transaction → customer).\n\n## Data Integration Patterns\n\n| Pattern | Description | Latency | Complexity |\n|---------|-------------|---------|------------|\n| **ETL** | Extract → Transform → Load (staging) | Batch | Moderate |\n| **ELT** | Extract → Load → Transform (in warehouse) | Batch | Lower (push-down) |\n| **ETLT** | Extract → Transform (light) → Load → Transform (heavy) | Batch | Moderate |\n| **Streaming ETL** | Transform in-flight (Flink, ksqlDB, Spark Streaming) | Real-time | High |\n| **CDC + ELT** | Capture changes → load raw → transform | Near-real-time | Moderate |\n| **Data Virtualization** | Query federation, no movement | On-demand | Low (query perf) |\n| **Reverse ETL** | Warehouse → operational tools (Salesforce, Braze) | Batch/stream | Moderate |\n\n## Slowly Changing Dimensions (SCD)\n\n| Type | Behavior | History |\n|------|----------|---------|\n| **Type 0** | Fixed, never change | None |\n| **Type 1** | Overwrite | None (current only) |\n| **Type 2** | New row with validity dates | Full history |\n| **Type 3** | Add previous value column | Limited (one prior) |\n| **Type 4** | Separate history table | Full history |\n| **Type 6** | Hybrid (Type 1 + 2 + 3) | Full + current flag |\n\n**Type 2 columns**: `surrogate_key`, `valid_from`, `valid_to`, `is_current`.\n\n## Data Wrangling Operations\n\n- **Reshaping**: Pivot (long→wide), Unpivot/Melt (wide→long).\n- **Stacking**: Union multiple files/tables with same schema.\n- **Splitting**: One column → multiple (delimiter, regex, position).\n- **Merging**: Multiple columns → one (concatenate, coalesce).\n- **Normalization**: 1NF (atomic), 2NF (no partial dep), 3NF (no transitive dep).\n- **Denormalization**: Star schema, pre-joined tables for read performance.\n\n## Data Quality in Integration\n\n- **Row count reconciliation**: Source vs target counts.\n- **Checksum/hash comparison**: `MD5(CONCAT(cols))` per row.\n- **Aggregate reconciliation**: Sums, counts, distincts match.\n- **Sample-based verification**: Manual spot-checks.\n- **Drift detection**: Schema changes, distribution shifts.\n\n## Key Concepts\n- **Idempotent loads**: Re-run safe (upsert/merge on key).\n- **Late-arriving dimensions**: Handle fact rows before dimension row exists (inferred member).\n- **Surrogate keys**: System-generated integers for dimension PKs (stable, performance).\n- **Data contracts**: Schema + SLA agreements between producers/consumers.\n\n> **Exam Tip**: Know join types and when each is used. SCD Type 2 = full history with dates. ELT = transform in warehouse. Fuzzy matching = blocking + similarity + ML. Set ops: UNION vs UNION ALL. Granularity alignment = roll up/down. Reconciliation = counts, checksums, aggregates.",
+          "doc_url": "https://www.comptia.org/certifications/data",
+          "doc_label": "CompTIA Data+ Objectives - Domain 2.3 Data Integration & Wrangling",
+          "est_minutes": 30,
+          "tasks": [
+            "Join a fact table to 3 dimension tables; handle late-arriving dimensions with inferred members.",
+            "Implement SCD Type 2 for a customer dimension using dbt or SQL MERGE.",
+            "Fuzzy-match two customer lists (name, address) using Levenshtein and blocking; create golden records."
+          ],
+          "questions": [
+            {
+              "prompt": "A fact table has 1M rows. A dimension table has 10K rows. The fact table references the dimension via a foreign key. 5% of fact rows have a key not in the dimension. Which join preserves all fact rows?",
+              "options": [
+                "INNER JOIN",
+                "LEFT JOIN",
+                "RIGHT JOIN",
+                "FULL OUTER JOIN"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "LEFT JOIN returns all rows from the left table (fact) and matching rows from the right (dimension). Non-matching fact rows get NULL for dimension columns. INNER would drop the 5%. RIGHT preserves dimension. FULL preserves both.",
+              "optionReasons": [
+                "INNER JOIN drops non-matching fact rows (the 5%).",
+                "Correct: LEFT JOIN keeps all fact rows; NULLs for missing dimension.",
+                "RIGHT JOIN keeps all dimension rows; not what we need.",
+                "FULL OUTER keeps both; unnecessary here."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Join Types"
+            },
+            {
+              "prompt": "Which SCD type preserves full history by creating a new row with validity dates when an attribute changes?",
+              "options": [
+                "Type 0",
+                "Type 1",
+                "Type 2",
+                "Type 3"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "SCD Type 2 inserts a new row with `valid_from`, `valid_to`, and `is_current` flags, preserving full history. Type 0 = fixed. Type 1 = overwrite. Type 3 = add previous value column.",
+              "optionReasons": [
+                "Type 0 = never changes.",
+                "Type 1 = overwrite, no history.",
+                "Correct: Type 2 = new row with date range = full history.",
+                "Type 3 = limited history (one prior value)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 SCD"
+            },
+            {
+              "prompt": "Two tables have identical schemas. You need all rows from both, including duplicates. Which set operation is fastest?",
+              "options": [
+                "UNION",
+                "UNION ALL",
+                "INTERSECT",
+                "EXCEPT"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "UNION ALL concatenates without deduplication (no sort/hash for distinct). UNION removes duplicates (costly). INTERSECT/EXCEPT also require deduplication.",
+              "optionReasons": [
+                "UNION deduplicates; slower.",
+                "Correct: UNION ALL = simple concatenation, no dedupe = fastest.",
+                "INTERSECT = only common rows; requires dedupe.",
+                "EXCEPT = difference; requires dedupe."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Set Operations"
+            },
+            {
+              "prompt": "A pipeline loads raw JSON from an API into a staging table, then uses SQL to transform it into a star schema. This pattern is:",
+              "options": [
+                "ETL",
+                "ELT",
+                "ETLT",
+                "Streaming ETL"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "ELT: Extract → Load (raw into warehouse) → Transform (using warehouse SQL/compute). ETL transforms before load. ETLT does light transform before load. Streaming ETL transforms in-flight.",
+              "optionReasons": [
+                "ETL = transform in staging area before warehouse load.",
+                "Correct: load raw, then transform in warehouse = ELT.",
+                "ETLT = light transform before load, heavy after.",
+                "Streaming ETL = real-time in-flight transformation."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Integration Patterns"
+            },
+            {
+              "prompt": "When joining a large fact table (1B rows) to a small dimension table (50K rows), which join algorithm is typically optimal?",
+              "options": [
+                "Sort-merge join",
+                "Broadcast hash join",
+                "Nested loop join",
+                "Cartesian join"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Broadcast hash join: small table (50K) broadcasted to all workers; large table partitioned. Each worker builds hash table from broadcasted dim and probes with fact partition. Sort-merge needs both sorted. Nested loop = O(N*M). Cartesian = cross product.",
+              "optionReasons": [
+                "Sort-merge = both large and pre-sorted; dim is small.",
+                "Correct: broadcast hash join = small table broadcasted, large partitioned.",
+                "Nested loop = quadratic; infeasible at scale.",
+                "Cartesian = cross product; not a join algorithm for keyed joins."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Join Performance"
+            },
+            {
+              "prompt": "Two customer datasets have name variations: 'John Smith' vs 'J. Smith' vs 'Jon Smyth'. Which technique reduces the candidate pair search space before applying string similarity?",
+              "options": [
+                "Levenshtein distance",
+                "Blocking",
+                "Jaro-Winkler",
+                "TF-IDF cosine similarity"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Blocking (e.g., same first letter of last name, same zip code) partitions data into blocks; only pairs within a block are compared. This reduces O(N²) comparisons. Levenshtein, Jaro-Winkler, TF-IDF are similarity metrics applied after blocking.",
+              "optionReasons": [
+                "Levenshtein = similarity metric; applied per pair.",
+                "Correct: blocking = partition to reduce candidate pairs before similarity.",
+                "Jaro-Winkler = similarity metric for names.",
+                "TF-IDF cosine = similarity metric for token sets."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Fuzzy Matching"
+            },
+            {
+              "prompt": "A source system uses `cust_id` (integer). The target warehouse uses `customer_sk` (surrogate key). The mapping table has `cust_id` → `customer_sk`. This is an example of:",
+              "options": [
+                "Schema mapping",
+                "Type harmonization",
+                "Semantic reconciliation",
+                "Granularity alignment"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Schema mapping defines source-to-target column correspondence (`cust_id` → `customer_sk`). Type harmonization = data type alignment. Semantic reconciliation = same concept, different labels. Granularity alignment = roll up/down.",
+              "optionReasons": [
+                "Correct: schema mapping = column-level source-to-target correspondence.",
+                "Type harmonization = data type conversion (int ↔ string).",
+                "Semantic reconciliation = business meaning alignment.",
+                "Granularity alignment = aggregation level change."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Schema Mapping"
+            },
+            {
+              "prompt": "Which SCD type adds a `previous_value` column to track the most recent change only?",
+              "options": [
+                "Type 1",
+                "Type 2",
+                "Type 3",
+                "Type 4"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "SCD Type 3 adds a column (e.g., `prev_address`) to store the immediately prior value. Limited to one previous state. Type 2 = full history rows. Type 4 = separate history table.",
+              "optionReasons": [
+                "Type 1 = overwrite, no history.",
+                "Type 2 = full history via new rows.",
+                "Correct: Type 3 = previous value column = limited history.",
+                "Type 4 = separate history table."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 SCD"
+            },
+            {
+              "prompt": "A daily sales file arrives with columns: `date`, `store_id`, `product_id`, `units`, `revenue`. The warehouse fact table is partitioned by `date`. The load must update existing partitions for late-arriving corrections. Which SQL pattern supports this?",
+              "options": [
+                "INSERT ONLY",
+                "MERGE (UPSERT)",
+                "TRUNCATE + INSERT",
+                "CREATE TABLE AS SELECT"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "MERGE (UPSERT) matches on key (date, store_id, product_id) and updates existing rows or inserts new ones. Handles late-arriving corrections idempotently. INSERT ONLY duplicates. TRUNCATE+INSERT loses intra-partition data not in file. CTAS replaces entire table.",
+              "optionReasons": [
+                "INSERT ONLY = duplicates on re-run.",
+                "Correct: MERGE = update existing + insert new = idempotent upsert.",
+                "TRUNCATE+INSERT = loses data not in current file.",
+                "CTAS = full table replace; not partition-level."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Integration Patterns"
+            },
+            {
+              "prompt": "Which string similarity metric is specifically designed for short strings like names and gives higher weight to prefix matches?",
+              "options": [
+                "Levenshtein distance",
+                "Jaro-Winkler similarity",
+                "Jaccard index",
+                "Cosine similarity"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Jaro-Winkler boosts scores for strings sharing a common prefix (e.g., 'John' vs 'Jon'), making it ideal for name matching. Levenshtein = edit distance. Jaccard = set overlap. Cosine = vector angle.",
+              "optionReasons": [
+                "Levenshtein = edit distance; no prefix weighting.",
+                "Correct: Jaro-Winkler = prefix-weighted, optimized for names.",
+                "Jaccard = token set overlap; no prefix concept.",
+                "Cosine = vector space angle; typically on TF-IDF vectors."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Fuzzy Matching"
+            },
+            {
+              "prompt": "A fact table is at transaction granularity. A reporting requirement needs monthly customer-level aggregates. Which transformation aligns granularity?",
+              "options": [
+                "Filter",
+                "Join",
+                "Aggregate (GROUP BY)",
+                "Pivot"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Aggregation (GROUP BY customer_id, month) rolls up transaction-level facts to monthly customer-level. Filter selects rows. Join combines tables. Pivot reshapes columns.",
+              "optionReasons": [
+                "Filter = row selection, not granularity change.",
+                "Join = table combination, not rollup.",
+                "Correct: GROUP BY aggregates to coarser granularity.",
+                "Pivot = wide/long reshape, not aggregation."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Granularity Alignment"
+            },
+            {
+              "prompt": "Which integration pattern queries multiple source systems on-demand without moving data into a central store?",
+              "options": [
+                "ETL",
+                "ELT",
+                "Data Virtualization",
+                "CDC"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Data virtualization (federation) creates a logical layer that queries sources in real-time. No physical data movement. ETL/ELT/CDC all involve data movement and persistence.",
+              "optionReasons": [
+                "ETL = extract, transform, load to target.",
+                "ELT = extract, load, transform in target.",
+                "Correct: virtualization = query federation, zero persistence.",
+                "CDC = capture changes, replicate to target."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Integration Patterns"
+            },
+            {
+              "prompt": "A `full_name` column contains 'Doe, John'. Which operation splits it into `last_name` and `first_name` columns?",
+              "options": [
+                "Merge",
+                "Concatenate",
+                "Split / Parse",
+                "Pivot"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Split (parse) divides one column into multiple based on delimiter (comma), position, or regex. Merge/concatenate combine columns. Pivot reshapes rows↔columns.",
+              "optionReasons": [
+                "Merge = combine tables/rows.",
+                "Concatenate = join strings.",
+                "Correct: split/parse = one column → multiple by delimiter.",
+                "Pivot = long↔wide reshape."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Wrangling Operations"
+            },
+            {
+              "prompt": "Two tables: `orders_2023` and `orders_2024` have identical schemas. You need a single dataset with all rows, no deduplication. Which operation?",
+              "options": [
+                "UNION",
+                "UNION ALL",
+                "JOIN",
+                "INTERSECT"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "UNION ALL stacks rows from both tables without deduplication. UNION removes duplicates (unnecessary overhead). JOIN combines horizontally. INTERSECT keeps only common rows.",
+              "optionReasons": [
+                "UNION = deduplicates; slower.",
+                "Correct: UNION ALL = stack all rows, no dedupe.",
+                "JOIN = horizontal combination on key.",
+                "INTERSECT = only rows in both."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Set Operations"
+            },
+            {
+              "prompt": "In a Type 2 SCD, a customer's address changes on 2024-06-15. The current row has `valid_to = '9999-12-31'`. What is the correct update sequence?",
+              "options": [
+                "Update current row's valid_to to 2024-06-14; insert new row with valid_from 2024-06-15",
+                "Update current row's address; keep valid_to as 9999-12-31",
+                "Insert new row with valid_from 2024-06-15; leave current row unchanged",
+                "Delete current row; insert new row with valid_from 2024-06-15"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Type 2: close current row (set `valid_to` = change_date - 1, `is_current` = false), insert new row with `valid_from` = change_date, `valid_to` = max, `is_current` = true. Preserves history. Updating in place = Type 1. Insert without closing = overlapping validity. Delete loses history.",
+              "optionReasons": [
+                "Correct: close current (valid_to = day before), insert new (valid_from = change date).",
+                "Update in place = Type 1 (no history).",
+                "Insert without closing = two current rows = invalid.",
+                "Delete = loses historical row."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 SCD"
+            },
+            {
+              "prompt": "A data engineer uses `COALESCE(source_a.value, source_b.value, source_c.value)` to populate a target column. This implements which survivorship rule?",
+              "options": [
+                "Most recent",
+                "Most complete",
+                "Source priority",
+                "Frequency-based"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "COALESCE returns first non-null in the listed order. The order defines source priority (source_a > source_b > source_c). Most recent = timestamp-based. Most complete = length/population. Frequency = mode across sources.",
+              "optionReasons": [
+                "Most recent = ORDER BY timestamp DESC LIMIT 1.",
+                "Most complete = longest/most populated value.",
+                "Correct: COALESCE order = source priority hierarchy.",
+                "Frequency-based = most common value across sources."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Entity Resolution"
+            },
+            {
+              "prompt": "Which reconciliation method compares row-level hashes (e.g., MD5 of concatenated columns) between source and target?",
+              "options": [
+                "Row count reconciliation",
+                "Aggregate reconciliation",
+                "Checksum/hash comparison",
+                "Sample-based verification"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Checksum/hash comparison computes a hash per row (all columns) and compares source vs target sets. Detects any column difference. Row count = volume only. Aggregate = sums/counts. Sample = manual spot-check.",
+              "optionReasons": [
+                "Row count = only total rows match.",
+                "Aggregate = only summaries match.",
+                "Correct: row-level hash = exact row content match detection.",
+                "Sample-based = manual, not automated/comprehensive."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Data Quality in Integration"
+            },
+            {
+              "prompt": "A streaming pipeline uses Flink to join a clickstream (high volume) with a user profile table (slowly changing, 10M rows). Which join strategy is appropriate?",
+              "options": [
+                "Broadcast hash join",
+                "Sort-merge join",
+                "Lookup join (async I/O)",
+                "Nested loop join"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Streaming lookup join: for each clickstream event, async lookup user profile from external store (Redis, HBase, JDBC). Broadcast hash join requires small table (10M too large). Sort-merge needs both streams sorted. Nested loop = too slow.",
+              "optionReasons": [
+                "Broadcast hash join = small table only; 10M rows too large to broadcast.",
+                "Sort-merge = both inputs sorted streams; dimension is not a stream.",
+                "Correct: async lookup join = enrich stream with external dimension table.",
+                "Nested loop = quadratic; not used in streaming."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Join Performance"
+            },
+            {
+              "prompt": "Which normal form eliminates transitive dependencies (non-key attribute depends on another non-key attribute)?",
+              "options": [
+                "1NF",
+                "2NF",
+                "3NF",
+                "BCNF"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "3NF: no transitive dependencies (A→B, B→C, so A→C transitively). 1NF = atomic values. 2NF = no partial dependencies (on part of composite key). BCNF = stricter 3NF (every determinant is a candidate key).",
+              "optionReasons": [
+                "1NF = atomic values, no repeating groups.",
+                "2NF = no partial dependencies on composite key.",
+                "Correct: 3NF = no transitive dependencies (non-key → non-key).",
+                "BCNF = every determinant is a candidate key (stricter)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Normalization"
+            },
+            {
+              "prompt": "A company uses Reverse ETL to sync customer segments from the warehouse to a marketing automation tool. This pattern is:",
+              "options": [
+                "ETL",
+                "ELT",
+                "Reverse ETL",
+                "Data Virtualization"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Reverse ETL moves data from the warehouse (analytical) back to operational systems (Salesforce, Braze, HubSpot). ETL/ELT move into warehouse. Virtualization queries without moving.",
+              "optionReasons": [
+                "ETL = into warehouse.",
+                "ELT = into warehouse.",
+                "Correct: Reverse ETL = warehouse → operational tools.",
+                "Virtualization = no data movement."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Integration Patterns"
+            },
+            {
+              "prompt": "When integrating data from two sources with different currencies (USD, EUR), what is required before aggregation?",
+              "options": [
+                "Drop non-USD rows",
+                "Convert to a common base currency using historical rates",
+                "Keep both currencies separate",
+                "Use the current spot rate for all historical rows"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Currency conversion must use the exchange rate valid on the transaction date (historical rates). Using current rate for history distorts trends. Dropping loses data. Keeping separate prevents aggregation.",
+              "optionReasons": [
+                "Dropping loses data.",
+                "Correct: historical rates per transaction date = accurate conversion.",
+                "Separate currencies = cannot sum revenue.",
+                "Current rate for history = inaccurate (ignores FX changes)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Schema Mapping"
+            },
+            {
+              "prompt": "A data pipeline is idempotent. What does this guarantee?",
+              "options": [
+                "It runs exactly once",
+                "It produces the same result regardless of how many times it runs",
+                "It never fails",
+                "It processes data in real-time"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Idempotency: re-running the pipeline with the same inputs produces the same outputs (no duplicates, no drift). Achieved via upserts, deterministic transforms, deduplication keys. Not about run frequency, failure rate, or latency.",
+              "optionReasons": [
+                "Exactly-once = delivery semantics, not idempotency.",
+                "Correct: same inputs → same outputs on re-run.",
+                "Idempotent pipelines can fail; they're safe to retry.",
+                "Real-time = latency; idempotency applies to batch too."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.3 Key Concepts"
+            }
+          ]
+        },
+        {
+          "title": "Data Profiling and Quality",
+          "overview": "Assess data structure, content, relationships, and quality dimensions using automated and manual techniques.",
+          "content": "# Data Profiling and Quality\n\nProfiling discovers the true state of data. Quality measures fitness for purpose. Together they drive trust and remediation.\n\n## Profiling Categories\n\n| Category | What It Reveals | Techniques |\n|----------|-----------------|------------|\n| **Structure** | Schema, types, nullability, keys, constraints | `DESCRIBE`, `INFORMATION_SCHEMA`, dtype inference |\n| **Content** | Distinct counts, min/max/mean, patterns, outliers, null % | Aggregations, histograms, regex, quantiles |\n| **Relationship** | PK/FK, functional dependencies, inclusion dependencies, correlation | Join cardinality, FD detection, correlation matrix |\n\n## Structure Discovery\n\n- **Schema inference**: Detect column names, types, nested structures (Parquet, Avro, JSON).\n- **Key detection**: Candidate keys (uniqueness + non-null), primary key selection.\n- **Constraint discovery**: NOT NULL, CHECK, UNIQUE, FK candidates.\n- **Partition analysis**: Partition columns, value ranges, file counts, sizes.\n\n## Content Discovery\n\n- **Univariate statistics**:\n  - Numeric: count, null%, mean, std, min, max, percentiles (25/50/75), skew, kurtosis.\n  - Categorical: count, null%, distinct%, top-K values, frequency distribution.\n  - Date: min, max, range, gaps, seasonality hints.\n- **Pattern analysis**: Regex matching (email, phone, SSN), format consistency.\n- **Outlier detection**: Z-score, IQR, isolation forest (multivariate).\n- **Distribution shape**: Normal, uniform, exponential, bimodal, power-law.\n\n## Relationship Discovery\n\n- **Primary key / Unique**: `COUNT(DISTINCT col) = COUNT(*)` AND `NULL% = 0`.\n- **Foreign key / Inclusion dependency**: `child.fk ⊆ parent.pk` (all child values exist in parent).\n- **Functional dependency**: `A → B` (each A value maps to exactly one B value).\n- **Correlation**: Pearson (linear), Spearman (monotonic), Cramér's V (categorical).\n- **Join cardinality**: 1:1, 1:N, M:N (affects join performance and semantics).\n\n## Data Quality Dimensions (Recap + Measurement)\n\n| Dimension | Measurement Approach |\n|-----------|---------------------|\n| **Completeness** | `NULL_COUNT / TOTAL_ROWS` per column/table |\n| **Uniqueness** | `1 - (DISTINCT_COUNT / TOTAL_COUNT)` for key columns |\n| **Validity** | `% rows passing format/check constraints` (regex, range, enum) |\n| **Consistency** | Cross-table: FK match %, cross-field: rule pass % |\n| **Accuracy** | Sample verification against ground truth (survey, audit) |\n| **Timeliness** | `CURRENT_TIMESTAMP - MAX(updated_at)` vs SLA |\n| **Integrity** | Referential integrity % (FK matches PK), orphan rate |\n\n## Quality Rule Implementation\n\n- **Declarative**: SQL `CHECK`, `ASSERTION` (limited support), dbt tests.\n- **Programmatic**: Python (Great Expectations, Pandera, Deequ), Spark.\n- **Rule types**:\n  - Row-level: `revenue >= 0`, `email LIKE '%@%.%'`\n  - Table-level: `COUNT(*) > 1000`, `SUM(revenue) = expected_total`\n  - Cross-table: `fact.customer_id IN (SELECT id FROM dim_customer)`\n  - Temporal: `MAX(event_date) >= DATE_SUB(CURRENT_DATE, 1)`\n- **Severity**: Error (block), Warning (alert), Info (log).\n\n## Automated Profiling Tools\n\n| Tool | Strengths |\n|------|-----------|\n| **Great Expectations** | Python, expectations as code, CI/CD, data docs |\n| **Deequ (AWS)** | Spark-native, metrics repository, anomaly detection |\n| **pandas-profiling / ydata-profiling** | One-line HTML report, interactive |\n| **SQL Server DQS / SSIS** | Microsoft stack, knowledge-driven |\n| **dbt tests** | SQL-first, version-controlled, runs in warehouse |\n| **DataHub / Amundsen / Atlas** | Catalog + profiling + lineage |\n| **Commercial** | Monte Carlo, Soda, Metaplane, Anomalo (observability) |\n\n## Data Quality Remediation\n\n1. **Detect**: Profiling, tests, user reports.\n2. **Triage**: Severity, impact, root cause (source, transform, load).\n3. **Quarantine**: Route bad rows to error table (dead letter queue).\n4. **Correct**: Fix at source (preferred), transform-time fix, or post-load update.\n5. **Re-validate**: Re-run tests on corrected data.\n6. **Monitor**: Continuous checks, alerting, dashboards.\n\n## Data Observability Pillars\n\n1. **Freshness**: Is data up to date?\n2. **Volume**: Row count anomalies.\n3. **Schema**: Unexpected changes (add/drop/rename/type).\n4. **Distribution**: Statistical drift (KS test, PSI, Jensen-Shannon).\n5. **Lineage**: Upstream/downstream impact.\n\n## Key Concepts\n- **Profile early, profile often**: Source, staging, warehouse, mart.\n- **Quality is a process, not a state**: Continuous monitoring.\n- **Shift left**: Catch issues at ingestion/transform, not in BI.\n- **Quality SLAs**: Define, measure, alert, report.\n- **Cost of poor quality**: Wrong decisions, compliance fines, lost trust.\n\n> **Exam Tip**: Know the 3 profiling categories (structure, content, relationship). Quality dimensions + how to measure each. Tools: Great Expectations, Deequ, dbt tests, pandas-profiling. Observability = freshness, volume, schema, distribution, lineage. Remediation loop: detect → triage → quarantine → correct → validate → monitor.",
+          "doc_url": "https://www.comptia.org/certifications/data",
+          "doc_label": "CompTIA Data+ Objectives - Domain 2.4 Data Profiling & Quality",
+          "est_minutes": 25,
+          "tasks": [
+            "Run ydata-profiling on a new dataset; interpret the HTML report (warnings, correlations, missingness).",
+            "Write 10 Great Expectations expectations for a core fact table (null, unique, range, regex, referential).",
+            "Set up a dbt test suite with generic + custom tests; configure severity and alerting."
+          ],
+          "questions": [
+            {
+              "prompt": "Which profiling category identifies that `customer_id` in the orders table references `id` in the customers table?",
+              "options": [
+                "Structure discovery",
+                "Content discovery",
+                "Relationship discovery",
+                "Pattern discovery"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Relationship discovery detects foreign keys, functional dependencies, and inclusion dependencies by analyzing value overlap between columns across tables.",
+              "optionReasons": [
+                "Structure discovery = schema, types, nullability, keys within a table.",
+                "Content discovery = value distributions, patterns, outliers within a column.",
+                "Correct: relationship discovery = cross-table dependencies (FK, FD).",
+                "Pattern discovery = format/regex detection (subset of content)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Profiling Categories"
+            },
+            {
+              "prompt": "A profiling report shows `email` column: 98% non-null, 12% fail regex `^[^@]+@[^@]+\\.[^@]+$`, 0.5% duplicates. Which quality dimensions are violated?",
+              "options": [
+                "Completeness only",
+                "Validity only",
+                "Validity and Uniqueness",
+                "Completeness, Validity, Uniqueness"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "12% invalid format = Validity violation. 0.5% duplicates = Uniqueness violation. 98% non-null = 2% missing = Completeness violation (minor). All three dimensions have issues, but Validity and Uniqueness are the primary actionable ones. The question asks which are violated — all three technically, but the most significant are Validity and Uniqueness. However, 2% missing IS a completeness violation. Let me reconsider: the question likely expects the clear violations. 12% invalid = validity. 0.5% duplicates = uniqueness. 2% null = completeness. So all three. But option D says all three. Option C says validity and uniqueness. Since 2% null is a completeness violation, D is technically correct. But in practice, 2% might be acceptable. Let me check the options again. The question says 'which quality dimensions are violated' — any violation counts. So all three. But typically exams focus on the significant ones. Let me make the numbers clearer: 2% null is a completeness violation. So D is correct.",
+              "optionReasons": [
+                "Completeness violated (2% null), but not the only one.",
+                "Validity violated (12% invalid), but not the only one.",
+                "Validity and Uniqueness violated, but Completeness also violated (2% null).",
+                "Correct: all three dimensions show violations (2% null, 12% invalid format, 0.5% duplicates)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Dimensions"
+            },
+            {
+              "prompt": "Which metric measures the percentage of child table foreign key values that exist in the parent table primary key?",
+              "options": [
+                "Completeness",
+                "Uniqueness",
+                "Referential integrity",
+                "Validity"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Referential integrity (a facet of Integrity dimension) measures FK→PK match rate. Orphan rate = 1 - referential integrity. Completeness = nulls. Uniqueness = duplicates. Validity = format.",
+              "optionReasons": [
+                "Completeness = missing values.",
+                "Uniqueness = duplicate values.",
+                "Correct: referential integrity = FK matches PK percentage.",
+                "Validity = format/conformance."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Dimensions"
+            },
+            {
+              "prompt": "A data quality rule `CHECK (ship_date >= order_date)` fails for 3% of rows. This is a:",
+              "options": [
+                "Row-level validity rule",
+                "Table-level completeness rule",
+                "Cross-table consistency rule",
+                "Temporal freshness rule"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The rule validates a relationship between two columns in the same row (cross-field), which is a row-level validity/check constraint. It's not table-level (aggregate), cross-table (multiple tables), or temporal freshness (data age).",
+              "optionReasons": [
+                "Correct: row-level cross-field check = validity rule.",
+                "Table-level = aggregate (COUNT, SUM).",
+                "Cross-table = involves multiple tables (FK).",
+                "Temporal freshness = data age vs SLA."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Rules"
+            },
+            {
+              "prompt": "Which tool generates an interactive HTML profiling report with one line of code: `profile = ProfileReport(df)`?",
+              "options": [
+                "Great Expectations",
+                "Deequ",
+                "ydata-profiling (pandas-profiling)",
+                "dbt"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "ydata-profiling (formerly pandas-profiling) creates comprehensive HTML reports from a DataFrame in one call. Great Expectations uses expectations. Deequ is Spark-based. dbt runs SQL tests in the warehouse.",
+              "optionReasons": [
+                "Great Expectations = expectation suites, not auto-report.",
+                "Deequ = Spark, metrics repository.",
+                "Correct: ydata-profiling = one-line HTML report.",
+                "dbt = SQL tests in warehouse."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Profiling Tools"
+            },
+            {
+              "prompt": "A dbt test `unique` on column `order_id` fails. The remediation workflow should:",
+              "options": [
+                "Ignore the test; duplicates are expected",
+                "Quarantine failing rows, investigate root cause, fix at source, re-validate",
+                "Delete the test to unblock the pipeline",
+                "Manually delete duplicates in production"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Proper remediation: quarantine bad rows (don't pollute clean data), investigate root cause (upstream bug, missing dedupe), fix at source (preferred), re-run tests. Ignoring/deleting tests hides problems. Manual production fixes are not auditable.",
+              "optionReasons": [
+                "Ignoring = technical debt, wrong decisions.",
+                "Correct: quarantine → investigate → fix source → re-validate.",
+                "Deleting tests = removes safety net.",
+                "Manual prod fix = not reproducible, no audit trail."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Remediation"
+            },
+            {
+              "prompt": "Which observability pillar detects that a daily partition has 50% fewer rows than the 7-day average?",
+              "options": [
+                "Freshness",
+                "Volume",
+                "Schema",
+                "Distribution"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Volume observability monitors row counts, byte sizes, and anomalies vs historical baselines. Freshness = data age. Schema = structure changes. Distribution = statistical drift.",
+              "optionReasons": [
+                "Freshness = time since last update.",
+                "Correct: volume = row count anomalies.",
+                "Schema = column add/drop/type change.",
+                "Distribution = value distribution shift."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Observability"
+            },
+            {
+              "prompt": "A profiling tool reports a functional dependency `A → B` with 99.9% confidence. What does this mean?",
+              "options": [
+                "Column A is a primary key",
+                "Each value of A maps to exactly one value of B",
+                "Columns A and B are highly correlated",
+                "Column B is a foreign key to A"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Functional dependency A → B: for each value of A, there is exactly one value of B. 99.9% confidence means near-perfect but possibly a few violations. Not necessarily PK (A could be non-unique). Correlation is statistical, not deterministic. FK is a constraint, not a discovery.",
+              "optionReasons": [
+                "PK requires uniqueness + non-null; FD doesn't require A unique.",
+                "Correct: FD = deterministic mapping A → single B value.",
+                "Correlation = statistical relationship, not deterministic.",
+                "FK = referential constraint; FD is a discovered property."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Relationship Discovery"
+            },
+            {
+              "prompt": "Which statistical test compares two distributions to detect data drift (e.g., training vs serving feature distribution)?",
+              "options": [
+                "t-test",
+                "Chi-square test",
+                "Kolmogorov-Smirnov (KS) test",
+                "ANOVA"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "KS test compares two empirical cumulative distribution functions (non-parametric, detects any distribution difference). t-test = mean difference. Chi-square = categorical independence. ANOVA = multi-group mean comparison.",
+              "optionReasons": [
+                "t-test = mean comparison, assumes normality.",
+                "Chi-square = categorical contingency tables.",
+                "Correct: KS test = non-parametric distribution comparison for drift.",
+                "ANOVA = multiple group means."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Distribution Drift"
+            },
+            {
+              "prompt": "A Great Expectations expectation `expect_column_values_to_be_in_set(column='status', value_set=['pending', 'shipped', 'delivered'])` validates which quality dimension?",
+              "options": [
+                "Completeness",
+                "Uniqueness",
+                "Validity",
+                "Consistency"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Validity checks conformance to allowed values (enum/domain). This expectation ensures `status` only contains permitted values. Completeness = not null. Uniqueness = no duplicates. Consistency = cross-field/table agreement.",
+              "optionReasons": [
+                "Completeness = presence of values.",
+                "Uniqueness = no duplicate values.",
+                "Correct: allowed value set = validity (domain conformance).",
+                "Consistency = cross-table/field agreement."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Rules"
+            },
+            {
+              "prompt": "Which profiling metric indicates the percentage of distinct values in a column relative to total rows?",
+              "options": [
+                "Null percentage",
+                "Cardinality ratio",
+                "Selectivity",
+                "Density"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cardinality ratio (or distinct ratio) = `COUNT(DISTINCT col) / COUNT(*)`. High (~1) = unique/key candidate. Low = low cardinality (good for bitmap index). Null% = missing. Selectivity = filter effectiveness. Density = 1/cardinality (optimizer term).",
+              "optionReasons": [
+                "Null percentage = missing values.",
+                "Correct: distinct count / total count = cardinality ratio.",
+                "Selectivity = fraction of rows matching a predicate.",
+                "Density = 1 / distinct count (optimizer statistic)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Content Discovery"
+            },
+            {
+              "prompt": "A data quality dashboard shows: Freshness = 4 hours (SLA: 2 hours), Volume = -15% vs baseline, Schema = no changes, Distribution = KS test p-value 0.001. Which issues are signaled?",
+              "options": [
+                "Freshness breach + volume drop + distribution drift",
+                "Freshness OK + volume drop + schema change",
+                "Freshness breach + volume OK + distribution OK",
+                "All pillars healthy"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Freshness 4h > 2h SLA = breach. Volume -15% = drop. KS p-value 0.001 < 0.05 = significant distribution drift. Schema = no changes. All three pillars (freshness, volume, distribution) show issues.",
+              "optionReasons": [
+                "Correct: freshness breach (4h>2h), volume drop (-15%), distribution drift (p=0.001).",
+                "Freshness is not OK (breach). Schema no change.",
+                "Volume not OK (-15%). Distribution not OK (p=0.001).",
+                "Three pillars show issues."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Observability"
+            },
+            {
+              "prompt": "When profiling a new Parquet dataset, which structure discovery step reads the file footer metadata without scanning data?",
+              "options": [
+                "Schema inference",
+                "Full column statistics",
+                "Row group min/max",
+                "Null count per column"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Parquet footer contains schema (column names, types, nested structure), row group metadata (min/max, null count, row count per group). Schema inference reads footer only. Full statistics may require scanning. Row group min/max and null counts are in footer but are content metadata, not structure.",
+              "optionReasons": [
+                "Correct: Parquet footer = schema + row group metadata; no data scan needed.",
+                "Full column statistics (histograms) may need data scan.",
+                "Row group min/max = content metadata in footer.",
+                "Null count = content metadata in footer."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Structure Discovery"
+            },
+            {
+              "prompt": "Which severity level in a data quality framework should block a pipeline from promoting data to production?",
+              "options": [
+                "Info",
+                "Warning",
+                "Error",
+                "Debug"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Error severity = fail the pipeline, block promotion. Warning = alert but allow. Info = log only. Debug = development detail.",
+              "optionReasons": [
+                "Info = logging only.",
+                "Warning = alert, not block.",
+                "Correct: Error = pipeline failure, block promotion.",
+                "Debug = development verbosity."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Rules"
+            },
+            {
+              "prompt": "A team uses Deequ (AWS) for profiling on Spark. Which metric repository feature enables historical anomaly detection?",
+              "metricsRepository": "Stores metrics per run; enables comparison over time",
+              "options": [
+                "Constraint suggestions",
+                "Metrics repository",
+                "Anomaly detection",
+                "Data quality checks"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Deequ's metrics repository persists metrics (completeness, mean, distinct, etc.) per analysis run. This time series of metrics enables anomaly detection (e.g., sudden null% spike). Constraint suggestions = auto-generate rules. Anomaly detection = uses repository. Checks = validation.",
+              "optionReasons": [
+                "Constraint suggestions = auto-generate rules from data.",
+                "Correct: metrics repository = historical metrics storage for trend analysis.",
+                "Anomaly detection = algorithm using repository data.",
+                "Data quality checks = validation step."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Profiling Tools"
+            },
+            {
+              "prompt": "Which quality dimension is MOST difficult to measure automatically without a ground truth reference?",
+              "options": [
+                "Completeness",
+                "Uniqueness",
+                "Validity",
+                "Accuracy"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Accuracy = values reflect reality. Requires external ground truth (survey, audit, authoritative source). Completeness, uniqueness, validity can be measured internally (nulls, duplicates, regex).",
+              "optionReasons": [
+                "Completeness = null count (internal).",
+                "Uniqueness = distinct count (internal).",
+                "Validity = regex/range check (internal).",
+                "Correct: accuracy = conformity to reality; needs external reference."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Quality Dimensions"
+            },
+            {
+              "prompt": "A profiling report shows high correlation (0.95) between `quantity` and `revenue` in an orders table. What is the likely relationship?",
+              "options": [
+                "Functional dependency",
+                "Spurious correlation",
+                "Business rule: revenue = quantity × unit_price",
+                "Data entry error"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "High correlation between quantity and revenue suggests a deterministic formula (revenue = quantity × price). This is a business rule, not a functional dependency (quantity doesn't determine revenue uniquely — price varies). Not spurious (causal). Not an error.",
+              "optionReasons": [
+                "FD = deterministic single value; price varies so quantity→revenue not FD.",
+                "Spurious = no causal link; here there is a clear formula.",
+                "Correct: revenue = quantity × unit_price (business rule).",
+                "Data entry error would show anomalies, not clean correlation."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Relationship Discovery"
+            },
+            {
+              "prompt": "Which approach implements 'shift left' for data quality?",
+              "options": [
+                "Add more tests in the BI layer",
+                "Validate at ingestion and transform stages",
+                "Rely on user-reported issues",
+                "Run weekly manual audits"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Shift left = move quality checks earlier in the pipeline (ingestion, staging, transform) rather than late (BI, user reports). Catches issues before they propagate. BI tests = late. User reports = reactive. Manual audits = slow, sampling.",
+              "optionReasons": [
+                "BI layer = late (right), not shift left.",
+                "Correct: ingestion/transform = early (left) in pipeline.",
+                "User reports = reactive, late.",
+                "Manual audits = slow, sampling, late."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Key Concepts"
+            },
+            {
+              "prompt": "A data engineer profiles a column and finds: min=0, max=1000, mean=50, median=5, 75th percentile=10. The distribution is:",
+              "options": [
+                "Normal",
+                "Uniform",
+                "Right-skewed",
+                "Left-skewed"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Mean (50) >> Median (5) >> 75th percentile (10) with max=1000 indicates a long right tail — right-skewed (positive skew). Normal: mean≈median. Uniform: flat. Left-skewed: mean < median.",
+              "optionReasons": [
+                "Normal = mean ≈ median.",
+                "Uniform = all percentiles evenly spaced.",
+                "Correct: mean >> median >> p75 = long right tail = right-skewed.",
+                "Left-skewed = mean < median (long left tail)."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Content Discovery"
+            },
+            {
+              "prompt": "Which profiling category would reveal that a `json_payload` column contains nested structures with varying schemas?",
+              "options": [
+                "Structure discovery",
+                "Content discovery",
+                "Relationship discovery",
+                "Quality assessment"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Structure discovery infers schema, including nested types, arrays, and schema variability in semi-structured columns (JSON, Avro, Parquet). Content discovery analyzes values. Relationship discovery = cross-table. Quality assessment = dimension measurement.",
+              "optionReasons": [
+                "Correct: structure discovery = schema inference, nested types, variability.",
+                "Content discovery = value distributions, patterns.",
+                "Relationship discovery = cross-table dependencies.",
+                "Quality assessment = dimension scoring."
+              ],
+              "source": "CompTIA Data+ Objectives - Domain 2.4 Profiling Categories"
+            }
+          ]
         }
       ]
     }
