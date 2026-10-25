@@ -1,0 +1,78 @@
+# Top-25 build assignment — 16 new exams across 8 models
+
+Written 2026-10-26. The exams were appended to the catalogue on demand analysis
+(see the Content commit that grew the catalogue 176 -> 192) and partitioned
+across three OpenRouter free models and five OpenCode models. Nothing here is
+duplicated on purpose: every exam belongs to exactly one builder.
+
+## Track 1 - OpenCode build agents (run through OpenCode, no API quota)
+
+| Exam | OpenCode model | Session |
+|---|---|---|
+| AI-900 | opencode/mimo-v2.6-flash-free | ses_e8b9ac8aeffelltkuLDrTj2PTM |
+| AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b9ac8a9ffeUZYPH76QdQjING |
+| AZ-800, AZ-801 | opencode/beam-free | ses_e8b9ac8a5ffeJCQcvksU1X5x2j |
+| DP-700, AZ-400 | opencode/deepseek-v4.1-flash-free | ses_e8b9ac888ffefsqS6Qm9W3Z27k |
+| AZ-140, PL-400 | opencode/nemotron-3.5-super-vl-free | ses_e8b9ac883ffeKAPofL86P2iEzM |
+
+Each agent: reads docs/KNOWLEDGE_BANK_PROMPT.md, fetches the official "Skills
+measured" outline, writes seed/courses/<code>.json lesson by lesson, and runs
+node tools/validate-content.mjs --strict after every lesson. While an exam is
+mid-build its queue row is parked in _held by tools/hold-exam.mjs, so the
+default runner cannot start the same file twice. An exam whose file has been
+written and strictly validated needs release:
+
+    node tools/hold-exam.mjs release AI-900
+
+(The pending flag carries the row across init re-runs until a course file
+exists, so held rows are not lost when the queue is rebuilt.)
+
+## Track 2 - OpenRouter free models (scripted runner, self-pacing)
+
+Verified live on 2026-10-26 with tools/probe-models.mjs. Several free models
+(Xing4.0, Nemotron 3.5 Super VL, Gemma 4 31B) returned provider errors today;
+the binary OpenRouter free list this account can actually call is the three
+below. The account-wide free-day cap is shared by all three shards, so the
+shards pace through days, which is what the runner is built to do.
+
+| Shard file (data/queue-shards/) | Model | Exams |
+|---|---|---|
+| flint-v1.json | recursive/flint-v1.0:free | DP-600, DCA |
+| north-mini.json | cohere/north-mini-code:free | 200-301, GH-900 |
+| or-free-router.json | openrouter/free (auto-router) | GH-300, DA0-002, NCA-GENL |
+
+Runner command per shard (separate queue AND state file, so parallel instances
+never tread on each other):
+
+    node tools/generate-content.mjs --until-done --provider=openrouter \
+      --model=recursive/flint-v1.0:free \
+      --queue=data/queue-shards/flint-v1.json \
+      --state=data/queue-shards/flint-v1-state.json
+
+Import rule: shards run WITHOUT --import. When an exam's file passes strict
+validation, import it once, deliberately:
+
+    node seed/build-seed.js
+    node tools/apply-course-file.mjs --file=seed/courses/<code>.json --write --db
+
+## Currency facts baked into the work
+
+- AZ-400 is scheduled (retires 2027-02-01, announced 2026-10-15; AZ-401 beta).
+  Registered in data/exam-status.json. The DP-700/AZ-400 agent must state the
+  date in the course description, once, plainly.
+- DA0-002 is the current Data+ generation (V2); DA0-001 retired 2026-04-14.
+- GH-300 (GitHub Copilot) fills DP-100's demand slot: DP-100 retired 2026-06-01.
+- 200-301 is the current CCNA code; the catalogue also holds the CCNA row, and
+  both stay (learners search by exam code).
+- XK0-005, CAS-004, CAS-005 (as a duplicate), EX200, EX294, CSA-as-new-row and
+  CV0-004 were all skipped on purpose - we already hold them or they are dead.
+
+## Progress check
+
+    node tools/init-content-queue.mjs          # rebuilds the queue; safe
+    node tools/watcher-view.mjs                # human view of queue + _held
+
+An exam counts as built at 150+ strictly validated questions. Course files
+land in the working tree only; git commits happen after a human reviews them
+(the auto-save does not carry seed/courses reviewed content rules - check
+before believing any commit message about these files).
