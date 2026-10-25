@@ -4676,6 +4676,364 @@
               "source": "Microsoft Learn - Upsert with MERGE in Delta Lake"
             }
           ]
+        },
+        {
+          "title": "Optimize warehouse, Eventhouse, and query performance",
+          "overview": "Use query insights, caching, statistics, summary tables, KQL query shape, and Eventstream sizing to reduce scanned data and wait time across the warehouse and Real-Time Intelligence.",
+          "content": "## Find the layer that is slow\nA slow report can be slow in the semantic model, the warehouse query, the capacity, or the network. Query insights and query activity show duration, wait time, query text, and the user or workload that submitted it. Capacity Metrics shows whether the capacity is throttling and whether the delay is resource pressure rather than query design. Eventhouse and Eventstream expose their own ingestion, query, and backlog metrics. Diagnose the layer before changing a query.\n\n## Warehouse performance\nA Fabric warehouse is a T-SQL engine over distributed storage. The dominant cost is usually the amount of data scanned and the amount of data moved between operators.\n\n- **Project and filter.** Select only the columns the result needs, and filter before joins or aggregation. A view that returns SELECT * forces every consumer to pay for columns it never reads.\n- **Statistics.** The optimizer uses column statistics to estimate cardinality and choose joins. After a large load or a major distribution change, update statistics so the plan is based on current data.\n- **Result set caching.** When the same query text and underlying data produce the same result, result set caching can return the cached result instead of re-executing. It helps repeated dashboard queries, not queries whose base data changes every few seconds.\n- **Set-based operations.** A cursor or row-by-row loop turns one set operation into many statements. Rewrite it as a single INSERT, UPDATE, MERGE, or join.\n- **Summary tables.** If a dashboard repeatedly aggregates a huge fact table to the same grain, build and maintain a summary table at that grain. The query then scans a much smaller object.\n- **Return less.** An application that needs the newest 20 rows should use TOP with an ORDER BY that matches an available access path, not fetch the full table and sort in the client.\n- **Capacity.** If queries wait while capacity is throttled, tuning the query and smoothing the workload matter before adding compute. A larger capacity can hide an inefficient query but raises cost.\n\n## Eventhouse and KQL\nKQL is optimized for filtering and summarizing large event sets. Query shape matters more than adding nodes.\n\n- **Filter time first.** Most telemetry queries have a time bound. Apply the time filter before joins, summarizes, or wide projections so the engine reads fewer extents.\n- **Project early.** Return the columns the result needs. A wildcard projection moves data that the query never uses.\n- **Summarize at the right grain.** Aggregate before joining when the join does not need raw detail. Reduce the right side of a join before the join, not after.\n- **Materialized views.** A materialized view stores the result of a repeated aggregation and incrementally updates as new data arrives. Use it for a stable, frequently queried shape, not for an ad hoc query that changes every time.\n- **Caching and retention.** The caching policy keeps recently ingested data in a faster tier; retention controls how long data remains queryable. A query that scans old data benefits from retention and purge design, while a query over recent hot data benefits from caching.\n- **Update policies.** An update policy transforms data after ingestion into a derived table. It can reduce query-time work, but a failing policy leaves the derived table stale.\n\n## Eventstream\nEventstream throughput depends on the source rate, the number of partitions, the size of each event, and the sink's ability to accept the load.\n\n- **Batch small events.** Many tiny messages add per-message overhead. Batching improves throughput when the destination supports it.\n- **Partition for parallelism.** More partitions allow more concurrent readers, but they also add management overhead. Match partition count to sustained throughput, not to a peak that lasts seconds.\n- **Watch the sink.** If the source is stable and destination lag grows, the sink is the constraint. Scale or repair the destination rather than adding source partitions.\n- **Use the right window.** A window that is too short emits many small results; one that is too long delays insight. Choose the window from the business latency requirement.\n\n## Query performance is a system property\nThe same query can be fast on one engine and slow on another because the storage layout, statistics, and execution model differ. Choose the engine for the workload, keep table layout aligned with filters, and measure the effect of each change against the same query and data.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/data-warehouse/query-insights",
+          "doc_label": "Microsoft Learn: Query insights in Microsoft Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "Open query insights for a slow warehouse query and record duration, wait time, and the statement that dominated.",
+            "Compare a SELECT * query with a projected and filtered query over the same table and measure bytes scanned.",
+            "Create a summary table for a repeated daily aggregate and compare dashboard query duration.",
+            "Run a KQL query with and without an early time filter over the same Eventhouse table and compare duration.",
+            "Observe Eventstream backlog while varying batch size and destination capacity, then record the throughput change."
+          ],
+          "interview": [
+            {
+              "q": "When is result set caching not helpful?",
+              "a": "When the underlying data changes frequently or the query text differs each time. The cache is reused only for a matching query and a still-valid result."
+            },
+            {
+              "q": "Why update statistics after a large warehouse load?",
+              "a": "The optimizer estimates row counts and chooses joins from statistics. Stale statistics can produce a plan that moves far more data than necessary."
+            },
+            {
+              "q": "What is the difference between caching policy and retention policy in Eventhouse?",
+              "a": "Caching keeps recent data in a faster tier for query speed. Retention decides how long data remains available before it is removed."
+            },
+            {
+              "q": "How do you know an Eventstream problem is at the sink?",
+              "a": "The source rate is stable while destination lag or rejected events grow. That points to sink capacity, permissions, or schema rather than the source."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A warehouse query is slow, and the team needs its duration, wait time, and exact statement. Which Fabric feature provides that?",
+              "options": [
+                "Capacity Metrics app",
+                "Query insights view",
+                "Monitoring hub runs",
+                "OneLake catalog view"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Query insights records warehouse query text, duration, and waits; Capacity Metrics shows capacity pressure, the Monitoring hub shows item runs, and the catalog is for discovery.",
+              "optionReasons": [
+                "Wrong: Capacity Metrics shows resource use rather than statement text.",
+                "Correct: Query insights exposes the statement and its timing detail.",
+                "Wrong: The Monitoring hub tracks item runs, not query waits.",
+                "Wrong: The catalog helps users find data items."
+              ],
+              "source": "Microsoft Learn - Query insights in Fabric"
+            },
+            {
+              "prompt": "A report scans a very wide table but returns three columns for one date range. Which change reduces I/O most directly?",
+              "options": [
+                "Disable result caching",
+                "Add more output columns",
+                "Filter and project first",
+                "Replace joins with SELECT *"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Reading only the needed columns for the needed dates reduces bytes scanned; adding columns, disabling caching, or widening the projection increases work.",
+              "optionReasons": [
+                "Wrong: Disabling caching removes a possible reuse path.",
+                "Wrong: More output columns increase the data read.",
+                "Correct: Early projection and filtering shrink the scan.",
+                "Wrong: SELECT * widens the scan further."
+              ],
+              "source": "Microsoft Learn - Optimize warehouse queries"
+            },
+            {
+              "prompt": "Many users run the same expensive aggregation within a few minutes, and the base data changes hourly. Which feature can reuse the result?",
+              "options": [
+                "Dynamic data masking",
+                "Query folding step",
+                "V-Order table layout",
+                "Result set caching"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Result set caching can return a recently computed result for the same query while the data remains unchanged; folding, V-Order, and masking do not cache a result set.",
+              "optionReasons": [
+                "Wrong: Masking hides values rather than caching them.",
+                "Wrong: Query folding is a dataflow pushdown behavior.",
+                "Wrong: V-Order changes table layout, not result reuse.",
+                "Correct: The cached result avoids re-executing the aggregation."
+              ],
+              "source": "Microsoft Learn - Result set caching in Fabric"
+            },
+            {
+              "prompt": "A warehouse join slows down after a large load, and the optimizer's row estimates look wrong. What should be done first?",
+              "options": [
+                "Refresh statistics",
+                "Restart the warehouse",
+                "Drop the fact table",
+                "Reduce the capacity"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Fresh statistics give the optimizer current cardinality estimates; restarting, dropping data, or shrinking capacity does not correct a bad estimate.",
+              "optionReasons": [
+                "Correct: Updated statistics support a better join plan.",
+                "Wrong: A restart does not refresh optimizer statistics.",
+                "Wrong: Dropping the table removes the data being queried.",
+                "Wrong: Less capacity makes the query slower."
+              ],
+              "source": "Microsoft Learn - Statistics in Fabric warehouse"
+            },
+            {
+              "prompt": "A dashboard repeatedly aggregates a billion-row fact table to daily region totals. Which design reduces repeated work?",
+              "options": [
+                "Query the fact each time",
+                "Build a summary table",
+                "Add more detail columns",
+                "Disable result caching"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A summary table at the dashboard grain stores the aggregate once and lets the report scan far fewer rows; repeated fact scans and wider tables add work, and disabling caching removes reuse.",
+              "optionReasons": [
+                "Wrong: Repeating the fact scan repeats the expensive work.",
+                "Correct: The summary table is smaller and matches the query grain.",
+                "Wrong: More columns increase the data scanned.",
+                "Wrong: Disabling caching removes a reuse opportunity."
+              ],
+              "source": "Microsoft Learn - Aggregate data for reporting"
+            },
+            {
+              "prompt": "A T-SQL procedure processes one row at a time with a cursor over millions of rows. Which change improves performance?",
+              "options": [
+                "Add a larger warehouse",
+                "Raise the query timeout",
+                "Rewrite as set-based",
+                "Cache the cursor loop"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A set-based INSERT, UPDATE, or MERGE processes the whole set in one operation; a longer timeout, more compute, or caching the cursor does not remove the row-by-row overhead.",
+              "optionReasons": [
+                "Wrong: More compute does not fix the row-by-row pattern.",
+                "Wrong: A timeout accommodates slowness rather than removing it.",
+                "Correct: One set operation replaces millions of row iterations.",
+                "Wrong: Caching a cursor does not make it set-based."
+              ],
+              "source": "Microsoft Learn - Set-based vs procedural T-SQL"
+            },
+            {
+              "prompt": "An application needs the 20 newest orders from a large warehouse table. Which query pattern is appropriate?",
+              "options": [
+                "Sort rows in client",
+                "SELECT table rows",
+                "COUNT the table rows",
+                "TOP with ORDER BY"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "TOP with an ORDER BY on the date returns only the needed rows if the engine can use an access path; fetching everything and sorting in the client moves far more data.",
+              "optionReasons": [
+                "Wrong: Client sorting still transfers the full table.",
+                "Wrong: Returning every row moves unnecessary data.",
+                "Wrong: COUNT returns a number, not the newest orders.",
+                "Correct: TOP limits the result after ordering by date."
+              ],
+              "source": "Microsoft Learn - Limit result sets in T-SQL"
+            },
+            {
+              "prompt": "A KQL query over 90 days of telemetry usually needs only the last hour. What is the first optimization?",
+              "options": [
+                "Filter time range first",
+                "Add more projected columns",
+                "Increase data retention",
+                "Disable the caching policy"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "An early time filter lets the engine read fewer extents; wider projection, longer retention, and disabling caching increase the data considered or reduce speed.",
+              "optionReasons": [
+                "Correct: The time predicate prunes extents before other work.",
+                "Wrong: More columns increase the data moved.",
+                "Wrong: Longer retention keeps more data queryable.",
+                "Wrong: Disabling caching slows access to recent data."
+              ],
+              "source": "Microsoft Learn - KQL query best practices"
+            },
+            {
+              "prompt": "A KQL query projects 40 columns but the result uses only 5. Which change should be made?",
+              "options": [
+                "Summarize each column",
+                "Project the five columns",
+                "Union with a second table",
+                "Raise ingestion throughput"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Projecting only the needed columns reduces the data moved through the query; summarizing everything, adding a union, or increasing ingestion does not fix an oversized projection.",
+              "optionReasons": [
+                "Wrong: Summarizing all columns adds aggregation work.",
+                "Correct: A narrow projection carries only the needed fields.",
+                "Wrong: A union adds more data to the query.",
+                "Wrong: Ingestion throughput does not change query shape."
+              ],
+              "source": "Microsoft Learn - Optimize KQL queries"
+            },
+            {
+              "prompt": "A repeated KQL aggregation over a huge raw table must stay fast as new events arrive. Which feature fits?",
+              "options": [
+                "More ingestion mappings",
+                "Longer data retention",
+                "Materialized views",
+                "A OneLake shortcut"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A materialized view stores and incrementally maintains the aggregate, so the query reads the smaller result; retention, mappings, and shortcuts do not maintain an aggregate.",
+              "optionReasons": [
+                "Wrong: Mappings parse incoming data rather than aggregate it.",
+                "Wrong: Longer retention keeps more raw data for queries.",
+                "Correct: The view maintains the repeated aggregation incrementally.",
+                "Wrong: A shortcut points at storage without precomputing a result."
+              ],
+              "source": "Microsoft Learn - Materialized views in Eventhouse"
+            },
+            {
+              "prompt": "Eventhouse queries compete with ingestion, and recent data is queried most often. Which policy should be tuned?",
+              "options": [
+                "Update policy rule",
+                "Retention policy",
+                "Ingestion mapping",
+                "Caching policy"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The caching policy keeps hot recent data in a faster tier, reducing query cost; retention controls availability, mapping controls parsing, and update policy controls derived data.",
+              "optionReasons": [
+                "Wrong: An update policy computes derived tables.",
+                "Wrong: Retention controls how long data is kept, not how fast it is read.",
+                "Wrong: A mapping defines source fields, not query acceleration.",
+                "Correct: Caching targets the recent data that queries use most."
+              ],
+              "source": "Microsoft Learn - Caching policy in Eventhouse"
+            },
+            {
+              "prompt": "An Eventstream receives many tiny messages and sustained throughput is poor. Which change is most appropriate?",
+              "options": [
+                "Batch events first",
+                "Raise the message count",
+                "Remove the partitions",
+                "Shorten data retention"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Batching reduces per-message overhead and raises throughput; more tiny messages, removing partitions, or shortening retention do not improve the send path.",
+              "optionReasons": [
+                "Correct: Larger batches amortize per-event overhead.",
+                "Wrong: More messages add overhead rather than reducing it.",
+                "Wrong: Removing partitions reduces parallelism.",
+                "Wrong: Retention affects stored data, not event throughput."
+              ],
+              "source": "Microsoft Learn - Eventstream throughput optimization"
+            },
+            {
+              "prompt": "Eventstream source throughput is stable, but destination lag keeps growing. Which action addresses the constraint?",
+              "options": [
+                "Add source partitions",
+                "Scale the destination",
+                "Increase event payload size",
+                "Reduce the window length"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The sink cannot keep pace, so its capacity or configuration must change; source partitions, larger payloads, and shorter windows do not increase sink throughput.",
+              "optionReasons": [
+                "Wrong: Source partitions do not help a saturated sink.",
+                "Correct: More sink capacity or a corrected sink allows events to drain.",
+                "Wrong: Larger payloads increase sink pressure.",
+                "Wrong: A shorter window changes output timing, not sink capacity."
+              ],
+              "source": "Microsoft Learn - Monitor Eventstream backlog"
+            },
+            {
+              "prompt": "Slow queries and capacity throttling occur at the same time each day. Which tool confirms the relationship?",
+              "options": [
+                "Monitoring hub runs",
+                "Query insights view",
+                "Capacity Metrics",
+                "Git commit history"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Capacity Metrics shows throttling and consumption over time, which can be aligned with slow query periods; query insights shows individual statements, the hub shows item runs, and Git shows source history.",
+              "optionReasons": [
+                "Wrong: The Monitoring hub lists item runs rather than capacity pressure.",
+                "Wrong: Query insights alone does not show capacity throttling.",
+                "Correct: Capacity Metrics provides the time-aligned capacity view.",
+                "Wrong: Git history does not contain capacity telemetry."
+              ],
+              "source": "Microsoft Learn - Microsoft Fabric Capacity Metrics app"
+            },
+            {
+              "prompt": "A warehouse query returns few columns but still scans a wide table because the view uses SELECT *. What should change?",
+              "options": [
+                "Cache the full table",
+                "Add DISTINCT to the query",
+                "Increase query concurrency",
+                "Project needed columns"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Replacing SELECT * with an explicit column list reduces the data read; DISTINCT, more concurrency, or caching the full table does not narrow the scan.",
+              "optionReasons": [
+                "Wrong: Caching the full table still reads every column.",
+                "Wrong: DISTINCT adds a deduplication step without narrowing columns.",
+                "Wrong: Concurrency changes scheduling, not bytes scanned.",
+                "Correct: The explicit list lets the engine read only those columns."
+              ],
+              "source": "Microsoft Learn - Warehouse query optimization"
+            },
+            {
+              "prompt": "A Direct Lake semantic model becomes slow after new Delta files land in the lakehouse. What should be checked first?",
+              "options": [
+                "Model framing status",
+                "Git branch policy",
+                "Workspace domain name",
+                "Pipeline retry count"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Direct Lake reads Delta files directly, and framing identifies the current version; stale or failed framing can slow or block queries. Branch, domain, and retries do not control model framing.",
+              "optionReasons": [
+                "Correct: Framing determines which Delta version the model reads.",
+                "Wrong: Branch policy governs source merges, not model reads.",
+                "Wrong: A domain organizes workspaces and does not frame data.",
+                "Wrong: Retries affect pipeline recovery, not model freshness."
+              ],
+              "source": "Microsoft Learn - Direct Lake framing in Fabric"
+            },
+            {
+              "prompt": "A KQL join is slow because the right-hand table is very large. Which change is most effective?",
+              "options": [
+                "Join extra table columns",
+                "Filter the right side",
+                "Increase table retention",
+                "Replace join with a union"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Reducing the right side before the join lowers the data that must be matched; joining more columns, extending retention, or using a union increases the data processed.",
+              "optionReasons": [
+                "Wrong: More join columns add work and width.",
+                "Correct: A smaller right side reduces the join's data movement.",
+                "Wrong: Longer retention keeps more data queryable.",
+                "Wrong: A union combines rows rather than matching them."
+              ],
+              "source": "Microsoft Learn - Optimize KQL joins"
+            }
+          ]
         }
       ]
     }
