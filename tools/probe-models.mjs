@@ -8,17 +8,19 @@ import path from 'node:path';
 const HOME = process.env.USERPROFILE || process.env.HOME;
 const KEY = fs.readFileSync(path.join(HOME, '.certforge', 'openrouter.key'), 'utf8').trim();
 
-const POOL = [
-  'minimax/minimax-m3.1-flash:free',
-  'deepseek/deepseek-v4.1-flash-1017:free',
-  'google/gemma-4-26b-a4b-it:free',
-  'nvidia/nemotron-3.5-super-vl-free',
-  'mimo-v2.6-flash-free',
-  'z-ai/glm-5.3-flash-free',
-  'meituan/longcat-2.5-preview-free',
-  'stepfun/step-3.5-flash-free',
-  'openrouter/free',
-];
+const POOL = process.argv.slice(2).length
+  ? process.argv.slice(2)
+  : [
+      'minimax/minimax-m3.1-flash:free',
+      'deepseek/deepseek-v4.1-flash-1017:free',
+      'google/gemma-4-26b-a4b-it:free',
+      'nvidia/nemotron-3.5-super-vl-free',
+      'mimo-v2.6-flash-free',
+      'z-ai/glm-5.3-flash-free',
+      'meituan/longcat-2.5-preview-free',
+      'stepfun/step-3.5-flash-free',
+      'openrouter/free',
+    ];
 
 async function probe(model) {
   try {

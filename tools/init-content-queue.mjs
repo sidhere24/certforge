@@ -126,7 +126,10 @@ const previous = (() => {
   try { return JSON.parse(fs.readFileSync(OUT, 'utf8')); } catch { return null; }
 })();
 const carried = [];
-for (const e of (previous && Array.isArray(previous.queue) ? previous.queue : [])) {
+for (const e of [
+  ...((previous && Array.isArray(previous.queue)) ? previous.queue : []),
+  ...((previous && Array.isArray(previous._held)) ? previous._held : []),
+]) {
   if (!e.pending || !e.code) continue;
   const code = primaryCode(String(e.code));
   if (rows.some((r) => String(r.code).toUpperCase() === String(e.code).toUpperCase())) continue;
