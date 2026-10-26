@@ -20,6 +20,7 @@ import path from 'node:path';
 
 const ROOT = process.cwd();
 const COURSES = path.join(ROOT, 'seed', 'courses');
+const FIX_TEXT = process.argv.includes('--fix-text') || process.argv.includes('--fix');
 const FIX = process.argv.includes('--fix');
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').split('=')[1] || '';
 const JSON_OUT = (process.argv.find((a) => a.startsWith('--json=')) || '').split('=')[1] || '';
@@ -253,12 +254,10 @@ for (const file of files) {
           if (/^(all|none) of the above\.?$/i.test(NORMAL(opt))) {
             code('all_none_of_above', 'warning', loc, `option ${String.fromCharCode(65 + oi)} is "${NORMAL(opt)}"`);
           }
-          // A truncated option is not a hard error, but "Priv" next to
-          // "Publ" and "Hybr" is a learner-facing defect: the words were cut
-          // to four characters, almost certainly by a de-duplication pass.
-          if (norm.length > 0 && norm.length <= 4 && !SHORT_OK.test(norm)) {
-            code('short_option', 'warning', loc, `option ${String.fromCharCode(65 + oi)} is only "${NORMAL(opt)}"`);
-          }
+          // A truncated option is a learner-facing defect: "Priv" next to
+          // "Publ" and "Hybr" is a word cut to four characters. Detect the
+          // two reliable shapes: a prefix of another option, and an option
+          // that the explanation immediately expands ("Priv (Private)").
           for (const [oj, other] of options.entries()) {
             if (oj === oi) continue;
             const on = LOWER(other);
@@ -267,13 +266,20 @@ for (const file of files) {
               break;
             }
           }
+          if (norm.length >= 2 && norm.length <= 8) {
+            const escaped = norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const expansion = new RegExp(`\\b${escaped}\\s*\\(([A-Za-z][A-Za-z -]{3,})\\)`, 'i').exec(String(q.explanation || ''));
+            if (expansion && LOWER(expansion[1]).startsWith(norm) && expansion[1].trim().length > norm.length + 1) {
+              code('truncated_option', 'warning', loc, `option ${String.fromCharCode(65 + oi)} "${NORMAL(opt)}" is expanded as "${expansion[1].trim()}" in the explanation`);
+            }
+          }
         }
         const promptKey = LOWER(q.prompt);
         if (promptKey) {
           if (promptsSeen.has(promptKey)) {
-            code('duplicate_prompt_in_bank', 'warning', loc, `same prompt as q${promptsSeen.get(promptKey) + 1} in this file`);
+            code('duplicate_prompt_in_bank', 'warning', loc, `same prompt as ${promptsSeen.get(promptKey)} in this file`);
           } else {
-            promptsSeen.set(promptKey, questionCount - 1);
+            promptsSeen.set(promptKey, `${loc.lesson} q${qi + 1}`);
           }
         }
         const raw = String(q.prompt || '');
@@ -290,7 +296,7 @@ for (const file of files) {
         if (key.length === 1 && key[0] >= 0 && key[0] < slotCounts.length) slotCounts[key[0]] += 1;
 
         // ---- conservative fixes ----
-        if (FIX) {
+        if (FIX_TEXT) {
           let changed = false;
           // 1. Drop a sentence that refers to a scenario booklet the practice
           //    quiz does not show, then collapse a repeated sentence.
@@ -312,7 +318,7 @@ for (const file of files) {
           if (tidy !== q.prompt) { q.prompt = tidy; changed = true; }
           // 3. A key that contradicts its own reasons, where the reasons are
           //    unanimous and the count matches what the prompt asks for.
-          if (labels && labels.length === options.length) {
+          if (FIX && labels && labels.length === options.length) {
             const marked = labels.filter((x) => x.label === 'correct').map((x) => x.i).sort((a, b) => a - b);
             const wanted = req === 'all' ? Math.max(2, marked.length) : req;
             if (marked.length && marked.join(',') !== key.join(',') && marked.length !== key.length
@@ -333,7 +339,7 @@ for (const file of files) {
     }
   }
 
-  if (FIX && bankChanged) {
+  if (FIX_TEXT && bankChanged) {
     fs.writeFileSync(filePath, JSON.stringify(bank, null, 2) + '\n', 'utf8');
   }
 
