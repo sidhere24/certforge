@@ -898,6 +898,1182 @@
               "source": "Microsoft Learn - Synthetic partition keys"
             }
           ]
+        },
+        {
+          "title": "Implement change feed",
+          "overview": "Stream inserts, updates and deletes out of a container in partition order, and run that stream reliably with leases, idempotent handlers and the right start point.",
+          "content": "## What the change feed is\n\nThe change feed is a persistent, append-only log of changes for a container. A client reads it like a cursor: it asks for changes from a point, receives them in order, and stores a continuation so the next read resumes where the last one stopped. Each logical partition has its own ordered stream, and the service merges those streams for a container-wide read. There is no global commit order across partitions, so code that needs a total order has to impose one itself, for example by sorting on a business timestamp.\n\nThe feed records the current version of each changed item, not every intermediate state, in its default mode. It is not a queue that removes entries when a consumer acknowledges them: different consumers can read the same changes independently, each with its own cursor.\n\n## Two modes\n\n**Latest version** is the default. It reports an item once with its newest contents after an insert or update. Deletes are not included, because a deleted item has no current version to return. This mode is the right default for keeping a derived copy in sync, warming a cache, or triggering a workflow on new data.\n\n**All versions and deletes** reports every intermediate version of an item and also reports deletes and items removed by time to live. It requires the account to use continuous backup, and it can only start from now or from a continuation token or lease; it cannot replay the whole history from the beginning. This is the mode to choose when the consumer must know that something was removed, or must reconstruct the sequence of edits rather than the final state.\n\nBoth modes are read with a feed iterator. Starting positions include the beginning, now, a point in time when continuous backup makes that possible, and a saved continuation token.\n\n## Pull and push\n\nA **pull** reader creates a feed iterator and loops over pages, keeping the continuation token. It is simple and gives the application full control of pacing, which suits a batch job or a function that runs on a schedule.\n\nA **push** reader uses the change feed processor. You give it the monitored container, a lease container, an instance name and a delegate that receives batches of changes. The processor distributes the work: each lease covers a range of the feed, an instance acquires leases, and when instances are added or removed the leases are rebalanced. Progress lives in the lease container, so a restarted process resumes rather than replaying everything. The processor library is available for .NET and Java.\n\nDelivery is at-least-once. A crash between processing a batch and writing the lease means the batch is delivered again, so the delegate must be idempotent. The usual pattern is to key the downstream write by the item id and a version or ETag, or to use an upsert that produces the same result when applied twice.\n\n## Azure Functions\n\nThe Azure Cosmos DB trigger is a push consumer built on the same lease model. It requires a lease container, and it starts from the beginning of the feed when no lease state exists. The trigger passes a batch of documents to the function and updates the lease after the function completes. Because a function can be invoked again for the same batch, the same idempotency rule applies.\n\n## Choosing a start point\n\n- **Beginning** processes everything the feed retains. Use it for a new projection that must be built from existing data.\n- **Now** ignores history and processes only changes that arrive after the reader starts. Use it when a cache only needs to stay current from this moment.\n- **Point in time** replays from a moment within the continuous backup window. Use it to recover a consumer that was wrong for a known interval.\n- **Continuation token or lease** resumes an existing consumer without gaps or duplicates beyond the at-least-once guarantee.\n\n## Design checks\n\nDecide first whether deletes matter, because that decides the mode and therefore the backup policy. Then decide whether the consumer needs history or only current state. Size the lease container with enough throughput for the number of leases, keep the delegate idempotent, and monitor the lag between the newest change and the last processed change. A consumer that falls behind is invisible unless lag is measured.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/change-feed",
+          "doc_label": "Microsoft Learn: Change feed in Azure Cosmos DB",
+          "est_minutes": 28,
+          "tasks": [
+            "Read the change feed with a feed iterator from the beginning, print each document, and persist the continuation token between runs.",
+            "Create a lease container and run a change feed processor that writes a summary document for every inserted item.",
+            "Switch a test account to continuous backup and observe delete events in all-versions-and-deletes mode.",
+            "Run two processor instances with the same lease container and watch leases rebalance after the second instance starts.",
+            "Add an idempotency key to the processor delegate and replay a batch to confirm the downstream result does not change."
+          ],
+          "interview": [
+            {
+              "q": "Why does latest-version mode not report deletes?",
+              "a": "The feed returns the current version of each changed item, and a deleted item has no current version. Capturing deletes requires all-versions-and-deletes mode, which depends on continuous backup."
+            },
+            {
+              "q": "What does the lease container actually hold?",
+              "a": "One lease per feed range, recording which range an instance owns and the continuation position it has reached. That state is what lets a restarted or additional instance resume without replaying the whole feed."
+            },
+            {
+              "q": "Why must a change feed handler be idempotent?",
+              "a": "The processor guarantees at-least-once delivery, so a failure between handling a batch and persisting the lease causes the same changes to arrive again. Applying them twice must produce the same result as applying them once."
+            },
+            {
+              "q": "What ordering can a consumer rely on?",
+              "a": "Changes are ordered within each logical partition. Across partitions there is no global order, so any cross-partition ordering has to come from a value in the documents or a downstream sort."
+            },
+            {
+              "q": "When can an all-versions-and-deletes reader start from the beginning?",
+              "a": "It cannot. That mode starts from now or from a continuation token or lease, because it is tied to the continuous backup window rather than replaying the container's entire history."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which changes does the latest-version change feed report?",
+              "options": [
+                "Creates and updates",
+                "Deletes and creates",
+                "Deletes and updates",
+                "Deletes of expired items"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Latest-version mode returns the current version after inserts and updates, and omits deletes because no current version exists.",
+              "optionReasons": [
+                "Correct: inserts and updates appear with the newest document contents.",
+                "Wrong: a delete removes the document and leaves nothing for this mode to return.",
+                "Wrong: updates appear, but deletes are outside this mode.",
+                "Wrong: expiration is a delete and is not reported by latest-version mode."
+              ],
+              "source": "Microsoft Learn - Change feed modes"
+            },
+            {
+              "prompt": "Within what scope does the change feed guarantee the order of changes?",
+              "options": [
+                "Logical partition key",
+                "Container",
+                "Database",
+                "Account"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Each logical partition has an ordered stream; a container-wide read interleaves those streams without a global order.",
+              "optionReasons": [
+                "Correct: ordering is guaranteed for changes that share a partition key.",
+                "Wrong: a container read merges partitions and has no total order.",
+                "Wrong: a database groups containers and adds no ordering guarantee.",
+                "Wrong: an account spans databases and regions, so it cannot order changes."
+              ],
+              "source": "Microsoft Learn - Change feed features"
+            },
+            {
+              "prompt": "A downstream service must react when documents are deleted. Which configuration makes that possible?",
+              "options": [
+                "All-versions-and-deletes mode",
+                "Latest-version mode",
+                "A stored procedure",
+                "A composite index"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Delete events are only emitted by all-versions-and-deletes mode, which requires continuous backup on the account.",
+              "optionReasons": [
+                "Correct: that mode reports deletes and needs continuous backup enabled.",
+                "Wrong: latest-version mode returns current documents and skips deletes.",
+                "Wrong: a stored procedure runs when called and does not observe deletions.",
+                "Wrong: a composite index affects query sorting, not change notification."
+              ],
+              "source": "Microsoft Learn - Change feed modes"
+            },
+            {
+              "prompt": "Where does the change feed processor persist its progress?",
+              "options": [
+                "Items container",
+                "Lease container",
+                "Index container",
+                "Backup container"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The processor writes lease documents that record ownership and continuation position for each feed range.",
+              "optionReasons": [
+                "Wrong: the items container holds business documents, not processor state.",
+                "Correct: lease documents in the lease container track ownership and position.",
+                "Wrong: index storage is managed by the service and is not client-writable.",
+                "Wrong: backup storage is managed by the backup feature, not the processor."
+              ],
+              "source": "Microsoft Learn - Change feed processor"
+            },
+            {
+              "prompt": "Which SDK families provide the change feed processor library?",
+              "options": [
+                "Python and Node.js",
+                ".NET and Java",
+                "Java and Node.js",
+                ".NET and Python"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The processor is published for .NET and Java; other SDKs can read the feed with an iterator but not run the processor.",
+              "optionReasons": [
+                "Wrong: Node.js and Python read the feed through iterators, without this library.",
+                "Correct: the processor library targets .NET and Java.",
+                "Wrong: Node.js has no processor library even though Java does.",
+                "Wrong: Python has no processor library even though .NET does."
+              ],
+              "source": "Microsoft Learn - Change feed processor"
+            },
+            {
+              "prompt": "A new projection must be built from every item already in a container. Where should the change feed reader start?",
+              "options": [
+                "Now",
+                "Beginning",
+                "A continuation token",
+                "A point in time"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Starting from the beginning replays the retained changes, including the inserts that created the existing items.",
+              "optionReasons": [
+                "Wrong: starting now skips everything written before the reader began.",
+                "Correct: the beginning replays retained history so existing items are projected.",
+                "Wrong: a continuation token assumes an earlier reader already processed history.",
+                "Wrong: a point in time is for replaying a known window, not initial construction."
+              ],
+              "source": "Microsoft Learn - Change feed start positions"
+            },
+            {
+              "prompt": "Which start positions are valid for all-versions-and-deletes mode?",
+              "options": [
+                "Beginning or a timestamp",
+                "Now or a continuation token",
+                "Beginning or a lease",
+                "Any timestamp in retention"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "That mode begins at now or resumes from a continuation or lease; it cannot replay the container from the beginning.",
+              "optionReasons": [
+                "Wrong: the beginning is not a valid start for this mode.",
+                "Correct: now and saved continuation state are the supported starts.",
+                "Wrong: a lease is a continuation form, but the beginning is still unsupported.",
+                "Wrong: an arbitrary timestamp is not a start position for this mode."
+              ],
+              "source": "Microsoft Learn - Change feed modes"
+            },
+            {
+              "prompt": "The processor can deliver the same change twice. How should the handler be written?",
+              "options": [
+                "Ordered globally",
+                "Stateless per region",
+                "Idempotent",
+                "Read-only"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "At-least-once delivery means a repeated batch must not change the result, which is the definition of an idempotent handler.",
+              "optionReasons": [
+                "Wrong: global ordering is not provided by the feed and does not address duplicates.",
+                "Wrong: statelessness alone does not stop a duplicate write from being applied twice.",
+                "Correct: an idempotent handler produces the same outcome on a replay.",
+                "Wrong: a read-only handler cannot maintain the downstream projection at all."
+              ],
+              "source": "Microsoft Learn - Change feed processor"
+            },
+            {
+              "prompt": "The Azure Functions Cosmos DB trigger records its position in which resource?",
+              "options": [
+                "A checkpoint blob",
+                "A session token",
+                "A lease container",
+                "A dead-letter queue"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The trigger uses the change feed processor model, so its progress lives in a lease container.",
+              "optionReasons": [
+                "Wrong: blob checkpoints belong to other trigger types, not this one.",
+                "Wrong: a session token tracks read consistency for a partition.",
+                "Correct: the trigger stores lease state in a Cosmos DB lease container.",
+                "Wrong: a dead-letter queue holds failed messages rather than progress."
+              ],
+              "source": "Microsoft Learn - Azure Functions trigger for Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which component distributes change feed work across several application instances?",
+              "options": [
+                "Point reads",
+                "Cross-partition query",
+                "Change feed processor",
+                "Stored procedure"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The processor assigns feed ranges to instances through leases and rebalances when instances change.",
+              "optionReasons": [
+                "Wrong: point reads fetch single items and do not consume the feed.",
+                "Wrong: a query reads current data and does not distribute feed work.",
+                "Correct: the processor owns lease distribution and rebalancing.",
+                "Wrong: a stored procedure executes inside one partition on demand."
+              ],
+              "source": "Microsoft Learn - Change feed processor"
+            },
+            {
+              "prompt": "A third instance joins an existing processor deployment that shares a lease container. What happens to the leases?",
+              "options": [
+                "Leases stay on old instances",
+                "Each instance reads all partitions",
+                "Leases are redistributed",
+                "Processing pauses"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The processor rebalances leases so the new instance takes a share of the feed ranges.",
+              "optionReasons": [
+                "Wrong: a new instance would otherwise add no capacity to the deployment.",
+                "Wrong: duplicate reading of every range would multiply work and RU cost.",
+                "Correct: ownership is rebalanced across the available instances.",
+                "Wrong: rebalancing is designed to keep processing moving."
+              ],
+              "source": "Microsoft Learn - Change feed processor"
+            },
+            {
+              "prompt": "A container-wide change feed read returns changes from several partitions. What ordering does the caller see?",
+              "options": [
+                "Global commit order",
+                "Order by timestamp",
+                "Order per item type",
+                "Order within each partition"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The merged read preserves order inside each logical partition but interleaves partitions without a global sequence.",
+              "optionReasons": [
+                "Wrong: the service does not assign a commit order across partitions.",
+                "Wrong: timestamps come from clients and do not define feed order.",
+                "Wrong: item type is not part of the feed ordering model.",
+                "Correct: per-partition order is preserved and partitions are merged."
+              ],
+              "source": "Microsoft Learn - Change feed features"
+            },
+            {
+              "prompt": "Which task is a natural fit for the change feed?",
+              "options": [
+                "Serving point reads",
+                "Enforcing unique keys",
+                "Compressing documents",
+                "Maintaining derived copies"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The feed is the mechanism for propagating changes into a materialized view, cache or search index.",
+              "optionReasons": [
+                "Wrong: point reads are served directly from the container.",
+                "Wrong: uniqueness is enforced by the id and partition key, not by the feed.",
+                "Wrong: compression happens before a write, not as a reaction to one.",
+                "Correct: derived copies are rebuilt or refreshed from the change stream."
+              ],
+              "source": "Microsoft Learn - Change feed use cases"
+            },
+            {
+              "prompt": "A consumer produced wrong output for 12 hours and must replay exactly that window. Which setup supports it?",
+              "options": [
+                "Latest mode from now",
+                "Latest mode from beginning",
+                "A new lease container",
+                "All-versions with continuous backup"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Replaying a specific past window needs all-versions-and-deletes mode over the continuous backup retention period, not the latest-version feed.",
+              "optionReasons": [
+                "Wrong: starting now skips the window that must be reprocessed.",
+                "Wrong: latest mode from the beginning replays history but still omits deletes and intermediate versions.",
+                "Wrong: a fresh lease container resets ownership without giving access to past versions.",
+                "Correct: continuous backup plus all-versions mode exposes the historical window."
+              ],
+              "source": "Microsoft Learn - Change feed modes"
+            }
+          ]
+        },
+        {
+          "title": "Design and implement Azure Cosmos DB solutions by using AI-assisted tools",
+          "overview": "Use the Cosmos DB Agent Kit and MCP tooling to draft models, queries and indexes with an AI assistant, then verify every suggestion against access patterns and measured cost.",
+          "content": "## What AI-assisted development means here\n\nThe exam objective is not about a model writing an application for you. It is about a workflow: an AI assistant drafts a data model, a query or an indexing policy, and the developer supplies the context, checks the output against documented rules and measures the result before it reaches production. The tool accelerates the first draft; the engineer still owns the design.\n\n## The Cosmos DB Agent Kit\n\nThe Azure Cosmos DB Agent Kit is an open-source collection of **Agent Skills** for AI coding assistants. Skills are instruction packs that the assistant loads when a task matches, so a request such as design a partition key or review this query pulls in Cosmos DB specific guidance instead of generic advice. Install it into a repository with:\n\n```\nnpx skills add AzureCosmosDB/cosmosdb-agent-kit\n```\n\nThe kit organises its guidance into rules across categories that mirror the real design surface: data modelling, partition key selection, query patterns, SDK usage, indexing, vector search and operational concerns. The important property is that it is **read-only guidance**. It does not connect to your account, change settings, create containers or run migrations. It changes what the assistant suggests, not what the database does.\n\n## The MCP server\n\nThe Azure Cosmos DB MCP server exposes account metadata and query capability to an MCP-aware agent, so the assistant can inspect containers and run read queries instead of guessing at a schema. Treat it as a scoped diagnostic tool: grant the identity the least privilege it needs, point it at a non-production account where possible, and review every query it proposes. A model that can see the schema still cannot judge whether a query matches your latency budget.\n\n## A workflow that produces defensible output\n\n1. **Describe the workload precisely.** Give the assistant the access patterns, the approximate document size, the cardinality of candidate keys, the read and write ratio, the consistency requirement and the regions. Vague prompts produce generic models.\n2. **Ask for alternatives, not one answer.** Request two or three partition key options with their trade-offs. A single recommendation hides the assumption that made it work.\n3. **Check the suggestion against the platform rules.** A key must be immutable and high cardinality; an embedded array must be bounded; a vector policy must match the embedding dimensions; a query that sorts on several properties needs a composite index.\n4. **Measure.** Run the query with query metrics enabled and read the RU charge, the number of partitions touched and the index hit. Compare the AI draft with a point read or a single-partition query where one is possible.\n5. **Test at production shape.** A model that looks balanced on a hundred documents can collapse when one tenant owns most of the data. Load a realistic distribution before accepting the design.\n\n## Common failure modes\n\n**Confidently wrong platform limits.** An assistant may propose a cross-partition transaction, a 5 MB item or a partition key change in place. These are not configuration choices; they are boundaries. Knowing the limits is what lets you reject the draft.\n\n**Ignoring the access pattern.** A generated model often normalises into many small documents because that is the relational habit. Ask which read becomes one request and which becomes a fan-out.\n\n**Unbounded arrays.** Embedding a log or a full history grows the document until it hits the 2 MB item limit and inflates every read. Bounded children embed; unbounded children reference.\n\n**Consistency mismatch.** A suggestion to use strong consistency is invalid on an account with multi-region writes. The assistant needs the topology in the prompt, or it will optimise for a single-region world.\n\n**Secrets in prompts.** Never paste account keys or connection strings into a chat. Use managed identity for the MCP server and redact endpoints when sharing a schema.\n\n## What to keep in the repository\n\nRecord the chosen model, the rejected alternatives and the measured RU cost of the top queries. When the assistant is asked to change the design later, that record is the context that keeps the next suggestion honest. The Agent Kit supplies general rules; your measurements supply the local truth.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/gen-ai/agent-kit",
+          "doc_label": "Microsoft Learn: Azure Cosmos DB Agent Kit",
+          "est_minutes": 26,
+          "tasks": [
+            "Install the Agent Kit in a sample repository and ask an assistant to propose two partition keys for an order workload, recording both trade-offs.",
+            "Give the assistant the access patterns and item sizes for a real container, then compare its model with the one you would have chosen.",
+            "Run a generated query with query metrics enabled and record the RU charge and the number of partitions touched.",
+            "Connect an MCP client to a development account with a read-only identity and list the containers it can see.",
+            "Take an AI-generated indexing policy and identify one property that needs a composite index for a multi-property sort."
+          ],
+          "interview": [
+            {
+              "q": "What does the Cosmos DB Agent Kit actually change?",
+              "a": "It changes the guidance an AI assistant loads while working in the repository. It is a set of read-only Agent Skills, so it does not connect to the account, alter settings or execute migrations."
+            },
+            {
+              "q": "Why ask an assistant for several partition key options?",
+              "a": "Each option exposes a different assumption about cardinality, query affinity and growth. Comparing them surfaces the trade-off, while a single recommendation hides the reason it was chosen."
+            },
+            {
+              "q": "How do you validate an AI-generated query?",
+              "a": "Run it with query metrics enabled, read the RU charge and the partitions touched, and compare it with a point read or single-partition equivalent. A query that looks right can still fan out or scan."
+            },
+            {
+              "q": "What should never be given to an AI assistant?",
+              "a": "Account keys and connection strings. Use managed identity for tooling and share schema or endpoint information only after redacting anything that grants access."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which command installs the Cosmos DB Agent Kit skills into a repository?",
+              "options": [
+                "npx skills add AzureCosmosDB/cosmosdb-agent-kit",
+                "npx skills add AzureCosmosDB/agent-toolkit",
+                "npx skills add Azure/cosmosdb-skills",
+                "npx skills add CosmosDB/agent-kit"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The documented install command adds the skills from the AzureCosmosDB/cosmosdb-agent-kit repository.",
+              "optionReasons": [
+                "Correct: this is the published repository and install command for the kit.",
+                "Wrong: agent-toolkit is not the repository name used by the kit.",
+                "Wrong: the skills live under the AzureCosmosDB organisation, not Azure.",
+                "Wrong: the repository path is AzureCosmosDB/cosmosdb-agent-kit."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "How does the Agent Kit affect an AI coding assistant?",
+              "options": [
+                "Adds Cosmos DB skills",
+                "Runs the database",
+                "Hosts the account",
+                "Backs up containers"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The kit supplies Agent Skills that steer the assistant toward Cosmos DB guidance; it has no runtime role.",
+              "optionReasons": [
+                "Correct: it loads Cosmos DB specific skills into the assistant.",
+                "Wrong: the database engine runs in the Azure service, not in the kit.",
+                "Wrong: an account is an Azure resource and is not hosted by developer tooling.",
+                "Wrong: backups are a service feature configured on the account."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "A team wants its assistant to apply Cosmos DB modelling rules while generating code. What should it install?",
+              "options": [
+                "The Agent Kit skills",
+                "The emulator alone",
+                "A dedicated gateway",
+                "A read replica"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The Agent Kit provides the modelling, query and SDK guidance that shapes assistant output.",
+              "optionReasons": [
+                "Correct: installing the skills gives the assistant Cosmos DB specific rules.",
+                "Wrong: the emulator provides a local service but no modelling guidance.",
+                "Wrong: a gateway improves connection routing and does not advise an assistant.",
+                "Wrong: a read replica is a data copy and has no effect on code generation."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "Which statement best describes the Agent Kit?",
+              "options": [
+                "A managed database tier",
+                "A set of agent skills",
+                "A backup scheduler",
+                "A monitoring agent"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "It is an open-source collection of Agent Skills, not a service tier or an operations component.",
+              "optionReasons": [
+                "Wrong: tiers are selected on the account and are unrelated to the kit.",
+                "Correct: the kit packages guidance as agent skills for coding assistants.",
+                "Wrong: backup scheduling is a platform feature configured per account.",
+                "Wrong: monitoring is provided by Azure Monitor and diagnostic settings."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "An assistant proposes a partition key for a new container. What should happen next?",
+              "options": [
+                "Deploy it to production",
+                "Test it against access patterns",
+                "Disable indexing",
+                "Increase RU/s"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The proposal is only a hypothesis until it is checked against the real queries, cardinality and growth of the workload.",
+              "optionReasons": [
+                "Wrong: the key is immutable, so accepting it untested is expensive to undo.",
+                "Correct: validating against access patterns is the step that proves the choice.",
+                "Wrong: indexing policy does not repair a poor partition key.",
+                "Wrong: extra throughput cannot spread a hot logical partition."
+              ],
+              "source": "Microsoft Learn - Choose a partition key"
+            },
+            {
+              "prompt": "An AI-generated query looks correct. How should its cost be confirmed?",
+              "options": [
+                "Check the ETag",
+                "Review query metrics",
+                "Enable TTL",
+                "Add a region"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Query metrics report the RU charge, the partitions touched and index usage, which is the evidence for cost.",
+              "optionReasons": [
+                "Wrong: an ETag identifies a document version and says nothing about cost.",
+                "Correct: query metrics expose RU charge and the execution path.",
+                "Wrong: TTL deletes old items and does not measure a query.",
+                "Wrong: another region changes placement and does not reveal RU cost."
+              ],
+              "source": "Microsoft Learn - Query metrics in Azure Cosmos DB"
+            },
+            {
+              "prompt": "What does the Azure Cosmos DB MCP server give an AI agent?",
+              "options": [
+                "Rebuild indexes",
+                "Fail over regions",
+                "Inspect data and schema",
+                "Change backup policy"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The MCP server exposes account metadata and read query access so the agent can work from the real schema.",
+              "optionReasons": [
+                "Wrong: index rebuilds are an operational action, not an agent inspection tool.",
+                "Wrong: regional failover is controlled through the account, not an MCP query.",
+                "Correct: the agent can inspect containers, schema and data through scoped access.",
+                "Wrong: backup configuration sits outside the agent's read scope."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB MCP server"
+            },
+            {
+              "prompt": "A generated model embeds an unbounded activity log inside each user document. What is the main risk?",
+              "options": [
+                "Lower RU cost",
+                "Fewer partitions",
+                "Larger item growth",
+                "Weaker session reads"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "An unbounded array grows the document toward the 2 MB item limit and makes every read of the parent more expensive.",
+              "optionReasons": [
+                "Wrong: reading a growing document costs more RU rather than less.",
+                "Wrong: embedding does not reduce the number of logical partitions.",
+                "Correct: the document keeps growing until it hits the item size limit.",
+                "Wrong: session reads depend on consistency and tokens, not on document shape."
+              ],
+              "source": "Microsoft Learn - Model data in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which claim about the Agent Kit is accurate?",
+              "options": [
+                "It changes account settings",
+                "It executes migrations",
+                "It provides read-only guidance",
+                "It provisions containers"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The kit only supplies instructions to an assistant; every change to the account remains an explicit developer action.",
+              "optionReasons": [
+                "Wrong: it has no credentials or control-plane access to change settings.",
+                "Wrong: migrations require a tool or script that actually moves data.",
+                "Correct: its rules influence suggestions and nothing else.",
+                "Wrong: container creation is done through the SDK, portal or infrastructure code."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "Which prompt detail most improves the quality of an AI-generated data model?",
+              "options": [
+                "The account name",
+                "The subscription ID",
+                "The region list",
+                "The access patterns"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The model is shaped by how data is read and written, so the access patterns are the decisive context.",
+              "optionReasons": [
+                "Wrong: an account name identifies a resource but says nothing about usage.",
+                "Wrong: a subscription id is billing metadata with no design signal.",
+                "Wrong: regions affect placement and latency, not document boundaries.",
+                "Correct: access patterns determine embedding, referencing and partition key choice."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
+            },
+            {
+              "prompt": "A developer wants AI help debugging a connection failure. Which value should stay out of the prompt?",
+              "options": [
+                "The endpoint URI",
+                "The database name",
+                "The container name",
+                "The account key"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "An account key grants full data access, so it must not be shared with a chat service; use managed identity instead.",
+              "optionReasons": [
+                "Wrong: an endpoint is not a secret and is often needed to diagnose routing.",
+                "Wrong: a database name is metadata and does not grant access.",
+                "Wrong: a container name is metadata and does not grant access.",
+                "Correct: the key is a credential and must be kept out of prompts."
+              ],
+              "source": "Microsoft Learn - Secure access to Azure Cosmos DB"
+            },
+            {
+              "prompt": "An assistant recommends strong consistency for an account that uses multi-region writes. What should the developer do?",
+              "options": [
+                "Accept the recommendation",
+                "Use bounded staleness instead",
+                "Enable session tokens",
+                "Reject it as unsupported"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Strong consistency is not available with multi-region writes; the account must use a supported level such as session, consistent prefix or eventual.",
+              "optionReasons": [
+                "Wrong: the recommendation cannot be applied to that account topology.",
+                "Wrong: bounded staleness is also unavailable with multi-region writes.",
+                "Wrong: session tokens accompany session consistency rather than enabling it here.",
+                "Correct: the suggestion conflicts with a platform constraint and must be rejected."
+              ],
+              "source": "Microsoft Learn - Consistency levels in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A generated indexing policy omits two properties that a query sorts on together. What is the best fix?",
+              "options": [
+                "Raise the RU/s",
+                "Switch to eventual",
+                "Use a point read",
+                "Add a composite index"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "A multi-property ORDER BY needs a composite index over those properties; extra throughput or a different read path does not replace it.",
+              "optionReasons": [
+                "Wrong: more RU/s funds a scan but does not make the sort index-supported.",
+                "Wrong: consistency level does not change how a sort is evaluated.",
+                "Wrong: a point read returns one item and cannot answer a sorted query.",
+                "Correct: the composite index matches the sort order the query requires."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Secure, optimize, and deploy database solutions (30-35%)",
+      "summary": "Protect data with identity, network and encryption controls, keep it available through consistency, failover and backup choices, then tune performance and monitor the estate at fleet scale.",
+      "lessons": [
+        {
+          "title": "Implement database security controls",
+          "overview": "Replace account keys with Microsoft Entra identities and least-privilege data roles, close the network path, and apply masking and encryption where the data classification requires them.",
+          "content": "## Two planes, two permission systems\n\nAzure Cosmos DB separates the **control plane** from the **data plane**. The control plane manages the account itself: regions, throughput, firewall rules and keys. Azure RBAC roles such as Cosmos DB Account Reader, Contributor and Owner govern it. The data plane reads and writes items, and it does not use Azure RBAC resource roles. It uses Cosmos DB **data plane role definitions**, assigned to a Microsoft Entra identity and scoped to an account, database or container.\n\nMixing the two is a common mistake. Giving someone the Contributor role on the account does not by itself let them query documents, and giving them the data plane Data Reader role does not let them change throughput. Design both grants deliberately.\n\n## Identity instead of keys\n\nEvery account has primary and secondary keys, plus read-only variants. A key grants full access to every database and container in the account, cannot be scoped, and does not identify the caller in the data plane logs. That makes keys unsuitable for production applications and impossible to attribute during an incident.\n\nUse **Microsoft Entra ID** with a **managed identity** for workloads that run in Azure. A system-assigned identity lives with the resource; a user-assigned identity is a separate resource that can be shared. Either way, no secret is stored in configuration, and access is removed by deleting the role assignment. Grant the identity the narrowest built-in data role at the narrowest scope:\n\n- **Cosmos DB Built-in Data Reader** can read items and query them.\n- **Cosmos DB Built-in Data Contributor** can read, write and delete items, and it includes the `unmask` permission used by dynamic data masking.\n- Custom role definitions can combine specific data actions when a built-in role is too broad.\n\nWhen every client uses Entra ID, disable local authentication on the account so keys stop working. This turns a leaked key into a non-event and forces all access through auditable identities. Keep one deliberate break-glass path rather than leaving keys enabled for convenience.\n\n## Resource tokens\n\nFor multi-tenant applications that must let end users read their own data directly, the service supports **resource tokens**. A backend authenticates with its own identity, creates a permission for a user scoped to a container or database and optionally to a partition key, and returns the short-lived token to the client. The client uses the token with the SDK. The token cannot exceed the permissions that were granted, and the backend stays responsible for issuing and expiring it. This is a broker pattern, not a replacement for server-side authorization logic.\n\n## Network controls\n\nThe account has a public endpoint by default. Close it in layers:\n\n- **IP firewall rules** allow specific public addresses or ranges.\n- **Virtual network service endpoints** keep traffic on the Azure backbone for a subnet, while the account still has a public endpoint.\n- **Private endpoints** give the account a private IP inside a virtual network and are the strongest option. A private endpoint for the NoSQL API uses the `Sql` sub-resource. When public network access is disabled, clients, including the portal, must reach the account through the private endpoint or an allowed network.\n\nPrivate endpoints also affect DNS: the private link zone must resolve the account name to the private IP, or clients silently continue to use the public path.\n\n## Encryption and masking\n\nData is encrypted at rest by service-managed keys by default and in transit by TLS. **Customer-managed keys** move control of the encryption key to Azure Key Vault, where rotation and revocation are governed by your key policy; revoking the key makes the data unreadable, which is a powerful but dangerous control.\n\n**Dynamic data masking** is a server-side feature for the NoSQL API. It requires a managed identity on the account, and once enabled it cannot be disabled. Masking rules transform values in query results for identities that lack the `unmask` permission, so a support engineer with Data Reader sees a masked value while an application with Data Contributor sees the real one. Masking does not change stored data and does not replace encryption or access control.\n\n## Auditing\n\nSend diagnostic logs to Log Analytics, storage or Event Hubs. The DataPlaneRequests category records the identity, operation, status and RU charge for item operations, which is what an audit needs. ControlPlaneRequests covers account changes. Alert on role assignment changes, firewall changes and local authentication being re-enabled, because those are the events that quietly widen access.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/security",
+          "doc_label": "Microsoft Learn: Security in Azure Cosmos DB",
+          "est_minutes": 30,
+          "tasks": [
+            "Create a managed identity for an App Service app and assign it the Cosmos DB Built-in Data Reader role at container scope.",
+            "Assign the same identity Data Contributor at database scope and compare the operations it can perform.",
+            "Disable local authentication on a test account and confirm that a connection string using the account key is rejected.",
+            "Create a private endpoint for a NoSQL account, disable public network access, and query the account from a virtual machine in the same network.",
+            "Enable dynamic data masking with a rule on an email property and compare query results for a Data Reader and a Data Contributor identity."
+          ],
+          "interview": [
+            {
+              "q": "Why is a data plane role needed when the identity already has Contributor on the account?",
+              "a": "Contributor is a control plane role: it can manage the account resource but does not grant item access. Item reads and writes require a Cosmos DB data plane role definition assigned to the same identity."
+            },
+            {
+              "q": "What happens after local authentication is disabled?",
+              "a": "Account keys and connection strings stop authenticating data plane requests. All clients must use Microsoft Entra ID with a data plane role or a resource token, which removes the shared secret from the trust path."
+            },
+            {
+              "q": "Does dynamic data masking change what is stored?",
+              "a": "No. It transforms values in query results for identities without the unmask permission. The stored document is unchanged, so masking is a presentation control, not an encryption mechanism."
+            },
+            {
+              "q": "Why does a private endpoint need DNS work?",
+              "a": "The client resolves the account name before connecting. If the private link zone does not map that name to the private IP, the client resolves the public address and the private path is bypassed."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which built-in data plane role can read and query items but cannot write them?",
+              "options": [
+                "Cosmos DB Built-in Data Reader",
+                "Cosmos DB Built-in Data Contributor",
+                "Cosmos DB Account Reader",
+                "Cosmos DB Operator"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Data Reader grants read and query actions on items; Data Contributor adds writes and unmask.",
+              "optionReasons": [
+                "Correct: Data Reader covers reads and queries without write actions.",
+                "Wrong: Data Contributor adds create, replace and delete to the read actions.",
+                "Wrong: Account Reader is a control plane role for account metadata.",
+                "Wrong: Cosmos DB Operator manages account resources rather than items."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB data plane role definitions"
+            },
+            {
+              "prompt": "Which identity type lets an Azure-hosted application call Cosmos DB without storing a secret?",
+              "options": [
+                "Managed identity",
+                "Account key",
+                "Resource token",
+                "Shared access signature"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A managed identity is issued and rotated by the platform, so the application holds no credential.",
+              "optionReasons": [
+                "Correct: managed identity removes the need for a stored credential.",
+                "Wrong: an account key is a long-lived secret that must be protected.",
+                "Wrong: a resource token is issued to end users by a trusted backend.",
+                "Wrong: shared access signatures are a storage service mechanism."
+              ],
+              "source": "Microsoft Learn - Managed identities for Azure Cosmos DB"
+            },
+            {
+              "prompt": "An App Service app must read one container. Which grant follows least privilege?",
+              "options": [
+                "Data Contributor at account scope",
+                "Data Reader at container scope",
+                "Contributor at resource group scope",
+                "Account Reader at account scope"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The narrowest data role at the narrowest scope gives read access to exactly the container the app needs.",
+              "optionReasons": [
+                "Wrong: Data Contributor would also allow writes across every container.",
+                "Correct: Data Reader scoped to the container matches the required access.",
+                "Wrong: Contributor manages resources and does not grant item reads.",
+                "Wrong: Account Reader sees account metadata but cannot read documents."
+              ],
+              "source": "Microsoft Learn - Configure role-based access control"
+            },
+            {
+              "prompt": "A team wants to make leaked account keys useless. Which setting should they change?",
+              "options": [
+                "Disable local authentication",
+                "Enable dynamic data masking",
+                "Add a private endpoint",
+                "Rotate the read-only key"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Disabling local authentication stops key-based data plane access, leaving Entra identities as the only route.",
+              "optionReasons": [
+                "Correct: with local authentication off, keys no longer authenticate requests.",
+                "Wrong: masking hides values in results but leaves key access working.",
+                "Wrong: a private endpoint changes the network path, not key validity.",
+                "Wrong: rotation invalidates one key but leaves the other keys usable."
+              ],
+              "source": "Microsoft Learn - Disable key-based authentication"
+            },
+            {
+              "prompt": "Dynamic data masking is supported for which API?",
+              "options": [
+                "NoSQL",
+                "Gremlin",
+                "Cassandra",
+                "Table"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Dynamic data masking is a NoSQL API feature in Azure Cosmos DB.",
+              "optionReasons": [
+                "Correct: the masking feature targets the NoSQL API.",
+                "Wrong: Gremlin graph accounts do not expose this masking feature.",
+                "Wrong: Cassandra accounts do not expose this masking feature.",
+                "Wrong: Table accounts do not expose this masking feature."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking"
+            },
+            {
+              "prompt": "What must be configured on the account before dynamic data masking can be enabled?",
+              "options": [
+                "A SAS token",
+                "A managed identity",
+                "An account key",
+                "A resource token"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Masking runs server-side under a managed identity, which the service uses to apply the masking rules.",
+              "optionReasons": [
+                "Wrong: a SAS token belongs to storage services and has no role here.",
+                "Correct: a managed identity is required for the masking feature.",
+                "Wrong: an account key authenticates clients and does not enable masking.",
+                "Wrong: resource tokens are issued to users and do not configure the account."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking"
+            },
+            {
+              "prompt": "After dynamic data masking has been enabled on an account, what is its lifecycle?",
+              "options": [
+                "It can be paused",
+                "It cannot be disabled",
+                "It can be removed",
+                "It expires automatically"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Enabling masking is irreversible on the account, so it must be planned and tested before rollout.",
+              "optionReasons": [
+                "Wrong: there is no pause state for the feature.",
+                "Correct: the setting is one-way, which is why a test account comes first.",
+                "Wrong: the feature cannot be removed once enabled.",
+                "Wrong: masking has no expiry and persists until the account is deleted."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking"
+            },
+            {
+              "prompt": "Which built-in role includes the unmask permission?",
+              "options": [
+                "Data Reader",
+                "Data Contributor",
+                "Account Reader",
+                "Cosmos DB Operator"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Data Contributor includes unmask, which is why a reader sees masked values and a contributor sees the real ones.",
+              "optionReasons": [
+                "Wrong: Data Reader can query but lacks the unmask action.",
+                "Correct: Data Contributor carries read, write and unmask permissions.",
+                "Wrong: Account Reader is a control plane role with no data actions.",
+                "Wrong: Cosmos DB Operator manages resources and does not unmask data."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking"
+            },
+            {
+              "prompt": "A private endpoint for a NoSQL account is created. Which sub-resource does it target?",
+              "options": [
+                "Blob",
+                "Gremlin",
+                "Sql",
+                "MongoDB"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The NoSQL API private endpoint uses the Sql sub-resource, even though the API is named NoSQL.",
+              "optionReasons": [
+                "Wrong: Blob is a storage sub-resource, not a Cosmos DB one.",
+                "Wrong: Gremlin is a separate API with its own sub-resource.",
+                "Correct: Sql is the sub-resource name for the NoSQL API endpoint.",
+                "Wrong: MongoDB is only relevant for a MongoDB API account."
+              ],
+              "source": "Microsoft Learn - Configure a private endpoint"
+            },
+            {
+              "prompt": "Public network access is disabled on an account. How can an administrator query it from the Azure portal?",
+              "options": [
+                "Through the account keys",
+                "By enabling a service endpoint",
+                "Through the private endpoint path",
+                "By using the MongoDB API"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "With public access off, every client including the portal must reach the account through the private endpoint network.",
+              "optionReasons": [
+                "Wrong: keys authenticate a request but do not open a network path.",
+                "Wrong: a service endpoint serves a subnet on the public endpoint.",
+                "Correct: the portal connection must traverse the private endpoint.",
+                "Wrong: the API choice does not change the network restriction."
+              ],
+              "source": "Microsoft Learn - Configure network access"
+            },
+            {
+              "prompt": "A resource token issued by a backend is scoped to which of the following?",
+              "options": [
+                "The whole subscription",
+                "Every container in the account",
+                "A container and partition key",
+                "The control plane only"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A permission can be limited to a container or database and to a partition key, and the token inherits exactly that scope.",
+              "optionReasons": [
+                "Wrong: a token never spans a subscription or multiple accounts.",
+                "Wrong: the backend can grant a narrower scope than the account.",
+                "Correct: permissions can be limited to a container and a partition key.",
+                "Wrong: resource tokens authorize data plane operations, not management."
+              ],
+              "source": "Microsoft Learn - Secure access with resource tokens"
+            },
+            {
+              "prompt": "Customer-managed encryption keys for an account are stored in which service?",
+              "options": [
+                "Cosmos DB account",
+                "Azure Monitor",
+                "Managed identity",
+                "Azure Key Vault"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The customer-managed key lives in Key Vault and the account accesses it through a managed identity.",
+              "optionReasons": [
+                "Wrong: the account stores wrapped data keys, not the customer key itself.",
+                "Wrong: Azure Monitor stores telemetry rather than cryptographic keys.",
+                "Wrong: a managed identity is the access mechanism, not the key store.",
+                "Correct: Key Vault holds the key and governs its rotation and revocation."
+              ],
+              "source": "Microsoft Learn - Customer-managed keys"
+            },
+            {
+              "prompt": "An audit must show which identity ran each item query. Which diagnostic category provides that?",
+              "options": [
+                "PartitionKeyStatistics",
+                "ControlPlaneRequests",
+                "MetricRequests",
+                "DataPlaneRequests"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "DataPlaneRequests records the identity, operation, status and RU charge for item operations.",
+              "optionReasons": [
+                "Wrong: partition statistics report storage distribution, not callers.",
+                "Wrong: control plane logs cover account changes rather than queries.",
+                "Wrong: metric requests describe platform metric collection.",
+                "Correct: data plane logs attribute item operations to an identity."
+              ],
+              "source": "Microsoft Learn - Monitor data using diagnostic logs"
+            },
+            {
+              "prompt": "A support engineer must query masked documents but must not see the original values. Which role assignment fits?",
+              "options": [
+                "Data Contributor",
+                "Account Reader",
+                "Owner",
+                "Data Reader"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Data Reader can query without the unmask permission, so masked values remain masked; Data Contributor would reveal them.",
+              "optionReasons": [
+                "Wrong: Data Contributor includes unmask and would expose the real values.",
+                "Wrong: Account Reader cannot query documents at all.",
+                "Wrong: Owner is a control plane role and does not grant masked reads.",
+                "Correct: Data Reader queries the data while staying subject to masking."
+              ],
+              "source": "Microsoft Learn - Dynamic data masking"
+            }
+          ]
+        },
+        {
+          "title": "Implement availability and recovery solutions",
+          "overview": "Choose a consistency level that matches the business guarantee, design for regional and partition failure, and pick a backup mode whose restore point and target meet the recovery objective.",
+          "content": "## Consistency is a contract\n\nAzure Cosmos DB offers five consistency levels. Each is a promise about how stale a read can be and how much it costs.\n\n- **Strong** returns the most recent committed write. Reads cost roughly twice the RU of a weaker level, and strong is not supported on accounts with multi-region writes.\n- **Bounded staleness** lets reads lag by a configured number of versions or time. It also costs about twice the RU of session reads and is not available with multi-region writes.\n- **Session** guarantees read-your-writes within one session, which is the default and the right fit for most applications.\n- **Consistent prefix** guarantees that reads never see out-of-order writes, without a freshness bound.\n- **Eventual** offers the weakest guarantee and the lowest cost.\n\nSession consistency depends on a **session token** that is scoped to a partition. A different client that must see the latest write has to receive that token; a token from one partition says nothing about another. Weaker levels trade freshness for latency and RU, and the choice belongs in the design document, not in a developer's default.\n\n## Regional failure\n\nWith a single write region, reads can be served from any read region, but writes depend on the write region. If it fails, the account either fails over automatically when service-managed failover is enabled, or waits for a manual failover. During that interval the application can read but cannot write. Multi-region writes remove that asymmetry: every configured region accepts writes, and the remaining regions continue after one is lost.\n\nMulti-region writes introduce conflicts. The default resolver is last-write-wins using the item's `_ts` timestamp. A custom merge stored procedure can implement domain rules when last-write-wins would lose information. Conflicts are recorded in a conflict feed, so a process can inspect and repair them rather than assuming they never happen.\n\n## Per-partition automatic failover\n\nStandard automatic failover reacts to a regional outage. **Per-partition automatic failover (PPAF)** reacts to the failure of an individual partition by moving that partition's writes to another region, which improves availability for single-write-region accounts during partial failures. It requires the Business Critical tier and the NoSQL API. It supports strong, session, consistent prefix and eventual consistency; bounded staleness is not yet supported. It is a targeted availability control, not a replacement for a multi-region write design when the business needs writes in several regions at once.\n\n## Backup and restore\n\n**Periodic backup** runs every four hours and keeps restore points at that granularity. It is the default and is sufficient when a loss of up to the backup interval is tolerable.\n\n**Continuous backup** captures changes continuously and supports point-in-time restore within a retention tier of 7, 30 or 35 days. It also enables all-versions-and-deletes change feed. Choose it when the recovery point objective is minutes rather than hours.\n\nA restore always creates a **new account**. It does not restore the original account in place, and several things are outside the backup: account keys, role assignments, firewall rules, virtual network and private endpoint configuration, and the region layout. Stored procedures, triggers and user-defined functions are also not carried over, so they must be redeployed. Plan the restore runbook to include those steps, or the restored account will be reachable but incomplete.\n\nThe restore target must have a name that does not collide, and the operator needs the right control plane permission on the target resource group. Test the runbook before an incident: a restore that has never been rehearsed is a hypothesis, not a recovery plan.\n\n## Matching objective to mechanism\n\nStart from two numbers. The **recovery point objective** says how much data may be lost; the **recovery time objective** says how long the service may be down. Periodic backup with a four-hour interval cannot meet a fifteen-minute RPO. A single-write account cannot meet a zero-write-downtime objective without failover or multi-region writes. PPAF helps with partition-level availability but does not change the RPO. Write the mapping down, then test it with a real restore and a simulated regional failure.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels",
+          "doc_label": "Microsoft Learn: Consistency levels in Azure Cosmos DB",
+          "est_minutes": 30,
+          "tasks": [
+            "Switch a test account between session and strong consistency and compare the RU charge of the same point read.",
+            "Enable multi-region writes on a test account, update the same item in two regions, and inspect the conflict feed.",
+            "Configure a custom merge stored procedure as the conflict resolver and verify which values survive.",
+            "Restore a continuous-backup account to a point fifteen minutes in the past and list every setting that must be recreated.",
+            "Write a table mapping three business scenarios to a consistency level, a failover mode and a backup mode with the reasoning for each."
+          ],
+          "interview": [
+            {
+              "q": "Why does strong consistency cost more RU than session?",
+              "a": "Strong reads must be served from the authoritative replica and synchronised across regions, which adds work per read. Session reads can be served locally once the session token is satisfied, so they consume fewer request units."
+            },
+            {
+              "q": "What does a restore of a periodic-backup account produce?",
+              "a": "A new account restored to one of the four-hour backup points. Keys, role assignments, network rules, regions and server-side objects are not restored, so they must be recreated or redeployed."
+            },
+            {
+              "q": "When is per-partition automatic failover appropriate?",
+              "a": "On a Business Critical NoSQL account with a single write region that needs to survive a partition-level failure. It does not provide multi-region writes and does not support bounded staleness."
+            },
+            {
+              "q": "How are write conflicts resolved with multi-region writes?",
+              "a": "By default the item with the later `_ts` wins. A custom merge stored procedure can replace that rule, and the conflict feed records conflicts so they can be inspected or repaired."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which consistency level is the default for a new Azure Cosmos DB account?",
+              "options": [
+                "Session",
+                "Strong",
+                "Eventual",
+                "Consistent prefix"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Session is the default because it provides read-your-writes within a session at a lower RU cost than strong.",
+              "optionReasons": [
+                "Correct: session consistency is configured by default on new accounts.",
+                "Wrong: strong is available but is not the default because of its cost.",
+                "Wrong: eventual is the weakest level and is chosen deliberately.",
+                "Wrong: consistent prefix is an option, not the default."
+              ],
+              "source": "Microsoft Learn - Consistency levels in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which consistency level is not supported on an account with multi-region writes?",
+              "options": [
+                "Strong",
+                "Session",
+                "Eventual",
+                "Consistent prefix"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Strong consistency requires a single authoritative write region and cannot be combined with writes in several regions.",
+              "optionReasons": [
+                "Correct: strong consistency is unavailable with multi-region writes.",
+                "Wrong: session is the usual choice for multi-region write accounts.",
+                "Wrong: eventual works with multi-region writes and is the weakest option.",
+                "Wrong: consistent prefix is supported with multi-region writes."
+              ],
+              "source": "Microsoft Learn - Consistency levels in Azure Cosmos DB"
+            },
+            {
+              "prompt": "An application must immediately read its own writes within one user session, at the lowest suitable cost. Which level fits?",
+              "options": [
+                "Session",
+                "Strong",
+                "Bounded staleness",
+                "Eventual"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Session provides read-your-writes inside the session without the RU premium of strong or bounded staleness.",
+              "optionReasons": [
+                "Correct: session matches the guarantee at a lower cost than strong.",
+                "Wrong: strong would also work but costs roughly twice the RU for reads.",
+                "Wrong: bounded staleness adds a freshness window the requirement does not need.",
+                "Wrong: eventual cannot guarantee that the session sees its own write."
+              ],
+              "source": "Microsoft Learn - Consistency levels in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which backup mode supports restoring to a specific point in time within the retention window?",
+              "options": [
+                "Periodic",
+                "Continuous",
+                "Snapshot copy",
+                "Read-only replica"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Continuous backup captures changes throughout the retention window and supports point-in-time restore.",
+              "optionReasons": [
+                "Wrong: periodic backup restores only to its four-hour backup points.",
+                "Correct: continuous backup provides the point-in-time restore capability.",
+                "Wrong: snapshot copy is a data movement operation, not a backup mode.",
+                "Wrong: a read-only replica is a serving copy, not a restore source."
+              ],
+              "source": "Microsoft Learn - Continuous backup and restore"
+            },
+            {
+              "prompt": "How often does periodic backup capture a restore point?",
+              "options": [
+                "Every fifteen minutes",
+                "Every four hours",
+                "Once a day",
+                "Every hour"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Periodic backup runs every four hours, so its recovery point objective is measured in hours.",
+              "optionReasons": [
+                "Wrong: fifteen minutes describes a continuous backup objective, not this mode.",
+                "Correct: four hours is the documented periodic backup interval.",
+                "Wrong: daily backups would leave a much larger data-loss window.",
+                "Wrong: hourly is not the periodic schedule for this service."
+              ],
+              "source": "Microsoft Learn - Periodic backup and restore"
+            },
+            {
+              "prompt": "When a backup is restored, what does the service create?",
+              "options": [
+                "The original account",
+                "A new account",
+                "A new database only",
+                "A read replica"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Restore always provisions a new account with the restored data, leaving the original untouched.",
+              "optionReasons": [
+                "Wrong: the original account is not overwritten in place.",
+                "Correct: the restore target is a new account.",
+                "Wrong: the restore covers the account, not a single database.",
+                "Wrong: a read replica is a replication topology, not a restore result."
+              ],
+              "source": "Microsoft Learn - Restore an account from a backup"
+            },
+            {
+              "prompt": "Which configuration is not carried over when an account is restored from backup?",
+              "options": [
+                "Documents",
+                "Container names",
+                "Role assignments",
+                "Partition keys"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Identity and network configuration sit outside the data backup, so role assignments must be recreated after a restore.",
+              "optionReasons": [
+                "Wrong: documents are the core of what the backup restores.",
+                "Wrong: container names are restored with the data model.",
+                "Correct: RBAC assignments are not part of the restored data.",
+                "Wrong: partition key definitions are restored with the containers."
+              ],
+              "source": "Microsoft Learn - Restore an account from a backup"
+            },
+            {
+              "prompt": "Per-partition automatic failover requires which account configuration?",
+              "options": [
+                "Serverless and NoSQL",
+                "Business Critical and Gremlin",
+                "Business Critical and NoSQL",
+                "Standard and Cassandra"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "PPAF is available on Business Critical accounts using the NoSQL API, with a single write region.",
+              "optionReasons": [
+                "Wrong: serverless accounts are single-region and do not offer this feature.",
+                "Wrong: the Gremlin API is outside the supported API for PPAF.",
+                "Correct: the feature targets Business Critical NoSQL accounts.",
+                "Wrong: the Cassandra API and Standard tier are not the supported pairing."
+              ],
+              "source": "Microsoft Learn - Per-partition automatic failover"
+            },
+            {
+              "prompt": "Which consistency level is not yet supported by per-partition automatic failover?",
+              "options": [
+                "Strong",
+                "Session",
+                "Bounded staleness",
+                "Eventual"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "PPAF supports strong, session, consistent prefix and eventual, while bounded staleness is not yet available with it.",
+              "optionReasons": [
+                "Wrong: strong consistency is supported with PPAF.",
+                "Wrong: session consistency is supported with PPAF.",
+                "Correct: bounded staleness is the documented gap for PPAF.",
+                "Wrong: eventual consistency is supported with PPAF."
+              ],
+              "source": "Microsoft Learn - Per-partition automatic failover"
+            },
+            {
+              "prompt": "With multi-region writes and the default conflict resolver, which write wins?",
+              "options": [
+                "The larger document",
+                "The first region listed",
+                "The later timestamp",
+                "The write with more RU"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Last-write-wins compares the item `_ts` value and keeps the write with the later timestamp.",
+              "optionReasons": [
+                "Wrong: document size does not participate in conflict resolution.",
+                "Wrong: region order is not a tie-breaker in the default resolver.",
+                "Correct: last-write-wins uses the later `_ts` value.",
+                "Wrong: RU charge reflects work performed, not write recency."
+              ],
+              "source": "Microsoft Learn - Conflict resolution in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A single-write-region account loses its write region but read regions stay healthy. What can clients do before failover completes?",
+              "options": [
+                "Read and write normally",
+                "Write but not read",
+                "Neither read nor write",
+                "Read but not write"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Reads continue from the remaining regions, while writes wait for the write region to recover or for failover to promote another region.",
+              "optionReasons": [
+                "Wrong: writes still depend on the failed write region.",
+                "Wrong: read regions continue serving reads during the outage.",
+                "Wrong: the read path remains available even though writes are blocked.",
+                "Correct: reads remain available and writes are blocked until failover."
+              ],
+              "source": "Microsoft Learn - Regional failover in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which retention periods are offered for continuous backup?",
+              "options": [
+                "7, 30 and 35 days",
+                "1, 3 and 7 days",
+                "14, 60 and 90 days",
+                "30, 60 and 90 days"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Continuous backup retention tiers are 7, 30 and 35 days, which also bound the available restore window.",
+              "optionReasons": [
+                "Correct: those are the documented continuous backup tiers.",
+                "Wrong: one and three days are shorter than any offered tier.",
+                "Wrong: fourteen days is not a continuous backup tier.",
+                "Wrong: sixty and ninety days exceed the offered tiers."
+              ],
+              "source": "Microsoft Learn - Continuous backup and restore"
+            },
+            {
+              "prompt": "A design requires PPAF, bounded staleness and the NoSQL API on Business Critical. Which statement is correct?",
+              "options": [
+                "Enable PPAF as specified",
+                "Use periodic backup instead",
+                "Move to the Gremlin API",
+                "Change to session consistency"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "PPAF does not support bounded staleness yet, so the consistency requirement must change to a supported level such as session.",
+              "optionReasons": [
+                "Wrong: PPAF cannot be enabled with bounded staleness at this time.",
+                "Wrong: backup mode does not resolve a consistency feature gap.",
+                "Wrong: changing the API does not add bounded staleness support to PPAF.",
+                "Correct: session is supported by PPAF and satisfies the availability design."
+              ],
+              "source": "Microsoft Learn - Per-partition automatic failover"
+            }
+          ]
         }
       ]
     }
