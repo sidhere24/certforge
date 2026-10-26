@@ -177,6 +177,517 @@
               "source": "Docker Docs: Dockerfile reference - HEALTHCHECK"
             }
           ]
+        },
+        {
+          "title": "Image tagging, registry operations, and distribution",
+          "overview": "Manage image tags, authenticate with registries, push/pull images, and understand manifest lists for multi-arch support.",
+          "content": "# Image Tagging, Registry Operations, and Distribution\n\n## Image Tags and Naming\nDocker images are identified by `registry/namespace/repository:tag`. Components:\n- **Registry**: Hostname (default: `docker.io`)\n- **Namespace**: User or organization name\n- **Repository**: Image name\n- **Tag**: Version identifier (default: `latest`)\n\nExamples:\n- `nginx:latest` → `docker.io/library/nginx:latest`\n- `myorg/myapp:v1.2.3` → `docker.io/myorg/myapp:v1.2.3`\n- `registry.example.com:5000/app:prod` → custom registry on port 5000\n\n## Tagging Strategies\n- **Semantic versioning**: `v1.2.3`, `v1.2`, `v1`\n- **Git-based**: `git-<sha>`, `branch-name`\n- **Environment**: `prod`, `staging`, `dev`\n- **Base image variants**: `alpine`, `slim`, `distroless`\n\nApply multiple tags: `docker tag myapp:v1.2.3 myapp:latest myorg/myapp:v1.2.3`\n\n## Registry Authentication\n```bash\n# Login to Docker Hub\ndocker login\n\n# Login to private registry\ndocker login registry.example.com\n\n# Login with token (CI/CD)\necho $TOKEN | docker login --username $USER --password-stdin\n\n# Logout\ndocker logout\n```\n\nCredentials stored in `~/.docker/config.json` (base64 encoded) or credential helper.\n\n## Pushing and Pulling Images\n```bash\n# Push\ndocker push myorg/myapp:v1.2.3\n\n# Pull\ndocker pull myorg/myapp:v1.2.3\n\n# Pull all tags\ndocker pull --all-tags myorg/myapp\n```\n\n## Manifest Lists (Multi-Arch Images)\nA manifest list (fat manifest) references multiple platform-specific manifests. Enables single tag for multiple architectures.\n\n```bash\n# Create manifest list (experimental)\ndocker manifest create myorg/myapp:latest \\\n  myorg/myapp:linux-amd64 \\\n  myorg/myapp:linux-arm64\n\ndocker manifest push myorg/myapp:latest\n```\n\nUse `docker buildx` for native multi-arch builds:\n```bash\ndocker buildx create --use\ndocker buildx build --platform linux/amd64,linux/arm64 -t myorg/myapp:latest --push .\n```\n\n## Private Registry Deployment\nRun a local registry:\n```bash\ndocker run -d -p 5000:5000 --name registry \\\n  -v registry-data:/var/lib/registry \\\n  registry:2\n```\n\nConfigure TLS and auth for production:\n```yaml\n# docker-compose.yml\nversion: '3.8'\nservices:\n  registry:\n    image: registry:2\n    ports:\n      - \"5000:5000\"\n    environment:\n      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/domain.crt\n      REGISTRY_HTTP_TLS_KEY: /certs/domain.key\n      REGISTRY_AUTH: htpasswd\n      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd\n      REGISTRY_AUTH_HTPASSWD_REALM: Registry Realm\n    volumes:\n      - ./certs:/certs\n      - ./auth:/auth\n      - registry-data:/var/lib/registry\n```\n\n## Insecure Registries\nFor registries without TLS, configure Docker daemon:\n```json\n// /etc/docker/daemon.json\n{\n  \"insecure-registries\": [\"registry.example.com:5000\"]\n}\n```\nThen restart Docker daemon.\n\n## Image Digests\nImmutable identifier: `sha256:<hash>`. Pull by digest for guaranteed immutability:\n```bash\ndocker pull myorg/myapp@sha256:abc123...\n```\n\n## Registry API v2\nKey endpoints:\n- `GET /v2/_catalog` - list repositories\n- `GET /v2/<name>/tags/list` - list tags\n- `GET /v2/<name>/manifests/<reference>` - get manifest\n- `DELETE /v2/<name>/manifests/<digest>` - delete manifest (requires `REGISTRY_STORAGE_DELETE_ENABLED=true`)\n\n## Content Trust (Docker Content Trust / Notary v1)\nSign images for verification:\n```bash\nexport DOCKER_CONTENT_TRUST=1\ndocker push myorg/myapp:v1.2.3  # signs and pushes\n```\nVerification happens on pull when `DOCKER_CONTENT_TRUST=1`.\n\n## Image Pruning and Cleanup\n```bash\n# Remove unused images\ndocker image prune -a\n\n# Remove dangling images\ndocker image prune\n\n# Remove build cache\ndocker builder prune -a\n```",
+          "doc_url": "https://docs.docker.com/engine/reference/commandline/tag/",
+          "doc_label": "Docker Docs: Image tagging and registry operations",
+          "est_minutes": 25,
+          "tasks": [
+            "Tag a local image for a private registry and push it",
+            "Pull an image by digest and verify it matches the tagged version",
+            "Set up a local registry with TLS and basic auth, push/pull images",
+            "Use buildx to create and push a multi-arch manifest list"
+          ],
+          "questions": [
+            {
+              "prompt": "An image is tagged as `myregistry.com:5000/myapp:v1.2.3`. Which part identifies the registry host and port?",
+              "options": [
+                "myregistry.com:5000",
+                "myapp",
+                "v1.2.3",
+                "myregistry.com"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The registry component includes the hostname and optional port. Here `myregistry.com:5000` is the registry; `myapp` is the repository; `v1.2.3` is the tag.",
+              "optionReasons": [
+                "Correct: registry host and port precede the first slash",
+                "This is the repository name",
+                "This is the tag",
+                "Missing the port; the full registry specifier includes :5000"
+              ],
+              "source": "Docker Docs: Image naming and tagging"
+            },
+            {
+              "prompt": "What command pushes a local image `myapp:latest` to a private registry at `registry.example.com` under the `team` namespace with tag `v1.0`?",
+              "options": [
+                "docker push registry.example.com/team/myapp:v1.0",
+                "docker push myapp:latest registry.example.com/team/myapp:v1.0",
+                "docker tag myapp:latest registry.example.com/team/myapp:v1.0 && docker push registry.example.com/team/myapp:v1.0",
+                "docker commit myapp:latest registry.example.com/team/myapp:v1.0 && docker push registry.example.com/team/myapp:v1.0"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "You must first tag the local image with the full registry path, then push that tag. `docker push` only accepts a tag/reference, not a source and destination.",
+              "optionReasons": [
+                "Missing the tag step; the local image must be tagged with the registry path first",
+                "docker push does not accept two arguments",
+                "Correct: tag creates the registry-qualified name, then push uploads it",
+                "docker commit creates a new image from a container; not needed for retagging"
+              ],
+              "source": "Docker Docs: docker tag and docker push"
+            },
+            {
+              "prompt": "Which file stores Docker registry credentials after running `docker login`?",
+              "options": [
+                "~/.docker/config.json",
+                "~/.docker/credentials.json",
+                "/etc/docker/daemon.json",
+                "~/.dockercfg"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Modern Docker stores credentials in `~/.docker/config.json` (with credential helpers). The legacy `~/.dockercfg` is deprecated.",
+              "optionReasons": [
+                "Correct: current default location for auth config and credential helpers",
+                "This file does not exist by default",
+                "daemon.json configures the Docker daemon, not client credentials",
+                "Legacy format; replaced by config.json"
+              ],
+              "source": "Docker Docs: docker login - Credential storage"
+            },
+            {
+              "prompt": "A team wants to push a single image tag that resolves to different architecture-specific layers for AMD64 and ARM64. Which Docker feature enables this?",
+              "options": [
+                "Multi-stage builds",
+                "Manifest lists",
+                "BuildKit cache export",
+                "Docker contexts"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A manifest list (fat manifest) references multiple platform-specific manifests under one tag. Clients pull the correct variant for their architecture automatically.",
+              "optionReasons": [
+                "Multi-stage builds reduce image size; they do not create multi-arch images",
+                "Correct: manifest lists aggregate platform-specific manifests under one tag",
+                "BuildKit cache export speeds up builds; unrelated to multi-arch distribution",
+                "Docker contexts manage daemon connections; unrelated to image manifests"
+              ],
+              "source": "Docker Docs: Multi-arch images and manifest lists"
+            },
+            {
+              "prompt": "How do you configure the Docker daemon to allow pushing to an insecure registry at `registry.local:5000` without TLS?",
+              "options": [
+                "Set DOCKER_INSECURE_REGISTRY=registry.local:5000",
+                "Add \"insecure-registries\": [\"registry.local:5000\"] to /etc/docker/daemon.json",
+                "Run docker login --insecure registry.local:5000",
+                "Pass --insecure-registry flag to docker push"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The Docker daemon must be configured with the insecure registry list in daemon.json and restarted. This is a daemon-level setting, not a client flag or environment variable.",
+              "optionReasons": [
+                "No such environment variable exists",
+                "Correct: daemon.json configures the daemon to accept insecure registry communication",
+                "docker login has no --insecure flag",
+                "docker push has no --insecure-registry flag"
+              ],
+              "source": "Docker Docs: Insecure registries"
+            },
+            {
+              "prompt": "What is the purpose of an image digest (e.g., `sha256:abc123...`)?",
+              "options": [
+                "To provide a human-readable version identifier",
+                "To uniquely and immutably identify a specific image manifest",
+                "To enable multi-architecture image pulls",
+                "To compress image layers during transfer"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "A digest is the SHA256 hash of the image manifest. It is immutable — the same digest always refers to the exact same image content. Tags are mutable; digests are not.",
+              "optionReasons": [
+                "Digests are not human-readable; tags serve that purpose",
+                "Correct: digest is a content-addressable, immutable identifier",
+                "Multi-arch uses manifest lists, not digests directly",
+                "Digests do not affect compression; they identify content"
+              ],
+              "source": "Docker Docs: Image digests"
+            },
+            {
+              "prompt": "When `DOCKER_CONTENT_TRUST=1` is set, what happens during `docker push`?",
+              "options": [
+                "The image is encrypted before upload",
+                "The image is signed and the signature is pushed to a Notary server",
+                "The image is scanned for vulnerabilities before push",
+                "The push is blocked unless the registry supports TLS"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Docker Content Trust (DCT) uses Notary v1 to sign image manifests. With DCT enabled, `docker push` signs the manifest and pushes signatures to the registry's Notary server. Pulls verify signatures when DCT is enabled.",
+              "optionReasons": [
+                "DCT signs metadata; it does not encrypt image layers",
+                "Correct: DCT signs the manifest and stores signatures in Notary",
+                "Vulnerability scanning is separate (docker scan, Trivy, etc.)",
+                "TLS is required for registry communication regardless of DCT"
+              ],
+              "source": "Docker Docs: Docker Content Trust"
+            },
+            {
+              "prompt": "Which command lists all tags for a repository in a private registry using the Registry HTTP API v2?",
+              "options": [
+                "curl -X GET https://registry.example.com/v2/myapp/tags/list",
+                "curl -X GET https://registry.example.com/v2/_catalog",
+                "curl -X GET https://registry.example.com/v2/myapp/manifests/latest",
+                "curl -X GET https://registry.example.com/v2/myapp/blobs/sha256:..."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The `/v2/<name>/tags/list` endpoint returns all tags for a repository. `_catalog` lists repositories, not tags. `manifests` returns a specific manifest. `blobs` returns layer data.",
+              "optionReasons": [
+                "Correct: tags/list endpoint returns all tags for the repository",
+                "_catalog lists repositories in the registry",
+                "manifests/<ref> returns a single manifest by tag or digest",
+                "blobs returns layer content by digest"
+              ],
+              "source": "Docker Docs: Registry HTTP API v2"
+            }
+          ]
+        },
+        {
+          "title": "Image layer inspection and optimization",
+          "overview": "Analyze image layers, understand layer caching, use dive and docker history to optimize image size and build performance.",
+          "content": "# Image Layer Inspection and Optimization\n\n## Understanding Image Layers\nEach Dockerfile instruction creates a layer. Layers are stacked and represented as a union filesystem. Key properties:\n- **Read-only**: Lower layers are immutable\n- **Copy-on-write**: Container writes go to a thin writable layer\n- **Shared**: Identical layers are shared across images\n- **Cached**: Unchanged layers are reused on rebuild\n\n## Inspecting Layers\n\n### `docker history`\nShows layer creation commands, sizes, and whether cached:\n```bash\ndocker history myapp:latest\n# Output columns: IMAGE, CREATED, CREATED BY, SIZE, COMMENT\n```\n\n### `docker inspect`\nProvides detailed metadata including layer digests:\n```bash\ndocker inspect myapp:latest\n# Look at RootFS.Layers array for layer digests\n```\n\n### `dive` (third-party tool)\nInteractive TUI for exploring layer contents and waste:\n```bash\ndive myapp:latest\n# Shows: layer contents, file changes, wasted space, efficiency score\n```\n\n## Layer Size Analysis\nCommon sources of bloat:\n- Package manager caches (`/var/lib/apt/lists/*`, `/var/cache/apk/*`)\n- Build artifacts left in final stage\n- Documentation, locales, man pages\n- Debug symbols\n- Temporary files not cleaned up\n\n## Optimization Techniques\n\n### 1. Combine RUN Commands\n```dockerfile\n# Bad: multiple layers\nRUN apt-get update\nRUN apt-get install -y curl\nRUN apt-get clean\n\n# Good: single layer, cleaned up\nRUN apt-get update && apt-get install -y curl && apt-get clean && rm -rf /var/lib/apt/lists/*\n```\n\n### 2. Use Multi-Stage Builds\nMove build tools to build stage; copy only artifacts to runtime stage.\n\n### 3. Leverage `.dockerignore`\nExclude:\n- `.git`, `.gitignore`\n- `node_modules`, `venv`, `__pycache__`\n- `*.log`, `*.tmp`\n- `Dockerfile*`, `docker-compose*`\n- IDE folders (`.vscode`, `.idea`)\n- Test files, documentation\n\n### 4. Choose Minimal Base Images\n| Base Image | Size | Use Case |\n|------------|------|----------|\n| `scratch` | ~0 | Static binaries only |\n| `gcr.io/distroless/static` | ~2MB | Static Go, Rust |\n| `gcr.io/distroless/base` | ~10MB | Dynamic binaries |\n| `alpine` | ~5MB | General purpose, musl libc |\n| `debian:slim` | ~80MB | glibc compatibility |\n| `ubuntu` | ~120MB | Full compatibility |\n\n### 5. Clean Package Caches in Same Layer\n```dockerfile\nRUN apt-get update && apt-get install -y \\\n    package1 package2 \\\n    && rm -rf /var/lib/apt/lists/*\n```\n\n### 6. Use `--squash` (Experimental)\nMerges all layers into one. Reduces size but loses layer sharing benefits.\n```bash\nDOCKER_BUILDKIT=1 docker build --squash -t myapp .\n```\n\n### 7. `docker-slim`\nAutomatically minimizes images by removing unused files:\n```bash\ndocker-slim build --http-probe myapp\n```\n\n## Build Cache Management\n\n### Cache Invalidation\nCache is invalidated when:\n- Dockerfile instruction changes\n- Files copied by `COPY`/`ADD` change\n- `ARG` value changes (for subsequent instructions)\n- Previous layer cache missed\n\n### Cache Mounts (BuildKit)\nPersist package caches across builds:\n```dockerfile\n# syntax = docker/dockerfile:1.4\nRUN --mount=type=cache,target=/var/cache/apt \\\n    --mount=type=cache,target=/var/lib/apt \\\n    apt-get update && apt-get install -y package\n```\n\n### BuildKit Cache Export/Import\n```bash\n# Export cache\ndocker buildx build --push --cache-to=type=registry,ref=myorg/cache .\n\n# Import cache\ndocker buildx build --cache-from=type=registry,ref=myorg/cache .\n```\n\n## Layer Sharing Benefits\n- Pull only missing layers\n- Faster deployments\n- Reduced storage\n- Base image updates propagate to derived images\n\n## Best Practices Summary\n1. Order Dockerfile instructions from least to most frequently changing\n2. Use multi-stage builds for compiled languages\n3. Clean up in the same RUN layer that creates waste\n4. Use `.dockerignore` aggressively\n5. Pin base image digests for reproducibility\n6. Use BuildKit cache mounts for package managers\n7. Analyze with `dive` or `docker history` regularly\n8. Prefer distroless or alpine for runtime",
+          "doc_url": "https://docs.docker.com/build/building/best-practices/",
+          "doc_label": "Docker Docs: Image layer optimization",
+          "est_minutes": 25,
+          "tasks": [
+            "Run `docker history` on a multi-stage image and identify the largest layers",
+            "Use `dive` to find wasted space in an image and create a PR to fix it",
+            "Configure BuildKit cache mounts for npm/pip/apt and measure build time improvement",
+            "Compare image sizes: ubuntu vs debian:slim vs alpine vs distroless for the same app"
+          ],
+          "questions": [
+            {
+              "prompt": "What does the `docker history` command display for each layer?",
+              "options": [
+                "Layer digest, creation command, size, and whether it was cached",
+                "Layer digest, file listing, and permissions",
+                "Layer creation time, author, and base image",
+                "Layer dependencies, child images, and vulnerability count"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker history` shows IMAGE (layer ID), CREATED, CREATED BY (the Dockerfile instruction), SIZE, and COMMENT. It indicates cache usage with 'CACHED' in the CREATED BY column for reused layers.",
+              "optionReasons": [
+                "Correct: shows layer ID, creation command, size, and cache status",
+                "File listing requires `docker inspect` or `dive`",
+                "Author and base image are not shown in history",
+                "Vulnerability count requires scanning tools"
+              ],
+              "source": "Docker Docs: docker history"
+            },
+            {
+              "prompt": "A Dockerfile has two RUN commands: `RUN apt-get update` and `RUN apt-get install -y curl`. Why is this less efficient than combining them?",
+              "options": [
+                "Creates two layers instead of one, and the package cache remains in the first layer",
+                "The second RUN cannot access packages downloaded by the first",
+                "Docker does not cache RUN commands separately",
+                "Combined RUN commands run in parallel"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Separate RUN commands create separate layers. The apt cache from `apt-get update` stays in the first layer, bloating the image. Combining them with `&&` and cleaning up in the same layer avoids this.",
+              "optionReasons": [
+                "Correct: two layers + uncleaned cache in first layer = wasted space",
+                "Layers share filesystem; second RUN sees first RUN's changes",
+                "Docker caches each RUN independently; separate commands = separate cache entries",
+                "RUN commands execute sequentially, never in parallel"
+              ],
+              "source": "Docker Docs: Dockerfile best practices - Combine RUN commands"
+            },
+            {
+              "prompt": "Which `.dockerignore` pattern excludes all `.log` files in any subdirectory?",
+              "options": [
+                "*.log",
+                "**/*.log",
+                "*.log/**",
+                "logs/"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`.dockerignore` uses Go's filepath.Match semantics. `**/*.log` matches `.log` files recursively in any subdirectory. `*.log` only matches in the build context root.",
+              "optionReasons": [
+                "Matches only in the root of the build context",
+                "Correct: ** matches any number of directories recursively",
+                "Invalid pattern syntax",
+                "Excludes a directory named 'logs', not .log files"
+              ],
+              "source": "Docker Docs: .dockerignore file - Pattern matching"
+            },
+            {
+              "prompt": "What is the primary benefit of using a BuildKit cache mount (`--mount=type=cache`) for package managers?",
+              "options": [
+                "Reduces final image size",
+                "Speeds up subsequent builds by reusing downloaded packages",
+                "Enables multi-architecture builds",
+                "Signs the image manifest"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cache mounts persist directories (like `/var/cache/apt` or `~/.npm`) across builds. Downloaded packages are reused, dramatically speeding up dependency installation in later builds. The cache is not part of the final image.",
+              "optionReasons": [
+                "Cache mounts are not included in the final image",
+                "Correct: persists package cache between builds for faster dependency resolution",
+                "Multi-arch builds use buildx platforms, not cache mounts",
+                "Image signing uses Docker Content Trust/Notary"
+              ],
+              "source": "Docker Docs: BuildKit - Cache mounts"
+            },
+            {
+              "prompt": "Which base image is most appropriate for a statically linked Go binary when minimizing image size is the priority?",
+              "options": [
+                "golang:alpine",
+                "alpine:latest",
+                "gcr.io/distroless/static-debian12",
+                "debian:bookworm-slim"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Distroless static images contain only the minimal runtime (libc, SSL certs) with no shell, package manager, or utilities. For a static Go binary, this is smaller than Alpine (which includes musl libc and apk).",
+              "optionReasons": [
+                "Includes Go toolchain; much larger than runtime-only images",
+                "Alpine includes shell and package manager; larger than distroless static",
+                "Correct: distroless static is minimal runtime for static binaries; no shell or package manager",
+                "Debian slim includes package manager and glibc; larger than distroless"
+              ],
+              "source": "Docker Docs: Multi-stage builds - Minimal base images"
+            },
+            {
+              "prompt": "When using `docker build --squash`, what happens to the image layers?",
+              "options": [
+                "All layers are merged into a single layer in the final image",
+                "Only RUN layers are merged; COPY layers remain separate",
+                "Layers are compressed but remain separate",
+                "The base image layer is removed"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`--squash` merges all filesystem layers into a single new layer. This reduces size but eliminates layer sharing benefits with other images. It is an experimental feature requiring BuildKit.",
+              "optionReasons": [
+                "Correct: squash merges all layers into one",
+                "Squash affects all layers, not just RUN",
+                "Squash merges layers; it does not just compress them",
+                "The base image content is included in the squashed layer"
+              ],
+              "source": "Docker Docs: docker build --squash"
+            },
+            {
+              "prompt": "A developer runs `docker builder prune -a`. What is removed?",
+              "options": [
+                "All stopped containers",
+                "All unused images",
+                "All build cache (including unused and used)",
+                "All dangling build cache only"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "`docker builder prune -a` removes all build cache, not just dangling cache. Without `-a`, only dangling (unreferenced) cache is removed. This frees disk space but forces full rebuilds next time.",
+              "optionReasons": [
+                "Container removal uses `docker container prune`",
+                "Image removal uses `docker image prune`",
+                "Correct: -a flag removes all build cache, not just dangling",
+                "Without -a, only dangling cache is removed"
+              ],
+              "source": "Docker Docs: docker builder prune"
+            },
+            {
+              "prompt": "What information does the `dive` tool provide that `docker history` does not?",
+              "options": [
+                "Layer creation commands and sizes",
+                "File-level changes per layer and wasted space analysis",
+                "Base image digest and architecture",
+                "Image vulnerability scan results"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`dive` shows an interactive file tree for each layer, highlighting added/modified/removed files and calculating wasted space (files added then removed in later layers). `docker history` only shows layer metadata.",
+              "optionReasons": [
+                "This is what docker history provides",
+                "Correct: dive shows file-level diff per layer and waste analysis",
+                "Base image digest is in `docker inspect`",
+                "Vulnerability scanning requires separate tools (Trivy, Snyk, docker scan)"
+              ],
+              "source": "Docker Docs: Third-party tools - dive"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Docker Engine, cluster, Swarm and Edge administration",
+      "summary": "Covers Docker Engine installation, daemon configuration, container lifecycle management, logging drivers, resource constraints, Swarm cluster operations, and edge device management.",
+      "lessons": [
+        {
+          "title": "Docker Engine installation, configuration, and daemon management",
+          "overview": "Install Docker Engine, configure the daemon via daemon.json, manage systemd integration, and troubleshoot daemon startup issues.",
+          "content": "# Docker Engine Installation, Configuration, and Daemon Management\n\n## Installation Methods\n\n### Linux (Recommended: Package Manager)\n```bash\n# Ubuntu/Debian\ncurl -fsSL https://get.docker.com | sh\n# or\napt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin\n\n# RHEL/CentOS/Fedora\ndnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin\n\n# Verify\ndocker version\ndocker run hello-world\n```\n\n### Rootless Mode\nRun daemon and containers as non-root user:\n```bash\ncurl -fsSL https://get.docker.com/rootless | sh\n# Adds ~/.local/bin to PATH; starts user systemd service\n```\n\n### Windows/macOS\nDocker Desktop (includes Engine, CLI, Compose, Kubernetes).\n\n## Daemon Configuration (`/etc/docker/daemon.json`)\nPrimary configuration file. Changes require daemon restart.\n\n```json\n{\n  \"debug\": false,\n  \"log-level\": \"info\",\n  \"data-root\": \"/var/lib/docker\",\n  \"exec-root\": \"/var/run/docker\",\n  \"storage-driver\": \"overlay2\",\n  \"log-driver\": \"json-file\",\n  \"log-opts\": {\n    \"max-size\": \"10m\",\n    \"max-file\": \"3\"\n  },\n  \"default-ulimits\": {\n    \"nofile\": {\n      \"Name\": \"nofile\",\n      \"Hard\": 64000,\n      \"Soft\": 64000\n    }\n  },\n  \"insecure-registries\": [\"registry.local:5000\"],\n  \"registry-mirrors\": [\"https://mirror.gcr.io\"],\n  \"live-restore\": true,\n  \"userland-proxy\": false,\n  \"experimental\": false,\n  \"metrics-addr\": \"127.0.0.1:9323\",\n  \"default-runtime\": \"runc\",\n  \"runtimes\": {\n    \"nvidia\": {\n      \"path\": \"nvidia-container-runtime\",\n      \"runtimeArgs\": []\n    }\n  },\n  \"default-address-pools\": [\n    {\"base\": \"10.10.0.0/16\", \"size\": 24}\n  ]\n}\n```\n\n## Key Daemon Settings\n\n| Setting | Purpose |\n|---------|---------|\n| `data-root` | Directory for images, containers, volumes, networks |\n| `storage-driver` | Filesystem driver (overlay2 recommended) |\n| `log-driver` / `log-opts` | Default logging driver and options |\n| `insecure-registries` | Registries without TLS |\n| `registry-mirrors` | Pull-through cache registries |\n| `live-restore` | Keep containers running during daemon restart |\n| `userland-proxy` | Disable hairpin NAT for better performance |\n| `metrics-addr` | Prometheus metrics endpoint |\n| `default-runtime` / `runtimes` | OCI runtime configuration |\n| `default-address-pools` | Default bridge network address pools |\n\n## Systemd Integration\n\n### Service Unit\n`/usr/lib/systemd/system/docker.service`\n\n### Drop-in Override (Recommended)\n```bash\nsystemctl edit docker\n# Creates /etc/systemd/system/docker.service.d/override.conf\n```\n\nExample override:\n```ini\n[Service]\nExecStart=\nExecStart=/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock\nEnvironment=\"HTTP_PROXY=http://proxy:3128\"\nEnvironment=\"HTTPS_PROXY=http://proxy:3128\"\nEnvironment=\"NO_PROXY=localhost,127.0.0.1,registry.local\"\nLimitNOFILE=1048576\nLimitNPROC=1048576\nLimitCORE=infinity\n```\n\n### Common Systemd Commands\n```bash\nsystemctl daemon-reload\nsystemctl restart docker\nsystemctl enable docker\nsystemctl status docker\njournalctl -u docker -f\n```\n\n## Daemon Troubleshooting\n\n### Check Daemon Status\n```bash\nsystemctl status docker\ndocker info\ndocker version\n```\n\n### Debug Mode\n```json\n// daemon.json\n{\n  \"debug\": true,\n  \"log-level\": \"debug\"\n}\n```\nOr start manually: `dockerd --debug`\n\n### Common Issues\n- **Port 2375/2376 conflicts**: Another process using Docker API ports\n- **Storage driver errors**: Filesystem incompatibility (overlay2 needs xfs/ext4 with d_type)\n- **Cgroup v2**: Ensure `systemd.unified_cgroup_hierarchy=1` on modern distros\n- **Proxy issues**: Configure in systemd drop-in, not daemon.json\n- **DNS failures**: Check `/etc/resolv.conf` or set `--dns` in daemon.json\n\n### Logs\n```bash\njournalctl -u docker -f          # systemd logs\n/var/log/docker.log              # if configured\n```\n\n## Containerd Integration\nDocker Engine uses containerd as its container runtime:\n- Docker daemon → containerd CRI → runc\n- `containerd` manages container lifecycle\n- `runc` executes containers\n\nConfiguration: `/etc/containerd/config.toml`\n\n## Rootless Docker Daemon\n- Runs as non-root user\n- No elevated privileges required\n- Uses `slirp4netns` or `VPNKit` for networking\n- Limitations: no ping, no port <1024, some storage drivers unsupported\n\n```bash\n# Enable linger for user service persistence\nloginctl enable-linger $USER\n\n# Start/stop\nsystemctl --user start docker\nsystemctl --user enable docker\n```\n\n## Upgrading Docker Engine\n```bash\n# Ubuntu/Debian\napt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io\n\n# Verify\ndocker version\n```\n\nAlways test upgrades in staging first. Read release notes for breaking changes.",
+          "doc_url": "https://docs.docker.com/engine/install/",
+          "doc_label": "Docker Docs: Docker Engine installation and configuration",
+          "est_minutes": 30,
+          "tasks": [
+            "Install Docker Engine on a fresh Linux VM using the convenience script",
+            "Configure daemon.json with custom log driver, storage driver, and insecure registry",
+            "Create a systemd drop-in to configure HTTP/HTTPS proxy for the daemon",
+            "Enable live-restore and verify containers survive daemon restart",
+            "Set up rootless Docker for a non-root user"
+          ],
+          "questions": [
+            {
+              "prompt": "Which file is the primary configuration file for the Docker daemon on Linux?",
+              "options": [
+                "/etc/docker/daemon.json",
+                "/etc/docker/config.json",
+                "/etc/default/docker",
+                "/usr/lib/systemd/system/docker.service"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The Docker daemon reads its configuration from `/etc/docker/daemon.json` on Linux. This JSON file controls storage driver, logging, registries, and other daemon-wide settings.",
+              "optionReasons": [
+                "Correct: daemon.json is the primary daemon configuration file",
+                "config.json is for client credentials (~/.docker/config.json)",
+                "/etc/default/docker is legacy SysVinit configuration",
+                "docker.service is the systemd unit file, not daemon config"
+              ],
+              "source": "Docker Docs: Daemon configuration file"
+            },
+            {
+              "prompt": "What does the `live-restore` daemon option do?",
+              "options": [
+                "Automatically restarts containers when the daemon restarts",
+                "Keeps containers running when the daemon is stopped or restarted",
+                "Restores container state from a checkpoint on daemon start",
+                "Enables automatic container restart on failure"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`live-restore: true` keeps containers alive during daemon downtime (upgrade, restart, crash). The daemon reconnects to existing containers on startup. Without it, containers stop when the daemon stops.",
+              "optionReasons": [
+                "Describes restart policy (--restart), not live-restore",
+                "Correct: containers continue running during daemon restart",
+                "Checkpoint/restore is a separate feature (criu)",
+                "Restart policy is per-container; live-restore is daemon-wide"
+              ],
+              "source": "Docker Docs: Live restore"
+            },
+            {
+              "prompt": "How do you configure an HTTP proxy for the Docker daemon on a systemd-based system?",
+              "options": [
+                "Add \"proxy\": \"http://proxy:3128\" to daemon.json",
+                "Create a systemd drop-in with Environment=\"HTTP_PROXY=http://proxy:3128\"",
+                "Set HTTP_PROXY in /etc/environment",
+                "Pass --env HTTP_PROXY=http://proxy:3128 to dockerd"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Systemd drop-in units (`systemctl edit docker`) are the recommended way to set environment variables for the daemon. The daemon does not read proxy settings from daemon.json or /etc/environment.",
+              "optionReasons": [
+                "daemon.json does not support proxy configuration",
+                "Correct: systemd drop-in with Environment= is the supported method",
+                "/etc/environment is not read by systemd services by default",
+                "dockerd does not accept --env flag for proxy"
+              ],
+              "source": "Docker Docs: HTTP/HTTPS proxy configuration"
+            },
+            {
+              "prompt": "Which storage driver is recommended for most Linux distributions?",
+              "options": [
+                "aufs",
+                "overlay2",
+                "devicemapper",
+                "btrfs"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "`overlay2` is the default and recommended storage driver for modern Linux kernels (4.0+). It is faster and more efficient than aufs, devicemapper, or btrfs.",
+              "optionReasons": [
+                "aufs is legacy; not in mainline kernel",
+                "Correct: overlay2 is default and recommended for modern kernels",
+                "devicemapper is deprecated; loop-lvm mode is slow",
+                "btrfs has specific filesystem requirements; not default"
+              ],
+              "source": "Docker Docs: Storage drivers - overlay2"
+            },
+            {
+              "prompt": "What is the effect of setting `\"userland-proxy\": false` in daemon.json?",
+              "options": [
+                "Disables the Docker CLI proxy command",
+                "Disables hairpin NAT for container-to-container communication on the same host",
+                "Prevents containers from accessing the internet",
+                "Disables the Docker Hub proxy cache"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The userland proxy (docker-proxy) implements hairpin NAT for published ports. Disabling it uses kernel-level hairpin NAT (requires kernel 4.1+), improving performance and reducing resource usage.",
+              "optionReasons": [
+                "CLI proxy is unrelated",
+                "Correct: disables userland proxy for hairpin NAT; uses kernel implementation",
+                "Does not affect container internet access",
+                "Docker Hub proxy cache is configured via registry-mirrors"
+              ],
+              "source": "Docker Docs: Daemon configuration - userland-proxy"
+            },
+            {
+              "prompt": "A daemon.json change does not take effect after editing the file. What is the most likely cause?",
+              "options": [
+                "The JSON syntax is invalid",
+                "The Docker daemon was not restarted",
+                "The file must be named config.json",
+                "Changes require a system reboot"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Daemon configuration changes require a daemon restart (`systemctl restart docker`). Invalid JSON would cause the daemon to fail to start. The filename must be daemon.json. Reboot is not required.",
+              "optionReasons": [
+                "Invalid JSON prevents startup; daemon would not run",
+                "Correct: daemon must be restarted to reload configuration",
+                "File must be daemon.json, not config.json",
+                "Restarting the daemon service is sufficient"
+              ],
+              "source": "Docker Docs: Daemon configuration - Reloading"
+            },
+            {
+              "prompt": "Which command shows the Docker daemon's current configuration including all default values?",
+              "options": [
+                "docker info",
+                "docker version",
+                "docker system info",
+                "cat /etc/docker/daemon.json"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker info` displays the daemon's running configuration, including storage driver, logging driver, cgroup driver, kernel version, and all default values. `docker version` only shows version info.",
+              "optionReasons": [
+                "Correct: docker info shows complete daemon configuration",
+                "docker version shows client/daemon version only",
+                "docker system info is an alias for docker info",
+                "daemon.json only shows explicit overrides, not defaults"
+              ],
+              "source": "Docker Docs: docker info"
+            },
+            {
+              "prompt": "What is the purpose of the `default-address-pools` daemon setting?",
+              "options": [
+                "Defines the default IP address range for bridge networks created without explicit subnet",
+                "Sets the default IP address for the Docker daemon API",
+                "Configures the default registry mirror addresses",
+                "Specifies the default address pool for container MAC addresses"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`default-address-pools` defines the address pools from which Docker automatically assigns subnets when creating bridge networks without an explicit `--subnet`. Each pool has a base CIDR and size (e.g., 10.10.0.0/16 with size 24).",
+              "optionReasons": [
+                "Correct: defines auto-assigned subnet pools for bridge networks",
+                "Daemon API address is configured via -H/--host flag",
+                "Registry mirrors use registry-mirrors setting",
+                "MAC addresses are not managed by this setting"
+              ],
+              "source": "Docker Docs: Daemon configuration - default-address-pools"
+            }
+          ]
         }
       ]
     }
