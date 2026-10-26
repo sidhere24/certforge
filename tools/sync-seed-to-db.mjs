@@ -29,6 +29,18 @@ const norm = (s) => {
   const cleaned = String(s || '')
     .toLowerCase()
     .replace(/the scenario booklet is open (?:in front of|beside) you[^.]*\.?/g, ' ')
+    // Authoring filler removed from the seed banks after some courses were
+    // already imported. Stripping it here as well lets an old database prompt
+    // still match the cleaned question, so the row is updated rather than
+    // reported as unmatched.
+    .replace(/consider the change window and select the best documented option\.?/g, ' ')
+    .replace(/select the option that best matches the documented service behavior and limits\.?/g, ' ')
+    .replace(/in one line for the design review\.?/g, ' ')
+    .replace(/the note goes out on monday\.?/g, ' ')
+    .replace(/the policy has to be checked\.?/g, ' ')
+    .replace(/here,?\s*the answer goes into [^.]*\.?/g, ' ')
+    .replace(/this reflects the documented microsoft[^.]*\.?/g, ' ')
+    .replace(/you need to select the option that correctly addresses this requirement for your tenant\.?/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   // The text repair removed repeated sentences from the seed banks after some

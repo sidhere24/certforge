@@ -22,6 +22,7 @@ import { getRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { onboardingProgress, onboardingSteps } from '../components.js';
 import * as queries from '../queries.js';
+import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { flashBlock, layout, pageHeader, assetVersion } from '../views.js';
 
 const MAX_NAME = 120;
@@ -676,18 +677,26 @@ export function registerAuthRoutes(router) {
           <form method="post" action="/onboarding/diagnostic" id="onboardingDiagnosticForm">
             <input type="hidden" name="exam_id" value="${escapeHtml(examId)}">
             <input type="hidden" name="diagnostic_ids" value="${escapeHtml(drawnIds)}">
-            ${questions.map((q, i) => `
-              <fieldset class="question" data-question="${q.id}">
-                <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
+            ${questions.map((q, i) => {
+              // A "select two" item is a different shape: checkboxes, and the
+              // learner has to pick every one of the right options. Rendering
+              // it as a radio would make it unanswerable, because the paper
+              // asks for a set and a radio can only send one value.
+              const right = correctOptions(q);
+              const multi = right.length > 1;
+              return `
+              <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}">
+                <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</legend>
                 <div class="options">
                   ${q.options.map((opt, oi) => `
                     <label class="option">
-                      <input type="radio" name="q${q.id}" value="${oi}" required>
+                      <input type="${multi ? 'checkbox' : 'radio'}" name="q${q.id}${multi ? '[]' : ''}" value="${oi}" ${multi ? '' : 'required'}>
                       <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                       <span>${escapeHtml(opt)}</span>
                     </label>`).join('\n')}
                 </div>
-              </fieldset>`).join('\n')}
+              </fieldset>`;
+            }).join('\n')}
             <button class="btn btn-primary" type="submit">Continue</button>
           </form>
         </div>
@@ -714,9 +723,15 @@ export function registerAuthRoutes(router) {
       return redirect(res, '/onboarding');
     }
     const answers = questions.map((q) => {
-      const raw = Number(body[`q${q.id}`]);
-      const chosen = Number.isInteger(raw) && raw >= 0 ? raw : -1;
-      return { id: q.id, chosen, correct: chosen === q.correct_index };
+      // Grade through the shared scorer so a "select two" item is marked right
+      // only when the whole set matches, exactly as the practice and mock
+      // paths do. A single-choice item stores a number, a multiple-response
+      // item stores the array it was sent, and a blank stores -1 (or an empty
+      // array for a multi item) so the record still says "not answered".
+      const picked = chosenFor(body, q.id);
+      const multi = correctOptions(q).length > 1;
+      const chosen = multi ? picked : (picked.length ? picked[0] : -1);
+      return { id: q.id, chosen, correct: isAnswerRight(q, picked) };
     });
     const score = answers.filter((a) => a.correct).length;
     // One row per learner, so the wizard-and-preferences surfaces can say

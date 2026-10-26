@@ -1420,7 +1420,7 @@ export function onboardingExamList() {
 
 export function onboardingDiagnosticQuestions(examId, limit = 10) {
   const questions = all(
-    `SELECT q.id, q.prompt, q.options, q.correct_index, q.explanation
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.correct_indices, q.explanation
        FROM questions q
        JOIN lessons l ON l.id = q.lesson_id
        JOIN modules m ON m.id = l.module_id
@@ -1444,7 +1444,7 @@ export function questionsByIdsForExam(examId, ids) {
   const wanted = [...new Set(ids.map(Number).filter(Number.isInteger))].slice(0, 50);
   if (!wanted.length) return [];
   const rows = all(
-    `SELECT q.id, q.prompt, q.options, q.correct_index, q.explanation
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.correct_indices, q.explanation
        FROM questions q
        JOIN lessons l ON l.id = q.lesson_id
        JOIN modules m ON m.id = l.module_id
