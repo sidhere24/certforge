@@ -540,21 +540,21 @@
               "source": "Microsoft Learn - Transactional batch"
             },
             {
-              "prompt": "Which statement describes how a stored procedure executes?",
+              "prompt": "A stored procedure runs longer than its execution time limit. What happens to its transaction?",
               "options": [
-                "It runs across partitions",
-                "It is client-side logic",
-                "It persists between requests",
-                "It runs in one logical partition"
+                "It commits partial work",
+                "It retries automatically",
+                "It moves to another partition",
+                "It is aborted"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A stored procedure is JavaScript executed by the database engine, transactionally, within a single logical partition key.",
+              "explanation": "Stored procedures run under a bounded execution time, and exceeding it aborts the transaction rather than committing partial work.",
               "optionReasons": [
-                "Wrong: a stored procedure transaction cannot span partitions.",
-                "Wrong: it runs inside the database engine rather than in the client process.",
-                "Wrong: each invocation starts fresh and carries no state between calls.",
-                "Correct: execution is scoped to one logical partition key."
+                "Wrong: the procedure is transactional, so partial work is not committed.",
+                "Wrong: the service does not silently retry an overlong procedure.",
+                "Wrong: execution is bound to one logical partition and cannot relocate.",
+                "Correct: exceeding the time limit aborts the transaction."
               ],
               "source": "Microsoft Learn - Server-side programming in Azure Cosmos DB"
             },
@@ -1089,21 +1089,21 @@
               "source": "Microsoft Learn - Change feed processor"
             },
             {
-              "prompt": "The Azure Functions Cosmos DB trigger records its position in which resource?",
+              "prompt": "What does the Azure Cosmos DB trigger pass to a function invocation?",
               "options": [
-                "A checkpoint blob",
-                "A session token",
-                "A lease container",
-                "A dead-letter queue"
+                "A single lease",
+                "A query plan",
+                "A batch of documents",
+                "A continuation string"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "The trigger uses the change feed processor model, so its progress lives in a lease container.",
+              "explanation": "The trigger invokes the function with a batch of changed documents, which the function processes before the lease advances.",
               "optionReasons": [
-                "Wrong: blob checkpoints belong to other trigger types, not this one.",
-                "Wrong: a session token tracks read consistency for a partition.",
-                "Correct: the trigger stores lease state in a Cosmos DB lease container.",
-                "Wrong: a dead-letter queue holds failed messages rather than progress."
+                "Wrong: a lease tracks ownership and position rather than carrying data.",
+                "Wrong: the query plan is an internal execution artefact.",
+                "Correct: the function receives a batch of changed documents.",
+                "Wrong: a continuation string is a cursor, not the payload."
               ],
               "source": "Microsoft Learn - Azure Functions trigger for Azure Cosmos DB"
             },
@@ -1295,21 +1295,21 @@
               "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
             },
             {
-              "prompt": "Which statement best describes the Agent Kit?",
+              "prompt": "An assistant proposes storing a 5 MB document as one item. What should the developer do?",
               "options": [
-                "A managed database tier",
-                "A set of agent skills",
-                "A backup scheduler",
-                "A monitoring agent"
+                "Compress the item",
+                "Reject the suggestion",
+                "Raise the item limit",
+                "Split the index"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "It is an open-source collection of Agent Skills, not a service tier or an operations component.",
+              "explanation": "The maximum item size is 2 MB, so the design must split the content into related items rather than accept the proposal.",
               "optionReasons": [
-                "Wrong: tiers are selected on the account and are unrelated to the kit.",
-                "Correct: the kit packages guidance as agent skills for coding assistants.",
-                "Wrong: backup scheduling is a platform feature configured per account.",
-                "Wrong: monitoring is provided by Azure Monitor and diagnostic settings."
+                "Wrong: compression reduces bytes but does not address a design above the fixed limit.",
+                "Correct: the 2 MB item limit makes the suggestion invalid.",
+                "Wrong: the item size limit is a service limit and is not configurable.",
+                "Wrong: splitting an index changes lookup storage, not document size."
               ],
               "source": "Microsoft Learn - Azure Cosmos DB Agent Kit"
             },
@@ -1721,7 +1721,7 @@
                 "The whole subscription",
                 "Every container in the account",
                 "A container and partition key",
-                "The control plane only"
+                "The control plane scope"
               ],
               "correct": 2,
               "difficulty": 4,
@@ -1796,7 +1796,7 @@
         {
           "title": "Implement availability and recovery solutions",
           "overview": "Choose a consistency level that matches the business guarantee, design for regional and partition failure, and pick a backup mode whose restore point and target meet the recovery objective.",
-          "content": "## Consistency is a contract\n\nAzure Cosmos DB offers five consistency levels. Each is a promise about how stale a read can be and how much it costs.\n\n- **Strong** returns the most recent committed write. Reads cost roughly twice the RU of a weaker level, and strong is not supported on accounts with multi-region writes.\n- **Bounded staleness** lets reads lag by a configured number of versions or time. It also costs about twice the RU of session reads and is not available with multi-region writes.\n- **Session** guarantees read-your-writes within one session, which is the default and the right fit for most applications.\n- **Consistent prefix** guarantees that reads never see out-of-order writes, without a freshness bound.\n- **Eventual** offers the weakest guarantee and the lowest cost.\n\nSession consistency depends on a **session token** that is scoped to a partition. A different client that must see the latest write has to receive that token; a token from one partition says nothing about another. Weaker levels trade freshness for latency and RU, and the choice belongs in the design document, not in a developer's default.\n\n## Regional failure\n\nWith a single write region, reads can be served from any read region, but writes depend on the write region. If it fails, the account either fails over automatically when service-managed failover is enabled, or waits for a manual failover. During that interval the application can read but cannot write. Multi-region writes remove that asymmetry: every configured region accepts writes, and the remaining regions continue after one is lost.\n\nMulti-region writes introduce conflicts. The default resolver is last-write-wins using the item's `_ts` timestamp. A custom merge stored procedure can implement domain rules when last-write-wins would lose information. Conflicts are recorded in a conflict feed, so a process can inspect and repair them rather than assuming they never happen.\n\n## Per-partition automatic failover\n\nStandard automatic failover reacts to a regional outage. **Per-partition automatic failover (PPAF)** reacts to the failure of an individual partition by moving that partition's writes to another region, which improves availability for single-write-region accounts during partial failures. It requires the Business Critical tier and the NoSQL API. It supports strong, session, consistent prefix and eventual consistency; bounded staleness is not yet supported. It is a targeted availability control, not a replacement for a multi-region write design when the business needs writes in several regions at once.\n\n## Backup and restore\n\n**Periodic backup** runs every four hours and keeps restore points at that granularity. It is the default and is sufficient when a loss of up to the backup interval is tolerable.\n\n**Continuous backup** captures changes continuously and supports point-in-time restore within a retention tier of 7, 30 or 35 days. It also enables all-versions-and-deletes change feed. Choose it when the recovery point objective is minutes rather than hours.\n\nA restore always creates a **new account**. It does not restore the original account in place, and several things are outside the backup: account keys, role assignments, firewall rules, virtual network and private endpoint configuration, and the region layout. Stored procedures, triggers and user-defined functions are also not carried over, so they must be redeployed. Plan the restore runbook to include those steps, or the restored account will be reachable but incomplete.\n\nThe restore target must have a name that does not collide, and the operator needs the right control plane permission on the target resource group. Test the runbook before an incident: a restore that has never been rehearsed is a hypothesis, not a recovery plan.\n\n## Matching objective to mechanism\n\nStart from two numbers. The **recovery point objective** says how much data may be lost; the **recovery time objective** says how long the service may be down. Periodic backup with a four-hour interval cannot meet a fifteen-minute RPO. A single-write account cannot meet a zero-write-downtime objective without failover or multi-region writes. PPAF helps with partition-level availability but does not change the RPO. Write the mapping down, then test it with a real restore and a simulated regional failure.",
+          "content": "## Consistency is a contract\n\nAzure Cosmos DB offers five consistency levels. Each is a promise about how stale a read can be and how much it costs.\n\n- **Strong** returns the most recent committed write. Reads cost roughly twice the RU of a weaker level, and strong is not supported on accounts with multi-region writes.\n- **Bounded staleness** lets reads lag by a configured number of versions or time. It also costs about twice the RU of session reads and is not available with multi-region writes.\n- **Session** guarantees read-your-writes within one session, which is the default and the right fit for most applications.\n- **Consistent prefix** guarantees that reads never see out-of-order writes, without a freshness bound.\n- **Eventual** offers the weakest guarantee and the lowest cost.\n\nSession consistency depends on a **session token** that is scoped to a partition. A different client that must see the latest write has to receive that token; a token from one partition says nothing about another. Weaker levels trade freshness for latency and RU, and the choice belongs in the design document, not in a developer's default.\n\n## Regional failure\n\nWith a single write region, reads can be served from any read region, but writes depend on the write region. If it fails, the account either fails over automatically when service-managed failover is enabled, or waits for a manual failover. During that interval the application can read but cannot write. Multi-region writes remove that asymmetry: every configured region accepts writes, and the remaining regions continue after one is lost.\n\nMulti-region writes introduce conflicts. The default resolver is last-write-wins using the item's `_ts` timestamp. A custom merge stored procedure can implement domain rules when last-write-wins would lose information. Conflicts are recorded in a conflict feed, so a process can inspect and repair them rather than assuming they never happen.\n\n## Per-partition automatic failover\n\nStandard automatic failover reacts to a regional outage. **Per-partition automatic failover (PPAF)** reacts to the failure of an individual partition by moving that partition's writes to another region, which improves availability for single-write-region accounts during partial failures. It requires the Business Critical tier and the NoSQL API. It supports strong, session, consistent prefix and eventual consistency; bounded staleness is not yet supported. It is a targeted availability control, not a replacement for a multi-region write design when the business needs writes in several regions at once.\n\n## Backup and restore\n\n**Periodic backup** runs every four hours and keeps restore points at that granularity. It is the default and is sufficient when a loss of up to the backup interval is tolerable.\n\n**Continuous backup** captures changes continuously and supports point-in-time restore within a retention tier of 7, 30 or 35 days. It also enables all-versions-and-deletes change feed. Choose it when the recovery point objective is minutes rather than hours.\n\nAn account-level restore creates a **new account** rather than overwriting the original in place; continuous backup can also restore a deleted database or container into an existing account. Several things are outside the backup either way: account keys, role assignments, firewall rules, virtual network and private endpoint configuration, and the region layout. Stored procedures, triggers and user-defined functions are also not carried over, so they must be redeployed. Plan the restore runbook to include those steps, or the restored account will be reachable but incomplete.\n\nThe restore target must have a name that does not collide, and the operator needs the right control plane permission on the target resource group. Test the runbook before an incident: a restore that has never been rehearsed is a hypothesis, not a recovery plan.\n\n## Matching objective to mechanism\n\nStart from two numbers. The **recovery point objective** says how much data may be lost; the **recovery time objective** says how long the service may be down. Periodic backup with a four-hour interval cannot meet a fifteen-minute RPO. A single-write account cannot meet a zero-write-downtime objective without failover or multi-region writes. PPAF helps with partition-level availability but does not change the RPO. Write the mapping down, then test it with a real restore and a simulated regional failure.",
           "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels",
           "doc_label": "Microsoft Learn: Consistency levels in Azure Cosmos DB",
           "est_minutes": 30,
@@ -1922,11 +1922,11 @@
               "source": "Microsoft Learn - Periodic backup and restore"
             },
             {
-              "prompt": "When a backup is restored, what does the service create?",
+              "prompt": "When a full account is restored from backup, what does the service create?",
               "options": [
                 "The original account",
                 "A new account",
-                "A new database only",
+                "A single new database",
                 "A read replica"
               ],
               "correct": 1,
@@ -2894,10 +2894,10 @@
             {
               "prompt": "The embedding model produces 1024 dimensions but the vector policy declares 1536. What should change?",
               "options": [
-                "Use a larger model",
-                "Switch to cosine",
+                "Use a larger embedding model",
+                "Switch the distance to cosine",
                 "Match the policy dimensions",
-                "Disable the index"
+                "Disable the vector index"
               ],
               "correct": 2,
               "difficulty": 3,
@@ -3176,10 +3176,10 @@
             {
               "prompt": "Which hierarchical key isolates tenant memory and keeps thread reads scoped?",
               "options": [
-                "id",
-                "tenantId/threadId",
-                "role",
-                "timestamp"
+                "/message id",
+                "/tenantId/threadId",
+                "/message role",
+                "/event timestamp"
               ],
               "correct": 1,
               "difficulty": 3,
@@ -3195,10 +3195,10 @@
             {
               "prompt": "Why can userId alone become a problematic partition key for long-term memory?",
               "options": [
-                "Weak consistency",
+                "Weaker read consistency",
                 "Unbounded partition growth",
-                "Slow indexing",
-                "High latency"
+                "Slower index updates",
+                "Higher request latency"
               ],
               "correct": 1,
               "difficulty": 4,
@@ -3252,10 +3252,10 @@
             {
               "prompt": "How should turn writes be made safe against retries?",
               "options": [
-                "Random ids",
-                "Longer TTL",
+                "Randomly generated ids",
+                "A longer TTL setting",
                 "Deterministic message ids",
-                "Larger documents"
+                "Larger document bodies"
               ],
               "correct": 2,
               "difficulty": 3,
@@ -3271,10 +3271,10 @@
             {
               "prompt": "A user requests erasure of all stored memory. What must the implementation do?",
               "options": [
-                "Wait for TTL",
-                "Drop the container",
+                "Wait for TTL to expire",
+                "Drop the entire container",
                 "Delete by user across partitions",
-                "Change the key"
+                "Change the partition key path"
               ],
               "correct": 2,
               "difficulty": 4,
@@ -3290,9 +3290,9 @@
             {
               "prompt": "What should be stored alongside a turn to support later semantic recall?",
               "options": [
-                "Only the role",
-                "Only the timestamp",
-                "The model name",
+                "The message role value",
+                "The message timestamp",
+                "The model deployment name",
                 "The embedding with the turn"
               ],
               "correct": 3,
@@ -3309,9 +3309,9 @@
             {
               "prompt": "Which components fit an asynchronous memory extraction pipeline?",
               "options": [
-                "A composite index",
+                "A composite index policy",
                 "A private endpoint",
-                "A dedicated gateway",
+                "A dedicated gateway with cache",
                 "Change feed and Durable Functions"
               ],
               "correct": 3,
