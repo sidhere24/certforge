@@ -60,6 +60,18 @@ function requestedPicks(prompt) {
   return nums.length ? Math.max(...nums.slice(0, 3)) : null;
 }
 
+// A single-choice item can still ask "which two": the chosen option itself
+// names the two things ("Inform the participant ... and document their
+// willingness ..."). Count the items a phrase enumerates so the audit can tell
+// that format from a multi-select instruction that the key does not satisfy.
+function enumeratedItems(text) {
+  const parts = String(text || '')
+    .split(/\s*(?:,|;|\band\b|\bplus\b)\s*/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 2);
+  return Math.max(1, parts.length);
+}
+
 function keyOf(q) {
   let multi = q.correctIndices ?? q.correct_indices;
   if (typeof multi === 'string') { try { multi = JSON.parse(multi); } catch { multi = []; } }
@@ -213,7 +225,12 @@ for (const file of files) {
 
         // ---- prompt asks for N, key has K ----
         if (req && req !== 'all' && req !== key.length) {
-          code('pick_mismatch', 'blocking', loc, `prompt asks for ${req}, key has ${key.length}`, { key, requested: req });
+          const keyedText = key.map((i) => String(options[i] || '')).join(' ');
+          if (key.length === 1 && enumeratedItems(keyedText) >= req) {
+            code('pick_mismatch_presentational', 'warning', loc, `prompt asks for ${req}; the keyed option names ${enumeratedItems(keyedText)} items`, { key, requested: req });
+          } else {
+            code('pick_mismatch', 'blocking', loc, `prompt asks for ${req}, key has ${key.length}`, { key, requested: req });
+          }
         }
         if (req === 'all' && key.length < 2) {
           code('all_that_apply_single_key', 'blocking', loc, `prompt says all that apply, key has ${key.length}`, { key });

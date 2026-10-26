@@ -12,6 +12,11 @@
 //     -> move that option into the key as well, then relabel;
 //   * explanation is silent or split           -> leave untouched, for the
 //     quarantine pass.
+// In both repaired cases the reason that lands on the key must be a positive
+// statement about that option. A negative one ("Settings > Service does not
+// provide the path") sitting on the option it describes means the labels were
+// inverted by whoever wrote the item, and it goes to review rather than being
+// relabelled into a false claim.
 //
 // Usage:
 //   node tools/repair-contradictory-reasons.mjs             # dry run
