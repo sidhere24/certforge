@@ -83,7 +83,7 @@ capacity (flint-v1 keeps DP-600 only, north-mini keeps 200-301 only).
 
 | File | Model | Task |
 |---|---|---|
-| da0-002.json (+100) | xingchen-agi/xing4.0-29b-a4b:free | hard questions: 30x L3, 35x L4, 35x L5 |
+| da0-002.json (+100) | nvidia/nemotron-3.5-super-vl:free | re-assigned 2026-10-26: first owner xing4.0 died on a provider error before its first write (file verified intact at 266 Q, 0 errors). Running session ses_e8854d587ffeoxWrgCuQQkDxao. |
 | az-800.json (+60) | nvidia/nemotron-3.5-super-vl:free | ✅ DONE 2026-10-26 (ses_e8876cab7ffeHeaXWma30Gsi60): 252 total, difficulty 21/29/27/15/8 (level 4-5 band restored from 9/0), positions 25/25/25/25 kept, validator 0 errors, 0 placeholders/unique clean. Committed 2d7a027. |
 | az-801.json (+60) | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free | hard questions: 15/22/23 |
 
