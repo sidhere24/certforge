@@ -10,7 +10,7 @@ duplicated on purpose: every exam belongs to exactly one builder.
 | Exam | OpenCode model | Session |
 |---|---|---|
 | ~~AI-900~~ | opencode/mimo-v2.6-flash-free | ✅ DONE 2026-10-26, pilot exam (ses_e8b9ac8aeffelltkuLDrTj2PTM): 222 questions, 16 lessons, validator 0 errors 0 warnings. First bank with level-5 questions (9%) and every answer-position band inside target — it sets the quality bar for the remaining OpenCode builds. |
-| AZ-700, DP-420 | opencode/flint-40b-free | ses_e8b919a8cffePExzEw11xgqsP8 (retry; first run ses_e8b9ac8a9ffeUZYPH76QdQjING died at launch: endpoint unavailable) |
+| ~~AZ-700, DP-420~~ | openrouter/thinkingmachines/inkling-small:free (OpenCode subagent) | IN FLIGHT 2026-10-26 (ses_e88eb6b9cffe3S3K4uDdSWL77O). History: opencode/flint-40b-free died at launch TWICE (ses_e8b9ac8a9ffeUZYPH76QdQjING, ses_e8b919a8cffePExzEw11xgqsP8 - both "Endpoint is unavailable"), so both exams moved to Inkling Small, the agentic-harness-only model, costing no OpenRouter free-day quota. |
 | ~~AZ-800, AZ-801~~ | opencode/beam-free | ✅ DONE 2026-10-26 (ses_e8b9ac8a5ffeJCQcvksU1X5x2j): 192 + 228 questions, 16 + 19 lessons, strict-validated. Polish follow-up: AZ-800 correct-answer position 1 at 36% (cap 30%); no level-5 questions in either bank — one answer-position pass and one hard-question pass each would finish them. |
 | ~~DP-700, AZ-400~~ | opencode/deepseek-v4.1-flash-free | ✅ DONE 2026-10-26 (ses_e8b9ac888ffefsqS6Qm9W3Z27k): 238 + 201 questions, 14 + 16 lessons, validator 0 errors 0 warnings. AZ-400 description carries the retirement statement once, plainly — identical date wording in catalogue, registry and course description. |
 | ~~AZ-140, PL-400~~ | opencode/nemotron-3.5-super-vl-free | ✅ DONE 2026-10-26 (ses_e8b9ac883ffeKAPofL86P2iEzM): 188 + 192 questions, 12 + 15 lessons, validator 0 errors 1 benign warning. Domains follow the LIVE outlines - see the currency note below, the catalogue rows were corrected to match. (Agent recovered its own accidental overwrite with git restore.) |
@@ -59,6 +59,20 @@ row into the first build message; the vendor's live page still wins.
 | nemotron-lightning.json | nvidia/nemotron-3.5-lightning:free | GH-300 |
 | nemotron-ultra.json | nvidia/nemotron-3-ultra-550b-a55b:free | DA0-002 |
 | dots-3.json | dots-studio/dots-3-note-preview:free | NCA-GENL |
+
+All five shard jobs were cancelled by a server restart on 2026-10-26 and
+relaunched the same evening; per-exam progress lives in the per-shard state
+files, so resume is clean. Progress when paused: DA0-002 at 256 questions
+(over the 150 build rule, provisional - see polish list), NCA-GENL 50,
+DP-600 30, DCA 7 (flint-v1 state says in-progress, so its queue continues),
+GH-900 4, GH-300 5.
+
+DA0-002 polish list (provisional, not blocking): the Data Governance domain
+(14% in the official structure) has no module of its own while the description
+promises five domains; correct answers sit at 50% in position 2 (cap 30%);
+difficulty peaks at levels 1-2 (89%) with no level 4-5; the header omits
+courseSlug, which the runner-built files should carry. Fold this into the
+post-build polish pass.
 
 Runner command per shard (separate queue AND state file, so parallel instances
 never tread on each other):
