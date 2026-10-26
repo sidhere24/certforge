@@ -35,7 +35,12 @@ function requestedPicks(prompt) {
   const patterns = [
     /\b(?:select|choose|pick)\s+(?:the\s+)?(?:exactly\s+)?(one|two|three|four|five|\d+)\b/g,
     /\b(?:select|choose|pick)\s+all\s+(?:that\s+apply|of\s+the\s+following)\b/g,
-    /\bwhich\s+(one|two|three|four|five|\d+)\b(?=[^?]{0,120}(?:correct|true|answer|statement|option|apply|supported|valid|services?|models?|items?|choices?))/gi,
+    // "Which two ..." asks for two picks whatever noun follows.
+    /\bwhich\s+(one|two|three|four|five|\d+)\b/gi,
+    // "Two statements ... are correct" instructs a pair; "Two statements ...
+    // are in front of you" only sets the scene, so the correctness wording is
+    // required.
+    /\b(two|three|four|five)\s+(?:statements?|answers?|options?|items?)\b(?=[^.?]{0,90}\b(?:are|is)\s+(?:correct|true|right)\b)/gi,
     /\b(?:select|choose)\s+(?:the\s+)?(?:two|three|four|five)\s+(?:that\s+apply|answers?|options?|statements?|responses?|items?|choices?)\b/g,
     /\(\s*(?:choose|select)\s+(one|two|three|four|five|\d+)\s*\)/g,
   ];
@@ -136,9 +141,17 @@ function bestExplanationOptions(q, key) {
 
 // A letter named in the explanation ("Correct answer: B", "Answer is C").
 function explanationLetter(q) {
-  const m = String(q.explanation || '').match(/\b(?:correct\s+answer|answer|option|choice)\s*(?:is|:)?\s*\(?([A-H])\)?\b/i);
-  if (!m) return null;
-  return m[1].toUpperCase().charCodeAt(0) - 65;
+  // The keyword is case-insensitive, but the letter has to look like a
+  // reference: uppercase, or wrapped in parentheses. Without that rule the
+  // prose "does not answer a question about June" reads as option A, which
+  // produced a false blocking error on a correct data-sufficiency item.
+  const re = /\b(?:correct\s+answer|answer|option|choice)\s*(?:is|:)?\s*\(?([A-Ha-h])\)?\b/g;
+  for (const m of String(q.explanation || '').matchAll(re)) {
+    const letter = m[1];
+    const inParens = /\(\s*[A-Ha-h]\s*\)/.test(m[0]);
+    if (inParens || /[A-H]/.test(letter)) return letter.toUpperCase().charCodeAt(0) - 65;
+  }
+  return null;
 }
 
 const files = fs.readdirSync(COURSES)
@@ -255,14 +268,16 @@ for (const file of files) {
             code('all_none_of_above', 'warning', loc, `option ${String.fromCharCode(65 + oi)} is "${NORMAL(opt)}"`);
           }
           // A truncated option is a learner-facing defect: "Priv" next to
-          // "Publ" and "Hybr" is a word cut to four characters. Detect the
-          // two reliable shapes: a prefix of another option, and an option
-          // that the explanation immediately expands ("Priv (Private)").
+          // "Publ" and "Hybr" is a word cut to four characters. Only a
+          // mid-word cut counts: "Phase II" next to "Phase III", "Data Box"
+          // next to "Data Box Disk" and "gpt-4o" next to "gpt-4o-mini" are
+          // distinct option names, not truncations.
           for (const [oj, other] of options.entries()) {
             if (oj === oi) continue;
             const on = LOWER(other);
-            if (on.length > norm.length && norm.length >= 3 && norm.length <= 8 && on.startsWith(norm) && !SHORT_OK.test(norm)) {
-              code('truncated_option', 'warning', loc, `option ${String.fromCharCode(65 + oi)} "${NORMAL(opt)}" is a truncated prefix of ${String.fromCharCode(65 + oj)}`);
+            const cut = on.slice(norm.length, norm.length + 1);
+            if (on.length > norm.length && norm.length >= 3 && norm.length <= 8 && !/\s/.test(norm) && on.startsWith(norm) && /[a-z]/.test(cut) && !SHORT_OK.test(norm)) {
+              code('truncated_option', 'warning', loc, `option ${String.fromCharCode(65 + oi)} "${NORMAL(opt)}" looks cut off mid-word next to ${String.fromCharCode(65 + oj)} "${String(other).slice(0, 40)}"`);
               break;
             }
           }
