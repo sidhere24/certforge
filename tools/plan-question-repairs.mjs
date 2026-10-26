@@ -41,6 +41,9 @@ const strip = (r) => String(r).replace(/^(correct|wrong|incorrect)\s*[:\-]\s*/i,
 function analyse(i) {
   const q = questionAt(i);
   if (!q) return null;
+  const bank = bankOf(i.file);
+  const moduleTitle = bank.modules?.[i.moduleIndex]?.title || '';
+  const lessonTitle = bank.modules?.[i.moduleIndex]?.lessons?.[i.lessonIndex]?.title || '';
   const options = q.options || [];
   const reasons = Array.isArray(q.optionReasons) ? q.optionReasons : (Array.isArray(q.r) ? q.r : []);
   const key = i.key || (Number.isInteger(q.correct) ? [q.correct] : []);
@@ -56,14 +59,33 @@ function analyse(i) {
   const aligned = [...assign.entries()].map(([r, o]) => ({ r, o, label: labelOf(reasons[r]), text: strip(reasons[r]), sim: overlap(strip(reasons[r]), options[o]) }));
   const correct = aligned.filter((x) => x.label === 'correct').map((x) => x.o).sort((a, b) => a - b);
   const positiveWrong = aligned.filter((x) => x.label === 'wrong' && !NEG.test(x.text) && x.text.length > 25 && x.sim >= 0.3).map((x) => x.o).sort((a, b) => a - b);
-  const keyReason = labelOf(reasons[key[0]] || '');
-  const allNonKeyNegative = aligned.every((x) => x.o === key[0] || x.label === 'wrong');
-  return { q, options, reasons, key, wanted, explScores, keySupport, otherStrong, aligned, correct, positiveWrong, keyReason, allNonKeyNegative };
+  // The reason must be read in the option it actually describes, not at the
+  // same array index: several banks have the reasons out of order.
+  const reasonByOption = new Map(aligned.map((x) => [x.o, x]));
+  const keyReason = reasonByOption.get(key[0])?.label || 'unknown';
+  const missingReasons = options.some((_, o) => !reasonByOption.has(o));
+  const allNonKeyNegative = !missingReasons && aligned.every((x) => x.o === key[0] || x.label === 'wrong');
+  return { q, moduleTitle, lessonTitle, options, reasons, key, wanted, explScores, keySupport, otherStrong, aligned, correct, positiveWrong, keyReason, allNonKeyNegative, missingReasons };
 }
 
 const plan = [];
 function add(i, a, action, extra = {}) {
-  plan.push({ file: i.file, moduleIndex: i.moduleIndex, lessonIndex: i.lessonIndex, index: i.index, prompt: a.q.prompt.slice(0, 160), action, key: a.key, ...extra });
+  plan.push({
+    file: i.file,
+    moduleIndex: i.moduleIndex,
+    lessonIndex: i.lessonIndex,
+    index: i.index,
+    moduleTitle: a.moduleTitle,
+    lessonTitle: a.lessonTitle,
+    prompt: a.q.prompt.slice(0, 160),
+    oldPrompt: a.q.prompt,
+    options: a.q.options,
+    oldReasons: a.q.optionReasons || a.q.r || [],
+    explanation: a.q.explanation,
+    action,
+    key: a.key,
+    ...extra,
+  });
 }
 for (const i of targets) {
   const a = analyse(i);
