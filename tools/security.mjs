@@ -5,6 +5,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 
+// The app's own rule for sign-up mode, so this script cannot drift from it.
+import { getRegistrationMode } from '../src/settings.js';
+
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
 const DB_PATH = path.resolve('data/lms.db');
 let pass = 0, fail = 0;
@@ -45,11 +48,26 @@ function makeClient() {
   };
 }
 
+// The mode comes from the app's own read model, not a second copy of the rule:
+// src/settings.js defaults to "open" (a stranger should not land on a waiting
+// page), and a test that restated the old "approval" default would exercise the
+// wrong branch and then fail on its own assumption.
 function registrationMode() {
+  return getRegistrationMode();
+}
+
+// The raw stored row, so the approval checks can flip the setting and put it
+// back exactly as they found it - including "no row at all".
+function storedMode() {
   const db = new DatabaseSync(DB_PATH);
-  const row = db.prepare("SELECT value FROM meta WHERE key = 'registration_mode'").get();
-  db.close();
-  return row ? row.value : (process.env.LMS_REGISTRATION || 'approval');
+  try { return db.prepare("SELECT value FROM meta WHERE key = 'registration_mode'").get()?.value ?? null; } finally { db.close(); }
+}
+function storeMode(value) {
+  const db = new DatabaseSync(DB_PATH);
+  try {
+    if (value === null) db.prepare("DELETE FROM meta WHERE key = 'registration_mode'").run();
+    else db.prepare("INSERT INTO meta(key, value) VALUES('registration_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(value);
+  } finally { db.close(); }
 }
 
 // Throwaway accounts this run creates, removed on exit so repeated runs never
@@ -125,8 +143,13 @@ for (let i = 0; i < 8; i++) {
 check('repeated failed logins are rate limited (429)', sawRateLimit);
 
 // --- approval queue ---
-const mode = registrationMode();
-if (mode === 'approval') {
+// The gate is exercised whatever the configured mode is: a queue nothing ever
+// tests is a queue that can quietly stop working. The setting is flipped to
+// "approval" for these checks and restored afterwards.
+const originalMode = storedMode();
+console.log(`  (registration mode was "${registrationMode()}"; checking the approval queue)`);
+storeMode('approval');
+try {
   const applicant = makeClient();
   await applicant.req('GET', '/register');
   const email = `applicant+${Date.now()}@example.com`;
@@ -143,9 +166,10 @@ if (mode === 'approval') {
 
   r = await applicant.req('POST', '/login', { form: { email, password: 'applicantpass1' } });
   check('the account can sign in once approved', r.status === 303);
-} else {
-  console.log(`  SKIP  approval-queue checks (registration mode is "${mode}")`);
+} finally {
+  storeMode(originalMode);
 }
+check('the registration mode is restored after the approval checks', storedMode() === originalMode);
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

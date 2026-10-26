@@ -63,20 +63,34 @@ async function req(method, url, form) {
   return { status: res.status, location: res.headers.get('location'), text };
 }
 
-console.log('\nFirst-run admin check\n');
+console.log('\nFirst-run account check\n');
 let r = await req('GET', '/register');
-check('register page warns the first account becomes an administrator', r.text.includes('administrator'));
+
+// The first-run shortcut is opt-in and off by default (src/auth.js: on a
+// public host an empty database must not hand the console to whoever registers
+// first). So this checks the page's promise, then checks the database against
+// that same promise - if the two ever disagree, the page is lying to the
+// operator about who they just made.
+const promisesAdmin = /it will be an <strong>administrator<\/strong>/.test(r.text);
+check('the register page says who the first account will be',
+  promisesAdmin || r.text.includes('An administrator still has to be set up'),
+  'neither the admin promise nor the "set up an administrator" warning was on the page');
+check('with the shortcut off, the page names the way to claim the install',
+  promisesAdmin || r.text.includes('LMS_ADMIN_EMAIL'));
 
 r = await req('POST', '/register', { email: 'owner@example.com', name: 'Owner', password: 'firstrunpassword' });
 check('first registration succeeds', r.status === 303);
 
-r = await req('GET', '/');
-check('dashboard shows the admin console nav link', r.text.includes('href="/admin"'));
-
 const db = new DatabaseSync(DB_PATH);
 const owner = db.prepare("SELECT role, status FROM users WHERE email='owner@example.com'").get();
 db.close();
-check('database role is admin and active', owner && owner.role === 'admin' && owner.status === 'active', JSON.stringify(owner));
+check('the first account matches what the page promised',
+  owner && owner.status === 'active' && owner.role === (promisesAdmin ? 'admin' : 'learner'),
+  `${JSON.stringify(owner)} promisedAdmin=${promisesAdmin}`);
+
+r = await req('GET', '/');
+check('the admin console is reachable only when the first account is an administrator',
+  r.text.includes('href="/admin"') === promisesAdmin, `promisedAdmin=${promisesAdmin}`);
 
 r = await req('POST', '/register', { email: 'second@example.com', name: 'Second', password: 'secondpassword' });
 const db2 = new DatabaseSync(DB_PATH);
