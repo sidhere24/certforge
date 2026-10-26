@@ -32,10 +32,32 @@ export function registerQuizRoutes(router) {
     let lockedCount = 0;
     let freeSet = null;
     if (lesson.exam_id && !entitledForExam(user.id, lesson.exam_id)) {
-      freeSet = new Set(examFreeIds(lesson.exam_id));
-      const open = questions.filter((q) => freeSet.has(q.id));
-      lockedCount = questions.length - open.length;
-      questions = open;
+      const free = examFreeIds(lesson.exam_id);
+      // An exam with no published bank - the bundled "ALL" course, or a
+      // course that is still a draft - has nothing to meter and nothing to
+      // sell. Filtering against an empty slice would blank the page and send
+      // the learner to a Sprint Pack that does not exist, so the meter only
+      // applies when there is a free slice to apply.
+      if (free.length) {
+        freeSet = new Set(free);
+        const open = questions.filter((q) => freeSet.has(q.id));
+        lockedCount = questions.length - open.length;
+        questions = open;
+      }
+    }
+
+    // Belt and braces: a metered lesson can never render a zero-question
+    // quiz. An empty paper is not a test, and a form with no fields posts an
+    // empty attempt that reads as a fail.
+    if (!questions.length) {
+      return sendHtml(res, layout({
+        title: `Quiz: ${lesson.title}`, user, active: 'library',
+        content: `${emptyState(
+          'This knowledge check is not open',
+          'Every question in this lesson sits outside the free share of its exam.',
+          `<a class="btn btn-primary" href="/pricing?exam=${encodeURIComponent(lesson.exam_id || '')}&plan=sprint">See the Sprint Pack</a>`,
+        )}`,
+      }), 403);
     }
 
     const url = new URL(req.url, 'http://localhost');
@@ -133,8 +155,18 @@ export function registerQuizRoutes(router) {
     // rule as the page itself, so a hand-built POST cannot grade past the wall.
     let inQuiz = qids.length ? questions.filter((q) => qids.includes(q.id)) : questions;
     if (lesson.exam_id && !entitledForExam(user.id, lesson.exam_id)) {
-      const free = new Set(examFreeIds(lesson.exam_id));
-      inQuiz = inQuiz.filter((q) => free.has(q.id));
+      const free = examFreeIds(lesson.exam_id);
+      if (free.length) {
+        const allowed = new Set(free);
+        inQuiz = inQuiz.filter((q) => allowed.has(q.id));
+      }
+    }
+
+    // Nothing to grade means nothing to record. Without this guard a hand-built
+    // POST, or a lesson whose whole bank is behind the wall, stores a 0/0
+    // attempt that the dashboard then reports as a failed quiz.
+    if (!inQuiz.length) {
+      return redirect(res, `/lessons/${lesson.id}/quiz`);
     }
 
     const answers = inQuiz.map((q) => {

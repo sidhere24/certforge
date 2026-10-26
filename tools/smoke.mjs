@@ -255,21 +255,56 @@ check('lesson shows Completed badge', r.text.includes('Completed'));
   }
 }
 
-// --- quiz: answer every question correctly using the DB ---
+// --- quiz: grade a published, metered lesson --------------------------------
+// Lesson 1 belongs to the draft "ALL" bundle, which carries no exam bank and so
+// is not metered. Grading it would prove nothing about the free tier. This
+// grades a published lesson instead: the learner sees the free share, and the
+// review has to match the paper they were actually given.
 const d2 = db();
-const qs = d2.prepare('SELECT id, correct_index, correct_indices, options FROM questions WHERE lesson_id = 1 ORDER BY position').all();
+const quizLesson = d2.prepare(`
+  SELECT l.id, m.course_id, COUNT(q.id) AS n
+    FROM lessons l JOIN modules m ON m.id = l.module_id
+    JOIN courses c ON c.id = m.course_id
+    JOIN questions q ON q.lesson_id = l.id
+   WHERE c.exam_id = 'SC-900' AND c.published = 1
+   GROUP BY l.id ORDER BY l.id LIMIT 1`).get();
+const lessonQs = d2.prepare('SELECT id, correct_index, correct_indices, options FROM questions WHERE lesson_id = ? ORDER BY position, id').all(quizLesson.id);
 d2.close();
-const form = correctAnswerFields(qs);
-r = await req('POST', '/lessons/1/quiz', { form });
+
+await req('POST', `/courses/${quizLesson.course_id}/enroll`, { form: { next: '/' } });
+r = await req('GET', `/lessons/${quizLesson.id}/quiz`);
+const quizIds = [...new Set([...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1])))];
+check('a lesson quiz opens at the free share', r.status === 200 && quizIds.length > 0 && quizIds.length < lessonQs.length,
+  `status=${r.status} open=${quizIds.length} of ${lessonQs.length}`);
+check('the paid share is counted, not hidden silently', r.text.includes(`${lessonQs.length - quizIds.length} more of this lesson unlock`));
+
+const form = correctAnswerFields(lessonQs.filter((q) => quizIds.includes(q.id)));
+form.qids = quizIds.join(',');
+r = await req('POST', `/lessons/${quizLesson.id}/quiz`, { form });
 check('POST quiz grades and redirects to review', r.status === 303 && String(r.location).includes('review='));
 const reviewUrl = String(r.location);
 
 r = await req('GET', reviewUrl);
-check('review page shows a perfect score', r.status === 200 && r.text.includes(`${qs.length}<span>/${qs.length}</span>`));
+check('review page shows a perfect score', r.status === 200 && r.text.includes(`${quizIds.length}<span>/${quizIds.length}</span>`));
 check('review page shows explanations', r.text.includes('Why:'));
 check('review page shows per-option reasoning', r.text.includes('option-why'));
 check('review page tags the correct answer', r.text.includes('correct answer'));
 check('review page leaks no CORRECT:/WRONG: prefixes', !/CORRECT:|WRONG:/.test(r.text));
+
+// A hand-built POST naming a question outside the free share must not be
+// graded: the whole point of the meter is that the paper cannot be widened by
+// the client.
+const lockedQuestion = lessonQs.find((q) => !quizIds.includes(q.id));
+const attemptCount = () => {
+  const d = db();
+  try { return d.prepare('SELECT COUNT(*) AS n FROM quiz_attempts WHERE lesson_id = ?').get(quizLesson.id).n; } finally { d.close(); }
+};
+const attemptsBefore = attemptCount();
+r = await req('POST', `/lessons/${quizLesson.id}/quiz`, {
+  form: { qids: String(lockedQuestion.id), [`q${lockedQuestion.id}`]: String(lockedQuestion.correct_index) },
+});
+check('a paid-only question is not graded on the free tier', r.status === 303 && attemptCount() === attemptsBefore,
+  `status=${r.status} attempts ${attemptsBefore} -> ${attemptCount()}`);
 
 // --- flashcards ---
 r = await req('GET', '/flashcards');
@@ -354,7 +389,7 @@ check('drill locks step 1 and offers continue', r.status === 200 && r.text.inclu
 
 // --- practice: exam-level pool, fixed draw, seen history -------------------
 r = await req('GET', '/practice');
-check('practice picker renders', r.status === 200 && r.text.includes('balanced draw from the whole exam pool'));
+check('practice picker renders', r.status === 200 && r.text.includes('id="practiceSearch"') && r.text.includes('first 20% of every bank is free'));
 check('picker lists SC-900 as available', r.text.includes('SC-900'));
 
 // SC-900 is a 48-question pool whose difficulty only spans 1-3, which is the
@@ -587,10 +622,16 @@ const onbExam = /name="exam_id" value="([^"]+)"/.exec(r.text)?.[1];
 if (onbExam) {
   r = await req('POST', '/onboarding/exam', { form: { exam_id: onbExam } });
   check('onboarding step 2 (diagnostic) renders', r.status === 200 && r.text.includes('Step 2'));
-  const onbQids = [...new Set([...r.text.matchAll(/name="q(\d+)"/g)].map((m) => m[1]))];
+  const onbIds = (/name="diagnostic_ids" value="([^"]*)"/.exec(r.text)?.[1] || '').split(',').filter(Boolean);
+  const onbQids = [...new Set([...r.text.matchAll(/name="q(\d+)(?:\[\])?"/g)].map((m) => m[1]))];
   check('diagnostic renders questions', onbQids.length > 0 && onbQids.length <= 10, `rendered ${onbQids.length}`);
+  // Grading re-derives the paper from this hidden field, so a POST without it
+  // goes back a step instead of being scored against a fresh random draw.
+  check('diagnostic carries the drawn ids for grading',
+    onbIds.length === onbQids.length && onbQids.every((id) => onbIds.includes(id)),
+    `ids ${onbIds.join(',')} questions ${onbQids.join(',')}`);
 
-  const onbForm = { exam_id: onbExam };
+  const onbForm = { exam_id: onbExam, diagnostic_ids: onbIds.join(',') };
   for (const id of onbQids) onbForm[`q${id}`] = '0';
   r = await req('POST', '/onboarding/diagnostic', { form: onbForm });
   check('onboarding step 3 (schedule) renders', r.status === 200 && r.text.includes('Step 3'));
