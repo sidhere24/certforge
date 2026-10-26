@@ -79,6 +79,13 @@ their state entries were deleted (committed 262114e); all four exams now
 rebuild fresh in anchored slots, and their owners were re-cut for spare
 capacity (flint-v1 keeps DP-600 only, north-mini keeps 200-301 only).
 
+DP-600 update: flint-v1's fresh build was entirely on-topic (correct slug
+dp-600-fabric-analytics-engineer, five official domains, 56/56 unique) but
+the model ANNOUNCED DONE at 56 of 150 and the runner honored the marker.
+A count guard now rejects any done-marker below --done-at questions with
+a corrective message (commit e4b764c); the state was reset to pending and
+flint-v1 resumes in append mode toward 150+.
+
 ### Polish bench (appends to ACCEPTED banks, each file owned by one model)
 
 | File | Model | Task |
