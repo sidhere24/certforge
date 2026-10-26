@@ -1370,6 +1370,513 @@
               "source": "Docker Docs: Macvlan networks - Limitations"
             }
           ]
+        },
+        {
+          "title": "Service discovery and DNS in Docker",
+          "overview": "Understand how Docker provides service discovery via embedded DNS, container name resolution, service VIPs, and external name resolution.",
+          "content": "# Service Discovery and DNS in Docker\n\n## Embedded DNS Server\nDocker runs an embedded DNS server inside each container at `127.0.0.11`. This server handles:\n- Container name resolution (user-defined bridges)\n- Service name resolution (Swarm overlay networks)\n- External name resolution (forwarded to host DNS)\n- Service discovery for Swarm services\n\n```bash\n# View container's resolv.conf\ncat /etc/resolv.conf\n# nameserver 127.0.0.11\n# options ndots:0\n```\n\n## DNS Resolution on User-Defined Bridge Networks\n\n### Automatic Service Discovery\nOn user-defined bridges, containers can resolve each other by name:\n```bash\ndocker network create mynet\ndocker run -d --network mynet --name db postgres\ndocker run -d --network mynet --name web nginx\n\n# Inside web container:\ncurl http://db:5432  # resolves to db's IP\n```\n\n### How It Works\n1. Container queries `127.0.0.11` for `db`\n2. Embedded DNS checks local network's container names\n3. Returns IP address of `db` container\n4. No external DNS query needed\n\n### Supported Record Types\n- **A records**: IPv4 addresses\n- **AAAA records**: IPv6 addresses (if IPv6 enabled)\n- **PTR records**: Reverse lookup (IP → name)\n\n## DNS Resolution in Swarm Mode (Overlay Networks)\n\n### Service VIP (Default)\n- Service gets a Virtual IP (VIP)\n- Service name resolves to VIP\n- VIP load balances to healthy tasks\n- Internal L4 load balancing by kernel IPVS\n\n```bash\ndocker service create --name api --network my-overlay myimage\n\n# Inside another service on same network:\ncurl http://api:80  # resolves to VIP, load balanced\n```\n\n### DNSRR (DNS Round Robin)\n- Service name resolves to list of task IPs\n- Client-side load balancing\n- Useful for protocols needing direct connections\n\n```bash\ndocker service create --name api --endpoint-mode dnsrr --network my-overlay myimage\n\n# Resolves to multiple IPs:\ndig api\n# api. 600 IN A 10.0.0.5\n# api. 600 IN A 10.0.0.6\n```\n\n### Task Hostnames\nEach task gets a unique hostname:\n- Format: `<service-name>.<network-name>` or custom\n- Template: `--hostname '{{.Service.Name}}-{{.Task.Slot}}'`\n- Resolvable within the network\n\n```bash\ndocker service create --name web --hostname 'web-{{.Task.Slot}}' --network my-overlay nginx\n# Tasks: web-1, web-2, web-3\n```\n\n## External Name Resolution\n\n### Forwarding to Host DNS\nQueries not matching local names are forwarded to host's DNS servers (from `/etc/resolv.conf` on host).\n\n### Custom DNS Servers\n```bash\n# Per container\ndocker run --dns 8.8.8.8 --dns 1.1.1.1 nginx\n\n# Per network (daemon-wide)\n# daemon.json:\n{\n  \"dns\": [\"8.8.8.8\", \"1.1.1.1\"]\n}\n```\n\n### DNS Options\n```bash\ndocker run --dns-search example.com --dns-opt ndots:2 nginx\n```\n\n## Service Discovery Patterns\n\n### 1. Container-to-Container (Same Host)\n- User-defined bridge network\n- Container name resolution\n- No Swarm required\n\n### 2. Service-to-Service (Swarm)\n- Overlay network\n- Service name → VIP (default) or task IPs (DNSRR)\n- Automatic load balancing\n\n### 3. External Access to Services\n- Published ports (ingress/host mode)\n- External load balancer → published port\n- Service mesh (Istio, Linkerd) for advanced routing\n\n### 4. Service Discovery for Non-Swarm Workloads\n- `--attachable` overlay networks\n- Standalone containers connect to overlay\n- Resolve service names via embedded DNS\n\n## DNS TTL and Caching\n- **TTL**: 600 seconds (10 minutes) for service records\n- **Negative caching**: 10 seconds for NXDOMAIN\n- **Container TTL**: 0 (no caching) for container records\n- Applications should handle DNS changes gracefully\n\n## Troubleshooting DNS\n\n### Test Resolution from Container\n```bash\ndocker exec -it web nslookup db\ndocker exec -it web dig db\ndocker exec -it web curl -v http://db:5432\n```\n\n### Check Embedded DNS\n```bash\ndocker exec -it web cat /etc/resolv.conf\n# Should show nameserver 127.0.0.11\n```\n\n### Common Issues\n1. **Using default bridge**: No DNS resolution by name\n2. **Typo in service/container name**: NXDOMAIN\n3. **Network mismatch**: Containers on different networks\n4. **DNS server unreachable**: Host DNS issues\n5. **IPv6 issues**: Disable IPv6 if not supported\n\n### Debug Commands\n```bash\n# Check network connectivity\ndocker network inspect mynet\n\n# Check service endpoints\ndocker service inspect api --format '{{.Endpoint.VirtualIPs}}'\n\n# Query embedded DNS directly\ndocker exec -it web nslookup api 127.0.0.11\n```\n\n## Advanced: Service Discovery with Docker Compose\n```yaml\nversion: '3.8'\nservices:\n  web:\n    image: nginx\n    networks:\n      - frontend\n      - backend\n  api:\n    image: myapi\n    networks:\n      - backend\n  db:\n    image: postgres\n    networks:\n      - backend\n\nnetworks:\n  frontend:\n  backend:\n```\n- Services resolve by service name within shared networks\n- `web` can reach `api` and `db` via `http://api`, `postgres://db`\n\n## Best Practices\n1. **Use user-defined networks** for automatic DNS discovery\n2. **Use service names** (not IPs) for service-to-service communication\n3. **Prefer VIP mode** for internal load balancing (default)\n4. **Use DNSRR** only when client-side LB needed\n5. **Set appropriate TTL** in application DNS cache\n6. **Test DNS resolution** in CI/CD pipeline\n7. **Avoid hardcoding IPs** in configuration\n8. **Use `--dns`/`--dns-search`** for custom DNS requirements\n9. **Monitor DNS latency** and failures\n10. **Document service names** and network topology",
+          "doc_url": "https://docs.docker.com/network/",
+          "doc_label": "Docker Docs: Service discovery and DNS",
+          "est_minutes": 25,
+          "tasks": [
+            "Create two containers on a user-defined bridge; verify mutual DNS resolution",
+            "Deploy a Swarm service with VIP mode; resolve service name from another service",
+            "Deploy a Swarm service with DNSRR mode; observe multiple A records",
+            "Configure custom DNS servers for a container and verify external resolution",
+            "Troubleshoot a DNS resolution failure between services"
+          ],
+          "questions": [
+            {
+              "prompt": "What IP address does Docker's embedded DNS server listen on inside containers?",
+              "options": [
+                "127.0.0.1",
+                "127.0.0.11",
+                "172.17.0.1",
+                "The container's own IP address"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Docker's embedded DNS server runs at 127.0.0.11 inside every container. The container's /etc/resolv.conf is configured to use this address for name resolution.",
+              "optionReasons": [
+                "127.0.0.1 is the container's loopback interface",
+                "Correct: embedded DNS server listens on 127.0.0.11",
+                "172.17.0.1 is the default bridge gateway",
+                "The container's own IP is not used for DNS"
+              ],
+              "source": "Docker Docs: Docker networks - Embedded DNS server"
+            },
+            {
+              "prompt": "On a user-defined bridge network, how does container `web` resolve the IP address of container `db`?",
+              "options": [
+                "Via the host's /etc/hosts file",
+                "By querying the embedded DNS server at 127.0.0.11 for 'db'",
+                "Through a static entry in the container's /etc/hosts",
+                "By broadcasting on the bridge network"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The embedded DNS server at 127.0.0.11 maintains a mapping of container names to IPs for all containers on the same user-defined bridge network. When `web` queries for `db`, the DNS server returns `db`'s IP address.",
+              "optionReasons": [
+                "Host's /etc/hosts is not used for container name resolution",
+                "Correct: embedded DNS server resolves container names on user-defined bridges",
+                "/etc/hosts is not modified for dynamic container names",
+                "No broadcasting; DNS is used"
+              ],
+              "source": "Docker Docs: User-defined bridge networks - DNS resolution"
+            },
+            {
+              "prompt": "In Docker Swarm, what is the default endpoint mode for a service, and what does it provide?",
+              "options": [
+                "DNSRR: returns multiple task IPs for client-side load balancing",
+                "VIP: single virtual IP with internal kernel-level load balancing",
+                "Host: direct port mapping on each node",
+                "Ingress: external load balancer integration"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The default endpoint mode is VIP (Virtual IP). The service gets a single virtual IP; requests to that IP are load balanced across all tasks by the kernel's IPVS module. DNSRR is an alternative mode that returns multiple A records.",
+              "optionReasons": [
+                "DNSRR is the alternative mode, not default",
+                "Correct: VIP is default; provides internal L4 load balancing via IPVS",
+                "Host mode is for port publishing, not service endpoint mode",
+                "Ingress is a network, not an endpoint mode"
+              ],
+              "source": "Docker Docs: Swarm service endpoint modes"
+            },
+            {
+              "prompt": "A Swarm service is created with `--endpoint-mode dnsrr`. What happens when another service resolves its name?",
+              "options": [
+                "Returns a single virtual IP address",
+                "Returns multiple A records (one per task)",
+                "Returns the IP of the leader task only",
+                "Resolution fails; DNSRR is not supported"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "DNSRR (DNS Round Robin) mode returns multiple A records for the service name, one for each task's IP. The client (or client-side load balancer) chooses which IP to connect to. This is in contrast to VIP mode which returns a single virtual IP.",
+              "optionReasons": [
+                "Single VIP is the default (VIP) mode",
+                "Correct: DNSRR returns multiple A records for client-side load balancing",
+                "Leader task concept doesn't apply to service discovery",
+                "DNSRR is fully supported"
+              ],
+              "source": "Docker Docs: Swarm service endpoint modes - DNSRR"
+            },
+            {
+              "prompt": "How do you configure a container to use Google's public DNS (8.8.8.8) instead of the host's DNS?",
+              "options": [
+                "Add nameserver 8.8.8.8 to the container's /etc/resolv.conf",
+                "Use --dns 8.8.8.8 when running the container",
+                "Set DNS in the Dockerfile with ENV DNS=8.8.8.8",
+                "Configure it in the image's /etc/resolv.conf"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The `--dns` flag in `docker run` (or `docker create`) configures the container's DNS servers. This updates the container's /etc/resolv.conf to use the specified servers instead of the host's.",
+              "optionReasons": [
+                "/etc/resolv.conf is managed by Docker; manual edits are overwritten",
+                "Correct: --dns flag sets custom DNS servers for the container",
+                "ENV does not configure DNS resolution",
+                "Image's resolv.conf is replaced at container start"
+              ],
+              "source": "Docker Docs: docker run --dns"
+            },
+            {
+              "prompt": "What is the TTL for service DNS records in Docker Swarm?",
+              "options": [
+                "0 seconds (no caching)",
+                "10 seconds",
+                "600 seconds (10 minutes)",
+                "3600 seconds (1 hour)"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Service DNS records in Swarm have a TTL of 600 seconds (10 minutes). Container records on user-defined bridges have a TTL of 0 (no caching). Negative caching (NXDOMAIN) is 10 seconds.",
+              "optionReasons": [
+                "0 seconds is for container records on user-defined bridges",
+                "10 seconds is for negative caching",
+                "Correct: service records have 600 second TTL",
+                "1 hour is not the default TTL"
+              ],
+              "source": "Docker Docs: Swarm service discovery - DNS TTL"
+            },
+            {
+              "prompt": "A container on network `frontend` cannot resolve a service name `api` that exists on network `backend`. What is the most likely cause?",
+              "options": [
+                "The embedded DNS server is down",
+                "The container is not connected to the `backend` network",
+                "The service `api` is not running",
+                "DNSRR mode is not enabled"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Docker's embedded DNS only resolves names for networks the container is connected to. A container on `frontend` cannot resolve services on `backend` unless it is also connected to `backend` (via `docker network connect` or at creation).",
+              "optionReasons": [
+                "Embedded DNS runs per-container; unlikely to be down",
+                "Correct: DNS resolution only works for networks the container is attached to",
+                "If service wasn't running, it would resolve to VIP but connection would fail",
+                "DNSRR vs VIP doesn't affect cross-network resolution"
+              ],
+              "source": "Docker Docs: Docker networks - Multi-network DNS"
+            },
+            {
+              "prompt": "Which command shows the Virtual IP (VIP) assigned to a Swarm service named `web`?",
+              "options": [
+                "docker service inspect web --format '{{.Endpoint.VirtualIPs}}'",
+                "docker service ps web",
+                "docker network inspect ingress",
+                "docker inspect web"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`docker service inspect` with the `.Endpoint.VirtualIPs` format shows the VIP(s) assigned to the service. `docker service ps` shows tasks, not VIP. `docker inspect` works on containers, not services.",
+              "optionReasons": [
+                "Correct: service inspect with Endpoint.VirtualIPs format",
+                "service ps shows task list, not VIP",
+                "network inspect ingress shows ingress network details, not service VIP",
+                "docker inspect works on containers, not services"
+              ],
+              "source": "Docker Docs: docker service inspect"
+            }
+          ]
+        },
+        {
+          "title": "Load balancing in Docker: ingress, VIP, and DNSRR",
+          "overview": "Understand Docker's built-in load balancing mechanisms including ingress routing mesh, VIP-based internal load balancing, and DNS round-robin.",
+          "content": "# Load Balancing in Docker\n\n## Load Balancing Layers\nDocker provides load balancing at multiple layers:\n\n| Layer | Mechanism | Scope |\n|-------|-----------|-------|\n| **L4 (Transport)** | Ingress routing mesh | External → Service (published ports) |\n| **L4 (Transport)** | VIP (Virtual IP) | Service-to-Service (internal) |\n| **L7 (Application)** | DNSRR (DNS Round Robin) | Client-side load balancing |\n| **L7 (Application)** | External LB (nginx, Traefik, HAProxy) | Advanced routing, TLS termination |\n\n## Ingress Routing Mesh (External Load Balancing)\n\n### How It Works\n1. Service published with `-p 8080:80` (ingress mode)\n2. Port 8080 opened on **every node** in Swarm\n3. External request hits any node's port 8080\n4. Ingress network routes to healthy task (IPVS)\n5. Response returns via same path\n\n```bash\n# Create service with published port\ndocker service create --name web -p 8080:80 nginx\n\n# Port 8080 now open on ALL nodes (managers + workers)\n# Request to any-node:8080 → load balanced to web task\n```\n\n### Ingress Network\n- Special overlay network named `ingress`\n- Created automatically on `docker swarm init`\n- Handles routing mesh traffic\n- Uses VIP for service endpoint\n\n### Ingress Mode vs Host Mode\n```bash\n# Ingress mode (default) - port on every node\ndocker service create --publish published=8080,target=80,mode=ingress nginx\n\n# Host mode - port only on nodes running task\ndocker service create --publish published=8080,target=80,mode=host nginx\n```\n\n| Aspect | Ingress Mode | Host Mode |\n|--------|--------------|-----------|\n| Port availability | Every node | Only task nodes |\n| Load balancing | Swarm mesh (IPVS) | None (direct) |\n| Source IP preservation | No (unless `published=8080,target=80,mode=ingress,protocol=tcp` + external LB) | Yes |\n| Port conflicts | Managed by Swarm | Manual management |\n| Use case | General purpose | High performance, specific ports |\n\n## VIP-Based Internal Load Balancing (Service-to-Service)\n\n### Virtual IP (VIP)\n- Each service gets a VIP on overlay networks\n- Service name resolves to VIP via embedded DNS\n- Kernel IPVS load balances to healthy tasks\n- Transparent to applications\n\n```bash\ndocker service create --name api --network my-overlay myimage\n\n# Inside another service:\ncurl http://api:80  # → VIP → load balanced to task\n```\n\n### IPVS (IP Virtual Server)\n- Kernel-level L4 load balancer\n- Modes: round-robin (default), least connections, destination hashing\n- Health checks via service health checks\n- Only healthy tasks receive traffic\n\n### VIP Benefits\n- Single IP for service consumers\n- Automatic rebalancing on task changes\n- No client-side logic needed\n- Works with any TCP/UDP protocol\n\n## DNSRR (DNS Round Robin)\n\n### How It Works\n- Service name resolves to **multiple A records** (one per task)\n- Client receives list of IPs\n- Client chooses which IP to connect to\n- No central load balancer\n\n```bash\ndocker service create --name api --endpoint-mode dnsrr --network my-overlay myimage\n\n# DNS query returns:\ndig api\n# api. 600 IN A 10.0.0.5\n# api. 600 IN A 10.0.0.6\n# api. 600 IN A 10.0.0.7\n```\n\n### DNSRR Use Cases\n- Protocols requiring direct connections (gRPC, some databases)\n- Client-side load balancing libraries (gRPC, Netflix Ribbon)\n- When VIP IPVS doesn't support the protocol\n- Reducing hop count\n\n### DNSRR Limitations\n- Client must implement load balancing\n- DNS caching can cause stale IPs\n- No health check integration at DNS level\n- TTL affects failover speed (default 600s)\n\n## Health Checks and Load Balancing\n\n### Service Health Checks\n```bash\ndocker service create \\\n  --name web \\\n  --health-cmd=\"curl -f http://localhost/ || exit 1\" \\\n  --health-interval=30s \\\n  --health-timeout=10s \\\n  --health-retries=3 \\\n  --health-start-period=10s \\\n  nginx\n```\n\n### Impact on Load Balancing\n- **VIP/IPVS**: Unhealthy tasks removed from IPVS table\n- **Ingress mesh**: Unhealthy tasks removed from routing\n- **DNSRR**: No automatic removal; client must handle\n\n## External Load Balancers\n\n### Why Use External LB?\n- TLS termination\n- L7 routing (path, host, header based)\n- Advanced traffic management (canary, blue-green)\n- WAF, rate limiting, authentication\n- Static IP / DNS integration\n\n### Common Patterns\n```bash\n# 1. External LB → Ingress mesh (published ports)\n# LB targets all nodes on published port\n\n# 2. External LB → Host mode ports\n# LB targets only task nodes (requires service discovery)\n\n# 3. Service mesh (Istio, Linkerd)\n# Sidecar proxies handle L7 routing, mTLS, observability\n```\n\n## Load Balancing Algorithms\n\n### IPVS (VIP and Ingress)\n- **Round Robin** (default): Distribute evenly\n- **Least Connections**: Send to task with fewest active connections\n- **Destination Hashing**: Same client IP → same task (session affinity)\n- **Source Hashing**: Hash of source IP\n\n```bash\n# Configure via service update (limited)\n# Full IPVS config requires kernel module parameters\n```\n\n### DNSRR\n- Client-side: random, round-robin, weighted\n- Depends on client implementation\n\n## Session Affinity (Sticky Sessions)\n\n### VIP Mode\n- IPVS supports destination hashing for session affinity\n- Based on client IP\n- Not configurable per-service in Docker CLI\n\n### Ingress Mesh\n- No built-in session affinity\n- Use external LB for sticky sessions\n\n### Application-Level\n- Implement in application (cookies, tokens)\n- Most flexible and reliable\n\n## Network Traffic Flow Examples\n\n### External Request (Ingress Mode)\n```\nClient → NodeA:8080 → Ingress Network → VIP → IPVS → Task (NodeB) → Response\n```\n\n### Service-to-Service (VIP)\n```\nServiceA → DNS (api) → VIP → IPVS → ServiceB Task → Response\n```\n\n### Service-to-Service (DNSRR)\n```\nServiceA → DNS (api) → [IP1, IP2, IP3] → Client chooses IP2 → ServiceB Task\n```\n\n## Troubleshooting Load Balancing\n\n### Check Service Endpoints\n```bash\ndocker service inspect web --format '{{.Endpoint.VirtualIPs}}'\ndocker service inspect web --format '{{.Endpoint.Ports}}'\n```\n\n### Verify Ingress Connectivity\n```bash\n# From any node\ncurl localhost:8080\n\n# Check ingress network\ndocker network inspect ingress\n```\n\n### Verify VIP Load Balancing\n```bash\n# From container on same network\nfor i in {1..10}; do curl -s http://api/hostname; done\n# Should show different task hostnames\n```\n\n### Common Issues\n1. **Port not accessible**: Check firewall, security groups, port conflicts\n2. **Uneven distribution**: Check health checks, task placement\n3. **Connection timeouts**: Check MTU, network policies, health checks\n4. **Source IP lost**: Ingress mode masks source IP; use host mode or external LB\n5. **DNSRR stale IPs**: Reduce TTL, implement client-side health checks\n\n## Best Practices\n1. **Use ingress mode** for general external access\n2. **Use host mode** when source IP preservation needed\n3. **Use VIP (default)** for service-to-service communication\n4. **Use DNSRR** only when client-side LB required\n5. **Configure health checks** on all services\n6. **Use external LB** for TLS, L7 routing, advanced features\n7. **Monitor load distribution** across tasks\n8. **Test failover** by stopping tasks\n9. **Avoid session affinity** at infrastructure level; handle in app\n10. **Document load balancing architecture** for operations",
+          "doc_url": "https://docs.docker.com/engine/swarm/ingress/",
+          "doc_label": "Docker Docs: Swarm ingress routing mesh",
+          "est_minutes": 25,
+          "tasks": [
+            "Deploy a service with ingress mode publishing; verify port open on all nodes",
+            "Deploy a service with host mode publishing; compare behavior",
+            "Test VIP load balancing by curling service name from another service",
+            "Test DNSRR mode by resolving service name and observing multiple IPs",
+            "Configure health checks and verify unhealthy tasks are removed from LB pool"
+          ],
+          "questions": [
+            {
+              "prompt": "What is the primary difference between ingress mode and host mode when publishing a service port in Docker Swarm?",
+              "options": [
+                "Ingress mode publishes the port on every node; host mode publishes only on nodes running the task",
+                "Ingress mode uses VIP; host mode uses DNSRR",
+                "Ingress mode is for TCP only; host mode supports UDP",
+                "Ingress mode requires an external load balancer; host mode does not"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Ingress mode (default) publishes the port on every node in the Swarm via the ingress routing mesh. Host mode publishes the port only on nodes where the service task is actually running, bypassing the mesh.",
+              "optionReasons": [
+                "Correct: ingress = every node; host = only task nodes",
+                "Both modes can use VIP for internal load balancing; endpoint mode is separate",
+                "Both modes support TCP and UDP",
+                "Ingress mode does not require external LB; it provides internal mesh routing"
+              ],
+              "source": "Docker Docs: Swarm service port publishing modes"
+            },
+            {
+              "prompt": "In Docker Swarm's ingress routing mesh, which component performs the actual load balancing of incoming requests to service tasks?",
+              "options": [
+                "The Docker daemon on the receiving node",
+                "The kernel IPVS (IP Virtual Server) module",
+                "The embedded DNS server",
+                "A userspace proxy process"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The ingress routing mesh uses the kernel's IPVS (IP Virtual Server) module for L4 load balancing. IPVS runs in kernel space and efficiently distributes connections to healthy service tasks.",
+              "optionReasons": [
+                "Daemon manages state but IPVS does the packet forwarding",
+                "Correct: IPVS kernel module performs L4 load balancing",
+                "Embedded DNS handles name resolution, not load balancing",
+                "No userspace proxy in the data path for ingress mesh"
+              ],
+              "source": "Docker Docs: Swarm ingress routing mesh - IPVS"
+            },
+            {
+              "prompt": "A Swarm service uses the default endpoint mode (VIP). How does a client container on the same overlay network connect to this service?",
+              "options": [
+                "Resolves service name to multiple IPs and chooses one",
+                "Resolves service name to a single Virtual IP; kernel IPVS load balances to a task",
+                "Connects directly to the task's container IP",
+                "Queries the Docker API for task locations"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "With VIP mode (default), the service name resolves to a single Virtual IP via embedded DNS. The kernel IPVS module load balances connections to this VIP across healthy tasks. The client is unaware of individual task IPs.",
+              "optionReasons": [
+                "Multiple IPs is DNSRR mode, not VIP",
+                "Correct: single VIP + kernel IPVS load balancing",
+                "Client does not connect directly to task IPs in VIP mode",
+                "Docker API is not used for runtime service discovery"
+              ],
+              "source": "Docker Docs: Swarm service endpoint modes - VIP"
+            },
+            {
+              "prompt": "When using DNSRR endpoint mode, what is the TTL of the DNS records returned for the service name?",
+              "options": [
+                "0 seconds",
+                "10 seconds",
+                "600 seconds (10 minutes)",
+                "3600 seconds (1 hour)"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Service DNS records in Swarm (both VIP and DNSRR) have a TTL of 600 seconds. This means DNSRR clients may cache task IPs for up to 10 minutes, potentially routing to stopped tasks until cache expires.",
+              "optionReasons": [
+                "0 seconds is for container records on user-defined bridges",
+                "10 seconds is for negative caching (NXDOMAIN)",
+                "Correct: service records have 600 second TTL",
+                "1 hour is not the default"
+              ],
+              "source": "Docker Docs: Swarm service discovery - DNS TTL"
+            },
+            {
+              "prompt": "Which publishing mode preserves the client's source IP address when the request reaches the container?",
+              "options": [
+                "Ingress mode",
+                "Host mode",
+                "Both preserve source IP",
+                "Neither preserves source IP"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Host mode publishes the port directly on the node's network interface, so the container sees the original client source IP. Ingress mode routes through the mesh, masking the source IP with the node's IP (unless using external LB with PROXY protocol).",
+              "optionReasons": [
+                "Ingress mode masks source IP via mesh routing",
+                "Correct: host mode preserves original source IP",
+                "Only host mode preserves source IP",
+                "Host mode does preserve source IP"
+              ],
+              "source": "Docker Docs: Swarm service port publishing - Source IP"
+            },
+            {
+              "prompt": "A service has 3 replicas and uses VIP endpoint mode. One task fails its health check. How does this affect load balancing?",
+              "options": [
+                "The task's IP is removed from the VIP's IPVS table; traffic goes to the 2 healthy tasks",
+                "The VIP is removed; service becomes unreachable",
+                "Traffic continues to be sent to the unhealthy task",
+                "DNSRR mode is automatically enabled"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "When a task fails its health check, Swarm removes it from the IPVS load balancing table for the service's VIP. Traffic is distributed only to the remaining healthy tasks. The VIP remains active.",
+              "optionReasons": [
+                "Correct: unhealthy tasks removed from IPVS table",
+                "VIP remains; only unhealthy task is removed",
+                "Health checks cause removal from LB pool",
+                "Endpoint mode doesn't change automatically"
+              ],
+              "source": "Docker Docs: Swarm service health checks and load balancing"
+            },
+            {
+              "prompt": "What is the purpose of the `ingress` network in Docker Swarm?",
+              "options": [
+                "Provides DNS resolution for services",
+                "Implements the routing mesh for published ports",
+                "Connects manager nodes for cluster communication",
+                "Provides external connectivity for standalone containers"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The `ingress` network is a special overlay network created automatically on `docker swarm init`. It implements the routing mesh that allows published ports to be accessible on every node, routing traffic to service tasks via VIP and IPVS.",
+              "optionReasons": [
+                "DNS resolution is provided by embedded DNS, not the ingress network",
+                "Correct: ingress network implements the routing mesh for published ports",
+                "Manager communication uses the control plane (port 2377), not ingress",
+                "Standalone containers use attachable overlay networks"
+              ],
+              "source": "Docker Docs: Swarm ingress network"
+            },
+            {
+              "prompt": "Which load balancing method should you use for a gRPC service that requires client-side load balancing for optimal performance?",
+              "options": [
+                "VIP mode (default)",
+                "Ingress mode",
+                "DNSRR mode",
+                "Host mode"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "gRPC and similar protocols often benefit from client-side load balancing where the client library manages connections to multiple backends. DNSRR returns multiple task IPs, allowing the gRPC client to implement its own load balancing (round-robin, least request, etc.). VIP mode uses server-side LB which can interfere with gRPC's connection management.",
+              "optionReasons": [
+                "VIP uses server-side LB; can cause head-of-line blocking in gRPC",
+                "Ingress mode is for external publishing, not service-to-service",
+                "Correct: DNSRR returns multiple IPs for client-side LB libraries",
+                "Host mode is for port publishing, not service endpoint mode"
+              ],
+              "source": "Docker Docs: Swarm service endpoint modes - DNSRR use cases"
+            }
+          ]
+        },
+        {
+          "title": "Network troubleshooting and diagnostics",
+          "overview": "Diagnose container network connectivity issues, inspect network configurations, analyze traffic, and resolve common networking problems.",
+          "content": "# Network Troubleshooting and Diagnostics\n\n## Troubleshooting Methodology\n1. **Verify basics**: Container running, correct network, ports published\n2. **Check connectivity**: ping, curl, nslookup from container\n3. **Inspect configuration**: Network settings, firewall, routing\n4. **Analyze traffic**: tcpdump, wireshark, netstat\n5. **Check logs**: Container, daemon, kernel\n\n## Essential Diagnostic Commands\n\n### Network Inspection\n```bash\n# List networks\ndocker network ls\n\n# Inspect network details\ndocker network inspect mynet\n# Shows: IPAM config, containers, options, labels\n\n# Inspect container network settings\ndocker inspect container_name --format '{{json .NetworkSettings}}'\n# Shows: Networks, IPAddress, Gateway, Ports, DNS\n\n# Check container's network namespace\ndocker exec -it container_name ip addr show\ndocker exec -it container_name ip route show\ndocker exec -it container_name cat /etc/resolv.conf\n```\n\n### Connectivity Testing\n```bash\n# From host to container (published port)\ncurl localhost:8080\n\n# From container to external\ndocker exec -it web curl -v http://example.com\n\n# Container to container (same network)\ndocker exec -it web curl -v http://db:5432\n\n# DNS resolution\ndocker exec -it web nslookup db\ndocker exec -it web dig db\n\n# Port connectivity\ndocker exec -it web nc -zv db 5432\ndocker exec -it web telnet db 5432\n```\n\n### Network Namespace Access\n```bash\n# Enter container's network namespace\nnsenter -t $(docker inspect -f '{{.State.Pid}}' container) -n ip addr\n\n# Or use docker exec (modern)\ndocker exec -it container ip addr\n```\n\n## Common Issues and Solutions\n\n### 1. Container Cannot Reach External Network\n**Symptoms**: `curl` times out, no internet access\n**Checks**:\n- Host has internet connectivity\n- Docker daemon DNS settings (`daemon.json` → `dns`)\n- Firewall/iptables rules (DOCKER-USER chain)\n- Container `--dns` settings\n- MTU issues (VPN, cloud)\n\n**Fixes**:\n```bash\n# Set DNS in daemon.json\n{\n  \"dns\": [\"8.8.8.8\", \"1.1.1.1\"]\n}\n\n# Or per container\ndocker run --dns 8.8.8.8 nginx\n\n# Check iptables\niptables -L DOCKER-USER -n -v\n```\n\n### 2. Container-to-Container Communication Fails\n**Symptoms**: Connection refused, timeout between containers\n**Checks**:\n- Both containers on same network? `docker network inspect`\n- Correct service/container name?\n- Target container listening on correct interface (0.0.0.0 not 127.0.0.1)\n- Target port exposed in Dockerfile (`EXPOSE`) or published\n- Network driver supports communication (bridge/overlay yes, none no)\n\n**Fixes**:\n```bash\n# Verify network membership\ndocker network inspect mynet | grep -A 20 Containers\n\n# Connect container to network\ndocker network connect mynet container\n\n# Check listening interface in container\ndocker exec -it container ss -tlnp\n# Should show 0.0.0.0:port, not 127.0.0.1:port\n```\n\n### 3. Published Port Not Accessible\n**Symptoms**: `curl localhost:8080` fails from host or external\n**Checks**:\n- Port actually published: `docker port container`\n- Firewall/security groups allow port\n- Service listening on 0.0.0.0 inside container\n- Host port not already in use\n- For Swarm: ingress network healthy, port published on all nodes\n\n**Fixes**:\n```bash\n# Check port mapping\ndocker port web\n# 80/tcp -> 0.0.0.0:8080\n\n# Check host port conflict\nss -tlnp | grep 8080\n\n# Swarm: verify ingress\ndocker network inspect ingress\n```\n\n### 4. DNS Resolution Failures\n**Symptoms**: `nslookup` fails, `curl` by name fails, IP works\n**Checks**:\n- Container on user-defined network? (default bridge has no DNS)\n- Embedded DNS running? (127.0.0.11 in resolv.conf)\n- Service/container name correct?\n- Networks shared between containers?\n- Host DNS working?\n\n**Fixes**:\n```bash\n# Use user-defined network\ndocker network create mynet\ndocker run --network mynet --name db ...\ndocker run --network mynet --name web ...\n\n# Check resolv.conf\ndocker exec -it web cat /etc/resolv.conf\n# nameserver 127.0.0.11\n\n# Test embedded DNS directly\ndocker exec -it web nslookup db 127.0.0.11\n```\n\n### 5. Overlay Network Issues (Swarm)\n**Symptoms**: Services on different nodes cannot communicate\n**Checks**:\n- Swarm initialized on all nodes\n- Required ports open: 2377, 7946, 4789\n- VXLAN kernel module loaded\n- MTU consistent across nodes (1500 or 1450 for VXLAN)\n- Overlay network created with `--attachable` if needed\n- Encryption compatible (all nodes support AES-GCM)\n\n**Fixes**:\n```bash\n# Check port connectivity between nodes\nnc -zv other-node 4789  # UDP\nnc -zv other-node 7946  # TCP/UDP\n\n# Check VXLAN module\nlsmod | grep vxlan\n\n# Check MTU\nip link show | grep mtu\n\n# Recreate overlay network\ndocker network rm my-overlay\ndocker network create -d overlay my-overlay\n```\n\n### 6. Macvlan/Ipvlan Issues\n**Symptoms**: Container cannot reach host, or external network\n**Checks**:\n- Parent interface in promiscuous mode\n- Cloud provider allows macvlan (AWS/GCP often block)\n- VLAN tagging correct (802.1q)\n- Host has macvlan sub-interface for host↔container communication\n\n**Fixes**:\n```bash\n# Enable promiscuous mode\nip link set eth0 promisc on\n\n# Create host macvlan interface for host communication\nip link add macvlan0 link eth0 type macvlan mode bridge\nip addr add 192.168.1.254/24 dev macvlan0\nip link set macvlan0 up\n```\n\n## Traffic Analysis Tools\n\n### tcpdump\n```bash\n# Capture on host interface\ntcpdump -i eth0 -n port 8080\n\n# Capture on docker bridge\ntcpdump -i docker0 -n\n\n# Capture in container\ndocker exec -it container tcpdump -i eth0 -n\n\n# Save to file\ntcpdump -i eth0 -w capture.pcap port 8080\n```\n\n### Wireshark\n- Open `.pcap` files for GUI analysis\n- Follow TCP streams\n- Analyze handshakes, retransmissions\n\n### netstat / ss\n```bash\n# Host connections\nss -tlnp | grep docker\n\n# Container connections\ndocker exec -it container ss -tlnp\n```\n\n### iptables\n```bash\n# View Docker rules\niptables -t nat -L DOCKER -n -v\niptables -t filter -L DOCKER -n -v\niptables -t filter -L DOCKER-USER -n -v\n\n# Check MASQUERADE rules\niptables -t nat -L POSTROUTING -n -v\n```\n\n## MTU Issues\n\n### Symptoms\n- Large packets dropped\n- SSH works, but file transfers hang\n- TLS handshake failures\n- Intermittent connectivity\n\n### Diagnosis\n```bash\n# Check MTU on interfaces\nip link show | grep mtu\n\n# Test with ping (don't fragment)\nping -M do -s 1472 8.8.8.8  # 1500 MTU\nping -M do -s 1422 8.8.8.8  # 1450 MTU (VXLAN)\n```\n\n### Fixes\n```bash\n# Set MTU in daemon.json\n{\n  \"mtu\": 1450\n}\n\n# Or per network\ndocker network create -d overlay --opt com.docker.network.driver.mtu=1450 my-overlay\n```\n\n## Swarm-Specific Network Troubleshooting\n\n### Service Not Receiving Traffic\n```bash\n# Check service endpoints\ndocker service inspect web --format '{{.Endpoint.VirtualIPs}}'\ndocker service inspect web --format '{{.Endpoint.Ports}}'\n\n# Check task health\ndocker service ps web\n\n# Check ingress network\ndocker network inspect ingress\n```\n\n### Node Not Routing Ingress Traffic\n```bash\n# Check ingress network on node\ndocker network inspect ingress\n\n# Verify VIP reachable\nipvsadm -Ln\n\n# Restart docker on problematic node\nsystemctl restart docker\n```\n\n## Diagnostic Checklist\n\n### Pre-Flight Checks\n- [ ] Container running? (`docker ps`)\n- [ ] Correct network? (`docker network inspect`)\n- [ ] Ports published? (`docker port`)\n- [ ] Health checks passing? (`docker inspect --format '{{.State.Health.Status}}'`)\n\n### Connectivity Tests\n- [ ] Host → Container (published port)\n- [ ] Container → External\n- [ ] Container → Container (same network)\n- [ ] Container → Service (Swarm)\n- [ ] DNS resolution (names)\n\n### Configuration Verification\n- [ ] Daemon DNS settings\n- [ ] Firewall/iptables rules\n- [ ] MTU consistency\n- [ ] Swarm ports open (2377, 7946, 4789)\n- [ ] Network driver appropriate\n\n### Advanced\n- [ ] Packet capture (tcpdump)\n- [ ] Network namespace inspection\n- [ ] Kernel routing tables\n- [ ] IPVS tables (Swarm)\n\n## Best Practices\n1. **Use user-defined networks** for predictable DNS\n2. **Set explicit MTU** in environments with VPN/overlay\n3. **Monitor network health** with health checks\n4. **Log network errors** in applications\n5. **Test failure scenarios** (node loss, network partition)\n6. **Document network topology** and port mappings\n7. **Use `docker network inspect`** as first diagnostic step\n8. **Keep iptables rules simple**; use DOCKER-USER chain\n9. **Validate connectivity** in CI/CD before deploy\n10. **Automate network validation** in deployment pipelines",
+          "doc_url": "https://docs.docker.com/network/",
+          "doc_label": "Docker Docs: Network troubleshooting",
+          "est_minutes": 25,
+          "tasks": [
+            "Simulate a DNS failure by connecting containers to different networks; diagnose and fix",
+            "Create an MTU mismatch between nodes; observe symptoms and fix with daemon.json",
+            "Block port 4789 between Swarm nodes; diagnose overlay network failure",
+            "Publish a port that conflicts with host service; resolve conflict",
+            "Capture traffic with tcpdump to analyze a connection timeout"
+          ],
+          "questions": [
+            {
+              "prompt": "A container on the default `bridge` network cannot resolve another container by name. What is the most likely cause?",
+              "options": [
+                "The embedded DNS server is not running",
+                "The default bridge network does not support automatic DNS resolution",
+                "The container's /etc/resolv.conf is misconfigured",
+                "The containers are on different hosts"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The default `bridge` network does not provide automatic DNS name resolution between containers. Only user-defined bridge networks enable container name resolution via the embedded DNS server.",
+              "optionReasons": [
+                "Embedded DNS runs in all containers but only resolves names on user-defined networks",
+                "Correct: default bridge lacks automatic DNS resolution; user-defined bridges provide it",
+                "resolv.conf is managed by Docker and points to 127.0.0.11",
+                "Host location doesn't affect default bridge DNS (it's per-host)"
+              ],
+              "source": "Docker Docs: Bridge networks - Default bridge limitations"
+            },
+            {
+              "prompt": "Which command shows the IP address and gateway for a container's network interface?",
+              "options": [
+                "docker inspect container --format '{{.NetworkSettings.IPAddress}}'",
+                "docker exec -it container ip addr show",
+                "docker network inspect network_name",
+                "All of the above"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "All three commands can show container network details: `docker inspect` shows Docker's view, `ip addr show` inside the container shows the kernel's view, and `docker network inspect` shows the network's container list with IPs.",
+              "optionReasons": [
+                "Shows Docker's recorded IP address",
+                "Shows kernel network interfaces inside container",
+                "Shows all containers on the network with their IPs",
+                "Correct: all three provide network information from different perspectives"
+              ],
+              "source": "Docker Docs: Network inspection commands"
+            },
+            {
+              "prompt": "A Swarm service's published port is accessible on some nodes but not others. What should you check first?",
+              "options": [
+                "The service's health check configuration",
+                "The ingress network status on the affected nodes",
+                "The container's application logs",
+                "The image's EXPOSE instruction"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "In Swarm ingress mode, published ports should be available on ALL nodes. If some nodes don't serve the port, the ingress network or routing mesh on those nodes may be unhealthy. Check `docker network inspect ingress` and IPVS tables on affected nodes.",
+              "optionReasons": [
+                "Health checks affect task placement, not ingress port availability on nodes",
+                "Correct: ingress network implements routing mesh; node-specific issues indicate ingress problem",
+                "Application logs don't explain why port isn't open on node",
+                "EXPOSE is documentation; publishing is done at service create"
+              ],
+              "source": "Docker Docs: Swarm ingress troubleshooting"
+            },
+            {
+              "prompt": "What is the purpose of the `DOCKER-USER` iptables chain?",
+              "options": [
+                "Manages container-to-container communication",
+                "Allows user-defined firewall rules that persist across Docker restarts",
+                "Handles NAT for published ports",
+                "Controls Swarm cluster communication"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The `DOCKER-USER` chain is a dedicated iptables chain for administrators to add custom firewall rules. Rules in this chain are applied before Docker's automatic rules and persist across Docker daemon restarts (unlike rules in the `DOCKER` chain which Docker manages).",
+              "optionReasons": [
+                "Container communication is handled by DOCKER chain and network drivers",
+                "Correct: DOCKER-USER is for persistent user firewall rules",
+                "NAT for published ports is in the DOCKER chain (nat table)",
+                "Swarm communication uses dedicated ports (2377, 7946, 4789)"
+              ],
+              "source": "Docker Docs: Packet filtering and firewalls - DOCKER-USER chain"
+            },
+            {
+              "prompt": "When troubleshooting an overlay network connectivity issue between Swarm nodes, which three ports must be verified open between nodes?",
+              "options": [
+                "TCP 2377, TCP 7946, UDP 4789",
+                "TCP 2377, TCP/UDP 7946, UDP 4789",
+                "TCP 2376, TCP 7946, UDP 4789",
+                "TCP 2377, UDP 7946, TCP 4789"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Swarm overlay networking requires: TCP 2377 (cluster management), TCP and UDP 7946 (node discovery/gossip), UDP 4789 (VXLAN data plane). All three must be open between all Swarm nodes.",
+              "optionReasons": [
+                "Missing UDP 7946; gossip uses both TCP and UDP",
+                "Correct: all required ports with correct protocols",
+                "2376 is Docker daemon TLS port, not Swarm cluster port",
+                "4789 is UDP (VXLAN), not TCP"
+              ],
+              "source": "Docker Docs: Swarm mode - Port requirements"
+            },
+            {
+              "prompt": "A container can reach external hosts by IP but not by hostname. What is the first thing to check?",
+              "options": [
+                "The container's /etc/hosts file",
+                "The container's /etc/resolv.conf nameserver entry",
+                "The host's /etc/hosts file",
+                "The Docker daemon's MTU setting"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The container's `/etc/resolv.conf` should contain `nameserver 127.0.0.11` (Docker's embedded DNS). If it points to an unreachable DNS server, or if the embedded DNS is not functioning, external name resolution will fail while IP connectivity works.",
+              "optionReasons": [
+                "/etc/hosts is for static entries, not dynamic DNS",
+                "Correct: resolv.conf nameserver determines DNS resolution",
+                "Host's /etc/hosts doesn't affect container DNS",
+                "MTU affects packet size, not DNS resolution specifically"
+              ],
+              "source": "Docker Docs: Container DNS configuration"
+            },
+            {
+              "prompt": "Which command captures network traffic on the `docker0` bridge interface for analysis?",
+              "options": [
+                "tcpdump -i docker0 -n",
+                "docker exec -it container tcpdump -i eth0",
+                "iptables -t filter -L DOCKER",
+                "docker network inspect bridge"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`tcpdump -i docker0 -n` captures packets on the default bridge interface on the host. This shows all traffic between containers on the default bridge and traffic to/from the host.",
+              "optionReasons": [
+                "Correct: captures traffic on the docker0 bridge interface",
+                "Captures inside a specific container, not the bridge",
+                "Shows iptables rules, not packet captures",
+                "Shows network configuration, not live traffic"
+              ],
+              "source": "Docker Docs: Network troubleshooting - tcpdump"
+            },
+            {
+              "prompt": "In a Swarm cluster, a service task is healthy but not receiving traffic via the VIP. What should you check?",
+              "options": [
+                "The service's endpoint mode",
+                "The IPVS table on the node",
+                "The container's application logs",
+                "The image's ENTRYPOINT"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "If a healthy task isn't receiving VIP traffic, check the kernel IPVS table (`ipvsadm -Ln`) to verify the task's IP is in the VIP's destination list. If missing, the task may not have passed health checks or there's a control plane sync issue.",
+              "optionReasons": [
+                "Endpoint mode affects DNS resolution, not IPVS membership directly",
+                "Correct: IPVS table shows which task IPs are in the VIP's load balancing pool",
+                "Application logs don't show load balancer state",
+                "ENTRYPOINT doesn't affect load balancing"
+              ],
+              "source": "Docker Docs: Swarm load balancing - IPVS troubleshooting"
+            }
+          ]
         }
       ]
     }
