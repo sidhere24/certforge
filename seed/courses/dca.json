@@ -688,6 +688,688 @@
               "source": "Docker Docs: Daemon configuration - default-address-pools"
             }
           ]
+        },
+        {
+          "title": "Logging drivers and log management",
+          "overview": "Configure Docker logging drivers, manage log rotation, forward logs to centralized systems, and troubleshoot logging issues.",
+          "content": "# Logging Drivers and Log Management\n\n## Logging Driver Architecture\nDocker captures container stdout/stderr and forwards them to a logging driver. The driver determines where logs go and how they're formatted.\n\n```bash\n# View available logging drivers\ndocker info --format '{{.LoggingDriver}}'\n# Default: json-file\n```\n\n## Built-in Logging Drivers\n\n| Driver | Description | Use Case |\n|--------|-------------|----------|\n| `json-file` | JSON files on host (default) | Development, simple deployments |\n| `syslog` | Syslog (RFC 3164/5424) | Centralized syslog server |\n| `journald` | systemd journal | systemd-based hosts |\n| `gelf` | Graylog Extended Log Format | Graylog, Logstash |\n| `fluentd` | Fluentd forwarder | Fluentd/EFK stack |\n| `awslogs` | Amazon CloudWatch Logs | AWS environments |\n| `splunk` | Splunk HTTP Event Collector | Splunk environments |\n| `etwlogs` | Event Tracing for Windows | Windows hosts |\n| `gcplogs` | Google Cloud Logging | GCP environments |\n| `none` | Discard all logs | Debugging, performance |\n\n## Configuring Logging Drivers\n\n### Per-Container (at run time)\n```bash\n# json-file with rotation\ndocker run -d --log-driver json-file \\\n  --log-opt max-size=10m \\\n  --log-opt max-file=5 \\\n  nginx\n\n# syslog\ndocker run -d --log-driver syslog \\\n  --log-opt syslog-address=tcp://loghost:514 \\\n  --log-opt syslog-format=rfc5424 \\\n  --log-opt tag=\"{{.Name}}/{{.ID}}\" \\\n  nginx\n\n# gelf (Graylog)\ndocker run -d --log-driver gelf \\\n  --log-opt gelf-address=udp://graylog:12201 \\\n  --log-opt tag=\"nginx\" \\\n  nginx\n```\n\n### Daemon-Wide Default (`/etc/docker/daemon.json`)\n```json\n{\n  \"log-driver\": \"json-file\",\n  \"log-opts\": {\n    \"max-size\": \"10m\",\n    \"max-file\": \"3\",\n    \"labels\": \"production_status\",\n    \"env\": \"DEPLOYMENT_ENV\"\n  }\n}\n```\nRestart daemon after changes: `systemctl restart docker`\n\n## json-file Driver Options\n| Option | Description | Default |\n|--------|-------------|---------|\n| `max-size` | Max size per log file (k, m, g) | `-1` (unlimited) |\n| `max-file` | Max number of rotated files | `-1` (unlimited) |\n| `compress` | Compress rotated files (gzip) | `false` |\n| `labels` | Comma-separated labels to include in log | `''` |\n| `env` | Comma-separated env vars to include | `''` |\n| `env-regex` | Regex to match env vars | `''` |\n\n### Example: Production json-file Config\n```json\n{\n  \"log-driver\": \"json-file\",\n  \"log-opts\": {\n    \"max-size\": \"50m\",\n    \"max-file\": \"5\",\n    \"compress\": \"true\",\n    \"labels\": \"com.docker.compose.service,com.docker.compose.project\",\n    \"env\": \"NODE_ENV,DEPLOYMENT_VERSION\"\n  }\n}\n```\n\n## Log Rotation\n- **json-file**: Built-in rotation via `max-size` and `max-file`\n- **Other drivers**: Rotation handled by destination (syslog, CloudWatch, etc.)\n- **Without rotation**: Logs grow unbounded → disk pressure\n\n```bash\n# Check log file size\ndocker inspect --format='{{.LogPath}}' container_name\nls -lh $(docker inspect --format='{{.LogPath}}' container_name)\n```\n\n## Viewing Logs\n```bash\n# All logs\ndocker logs container_name\n\n# Follow\ndocker logs -f container_name\n\n# Tail\ndocker logs --tail 100 container_name\n\n# Timestamps\ndocker logs -t container_name\n\n# Since/until\ndocker logs --since 1h container_name\ndocker logs --until 2024-01-01T00:00:00 container_name\n\n# Combined stdout/stderr (default)\n# Separate not supported by CLI; use logging driver\n```\n\n## Log Labels and Environment Variables\nInclude metadata in log entries:\n```bash\ndocker run -d \\\n  --label com.example.service=web \\\n  --label com.example.version=1.2.3 \\\n  -e DEPLOYMENT=production \\\n  --log-opt labels=com.example.service,com.example.version \\\n  --log-opt env=DEPLOYMENT \\\n  nginx\n```\n\nJSON output includes:\n```json\n{\n  \"log\": \"request received\",\n  \"stream\": \"stdout\",\n  \"time\": \"2024-01-15T10:30:00.123456789Z\",\n  \"labels\": {\n    \"com.example.service\": \"web\",\n    \"com.example.version\": \"1.2.3\"\n  },\n  \"env\": {\n    \"DEPLOYMENT\": \"production\"\n  }\n}\n```\n\n## Dual Logging (Experimental)\nSend logs to two destinations simultaneously:\n```bash\ndocker run -d \\\n  --log-driver json-file \\\n  --log-opt max-size=10m \\\n  --log-opt max-file=3 \\\n  --log-driver syslog \\\n  --log-opt syslog-address=tcp://loghost:514 \\\n  nginx\n```\n*Not all driver combinations supported; check documentation.*\n\n## Troubleshooting Logging\n\n### Logs Not Appearing\n1. Check driver: `docker inspect --format='{{.HostConfig.LogConfig.Type}}' container`\n2. Check daemon logs: `journalctl -u docker`\n3. Verify driver options syntax\n4. Check destination availability (syslog server, CloudWatch permissions)\n\n### Disk Full from Logs\n1. Enable rotation: `max-size` and `max-file`\n2. Clean up: `docker container prune` removes stopped container logs\n3. Move `data-root` to larger disk\n4. Use remote logging driver\n\n### Performance Impact\n- `json-file`: Local I/O; high log volume → disk contention\n- `syslog`/`gelf`: Network I/O; buffer in memory; UDP can lose logs\n- `none`: Zero overhead; no visibility\n\n## Best Practices\n1. **Always configure rotation** for `json-file` (max-size, max-file)\n2. **Use remote logging** in production (syslog, gelf, fluentd, cloud)\n3. **Include labels/env** for correlation (service name, version, deployment)\n4. **Avoid `none`** except for debugging\n5. **Monitor log disk usage** with alerts\n6. **Standardize log format** across services (JSON recommended)\n7. **Set appropriate log levels** in application (not everything at DEBUG)\n8. **Test log pipeline** end-to-end before production",
+          "doc_url": "https://docs.docker.com/config/containers/logging/",
+          "doc_label": "Docker Docs: Configure logging drivers",
+          "est_minutes": 25,
+          "tasks": [
+            "Configure json-file logging with 10MB max size and 5 file rotation",
+            "Set up syslog driver forwarding to a remote rsyslog server",
+            "Add custom labels and environment variables to log output",
+            "Simulate log rotation by generating logs and verifying rotation",
+            "Compare disk usage: json-file vs syslog driver for high-volume container"
+          ],
+          "questions": [
+            {
+              "prompt": "What is the default logging driver for Docker containers on Linux?",
+              "options": [
+                "syslog",
+                "journald",
+                "json-file",
+                "gelf"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The default logging driver on Linux is `json-file`, which writes container logs as JSON files on the host filesystem under `/var/lib/docker/containers/<container-id>/`.",
+              "optionReasons": [
+                "syslog is available but not default",
+                "journald is default only on some systemd-only distributions",
+                "Correct: json-file is the default logging driver on Linux",
+                "gelf requires explicit configuration"
+              ],
+              "source": "Docker Docs: Logging drivers - json-file"
+            },
+            {
+              "prompt": "Which daemon.json configuration sets the default logging driver to syslog with a remote server at tcp://loghost:514?",
+              "options": [
+                "{\"log-driver\": \"syslog\", \"log-opts\": {\"syslog-address\": \"tcp://loghost:514\"}}",
+                "{\"log-driver\": \"syslog\", \"log-opts\": {\"address\": \"tcp://loghost:514\"}}",
+                "{\"logging-driver\": \"syslog\", \"options\": {\"syslog-address\": \"tcp://loghost:514\"}}",
+                "{\"log-driver\": \"syslog\", \"syslog-address\": \"tcp://loghost:514\"}"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The daemon.json keys are `log-driver` and `log-opts`. The syslog driver uses `syslog-address` option. This sets the daemon-wide default for all containers unless overridden at runtime.",
+              "optionReasons": [
+                "Correct: proper keys (log-driver, log-opts) and syslog option (syslog-address)",
+                "Option key should be syslog-address, not address",
+                "Keys are log-driver and log-opts, not logging-driver and options",
+                "syslog-address must be inside log-opts object"
+              ],
+              "source": "Docker Docs: Daemon configuration - log-driver"
+            },
+            {
+              "prompt": "A container uses the json-file driver without `max-size` or `max-file` options. What happens to the log file over time?",
+              "options": [
+                "It rotates automatically at 10MB",
+                "It grows indefinitely until disk is full",
+                "It is deleted when the container stops",
+                "It is compressed and archived daily"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Without `max-size` and `max-file` options, the json-file driver does not rotate logs. The single log file grows unbounded, eventually filling the host disk. This is a common production incident.",
+              "optionReasons": [
+                "No automatic rotation without explicit options",
+                "Correct: unbounded growth without rotation configuration",
+                "Logs persist after container stops; removed only with `docker rm`",
+                "Compression requires `compress: true` and rotation to trigger"
+              ],
+              "source": "Docker Docs: json-file logging driver - Rotation"
+            },
+            {
+              "prompt": "How do you include a container's label `com.example.service=api` in the json-file log output?",
+              "options": [
+                "Add --label com.example.service=api to docker run",
+                "Add --log-opt labels=com.example.service to docker run",
+                "Add both --label and --log-opt labels=com.example.service",
+                "Labels are automatically included in all log drivers"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "You must both apply the label (`--label`) AND configure the logging driver to include it (`--log-opt labels=...`). The driver does not automatically include all labels.",
+              "optionReasons": [
+                "Label alone doesn't tell driver to include it",
+                "log-opt alone has no label to include",
+                "Correct: need both the label on container and log-opt to select it",
+                "Labels are not automatically included; must be explicitly enabled"
+              ],
+              "source": "Docker Docs: json-file logging driver - Labels"
+            },
+            {
+              "prompt": "Which logging driver sends logs to Amazon CloudWatch Logs?",
+              "options": [
+                "awslogs",
+                "cloudwatch",
+                "gcplogs",
+                "splunk"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The `awslogs` driver forwards container logs to Amazon CloudWatch Logs. It requires AWS credentials and a log group/stream configuration.",
+              "optionReasons": [
+                "Correct: awslogs is the CloudWatch Logs driver",
+                "cloudwatch is not a valid driver name",
+                "gcplogs is for Google Cloud Logging",
+                "splunk is for Splunk HTTP Event Collector"
+              ],
+              "source": "Docker Docs: awslogs logging driver"
+            },
+            {
+              "prompt": "What does the `--log-opt max-size=10m --log-opt max-file=3` configuration do for the json-file driver?",
+              "options": [
+                "Keeps 3 log files of 10MB each, rotating when current reaches 10MB",
+                "Keeps 10 log files of 3MB each",
+                "Limits total log storage to 30MB across all containers",
+                "Compresses logs after 10MB and keeps 3 archives"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "When the active log file reaches 10MB, it's rotated (renamed). Up to 3 rotated files are kept (plus the active one = 4 files max). Older files are deleted. Total max ~40MB per container.",
+              "optionReasons": [
+                "Correct: rotates at 10MB, keeps 3 rotated files",
+                "Reversed: max-size=10m, max-file=3",
+                "Per-container, not global; 4 files max (3 rotated + active)",
+                "Compression requires separate `compress=true` option"
+              ],
+              "source": "Docker Docs: json-file logging driver - Rotation options"
+            },
+            {
+              "prompt": "A container is started with `--log-driver none`. What is the result?",
+              "options": [
+                "Logs are written to /dev/null",
+                "No logs are captured or stored; stdout/stderr are discarded",
+                "Logs are sent to the systemd journal",
+                "Logs are buffered in memory and available via docker logs"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The `none` logging driver disables logging entirely. Container stdout/stderr are not captured, `docker logs` returns nothing, and no disk or network I/O occurs for logging. Use only for debugging or performance testing.",
+              "optionReasons": [
+                "Not written to /dev/null; the driver simply doesn't capture",
+                "Correct: no log capture, docker logs shows nothing",
+                "journald is a separate driver",
+                "No buffering; logs are discarded immediately"
+              ],
+              "source": "Docker Docs: none logging driver"
+            },
+            {
+              "prompt": "Where are json-file log files stored on the host filesystem?",
+              "options": [
+                "/var/log/docker/<container-id>.log",
+                "/var/lib/docker/containers/<container-id>/<container-id>-json.log",
+                "/var/lib/docker/logs/<container-name>.log",
+                "/etc/docker/logs/<container-id>.json"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "json-file logs are stored at `/var/lib/docker/containers/<container-id>/<container-id>-json.log`. The path can be found via `docker inspect --format='{{.LogPath}}' <container>`.",
+              "optionReasons": [
+                "Not the standard location",
+                "Correct: standard json-file log path",
+                "Not the standard location",
+                "Not the standard location"
+              ],
+              "source": "Docker Docs: json-file logging driver - Log location"
+            }
+          ]
+        },
+        {
+          "title": "Resource constraints: CPU, memory, and I/O limits",
+          "overview": "Apply and verify CPU, memory, and I/O limits to containers to ensure fair resource sharing and prevent noisy neighbor problems.",
+          "content": "# Resource Constraints: CPU, Memory, and I/O Limits\n\n## Why Resource Limits Matter\nWithout limits, a single container can consume all host resources (CPU, memory, disk I/O), starving other containers and the host itself. Limits enable:\n- **Multi-tenancy**: Fair sharing on shared hosts\n- **Predictability**: Consistent performance\n- **Density**: Safely run more containers per host\n- **Protection**: Prevent OOM kills of critical system processes\n\n## CPU Limits\n\n### `--cpus` (CFS Quota)\nHard limit on CPU time. Value = number of cores.\n```bash\n# Limit to 1.5 CPU cores\ndocker run -d --cpus=1.5 nginx\n```\n- Uses Completely Fair Scheduler (CFS) quota/period\n- Period default: 100ms (configurable via `--cpu-period`)\n- Quota = `--cpus` × `--cpu-period`\n- Container throttled when quota exhausted\n\n### `--cpu-shares` (Relative Weight)\nRelative priority when CPU is contended. Default: 1024.\n```bash\n# Half the default priority\ndocker run -d --cpu-shares=512 nginx\n```\n- Only applies under contention\n- No effect when CPU is idle\n- Ratio matters: 512 vs 1024 = 1:2 CPU time under load\n\n### `--cpu-period` and `--cpu-quota` (Low-Level)\nDirect CFS control. Usually prefer `--cpus`.\n```bash\n# 50% of one CPU (50ms per 100ms period)\ndocker run -d --cpu-period=100000 --cpu-quota=50000 nginx\n```\n\n### `--cpuset-cpus` (CPU Pinning)\nRestrict to specific CPU cores.\n```bash\n# Run only on cores 0 and 1\ndocker run -d --cpuset-cpus=0,1 nginx\n\n# Range\ndocker run -d --cpuset-cpus=0-3 nginx\n```\n- Useful for NUMA affinity, licensing, real-time workloads\n- Requires host with enough cores\n\n## Memory Limits\n\n### `--memory` / `-m` (Hard Limit)\nMaximum physical memory. Container OOM-killed if exceeded.\n```bash\n# 512 MB limit\ndocker run -d --memory=512m nginx\n```\n- Minimum: 6 MB (kernel requirement)\n- Includes all memory: RSS, cache, kernel memory\n\n### `--memory-swap` (Memory + Swap)\nCombined limit of RAM + swap. Must be > `--memory`.\n```bash\n# 512 MB RAM + 512 MB swap = 1 GB total\ndocker run -d --memory=512m --memory-swap=1g nginx\n```\n- `--memory-swap=-1`: Unlimited swap (if host has swap)\n- Swap allows bursting but with performance penalty\n- Without `--memory-swap`, defaults to 2× `--memory`\n\n### `--memory-reservation` (Soft Limit)\nMemory reservation (soft limit). Enforced only under memory pressure.\n```bash\n# Soft limit 256 MB, hard limit 512 MB\ndocker run -d --memory=512m --memory-reservation=256m nginx\n```\n- Container can exceed reservation if memory available\n- Pushed back to reservation under host memory pressure\n- Useful for overcommit scenarios\n\n### `--kernel-memory` (Kernel Memory Limit)\nLimit kernel memory (non-pageable). Rarely needed.\n```bash\ndocker run -d --kernel-memory=50m nginx\n```\n- Affects host if set too low (kernel OOM)\n- Generally avoid unless specific need\n\n### `--oom-kill-disable`\nDisable OOM killer for container. **Dangerous.**\n```bash\ndocker run -d --memory=512m --oom-kill-disable nginx\n```\n- Container blocks when memory exhausted\n- Can deadlock host if overused\n- Only use with very reliable workloads\n\n## I/O Limits\n\n### `--device-read-bps` / `--device-write-bps`\nBandwidth limit (bytes per second) on block device.\n```bash\n# Limit read to 1 MB/s on /dev/sda\ndocker run -d --device-read-bps /dev/sda:1mb nginx\n\n# Limit write to 500 KB/s\ndocker run -d --device-write-bps /dev/sda:500kb nginx\n```\n- Applies to direct device I/O (not filesystem cache)\n- Use `docker run --device-read-iops` for IOPS limits\n\n### `--device-read-iops` / `--device-write-iops`\nIOPS (operations per second) limit.\n```bash\ndocker run -d --device-read-iops /dev/sda:1000 nginx\n```\n\n### `--blkio-weight` (Relative I/O Weight)\nRelative block I/O weight (10-1000). Default: 500.\n```bash\n# Half the default I/O priority\ndocker run -d --blkio-weight=250 nginx\n```\n- Only applies under I/O contention\n- CFQ scheduler required (default on many systems)\n\n### `--blkio-weight-device`\nWeight for specific device.\n```bash\ndocker run -d --blkio-weight-device /dev/sda:200 nginx\n```\n\n## Verifying Limits\n\n### `docker stats`\nReal-time resource usage:\n```bash\ndocker stats container_name\n# CONTAINER   CPU%   MEM%   MEM USAGE / LIMIT   NET I/O   BLOCK I/O\n```\n\n### `docker inspect`\nConfigured limits:\n```bash\ndocker inspect --format='{{.HostConfig.CpuShares}} {{.HostConfig.Memory}}' container_name\n```\n\n### cgroup Filesystem (Direct)\n```bash\n# CPU quota/period\ncat /sys/fs/cgroup/docker/<container-id>/cpu.cfs_quota_us\ncat /sys/fs/cgroup/docker/<container-id>/cpu.cfs_period_us\n\n# Memory limit\ncat /sys/fs/cgroup/docker/<container-id>/memory.limit_in_bytes\n```\n\n## Resource Limit Best Practices\n1. **Set limits for all production containers**\n2. **Use `--cpus` for CPU** (easier than shares/quota)\n3. **Set both `--memory` and `--memory-swap`** explicitly\n4. **Avoid `--oom-kill-disable`** unless absolutely necessary\n5. **Monitor with `docker stats`** and alerting\n6. **Test limits under load** before production\n7. **Consider `--memory-reservation`** for soft limits in overcommitted environments\n8. **Use `--cpuset-cpus`** for latency-sensitive or licensed workloads\n9. **Set I/O limits** for storage-intensive containers on shared disks\n10. **Document limits** in deployment manifests (Compose, Kubernetes)\n\n## Docker Compose Resource Limits\n```yaml\nservices:\n  web:\n    image: nginx\n    deploy:\n      resources:\n        limits:\n          cpus: '1.5'\n          memory: 512M\n        reservations:\n          cpus: '0.5'\n          memory: 256M\n```\n\n## Swarm Service Limits\n```bash\ndocker service create \\\n  --limit-cpu=1.5 \\\n  --limit-memory=512M \\\n  --reserve-cpu=0.5 \\\n  --reserve-memory=256M \\\n  nginx\n```\n\n## Troubleshooting\n\n### Container OOM-Killed\n- Check: `docker inspect --format='{{.State.OOMKilled}}' container`\n- Increase `--memory` or optimize application\n- Check for memory leaks\n\n### CPU Throttling\n- `docker stats` shows CPU% near limit\n- Increase `--cpus` or optimize code\n- Check `--cpu-period` if using low-level settings\n\n### I/O Bottlenecks\n- `docker stats` shows high BLOCK I/O\n- Increase `--device-read-bps`/`--device-write-bps`\n- Move to faster storage or separate device",
+          "doc_url": "https://docs.docker.com/config/containers/resource_constraints/",
+          "doc_label": "Docker Docs: Runtime constraints on resources",
+          "est_minutes": 25,
+          "tasks": [
+            "Run a container with --cpus=1 and --memory=256m, verify with docker stats",
+            "Create a memory pressure test container that exceeds its limit and observe OOM kill",
+            "Set --blkio-weight on two containers and run dd to see I/O sharing behavior",
+            "Configure --memory-reservation lower than --memory and simulate host memory pressure"
+          ],
+          "questions": [
+            {
+              "prompt": "What does `--cpus=2.5` do for a container?",
+              "options": [
+                "Allows the container to use up to 2.5 CPU cores worth of compute time",
+                "Pins the container to CPU cores 2 and 5",
+                "Sets the container's CPU priority to 2.5x the default",
+                "Reserves 2.5 CPU cores exclusively for the container"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`--cpus` sets a hard limit on CPU time using CFS quota. The container can use up to 2.5 cores' worth of CPU time per scheduling period. It does not pin cores or reserve them exclusively.",
+              "optionReasons": [
+                "Correct: hard limit on CPU time via CFS quota",
+                "CPU pinning uses --cpuset-cpus",
+                "CPU priority uses --cpu-shares (relative weight)",
+                "No exclusive reservation; it's a limit, not a reservation"
+              ],
+              "source": "Docker Docs: Runtime constraints - CPU"
+            },
+            {
+              "prompt": "A container has `--memory=512m --memory-swap=1g`. How much swap can the container use?",
+              "options": [
+                "512 MB",
+                "1 GB",
+                "1.5 GB",
+                "Unlimited"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`--memory-swap` is the combined limit of memory + swap. Swap available = memory-swap - memory = 1g - 512m = 512m.",
+              "optionReasons": [
+                "Correct: swap = memory-swap - memory = 512 MB",
+                "This is the total (memory + swap)",
+                "This would exceed the combined limit",
+                "Swap is limited when memory-swap is explicitly set"
+              ],
+              "source": "Docker Docs: Runtime constraints - Memory"
+            },
+            {
+              "prompt": "What is the difference between `--memory` and `--memory-reservation`?",
+              "options": [
+                "No difference; they are aliases",
+                "`--memory` is a hard limit; `--memory-reservation` is a soft limit enforced under memory pressure",
+                "`--memory` is soft; `--memory-reservation` is hard",
+                "`--memory-reservation` controls swap; `--memory` controls RAM"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`--memory` is a hard limit — the container is OOM-killed if exceeded. `--memory-reservation` is a soft limit — the container can exceed it when memory is available, but is pushed back to it under host memory pressure.",
+              "optionReasons": [
+                "They are distinct settings with different behaviors",
+                "Correct: memory = hard limit, memory-reservation = soft limit",
+                "Reversed: memory is hard, reservation is soft",
+                "memory-swap controls swap; memory-reservation is soft RAM limit"
+              ],
+              "source": "Docker Docs: Runtime constraints - Memory reservation"
+            },
+            {
+              "prompt": "Which flag sets a relative CPU priority that only takes effect when the host CPU is contended?",
+              "options": [
+                "--cpus",
+                "--cpu-shares",
+                "--cpuset-cpus",
+                "--cpu-period"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`--cpu-shares` sets a relative weight (default 1024). It only affects scheduling when CPU is contended. `--cpus` is a hard limit. `--cpuset-cpus` pins to specific cores. `--cpu-period` is the CFS period for quota calculation.",
+              "optionReasons": [
+                "Hard limit, always enforced",
+                "Correct: relative weight, only under contention",
+                "Pins to specific cores; not relative priority",
+                "CFS period; used with --cpu-quota for hard limits"
+              ],
+              "source": "Docker Docs: Runtime constraints - CPU shares"
+            },
+            {
+              "prompt": "A container is started with `--oom-kill-disable` but no `--memory` limit. What happens when the host runs out of memory?",
+              "options": [
+                "The container is OOM-killed first",
+                "The container cannot be OOM-killed; it may block indefinitely or cause host instability",
+                "The container automatically gets more memory from the host",
+                "The host kernel panics immediately"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "`--oom-kill-disable` without a memory limit is dangerous. The container's processes cannot be killed by the OOM killer, so they block on allocation. This can deadlock the host or cause system-wide instability. Always pair with `--memory`.",
+              "optionReasons": [
+                "OOM kill is disabled for this container",
+                "Correct: container blocks on allocation; can cause host instability",
+                "Memory is not automatically granted; allocation blocks",
+                "Kernel panic is unlikely but host can become unresponsive"
+              ],
+              "source": "Docker Docs: Runtime constraints - OOM kill disable"
+            },
+            {
+              "prompt": "How do you limit a container's write bandwidth to 10 MB/s on device /dev/sdb?",
+              "options": [
+                "--device-write-bps /dev/sdb:10mb",
+                "--device-write-iops /dev/sdb:10mb",
+                "--blkio-weight /dev/sdb:10mb",
+                "--storage-opt write-bps=10mb"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`--device-write-bps` sets a bandwidth limit (bytes per second) for writes to a specific block device. The format is `/dev/device:rate` with units like kb, mb, gb.",
+              "optionReasons": [
+                "Correct: --device-write-bps sets write bandwidth limit",
+                "--device-write-iops sets IOPS limit, not bandwidth",
+                "--blkio-weight sets relative weight, not absolute bandwidth",
+                "--storage-opt is for storage driver options, not I/O limits"
+              ],
+              "source": "Docker Docs: Runtime constraints - Block I/O"
+            },
+            {
+              "prompt": "What does `docker stats` show for a container with `--cpus=1` that is actively using its full allocation?",
+              "options": [
+                "CPU% near 100%",
+                "CPU% near 100% × number of host cores",
+                "CPU% near 100% / number of host cores",
+                "CPU% near 0% because it's throttled"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`docker stats` CPU% is relative to one CPU core. A container using its full `--cpus=1` allocation shows ~100% CPU. A container with `--cpus=2` using full allocation shows ~200%.",
+              "optionReasons": [
+                "Correct: CPU% is per-core; 1 core = 100%",
+                "This would be the host total, not per-container",
+                "This would be fractional; stats shows per-core percentage",
+                "Throttled containers show at or near their limit, not 0%"
+              ],
+              "source": "Docker Docs: docker stats"
+            },
+            {
+              "prompt": "In Docker Compose, how do you set a hard memory limit of 1 GB and a soft reservation of 512 MB?",
+              "options": [
+                "mem_limit: 1g\nmem_reservation: 512m",
+                "limits:\n  memory: 1g\nreservations:\n  memory: 512m",
+                "deploy:\n  resources:\n    limits:\n      memory: 1g\n    reservations:\n      memory: 512m",
+                "resources:\n  memory_limit: 1g\n  memory_reservation: 512m"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Docker Compose v3+ uses `deploy.resources.limits` and `deploy.resources.reservations` for resource constraints. This maps to Swarm service limits and reservations.",
+              "optionReasons": [
+                "v2 format; not used in v3+ Compose files",
+                "Missing deploy: resources: wrapper",
+                "Correct: deploy.resources.limits and reservations",
+                "Incorrect key names; uses limits/reservations objects"
+              ],
+              "source": "Docker Docs: Compose file - deploy resources"
+            }
+          ]
+        },
+        {
+          "title": "Docker Swarm service deployment and management",
+          "overview": "Create, update, scale, and manage Swarm services with replica and global modes, placement constraints, and rolling updates.",
+          "content": "# Docker Swarm Service Deployment and Management\n\n## Services vs Containers\n- **Container**: Single running instance on one node\n- **Service**: Declarative desired state (replicas, image, networks, etc.)\n- **Task**: Atomic unit — one container + metadata\n- Swarm reconciles actual state to desired state\n\n## Creating Services\n\n### Replicated Service (Default)\n```bash\n# Basic replicated service\ndocker service create --name web --replicas 3 -p 8080:80 nginx\n\n# With full options\ndocker service create \\\n  --name web \\\n  --replicas 3 \\\n  --publish published=8080,target=80,mode=ingress \\\n  --network my-overlay \\\n  --mount type=volume,source=webdata,target=/usr/share/nginx/html \\\n  --env NODE_ENV=production \\\n  --constraint 'node.role==worker' \\\n  --limit-cpu=1 --limit-memory=512M \\\n  --reserve-cpu=0.5 --reserve-memory=256M \\\n  --restart-condition=on-failure \\\n  --restart-delay=5s \\\n  --restart-max-attempts=3 \\\n  --update-parallelism=1 \\\n  --update-delay=10s \\\n  --update-failure-action=pause \\\n  --update-monitor=5s \\\n  nginx:latest\n```\n\n### Global Service\nRuns one task on every node matching constraints.\n```bash\ndocker service create \\\n  --name node-exporter \\\n  --mode global \\\n  --mount type=bind,source=/proc,target=/host/proc,readonly \\\n  --mount type=bind,source=/sys,target=/host/sys,readonly \\\n  --constraint 'node.role==worker' \\\n  prom/node-exporter\n```\n\n## Service Management\n\n### List Services\n```bash\ndocker service ls\n# ID             NAME   MODE         REPLICAS   IMAGE          PORTS\n```\n\n### Inspect Service\n```bash\ndocker service inspect web --pretty\n```\n\n### View Service Tasks\n```bash\ndocker service ps web\n# ID   NAME     IMAGE   NODE   DESIRED STATE   CURRENT STATE   ERROR   PORTS\n```\n\n### View Service Logs\n```bash\ndocker service logs web\n# Follow\ndocker service logs -f web\n# Timestamps\ndocker service logs -t web\n```\n\n## Scaling Services\n```bash\n# Scale to 5 replicas\ndocker service scale web=5\n\n# Scale multiple\ndocker service scale web=5 api=3\n```\n\n## Updating Services\n\n### Image Update\n```bash\n# Update to new tag\ndocker service update --image nginx:1.25 web\n\n# Force update (even if same tag)\ndocker service update --force web\n```\n\n### Rolling Update Configuration\n```bash\n# Configure at create or update\ndocker service update \\\n  --update-parallelism=2 \\\n  --update-delay=30s \\\n  --update-failure-action=rollback \\\n  --update-monitor=10s \\\n  --update-max-failure-ratio=0.1 \\\n  web\n```\n\n| Option | Description |\n|--------|-------------|\n| `--update-parallelism` | Tasks updated simultaneously (0 = all at once) |\n| `--update-delay` | Delay between task updates |\n| `--update-failure-action` | `pause` (default), `continue`, `rollback` |\n| `--update-monitor` | Health check duration after update |\n| `--update-max-failure-ratio` | Fraction of tasks that may fail (0-1) |\n| `--update-order` | `start-first` (default), `stop-first` |\n\n### Rollback\n```bash\n# Manual rollback to previous version\ndocker service rollback web\n```\n\n## Placement Constraints and Preferences\n\n### Constraints (Hard Requirements)\n```bash\n# Node labels\ndocker service create --constraint 'node.labels.disk==ssd' ...\n\n# Node role\ndocker service create --constraint 'node.role==manager' ...\n\n# Node ID\ndocker service create --constraint 'node.id==abc123' ...\n\n# Engine labels\ndocker service create --constraint 'engine.labels.os==ubuntu' ...\n\n# Multiple (AND logic)\ndocker service create \\\n  --constraint 'node.labels.zone==us-east' \\\n  --constraint 'node.labels.disk==ssd' \\\n  ...\n```\n\n### Preferences (Soft - Spread)\n```bash\n# Spread across zones\ndocker service create \\\n  --placement-pref 'spread=node.labels.zone' \\\n  --placement-pref 'spread=node.labels.rack' \\\n  ...\n```\n\n### Platform Constraints\n```bash\n# Architecture\ndocker service create --constraint 'node.platform.arch==arm64' ...\n\n# OS\ndocker service create --constraint 'node.platform.os==linux' ...\n```\n\n## Service Networks\n```bash\n# Attach to overlay network\ndocker service create --network my-overlay nginx\n\n# Multiple networks\ndocker service create --network frontend --network backend nginx\n```\n\n## Service Discovery\n- **VIP (Virtual IP)**: Default. Single IP for service, load balanced\n- **DNSRR (DNS Round Robin)**: Returns list of task IPs\n\n```bash\n# DNSRR mode\ndocker service create --endpoint-mode dnsrr --name web nginx\n```\n\n## Publishing Ports\n\n### Ingress Mode (Default)\nPort published on every node (via ingress network).\n```bash\ndocker service create -p 8080:80 nginx\n# or\ndocker service create --publish published=8080,target=80,mode=ingress nginx\n```\n\n### Host Mode\nPort published only on nodes running the task.\n```bash\ndocker service create --publish published=8080,target=80,mode=host nginx\n```\n\n## Service Templates (Go Templates)\n```bash\n# Custom task hostname\ndocker service create --hostname '{{.Service.Name}}-{{.Task.Slot}}' nginx\n```\n\n## Removing Services\n```bash\ndocker service rm web\n```\n\n## Service Configuration and Secrets\n```bash\n# Config\ndocker service create --config source=nginx.conf,target=/etc/nginx/nginx.conf nginx\n\n# Secret\ndocker service create --secret source=db_password,target=/run/secrets/db_password nginx\n```\n\n## Best Practices\n1. **Always specify `--replicas`** explicitly\n2. **Configure rolling updates** for zero-downtime deployments\n3. **Use constraints** for workload placement (GPU, SSD, zone)\n4. **Use preferences** for high availability spreading\n5. **Set resource limits** on every service\n6. **Use `--restart-condition=on-failure`** for resilience\n7. **Prefer VIP endpoint mode** for internal load balancing\n8. **Use host mode** only when necessary (port conflicts, performance)\n9. **Monitor with `docker service ps`** and health checks\n10. **Version images with tags** (not `latest`) for reproducible rollbacks",
+          "doc_url": "https://docs.docker.com/engine/swarm/services/",
+          "doc_label": "Docker Docs: Swarm services",
+          "est_minutes": 30,
+          "tasks": [
+            "Create a replicated service with 3 replicas, rolling update config, and resource limits",
+            "Create a global service for a logging agent with node constraints",
+            "Scale a service up and down, observe task distribution",
+            "Update a service image with rolling update, then rollback",
+            "Create a service with placement constraints and preferences",
+            "Publish a service port in both ingress and host mode, compare behavior"
+          ],
+          "questions": [
+            {
+              "prompt": "What is the difference between a replicated service and a global service in Docker Swarm?",
+              "options": [
+                "Replicated runs N tasks total; global runs one task on every node",
+                "Replicated runs on managers; global runs on workers",
+                "Replicated uses VIP; global uses DNSRR",
+                "Replicated is for stateless; global is for stateful"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A replicated service runs a specified number of replica tasks across the cluster. A global service runs exactly one task on every node that meets the placement constraints.",
+              "optionReasons": [
+                "Correct: replicated = N tasks total; global = 1 task per eligible node",
+                "Both can run on managers or workers depending on constraints",
+                "Endpoint mode is independent of service mode",
+                "Both can be stateless or stateful; mode doesn't dictate statefulness"
+              ],
+              "source": "Docker Docs: Swarm services - Replicated vs Global"
+            },
+            {
+              "prompt": "Which command updates a service's image to `nginx:1.25` with a rolling update?",
+              "options": [
+                "docker service update --image nginx:1.25 web",
+                "docker service set-image web nginx:1.25",
+                "docker service rolling-update web nginx:1.25",
+                "docker service edit web --image nginx:1.25"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker service update --image <image> <service>` updates the service image. Rolling update behavior is controlled by the service's update configuration (parallelism, delay, etc.).",
+              "optionReasons": [
+                "Correct: service update with --image flag",
+                "set-image is not a valid subcommand",
+                "rolling-update is not a valid subcommand",
+                "service edit is for interactive editing, not image updates"
+              ],
+              "source": "Docker Docs: docker service update"
+            },
+            {
+              "prompt": "A service is created with `--update-parallelism=2 --update-delay=30s`. How many tasks are updated simultaneously, and what is the delay between batches?",
+              "options": [
+                "2 tasks at a time, 30 seconds between batches",
+                "30 tasks at a time, 2 seconds between batches",
+                "All tasks at once, 30 seconds total",
+                "1 task at a time, 2 seconds between batches"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "`--update-parallelism=2` means 2 tasks are updated simultaneously. `--update-delay=30s` means 30 seconds wait between starting each batch of parallel updates.",
+              "optionReasons": [
+                "Correct: parallelism = concurrent tasks; delay = wait between batches",
+                "Reversed values",
+                "parallelism=0 means all at once; here it's 2",
+                "parallelism=1 would be 1 task at a time"
+              ],
+              "source": "Docker Docs: Swarm service rolling updates"
+            },
+            {
+              "prompt": "What does `--update-failure-action=rollback` do during a service update?",
+              "options": [
+                "Pauses the update and waits for manual intervention",
+                "Continues updating remaining tasks despite failures",
+                "Automatically rolls back to the previous service version",
+                "Stops the service entirely"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "When a task update fails (health check fails, container crashes), `rollback` automatically reverts the service to the previous configuration. `pause` (default) stops the update for manual review. `continue` proceeds despite failures.",
+              "optionReasons": [
+                "This is the default (pause) behavior",
+                "This is continue behavior",
+                "Correct: rollback automatically reverts on update failure",
+                "Service is not stopped; tasks are rolled back"
+              ],
+              "source": "Docker Docs: Swarm service update failure actions"
+            },
+            {
+              "prompt": "How do you constrain a service to run only on nodes with the label `disk=ssd`?",
+              "options": [
+                "docker service create --constraint 'node.labels.disk==ssd' ...",
+                "docker service create --label disk=ssd ...",
+                "docker service create --placement disk=ssd ...",
+                "docker service create --node-label disk=ssd ..."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Placement constraints use the syntax `--constraint 'node.labels.<key>==<value>'`. This is a hard requirement — tasks will only be scheduled on nodes matching the label.",
+              "optionReasons": [
+                "Correct: constraint syntax for node labels",
+                "--label sets a label on the service, not a scheduling constraint",
+                "--placement is not a valid flag; constraints use --constraint",
+                "--node-label is not a valid flag"
+              ],
+              "source": "Docker Docs: Swarm service placement constraints"
+            },
+            {
+              "prompt": "What is the default endpoint mode for a Swarm service, and what does it provide?",
+              "options": [
+                "VIP: single virtual IP with internal load balancing",
+                "DNSRR: DNS round-robin returning task IPs",
+                "Host: direct port mapping on each node",
+                "Ingress: external load balancer integration"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The default endpoint mode is VIP (Virtual IP). The service gets a single virtual IP; requests to that IP are load balanced across all tasks by the internal Swarm mesh routing. DNSRR returns multiple IPs for client-side load balancing.",
+              "optionReasons": [
+                "Correct: VIP is default; provides internal L4 load balancing",
+                "DNSRR is an alternative mode, not default",
+                "Host mode is for port publishing, not endpoint mode",
+                "Ingress is a network, not an endpoint mode"
+              ],
+              "source": "Docker Docs: Swarm service endpoint modes"
+            },
+            {
+              "prompt": "Which command shows the current tasks (containers) for a service named `web`, including their node placement and state?",
+              "options": [
+                "docker service ps web",
+                "docker service inspect web",
+                "docker service tasks web",
+                "docker ps --filter service=web"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker service ps <service>` lists all tasks for a service with their ID, name, image, node, desired state, current state, and error. `docker service inspect` shows service configuration, not task list.",
+              "optionReasons": [
+                "Correct: service ps shows task list with node placement",
+                "service inspect shows service spec, not task list",
+                "service tasks is not a valid command",
+                "docker ps with filter works but service ps is the native command"
+              ],
+              "source": "Docker Docs: docker service ps"
+            },
+            {
+              "prompt": "A service is created with `--publish published=8080,target=80,mode=host`. How is port 8080 published?",
+              "options": [
+                "On every node in the cluster via the ingress network",
+                "Only on nodes where the service task is running",
+                "Only on manager nodes",
+                "On a dedicated load balancer node"
+              ],
+              "correct": 1,
+              "explanation": "Host mode publishes the port directly on the node where the task is running. No ingress mesh routing. Requests to that node's port 8080 go directly to the task. Ingress mode (default) publishes on every node via the ingress network.",
+              "optionReasons": [
+                "This describes ingress mode (default)",
+                "Correct: host mode publishes only on nodes running the task",
+                "Not limited to managers",
+                "No dedicated load balancer node in Swarm"
+              ],
+              "difficulty": 2,
+              "source": "Docker Docs: Swarm service port publishing modes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Docker networking",
+      "summary": "Covers Docker network drivers (bridge, host, none, overlay, macvlan), service discovery, DNS, load balancing, and network troubleshooting.",
+      "lessons": [
+        {
+          "title": "Docker network drivers: bridge, host, none, overlay, macvlan",
+          "overview": "Understand the characteristics and use cases of each Docker network driver, create and manage networks, and connect containers.",
+          "content": "# Docker Network Drivers\n\n## Network Driver Overview\nDocker provides several built-in network drivers. Each container connects to one or more networks.\n\n| Driver | Scope | Use Case |\n|--------|-------|----------|\n| `bridge` | Local | Default; isolated container networks on single host |\n| `host` | Local | No network isolation; container shares host network stack |\n| `none` | Local | No networking; only loopback |\n| `overlay` | Swarm | Multi-host networks for Swarm services |\n| `macvlan` | Local | Containers appear as physical devices on the network |\n| `ipvlan` | Local | Similar to macvlan but shares MAC address |\n\n## Bridge Networks (Default)\n\n### Default Bridge (`bridge`)\n- Created automatically: `docker network ls` shows `bridge`\n- Containers connect by default unless `--network` specified\n- Containers communicate via IP addresses\n- No automatic DNS name resolution between containers\n- Port publishing with `-p` maps to host\n\n```bash\n# List networks\ndocker network ls\n\n# Inspect default bridge\ndocker network inspect bridge\n```\n\n### User-Defined Bridge Networks\n**Recommended for production.** Benefits:\n- Automatic DNS resolution by container name\n- Better isolation (separate bridge per app)\n- Containers can be connected/disconnected dynamically\n- Environment variables not shared (unlike default bridge)\n\n```bash\n# Create user-defined bridge\ndocker network create my-bridge\n\n# Create with custom subnet\ndocker network create \\\n  --driver bridge \\\n  --subnet 172.20.0.0/16 \\\n  --gateway 172.20.0.1 \\\n  --ip-range 172.20.240.0/20 \\\n  my-bridge\n\n# Connect container at create\ndocker run -d --network my-bridge --name web nginx\n\n# Connect existing container\ndocker network connect my-bridge db\n\n# Disconnect\ndocker network disconnect my-bridge db\n```\n\n### Bridge Network Options\n```bash\ndocker network create \\\n  --driver bridge \\\n  --opt com.docker.network.bridge.name=br0 \\\n  --opt com.docker.network.bridge.enable_icc=true \\\n  --opt com.docker.network.bridge.enable_ip_masquerade=true \\\n  --opt com.docker.network.driver.mtu=1500 \\\n  my-bridge\n```\n\n## Host Network\n\n### Characteristics\n- Container shares host's network namespace\n- No network isolation\n- `localhost` in container = host's localhost\n- Port publishing (`-p`) has no effect\n- Best performance (no NAT, no bridge overhead)\n- Security: container sees all host interfaces\n\n```bash\n# Run with host network\ndocker run -d --network host nginx\n\n# Inside container: curl localhost:80 reaches host port 80\n```\n\n### Use Cases\n- High-performance networking\n- Containers needing to bind to many ports\n- Legacy apps expecting host network\n- Network monitoring tools\n\n## None Network\n\n### Characteristics\n- No network interfaces except loopback (`lo`)\n- Complete network isolation\n- Container cannot communicate externally\n- No DNS resolution\n\n```bash\ndocker run -d --network none nginx\n```\n\n### Use Cases\n- Maximum security isolation\n- Batch jobs with no network needs\n- Testing network failure scenarios\n\n## Overlay Networks (Swarm)\n\n### Characteristics\n- Multi-host: spans multiple Docker hosts\n- Requires Swarm mode\n- Uses VXLAN encapsulation\n- Optional encryption (AES-GCM)\n- Service discovery via embedded DNS\n- Load balancing via VIP or DNSRR\n\n```bash\n# Create overlay network (Swarm mode required)\ndocker network create --driver overlay my-overlay\n\n# Encrypted overlay\ndocker network create --driver overlay --opt encrypted=true my-secure-overlay\n\n# Attachable (allow standalone containers to connect)\ndocker network create --driver overlay --attachable my-attachable-overlay\n```\n\n### Overlay Network Architecture\n- **Data plane**: VXLAN (UDP 4789) between hosts\n- **Control plane**: Raft (managers) distributes network state\n- **Ingress network**: Special overlay for published ports (created automatically)\n- **docker_gwbridge**: Local bridge for external connectivity\n\n### Overlay Network Requirements\n- Swarm mode initialized\n- Ports open between hosts:\n  - TCP 2377 (cluster management)\n  - TCP/UDP 7946 (node discovery)\n  - UDP 4789 (VXLAN data plane)\n- Kernel module: `vxlan`\n\n## Macvlan Networks\n\n### Characteristics\n- Assigns MAC address to container interface\n- Container appears as physical device on network\n- No NAT; direct layer 2 connectivity\n- Requires promiscuous mode on host interface\n- Bypasses Docker's routing/NAT\n\n```bash\n# Create macvlan network\ndocker network create \\\n  --driver macvlan \\\n  --subnet 192.168.1.0/24 \\\n  --gateway 192.168.1.1 \\\n  -o parent=eth0 \\\n  my-macvlan\n\n# Run container with static IP\ndocker run -d \\\n  --network my-macvlan \\\n  --ip 192.168.1.100 \\\n  nginx\n```\n\n### Macvlan Modes\n- **Bridge mode** (default): Containers communicate via parent interface\n- **802.1q trunk mode**: VLAN tagging\n  ```bash\n  docker network create -d macvlan -o parent=eth0.10 --subnet 10.0.10.0/24 my-vlan\n  ```\n\n### Limitations\n- Host cannot communicate with macvlan containers (without macvlan sub-interface)\n- Requires promiscuous mode (cloud providers may block)\n- MAC address exhaustion possible\n- Not supported on all cloud platforms\n\n## IPvlan Networks\n\n### Characteristics\n- Similar to macvlan but shares host interface MAC\n- L2 mode: acts like macvlan with shared MAC\n- L3 mode: acts as router; no broadcast domain\n- Better for environments restricting MAC addresses\n\n```bash\n# L2 mode\ndocker network create -d ipvlan -o parent=eth0 --ipvlan-mode=l2 my-ipvlan\n\n# L3 mode\ndocker network create -d ipvlan -o parent=eth0 --ipvlan-mode=l3 my-ipvlan-l3\n```\n\n## Network Management Commands\n```bash\n# Create\ndocker network create [OPTIONS] NETWORK\n\n# List\ndocker network ls\n\n# Inspect\ndocker network inspect NETWORK\n\n# Connect container\ndocker network connect [OPTIONS] NETWORK CONTAINER\n\n# Disconnect container\ndocker network disconnect NETWORK CONTAINER\n\n# Remove\ndocker network rm NETWORK\n\n# Prune unused\ndocker network prune\n```\n\n## Connecting Containers to Multiple Networks\n```bash\ndocker run -d --network frontend --name web nginx\n# Then\ndocker network connect backend web\n# Or at create\ndocker run -d --network frontend --network backend --name web nginx\n```\n\n## DNS-Based Service Discovery\n- **User-defined bridges**: Container name resolves to IP\n- **Overlay networks**: Service name resolves to VIP (or task IPs for DNSRR)\n- **Embedded DNS server**: Runs at 127.0.0.11 inside containers\n\n```bash\n# Inside container on user-defined bridge\ncurl http://db:5432  # resolves to db container IP\n\n# Inside Swarm service\ncurl http://api:80  # resolves to service VIP\n```\n\n## Best Practices\n1. **Use user-defined bridges** for multi-container apps on single host\n2. **Use overlay networks** for Swarm services\n3. **Avoid default bridge** for production (no DNS, shared env vars)\n4. **Use host network** only when performance critical\n5. **Use macvlan** only when layer 2 adjacency required\n6. **Enable overlay encryption** for sensitive traffic\n7. **Plan subnets** to avoid conflicts with host/network infrastructure\n8. **Use `--attachable` overlay** for standalone containers needing Swarm connectivity\n9. **Label networks** for organization\n10. **Monitor network health** and connectivity",
+          "doc_url": "https://docs.docker.com/network/",
+          "doc_label": "Docker Docs: Networking overview",
+          "est_minutes": 30,
+          "tasks": [
+            "Create a user-defined bridge network and connect two containers; verify DNS resolution",
+            "Create an overlay network in Swarm mode and deploy a service; test service discovery",
+            "Create a macvlan network and run a container with a static IP on the physical network",
+            "Compare performance: bridge vs host vs macvlan for a network-intensive workload",
+            "Configure overlay network encryption and verify traffic is encrypted"
+          ],
+          "questions": [
+            {
+              "prompt": "What is the key difference between the default `bridge` network and a user-defined bridge network?",
+              "options": [
+                "User-defined bridges support automatic DNS resolution by container name",
+                "Default bridge has better performance",
+                "User-defined bridges cannot be removed",
+                "Default bridge supports overlay networking"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "User-defined bridge networks provide automatic DNS name resolution between containers (container name → IP). The default bridge does not; containers can only communicate by IP address unless linked (legacy).",
+              "optionReasons": [
+                "Correct: user-defined bridges have embedded DNS for container name resolution",
+                "Performance is similar; user-defined may be slightly better due to isolation",
+                "User-defined bridges can be created and removed freely",
+                "Overlay networking requires Swarm mode and overlay driver"
+              ],
+              "source": "Docker Docs: Bridge networks - User-defined bridges"
+            },
+            {
+              "prompt": "Which network driver should you use for a Swarm service that needs to communicate across multiple hosts?",
+              "options": [
+                "bridge",
+                "host",
+                "overlay",
+                "macvlan"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The `overlay` driver creates multi-host networks that span Swarm nodes. It uses VXLAN encapsulation and is required for Swarm service-to-service communication across nodes.",
+              "optionReasons": [
+                "bridge is local to a single host",
+                "host shares host network stack; not multi-host",
+                "Correct: overlay is the multi-host driver for Swarm",
+                "macvlan is local layer 2; not multi-host"
+              ],
+              "source": "Docker Docs: Overlay networks"
+            },
+            {
+              "prompt": "A container is started with `--network host`. Which statement is true?",
+              "options": [
+                "The container has its own network namespace",
+                "Port publishing with `-p 8080:80` maps port 8080 on host to 80 in container",
+                "The container shares the host's network stack; `localhost` refers to the host",
+                "The container is isolated from the host's network interfaces"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Host network mode shares the host's network namespace. The container sees all host interfaces, `localhost` is the host's localhost, and port publishing (`-p`) has no effect because there is no NAT.",
+              "optionReasons": [
+                "Host mode shares the host's network namespace",
+                "Port publishing is ignored in host mode",
+                "Correct: container shares host network stack; localhost = host",
+                "Container sees all host interfaces; no isolation"
+              ],
+              "source": "Docker Docs: Host network driver"
+            },
+            {
+              "prompt": "Which ports must be open between Swarm nodes for overlay networking to function?",
+              "options": [
+                "TCP 2377, TCP/UDP 7946, UDP 4789",
+                "TCP 2376, TCP 80, TCP 443",
+                "UDP 53, TCP 53, UDP 67",
+                "TCP 22, TCP 2375, UDP 123"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Overlay networking requires: TCP 2377 (cluster management), TCP/UDP 7946 (node discovery/gossip), UDP 4789 (VXLAN data plane). These must be open between all Swarm nodes.",
+              "optionReasons": [
+                "Correct: the three required ports for Swarm overlay networking",
+                "2376 is Docker daemon TLS; 80/443 are HTTP/HTTPS",
+                "53 is DNS; 67 is DHCP",
+                "22 is SSH; 2375 is unencrypted Docker API; 123 is NTP"
+              ],
+              "source": "Docker Docs: Swarm mode - Port requirements"
+            },
+            {
+              "prompt": "What does the `--attachable` flag do when creating an overlay network?",
+              "options": [
+                "Allows the network to be attached to multiple Swarm clusters",
+                "Allows standalone containers (not services) to connect to the overlay network",
+                "Attaches the network to the ingress network automatically",
+                "Enables automatic attachment of new nodes to the network"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "By default, overlay networks only allow Swarm services to connect. `--attachable` allows standalone containers (started with `docker run`) to connect to the overlay network, enabling communication between services and standalone containers.",
+              "optionReasons": [
+                "Overlay networks are per-cluster; not multi-cluster",
+                "Correct: allows docker run containers to connect to overlay network",
+                "Ingress is a separate network; not automatically attached",
+                "Nodes join the Swarm; networks are not auto-attached to nodes"
+              ],
+              "source": "Docker Docs: Overlay networks - Attachable"
+            },
+            {
+              "prompt": "How do you create a macvlan network that uses the host's `eth0` interface and subnet `192.168.1.0/24` with gateway `192.168.1.1`?",
+              "options": [
+                "docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 -o parent=eth0 my-macvlan",
+                "docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 --interface eth0 my-macvlan",
+                "docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 -o interface=eth0 my-macvlan",
+                "docker network create -d macvlan --subnet 192.168.1.0/24 --gateway 192.168.1.1 --parent eth0 my-macvlan"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Macvlan requires the `parent` option (`-o parent=eth0`) to specify the host interface. Subnet and gateway are standard network create flags.",
+              "optionReasons": [
+                "Correct: -o parent=eth0 specifies the host interface",
+                "--interface is not a valid flag; use -o parent=",
+                "-o interface= is not the correct option key; it's parent",
+                "--parent is not a flag; use -o parent="
+              ],
+              "source": "Docker Docs: Macvlan networks"
+            },
+            {
+              "prompt": "Inside a container on a user-defined bridge network, what IP address does the embedded DNS server listen on?",
+              "options": [
+                "127.0.0.1",
+                "127.0.0.11",
+                "172.17.0.1",
+                "The container's own IP"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Docker's embedded DNS server runs at 127.0.0.11 inside containers. It resolves container names, service names, and external names. The container's `/etc/resolv.conf` points to this address.",
+              "optionReasons": [
+                "127.0.0.1 is the container's loopback",
+                "Correct: embedded DNS server at 127.0.0.11",
+                "172.17.0.1 is the default bridge gateway",
+                "Container's own IP is not the DNS server"
+              ],
+              "source": "Docker Docs: Docker networks - DNS"
+            },
+            {
+              "prompt": "What is the primary limitation of macvlan networks regarding host-to-container communication?",
+              "options": [
+                "The host cannot communicate with macvlan containers by default",
+                "Macvlan containers cannot communicate with each other",
+                "Macvlan requires a separate VLAN for each container",
+                "Macvlan only works with IPv6"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "In macvlan bridge mode, the host cannot communicate with macvlan containers because traffic from the host to the macvlan interface is not routed back. A workaround is creating a macvlan sub-interface on the host.",
+              "optionReasons": [
+                "Correct: host cannot reach macvlan containers without additional config",
+                "Macvlan containers can communicate with each other via the parent interface",
+                "Multiple containers share the same parent interface; no per-container VLAN required",
+                "Macvlan works with IPv4 and IPv6"
+              ],
+              "source": "Docker Docs: Macvlan networks - Limitations"
+            }
+          ]
         }
       ]
     }
