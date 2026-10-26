@@ -3,14 +3,17 @@
 // WHY THIS EXISTS
 //   Quizzes and lesson prose live in different places. tools/sync-seed-to-db.mjs
 //   reconciles questions; nothing reconciled a corrected paragraph in a lesson's
-//   `content`, `overview` or `tasks`. A prose fix therefore stayed in seed and
-//   the learner kept reading the old text.
+//   `content`, `overview` or `est_minutes`. A prose fix therefore stayed in seed
+//   and the learner kept reading the old text.
 //
 // WHAT IT DOES
 //   For one course file, and only for lessons named on the command line, it
-//   copies `content`, `overview`, `tasks` and `est_minutes` from seed into the
-//   matching lesson row. Matching is exact on module title and lesson title, so
-//   a renamed lesson is reported, not guessed.
+//   copies `content`, `overview` and `est_minutes` from seed into the matching
+//   lesson row. Matching is exact on module title and lesson title, so a renamed
+//   lesson is reported, not guessed.
+//
+//   Lesson tasks are a separate table (lesson_tasks) and are deliberately not
+//   touched here: this tool publishes prose, not checklists.
 //
 // SAFETY
 //   - Questions are never read or written. Progress, answers and quiz history
@@ -60,7 +63,7 @@ if (!slug) {
 
 const db = new DatabaseSync(DB_PATH);
 const findLesson = db.prepare(`
-  SELECT l.id, l.content, l.overview, l.tasks, l.est_minutes
+  SELECT l.id, l.content, l.overview, l.est_minutes
     FROM lessons l
     JOIN modules m ON m.id = l.module_id
     JOIN courses c ON c.id = m.course_id
@@ -68,7 +71,7 @@ const findLesson = db.prepare(`
 `);
 const update = db.prepare(`
   UPDATE lessons
-     SET content = ?, overview = ?, tasks = ?, est_minutes = ?
+     SET content = ?, overview = ?, est_minutes = ?
    WHERE id = ?
 `);
 
@@ -82,13 +85,11 @@ for (const mod of bank.modules || []) {
     const next = {
       content: lesson.content ?? null,
       overview: lesson.overview ?? null,
-      tasks: lesson.tasks ?? null,
       est_minutes: lesson.est_minutes ?? null,
     };
     const changed =
       String(row.content ?? '') !== String(next.content ?? '') ||
       String(row.overview ?? '') !== String(next.overview ?? '') ||
-      String(row.tasks ?? '') !== String(next.tasks ?? '') ||
       Number(row.est_minutes ?? 0) !== Number(next.est_minutes ?? 0);
     plan.push({ id: row.id, module: mod.title, lesson: lesson.title, row, next, changed });
   }
@@ -129,7 +130,7 @@ if (!changed.length) {
 db.exec('BEGIN');
 try {
   for (const p of changed) {
-    update.run(p.next.content, p.next.overview, p.next.tasks, p.next.est_minutes, p.id);
+    update.run(p.next.content, p.next.overview, p.next.est_minutes, p.id);
   }
   db.exec('COMMIT');
 } catch (error) {
