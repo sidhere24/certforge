@@ -59,11 +59,45 @@ row into the first build message; the vendor's live page still wins.
 
 | Shard file (data/queue-shards/) | Model | Exams |
 |---|---|---|
-| flint-v1.json | recursive/flint-v1.0:free | DP-600, DCA |
-| north-mini.json | cohere/north-mini-code:free | 200-301, GH-900 |
+| flint-v1.json | recursive/flint-v1.0:free | DP-600 (rebuilt fresh from scratch after its partial was deleted as off-topic) |
+| north-mini.json | cohere/north-mini-code:free | 200-301 (same: partial was AZ-900 drifted, rebuilt fresh) |
 | nemotron-lightning.json | nvidia/nemotron-3.5-lightning:free | GH-300 |
-| nemotron-ultra.json | nvidia/nemotron-3-ultra-550b-a55b:free | DA0-002 |
+| nemotron-ultra.json | nvidia/nemotron-3-ultra-550b-a55b:free | DA0-002 (DONE 266 Q; polish pass adds 100 hard questions) |
 | dots-3.json | dots-studio/dots-3-note-preview:free | NCA-GENL |
+| ultra-2.json | nvidia/nemotron-3-ultra-550b-a55b:free (idle after DA0-002) | DCA - moved from flint-v1 for spare capacity |
+| gemma-31b-1.json | google/gemma-4-31b-it:free | GH-900 - moved from north-mini; model recovered today after 2026-10-26 probe |
+
+Drift incident 2026-10-26 (second audit): the four shard partials built
+BEFORE the governing-facts injection date were re-swept: DP-600 came out as
+"Data Security and Compliance Engineer" (real DP-600: Fabric Analytics
+Engineer), DCA as "Digital and eCommerce Professional" (real DCA: Docker),
+and 200-301 plus GH-900 as AZ-900 Azure content. GH-300 and NCA-GENL were
+on-topic and stayed. Cause of persistence after the fix: the anchor goes
+into the state's FIRST message only, and these exams carried histories
+written before the fix, so resumed batches never saw it. All four files and
+their state entries were deleted (committed 262114e); all four exams now
+rebuild fresh in anchored slots, and their owners were re-cut for spare
+capacity (flint-v1 keeps DP-600 only, north-mini keeps 200-301 only).
+
+### Polish bench (appends to ACCEPTED banks, each file owned by one model)
+
+| File | Model | Task |
+|---|---|---|
+| da0-002.json (+100) | xingchen-agi/xing4.0-29b-a4b:free | hard questions: 30x L3, 35x L4, 35x L5 |
+| az-800.json (+60) | nvidia/nemotron-3.5-super-vl:free | hard questions: 20/20/20 |
+| az-801.json (+60) | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free | hard questions: 15/22/23 |
+
+Positions were already fixed MECHANICALLY on az-800 (36->25 in position 1)
+and da0-002 (50->25 in position 2) with the deterministic swap script
+(commit b9cafb5). Models only ADD content; the validator gates every batch.
+
+Spare-verified bench as of 2026-10-26 15:4x UTC: xing4.0, super-vl,
+nano-omni, gemma-4-31b now probe OK alongside the five owners. Down this
+hour: laguna-s, laguna-xs, gemma-4-26b, super-120b, lfm-2.6b (probe again
+before any assignment - the roster flaps by the hour). Inkling models stay
+banned from exam building after the two DP-420 evasion incidents; lyria
+(audio) and content-safety (moderator) are out of scope; openrouter/free
+(auto-router) stays barred from dedicated exams.
 
 All five shard jobs were cancelled by a server restart on 2026-10-26 and
 relaunched the same evening; per-exam progress lives in the per-shard state
