@@ -121,7 +121,19 @@ function rebalance(q, label) {
     if (q.correctIndices[0] !== q.correct) q.correct = q.correctIndices[0];
   }
   if (Array.isArray(q.optionReasons) && q.optionReasons.length === original.length) {
-    q.optionReasons = original.map((_, i) => q.optionReasons[movedTo[i]]);
+    // movedTo[i] is the NEW slot of OLD option i, so the reason travels
+    // forward: new[movedTo[i]] = old[i]. Writing
+    // `original.map((_, i) => old[movedTo[i]])` applies the inverse
+    // permutation and silently mislabels every option (the bug that
+    // scrambled the four entrance-exam banks on 2026-10-26).
+    const oldReasons = q.optionReasons.slice();
+    const newReasons = new Array(oldReasons.length);
+    for (let i = 0; i < oldReasons.length; i += 1) newReasons[movedTo[i]] = oldReasons[i];
+    q.optionReasons = newReasons;
+    // `r` is a legacy alias that several entrance-exam banks keep in step with
+    // optionReasons; if only one of the two moved, the two arrays would
+    // disagree about which option each reason describes.
+    if (Array.isArray(q.r) && q.r.length === original.length) q.r = newReasons.slice();
   }
 
   after.total += 1;
@@ -132,6 +144,26 @@ function rebalance(q, label) {
   if (q.options[target] !== answerText) throw new Error(`SAFETY: correct answer text changed at ${label}`);
   if (q.options.length !== original.length) throw new Error(`SAFETY: option count changed at ${label}`);
   if (!sameMembers(q.options, original)) throw new Error(`SAFETY: options gained or lost at ${label}`);
+
+  // The reason list is position-aligned with the options, so the label on each
+  // reason has to land on the option the key marks. If the arrays were moved
+  // with the wrong permutation this fires and nothing is written.
+  const reasons = Array.isArray(q.optionReasons) ? q.optionReasons : (Array.isArray(q.r) ? q.r : []);
+  if (reasons.length === q.options.length) {
+    const labelOf = (r) => {
+      const text = String(r).trim();
+      if (/^(correct|right|true)(?=\s*[:.]\s|\s*[–—]\s|\s+-\s|\s*$)/i.test(text)) return 'correct';
+      if (/^(wrong|incorrect|false)(?=\s*[:.]\s|\s*[–—]\s|\s+-\s|\s*$)/i.test(text)) return 'wrong';
+      return 'unknown';
+    };
+    const marked = reasons.map((r, i) => (labelOf(r) === 'correct' ? i : -1)).filter((i) => i >= 0).sort((a, b) => a - b);
+    const key = Array.isArray(q.correctIndices) && q.correctIndices.length > 1
+      ? [...q.correctIndices].sort((a, b) => a - b)
+      : [q.correct];
+    if (marked.length && marked.join(',') !== key.join(',')) {
+      throw new Error(`SAFETY: reason labels mark ${marked.join(',')} but the key marks ${key.join(',')} at ${label}`);
+    }
+  }
 
   return { correctOld: correct, target, size: original.length };
 }
