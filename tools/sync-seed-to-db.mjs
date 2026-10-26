@@ -88,7 +88,10 @@ for (const { file, bank } of banks) {
         // authoring tools can check the key. The database and the review view
         // do not need that label - the section headings already say which
         // options are right - so store the sentence only.
-        const reasons = JSON.stringify((q.optionReasons || q.r || []).map((r) => String(r).replace(/^(correct|wrong|incorrect)\s*[:\-]\s*/i, '').trim()));
+        const stripLabel = (r) => String(r)
+          .replace(/^(correct|right|true|wrong|incorrect|false)(?=\s*[:.\-–—]\s|\s*$)\s*[:.\-–—]?\s*/i, '')
+          .trim();
+        const reasons = JSON.stringify((q.optionReasons || q.r || []).map(stripLabel));
         const correctIndices = multi.length ? JSON.stringify(multi) : '[]';
         const changes = {};
         if (row.prompt !== q.prompt) changes.prompt = q.prompt;

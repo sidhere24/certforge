@@ -2,12 +2,13 @@
 //
 // Everything that has to be true before the site can be called finished:
 // the content gate, the strict validator, the gold measure, the duplicate
-// scan, the case studies, the database consistency, and the live pages.
+// scan, the case studies, the database consistency, the live pages, the
+// blueprint of record, and the answer-key gate (which can fail the run).
 //
 // Usage: node tools/final-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = process.cwd();
@@ -76,4 +77,18 @@ console.log('\n=== 8. the blueprint of record ===');
 const bp = run(process.execPath, ['tools/check-blueprint.mjs']);
 const bpLines = bp.split('\n').filter((l) => /checked against|contract domain|weight drift|no contract/.test(l));
 console.log(bpLines.map((l) => `  ${l.trim()}`).join('\n') || '  (no summary)');
+
+console.log('\n=== 9. question consistency (the answer-key gate) ===');
+const consistency = spawnSync(process.execPath, ['tools/check-question-consistency.mjs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e9 });
+const consistencyOut = `${consistency.stdout || ''}${consistency.stderr || ''}`;
+const consistencyLines = consistencyOut.split('\n').filter((l) => /checked |blocking consistency/.test(l));
+console.log(consistencyLines.map((l) => `  ${l.trim()}`).join('\n') || '  (no summary)');
+if (consistency.status !== 0) {
+  // A learner must never meet a prompt that asks for two answers behind a
+  // single-answer key, so this is the one section that fails the whole run.
+  process.exitCode = 1;
+  for (const line of consistencyOut.split('\n').filter((l) => /^\s{2}\S/.test(l)).slice(0, 20)) {
+    console.log(`  ${line.trim()}`);
+  }
+}
 

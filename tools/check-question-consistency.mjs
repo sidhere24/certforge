@@ -94,8 +94,10 @@ function check(where, q) {
     // least one option is explicitly marked right.
     const labels = reasons.map((r) => {
       const text = r.trim();
-      if (/^(correct|right|true)\b/i.test(text)) return 'correct';
-      if (/^(wrong|incorrect|false)\b/i.test(text)) return 'wrong';
+      // A label is followed by a separator ("Correct:", "Right —", "True.").
+      // Without that rule, "Right-sizing" and "True filter" read as labels.
+      if (/^(correct|right|true)(?=\s*[:.]\s|\s*[–—]\s|\s+-\s|\s*$)/i.test(text)) return 'correct';
+      if (/^(wrong|incorrect|false)(?=\s*[:.]\s|\s*[–—]\s|\s+-\s|\s*$)/i.test(text)) return 'wrong';
       return 'unknown';
     });
     const marked = labels.map((x, i) => x === 'correct' ? i : -1).filter((i) => i >= 0).sort((a, b) => a - b);
