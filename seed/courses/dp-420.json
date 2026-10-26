@@ -2038,19 +2038,19 @@
             {
               "prompt": "Which retention periods are offered for continuous backup?",
               "options": [
-                "7, 30 and 35 days",
                 "1, 3 and 7 days",
                 "14, 60 and 90 days",
-                "30, 60 and 90 days"
+                "30, 60 and 90 days",
+                "7, 30 and 35 days"
               ],
-              "correct": 0,
+              "correct": 3,
               "difficulty": 3,
               "explanation": "Continuous backup retention tiers are 7, 30 and 35 days, which also bound the available restore window.",
               "optionReasons": [
-                "Correct: those are the documented continuous backup tiers.",
                 "Wrong: one and three days are shorter than any offered tier.",
                 "Wrong: fourteen days is not a continuous backup tier.",
-                "Wrong: sixty and ninety days exceed the offered tiers."
+                "Wrong: sixty and ninety days exceed the offered tiers.",
+                "Correct: those are the documented continuous backup tiers."
               ],
               "source": "Microsoft Learn - Continuous backup and restore"
             },
@@ -2072,6 +2072,307 @@
                 "Correct: session is supported by PPAF and satisfies the availability design."
               ],
               "source": "Microsoft Learn - Per-partition automatic failover"
+            }
+          ]
+        },
+        {
+          "title": "Optimize and remediate database performance",
+          "overview": "Read the RU charge and index metrics of real queries, then remove the actual cause of slowness: a missing predicate, an unindexed path, a hot partition or an unnecessary document read.",
+          "content": "## Start from the request charge\n\nEvery operation in Azure Cosmos DB has a cost in request units. A point read of a 1 KB item is about one RU; a query that scans a partition can be hundreds. Performance work begins with measurement, not with a throughput increase. If a query costs 500 RU and returns ten documents, the problem is the execution plan, and adding RU/s just makes the bill larger while the latency stays poor.\n\nThe **query metrics** attached to a response report the RU charge, the number of documents retrieved, the number of documents returned, the execution time and whether an index was used. Compare retrieved with returned: a query that reads 5,000 documents to return ten is doing work the filter should have eliminated.\n\n**Index metrics** go further. They report index utilization, whether the query had a full scan, and suggested indexes for the filters and sorts in the query. A utilization of zero with a full scan is the clearest signal that the indexing policy does not cover the predicate.\n\n## Indexing policy\n\nBy default a container indexes every property with a range index, which makes writes more expensive because each indexed path must be maintained. The policy is tunable:\n\n- **Include** the paths used in filters and sorts.\n- **Exclude** large properties that are never queried, such as a full document blob or a long description.\n- Use a **composite index** when a query sorts on more than one property, or filters on one and sorts on another. A composite index is required for multi-property `ORDER BY`.\n- Use a **spatial index** for geometry types and a **vector index** for embeddings.\n\nSetting the indexing mode to **none** removes index maintenance entirely. Reads then scan, so it only suits containers that are read by id and partition key or bulk-loaded and queried elsewhere.\n\n## Query patterns that stay cheap\n\n1. **Include the partition key.** A predicate on the partition key turns a fan-out into a single-partition query.\\n2. **Project only what you need.** `SELECT *` materialises the whole document, including large properties the caller ignores.\\n3. **Prefer a point read** when the id and partition key are known; it skips the query engine.\\n4. **Avoid user-defined functions in filters.** A UDF prevents the index from being used for that predicate.\\n5. **Bound the result.** Use `TOP` and a maximum item count rather than pulling an unbounded feed.\\n6. **Check the sort.** An `ORDER BY` on a property without a suitable index forces a sort that grows with the result set.\\n\\n## Hot partitions and throttling\n\nA 429 response means the request exceeded available RU/s. Before raising throughput, check whether the load is spread. The **normalized RU consumption** metric shows utilization per partition key range; a value near 100 percent on one range while others are idle means a hot logical partition. The fix is a better key, a synthetic suffix or a hierarchical key, not a larger maximum. Raising autoscale helps only when the whole container is genuinely busy.\n\nPhysical partitions have their own ceiling of about 10,000 RU/s and 50 GB. When a logical partition outgrows its physical partition, the service splits it, but a single hot key value cannot be split further, which is why cardinality matters.\n\n## Caching\n\nThe **integrated cache** keeps point reads and query results in memory on a **dedicated gateway**. It is useful for read-heavy reference data that changes rarely, because repeated reads are served without consuming RU for the data fetch. It requires the dedicated gateway provisioning option, and cache freshness is configurable within a maximum staleness window. It does not help a workload whose queries are unique or whose data changes constantly.\n\n## A remediation sequence\n\nMeasure the query, identify whether the cost comes from scanning, fan-out, over-reading or index maintenance, change one thing, and measure again. Raising RU/s is the last step, used when the plan is already efficient and the container is uniformly saturated. That order keeps cost and latency moving in the same direction.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/query-metrics",
+          "doc_label": "Microsoft Learn: Query metrics in Azure Cosmos DB",
+          "est_minutes": 30,
+          "tasks": [
+            "Run a query with and without a partition key predicate and compare RU charge, retrieved documents and latency.",
+            "Open index metrics for a filtered query and add the suggested composite index, then rerun the query.",
+            "Create a container with indexing mode none and compare point read and query costs with an indexed container.",
+            "Exclude a large unused property from the indexing policy and measure the write RU charge before and after.",
+            "Plot normalized RU consumption per partition key range for a skewed workload and identify the hot range."
+          ],
+          "interview": [
+            {
+              "q": "What is the first thing to check when a query is slow?",
+              "a": "Its query metrics: RU charge, retrieved versus returned documents, latency and index usage. That distinguishes a scan or fan-out from genuine capacity pressure before anyone changes throughput."
+            },
+            {
+              "q": "When is a composite index required?",
+              "a": "When a query sorts on multiple properties, or filters on one property and sorts on another. The composite index must match the order of the properties in the sort."
+            },
+            {
+              "q": "Why can raising RU/s fail to fix 429 responses?",
+              "a": "If one logical partition is hot, its physical partition saturates before the container's total RU/s is exhausted. More throughput does not spread that single key, so the hot range still throttles."
+            },
+            {
+              "q": "What does the integrated cache require?",
+              "a": "A dedicated gateway. The cache stores point reads and query results close to the gateway, and freshness is bounded by a configurable staleness window."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which query metric directly reports the cost of an operation?",
+              "options": [
+                "RU charge",
+                "Latency",
+                "Index size",
+                "Partition count"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The request charge in RU is the cost metric; latency and partition count describe behaviour rather than price.",
+              "optionReasons": [
+                "Correct: RU charge is the billed cost of the request.",
+                "Wrong: latency measures duration and does not state the cost.",
+                "Wrong: index size describes storage, not the cost of one query.",
+                "Wrong: partition count is a topology detail rather than a request cost."
+              ],
+              "source": "Microsoft Learn - Query metrics in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which index supports an ORDER BY clause that sorts on two properties?",
+              "options": [
+                "Composite index",
+                "Spatial index",
+                "Range index",
+                "Vector index"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A composite index stores the properties in a defined order, which is what a multi-property sort requires.",
+              "optionReasons": [
+                "Correct: composite indexes cover multi-property sort orders.",
+                "Wrong: a spatial index serves geometry predicates.",
+                "Wrong: a single-property range index cannot cover a two-property sort.",
+                "Wrong: a vector index serves similarity search on embeddings."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A container is keyed by tenant id, but a query filters only on status. How can the query avoid a fan-out?",
+              "options": [
+                "Add the partition key",
+                "Disable indexing",
+                "Use a UDF",
+                "Raise RU/s"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Adding a tenant id predicate restricts the query to that tenant's partition instead of every partition.",
+              "optionReasons": [
+                "Correct: the partition key predicate turns the query into a targeted read.",
+                "Wrong: disabling indexing would make the fan-out more expensive.",
+                "Wrong: a UDF adds per-document computation and blocks index use.",
+                "Wrong: more throughput funds the fan-out instead of removing it."
+              ],
+              "source": "Microsoft Learn - Query across partitions"
+            },
+            {
+              "prompt": "A property used in a filter is excluded from the indexing policy, so the query scans. What is the appropriate fix?",
+              "options": [
+                "Include the path",
+                "Exclude the path",
+                "Change the key",
+                "Enable TTL"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The predicate needs an index entry, so the path must be included in the indexing policy.",
+              "optionReasons": [
+                "Correct: including the path lets the filter use an index.",
+                "Wrong: excluding it again is the cause of the scan.",
+                "Wrong: the partition key affects fan-out, not whether this path is indexed.",
+                "Wrong: TTL deletes expired items and does not index a filter."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which indexing mode removes index maintenance from writes entirely?",
+              "options": [
+                "Consistent",
+                "None",
+                "Automatic",
+                "Composite"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Mode none disables indexing, which lowers write cost but forces reads to scan unless they use id and partition key.",
+              "optionReasons": [
+                "Wrong: consistent is the default mode that keeps indexes current.",
+                "Correct: the none mode stops index maintenance on writes.",
+                "Wrong: automatic describes index maintenance, not a mode that disables it.",
+                "Wrong: composite describes an index type rather than a mode."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
+            },
+            {
+              "prompt": "The integrated cache is available only when the account has which component?",
+              "options": [
+                "A read region",
+                "A dedicated gateway",
+                "A stored procedure",
+                "A private endpoint"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The integrated cache runs on the dedicated gateway, which is a provisioned connection tier.",
+              "optionReasons": [
+                "Wrong: a read region improves read locality but does not host the cache.",
+                "Correct: a dedicated gateway hosts the integrated cache.",
+                "Wrong: a stored procedure is server-side code and has no cache role.",
+                "Wrong: a private endpoint changes network access, not caching."
+              ],
+              "source": "Microsoft Learn - Integrated cache in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A write-heavy container indexes many large properties that are never queried. What lowers the write RU charge?",
+              "options": [
+                "Index every path",
+                "Exclude unused paths",
+                "Add a UDF",
+                "Lower consistency"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Every indexed path is maintained on write, so excluding unused large properties reduces index maintenance work.",
+              "optionReasons": [
+                "Wrong: indexing more paths increases the maintenance cost.",
+                "Correct: removing unused paths from the index lowers write cost.",
+                "Wrong: a UDF adds query-time computation rather than reducing writes.",
+                "Wrong: consistency affects read cost and guarantees, not index maintenance."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A container returns many 429 responses while total RU/s is under the maximum. What is the likely cause?",
+              "options": [
+                "The whole container is saturated",
+                "A read region is missing",
+                "One partition key is hot",
+                "The index is too large"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A single hot logical partition saturates its physical partition while the container still has unused throughput.",
+              "optionReasons": [
+                "Wrong: total utilization would be high if the whole container were saturated.",
+                "Wrong: a missing read region affects latency and read availability, not local throttling.",
+                "Correct: skew concentrates requests on one partition key range.",
+                "Wrong: index size affects storage and write cost, not this throttling pattern."
+              ],
+              "source": "Microsoft Learn - Diagnose and troubleshoot throttling"
+            },
+            {
+              "prompt": "A query uses SELECT * but the caller needs three fields. Which change reduces the RU charge?",
+              "options": [
+                "Select all properties",
+                "Add ORDER BY",
+                "Project needed fields",
+                "Use a UDF"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Projecting only the required fields reduces the bytes read and returned, which lowers the request charge.",
+              "optionReasons": [
+                "Wrong: reading every property is the behaviour that inflates the cost.",
+                "Wrong: adding a sort usually adds work rather than removing it.",
+                "Correct: a projection returns only the fields the caller uses.",
+                "Wrong: a UDF adds computation to the query."
+              ],
+              "source": "Microsoft Learn - Optimize query cost"
+            },
+            {
+              "prompt": "Index metrics show zero index utilization for a query. What does that indicate?",
+              "options": [
+                "The query used an index",
+                "The cache missed",
+                "The query scanned",
+                "The partition split"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Zero utilization with a full scan means the predicate was evaluated without an index, so the policy does not cover it.",
+              "optionReasons": [
+                "Wrong: an indexed query would report non-zero utilization.",
+                "Wrong: cache behaviour is separate from index utilization.",
+                "Correct: the query evaluated documents without index support.",
+                "Wrong: partition splitting is a storage event, not an index metric."
+              ],
+              "source": "Microsoft Learn - Index metrics in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A user-defined function appears in a query filter and the query is expensive. Why?",
+              "options": [
+                "It doubles the RU charge",
+                "It changes consistency",
+                "It forces a cross-region read",
+                "It blocks index use"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The index cannot evaluate arbitrary JavaScript, so a UDF predicate requires per-document evaluation.",
+              "optionReasons": [
+                "Wrong: the cost comes from losing the index rather than a fixed multiplier.",
+                "Wrong: consistency is an account setting and is unaffected by a UDF.",
+                "Wrong: the query still runs against the local partition replicas.",
+                "Correct: the UDF prevents the index from servicing the predicate."
+              ],
+              "source": "Microsoft Learn - User-defined functions"
+            },
+            {
+              "prompt": "The same small reference document is read thousands of times per minute. Which feature reduces the RU cost of those reads?",
+              "options": [
+                "Increase max RU/s",
+                "Add a composite index",
+                "Use eventual consistency",
+                "Enable the integrated cache"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The integrated cache serves repeated point reads from the gateway without fetching the item again.",
+              "optionReasons": [
+                "Wrong: more throughput pays for the repeats instead of avoiding them.",
+                "Wrong: a composite index helps sorts, not repeated point reads.",
+                "Wrong: eventual consistency lowers read cost modestly but does not cache.",
+                "Correct: the cache absorbs repeated reads of the same document."
+              ],
+              "source": "Microsoft Learn - Integrated cache in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A query returns 10 documents but retrieved 4,000. Which metric pair exposes that over-read?",
+              "options": [
+                "Latency percentile",
+                "Partition count",
+                "Index size",
+                "Retrieved versus output count"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The gap between documents retrieved and documents returned shows how much work the filter failed to eliminate.",
+              "optionReasons": [
+                "Wrong: latency shows duration but not how many documents were processed.",
+                "Wrong: partition count describes topology rather than query work.",
+                "Wrong: index size is a storage measure, not a per-query count.",
+                "Correct: retrieved against output isolates the over-read."
+              ],
+              "source": "Microsoft Learn - Query metrics in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A container serves point reads plus ad hoc filters on several large properties. Which indexing policy balances read support and write cost?",
+              "options": [
+                "Index every property",
+                "Exclude every path",
+                "Use the default policy",
+                "Include frequent filter paths"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Including the paths that filters actually use supports those reads while excluding unused large properties keeps write maintenance down.",
+              "optionReasons": [
+                "Wrong: indexing everything maintains paths the workload never queries.",
+                "Wrong: excluding all paths forces scans for every filter.",
+                "Wrong: the default indexes everything and carries the same write overhead.",
+                "Correct: a selective policy covers real predicates without excess maintenance."
+              ],
+              "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
             }
           ]
         }
