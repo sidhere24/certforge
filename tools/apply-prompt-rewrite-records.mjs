@@ -29,6 +29,7 @@ const RECORDS = [
   'docs/audit/other-transposition-repair.json',
   'docs/audit/scratch-repair-record.json',
   'docs/audit/meta-text-repair.json',
+  'docs/audit/sweep-defect-repair.json',
 ];
 
 // Same normal form as tools/sync-seed-to-db.mjs, so either tool finds the same
