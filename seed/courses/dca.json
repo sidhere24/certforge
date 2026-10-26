@@ -1879,6 +1879,356 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Docker storage",
+      "summary": "Covers storage drivers, volumes, bind mounts, tmpfs, volume plugins, and backup/restore strategies.",
+      "lessons": [
+        {
+          "title": "Docker storage drivers and volume management",
+          "overview": "Understand storage drivers (overlay2, aufs, etc.), create and manage volumes, bind mounts, and tmpfs mounts, and configure storage options.",
+          "content": "# Docker Storage Drivers and Volume Management\n\n## Storage Drivers\nDocker uses storage drivers to manage image layers and container writable layers. The driver determines how layers are stored and accessed.\n\n### Common Storage Drivers\n| Driver | Status | Use Case |\n|--------|--------|----------|\n| `overlay2` | Default (Linux 4.0+) | Most Linux distributions; best performance |\n| `overlay` | Legacy | Older kernels (3.18-4.0) |\n| `aufs` | Legacy | Ubuntu 14.04 and older |\n| `devicemapper` | Deprecated | RHEL/CentOS 7 (loop-lvm not for production) |\n| `btrfs` | Niche | SUSE, specific btrfs setups |\n| `zfs` | Niche | Systems with ZFS |\n| `vfs` | Testing only | No copy-on-write; very slow |\n\n### Check Current Driver\n```bash\ndocker info --format '{{.Driver}}'\n# overlay2\n```\n\n### Configure Storage Driver\n```json\n// /etc/docker/daemon.json\n{\n  \"storage-driver\": \"overlay2\",\n  \"storage-opts\": [\n    \"overlay2.override_kernel_check=true\"\n  ]\n}\n```\nRestart daemon after change: `systemctl restart docker`\n\n### Overlay2 Options\n- `overlay2.override_kernel_check=true`: Allow on unsupported kernels (not recommended)\n- `overlay2.size=10G`: Set per-container size limit (requires xfs with pquota)\n\n## Volumes\nVolumes are the preferred mechanism for persisting data in Docker.\n\n### Characteristics\n- Managed by Docker (`/var/lib/docker/volumes/`)\n- Independent of container lifecycle\n- Can be shared between containers\n- Support volume drivers (local, NFS, cloud, etc.)\n- Work on Linux and Windows\n- Safer than bind mounts (no host path dependency)\n\n### Volume Commands\n```bash\n# Create volume\ndocker volume create mydata\n\n# Create with driver options (e.g., NFS)\ndocker volume create \\\n  --driver local \\\n  --opt type=nfs \\\n  --opt o=addr=192.168.1.100,rw \\\n  --opt device=:/path/to/share \\\n  nfs-volume\n\n# List volumes\ndocker volume ls\n\n# Inspect volume\ndocker volume inspect mydata\n\n# Remove volume\ndocker volume rm mydata\n\n# Prune unused volumes\ndocker volume prune\n```\n\n### Using Volumes in Containers\n```bash\n# Mount volume\ndocker run -d -v mydata:/data nginx\n\n# Mount with read-only\ndocker run -d -v mydata:/data:ro nginx\n\n# Mount multiple volumes\ndocker run -d -v data1:/data1 -v data2:/data2 nginx\n```\n\n### Volume Drivers\n- **local** (default): Local filesystem\n- **NFS**: Network File System\n- **Cloud**: AWS EBS, Azure Disk, GCP Persistent Disk (via plugins)\n- **CSI**: Container Storage Interface plugins\n\n## Bind Mounts\n\n### Characteristics\n- Mount any host path into container\n- Direct host filesystem access\n- Not managed by Docker (no `docker volume` commands)\n- Path must exist on host\n- Useful for development, configuration files\n\n```bash\n# Bind mount\ndocker run -d -v /host/path:/container/path nginx\n\n# Read-only bind mount\ndocker run -d -v /host/path:/container/path:ro nginx\n\n# Bind mount with --mount syntax (explicit)\ndocker run -d \\\n  --mount type=bind,source=/host/path,target=/container/path,readonly \\\n  nginx\n```\n\n### Bind Mount vs Volume\n| Aspect | Volume | Bind Mount |\n|--------|--------|------------|\n| Management | Docker CLI/API | Host filesystem |\n| Portability | High (driver abstracts) | Low (host path specific) |\n| Permissions | Docker manages | Host UID/GID matters |\n| SELinux | Automatic labeling | Manual labeling needed |\n| Use case | Persistent data, sharing | Config, source code, logs |\n\n## tmpfs Mounts\n\n### Characteristics\n- Stored in host memory (RAM)\n- Not persisted to disk\n- Fast I/O\n- Data lost on container stop\n- Linux only\n\n```bash\n# tmpfs mount\ndocker run -d --tmpfs /run --tmpfs /tmp:rw,size=100m nginx\n\n# With --mount syntax\ndocker run -d \\\n  --mount type=tmpfs,target=/run,tmpfs-size=100m \\\n  nginx\n```\n\n### Use Cases\n- Secrets, keys (non-persistent)\n- Temporary caches\n- High-performance scratch space\n- Avoiding disk writes\n\n## --mount vs -v\n\n### `-v` / `--volume` (Short)\n```bash\ndocker run -v myvol:/data nginx\ndocker run -v /host/path:/data nginx\ndocker run -v /host/path:/data:ro nginx\n```\n\n### `--mount` (Explicit, Verbose)\n```bash\ndocker run --mount type=volume,source=myvol,target=/data nginx\ndocker run --mount type=bind,source=/host/path,target=/data,readonly nginx\ndocker run --mount type=tmpfs,target=/data,tmpfs-size=100m nginx\n```\n\n### `--mount` Advantages\n- Explicit type (volume, bind, tmpfs)\n- More options (readonly, volume-driver, volume-opt, tmpfs-size, tmpfs-mode)\n- Better for automation and readability\n- Required for some advanced options\n\n## Volume Management in Swarm\n\n### Named Volumes in Services\n```bash\ndocker service create \\\n  --name db \\\n  --mount type=volume,source=dbdata,target=/var/lib/postgresql/data \\\n  postgres\n```\n\n### Volume Constraints\n- Volume must exist on node or be provisioned by driver\n- Local volumes: task pinned to node with volume\n- Shared volumes (NFS, cloud): any node\n\n### Volume Placement\n```bash\n# Create volume on specific node (label)\ndocker volume create --opt device=/data/db --opt o=bind dbdata\n# Then constrain service to node with that label\n```\n\n## Backup and Restore Volumes\n\n### Backup\n```bash\n# Using a temporary container\ndocker run --rm \\\n  -v mydata:/data \\\n  -v $(pwd):/backup \\\n  alpine tar czf /backup/mydata-backup.tar.gz -C /data .\n```\n\n### Restore\n```bash\n# Create new volume\ndocker volume create mydata-restored\n\n# Restore\ndocker run --rm \\\n  -v mydata-restored:/data \\\n  -v $(pwd):/backup \\\n  alpine tar xzf /backup/mydata-backup.tar.gz -C /data\n```\n\n## Storage Driver Best Practices\n1. **Use overlay2** on supported kernels (default)\n2. **Use volumes** for persistent data (not bind mounts)\n3. **Use bind mounts** for config files, source code in development\n4. **Use tmpfs** for secrets, temporary data\n5. **Monitor disk usage**: `docker system df`\n6. **Clean up**: `docker volume prune`, `docker system prune`\n7. **Backup volumes** regularly\n8. **Use volume drivers** for cloud/NFS in production\n9. **Set storage-opts** for overlay2 size limits if needed\n10. **Avoid writing to container writable layer**; use volumes",
+          "doc_url": "https://docs.docker.com/storage/",
+          "doc_label": "Docker Docs: Storage overview",
+          "est_minutes": 30,
+          "tasks": [
+            "Create a volume, mount it in a container, write data, remove container, verify data persists",
+            "Create a bind mount for a configuration file and verify changes reflect immediately",
+            "Create a tmpfs mount for a temporary cache and verify it's in memory",
+            "Backup a volume using a tar container and restore to a new volume",
+            "Configure an NFS volume driver and mount in a service"
+          ],
+          "questions": [
+            {
+              "prompt": "What is the default storage driver for Docker on modern Linux kernels (4.0+)?",
+              "options": [
+                "aufs",
+                "overlay2",
+                "devicemapper",
+                "btrfs"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "overlay2 is the default and recommended storage driver for Docker on Linux kernels 4.0 and above. It provides better performance and inode utilization than previous drivers.",
+              "optionReasons": [
+                "aufs is legacy, used on older Ubuntu kernels",
+                "Correct: overlay2 is default on modern kernels",
+                "devicemapper is deprecated for Docker",
+                "btrfs is niche, used on SUSE"
+              ],
+              "source": "Docker Docs: Storage drivers - overlay2"
+            },
+            {
+              "prompt": "Which command creates a Docker volume named 'mydata'?",
+              "options": [
+                "docker volume create mydata",
+                "docker create volume mydata",
+                "docker volume new mydata",
+                "docker volume add mydata"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker volume create mydata` creates a new volume. The other commands are not valid Docker volume subcommands.",
+              "optionReasons": [
+                "Correct: docker volume create",
+                "docker create is for containers, not volumes",
+                "volume new is not a valid command",
+                "volume add is not a valid command"
+              ],
+              "source": "Docker Docs: docker volume create"
+            },
+            {
+              "prompt": "What is the key difference between a Docker volume and a bind mount?",
+              "options": [
+                "Volumes are stored in memory; bind mounts are on disk",
+                "Volumes are managed by Docker; bind mounts are host paths",
+                "Volumes are read-only; bind mounts are read-write",
+                "Volumes only work in Swarm; bind mounts work standalone"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Volumes are managed by Docker (created, listed, removed via `docker volume` commands) and stored in Docker's storage area. Bind mounts directly reference a host filesystem path and are not managed by Docker.",
+              "optionReasons": [
+                "Volumes are on disk (unless tmpfs); bind mounts are also on disk",
+                "Correct: volumes are Docker-managed; bind mounts are host paths",
+                "Both can be read-only or read-write",
+                "Both work in standalone and Swarm modes"
+              ],
+              "source": "Docker Docs: Volumes vs bind mounts"
+            },
+            {
+              "prompt": "How do you mount a volume as read-only in a container using the `--mount` syntax?",
+              "options": [
+                "--mount type=volume,source=myvol,target=/data,readonly",
+                "--mount type=volume,source=myvol,target=/data,ro",
+                "--mount type=volume,source=myvol,target=/data,read-only",
+                "--mount type=volume,source=myvol,target=/data,mode=ro"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The `--mount` syntax uses `readonly` (or `ro`) as a flag. The correct key is `readonly` (or `ro`). Both `readonly` and `ro` work, but `readonly` is the explicit form.",
+              "optionReasons": [
+                "Correct: readonly is the flag for read-only mounts",
+                "ro also works but readonly is the explicit form; both are acceptable but readonly is listed first",
+                "read-only is not the correct key",
+                "mode=ro is not valid"
+              ],
+              "source": "Docker Docs: --mount syntax"
+            },
+            {
+              "prompt": "Which mount type stores data in the host's memory (RAM) and is lost when the container stops?",
+              "options": [
+                "volume",
+                "bind",
+                "tmpfs",
+                "nfs"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "tmpfs mounts store data in the host's memory. They are fast but non-persistent — data is lost when the container stops. Volumes and bind mounts persist on disk. NFS is a network filesystem.",
+              "optionReasons": [
+                "Volumes persist on disk",
+                "Bind mounts persist on host disk",
+                "Correct: tmpfs is in-memory, non-persistent",
+                "NFS is network storage, persists on server"
+              ],
+              "source": "Docker Docs: tmpfs mounts"
+            },
+            {
+              "prompt": "A container writes to a path that is not covered by a volume or bind mount. Where does the data go?",
+              "options": [
+                "It is lost when the container stops",
+                "It is stored in the container's writable layer",
+                "It is written to the host's /tmp",
+                "It causes an error"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Data written to paths not covered by volumes or bind mounts goes into the container's writable layer (the thin R/W layer on top of the image layers). This data persists as long as the container exists but is not easily accessible and is lost when the container is removed.",
+              "optionReasons": [
+                "Data persists until container removal, not just stop",
+                "Correct: container's writable layer (copy-on-write)",
+                "Not written to host /tmp",
+                "No error; this is normal container behavior"
+              ],
+              "source": "Docker Docs: Container layers and writable layer"
+            },
+            {
+              "prompt": "How do you create a volume that uses an NFS share from 192.168.1.100:/data?",
+              "options": [
+                "docker volume create --driver nfs --opt server=192.168.1.100 --opt share=/data myvol",
+                "docker volume create --driver local --opt type=nfs --opt o=addr=192.168.1.100,rw --opt device=:/data myvol",
+                "docker volume create --nfs 192.168.1.100:/data myvol",
+                "docker volume create --backend nfs --address 192.168.1.100 --path /data myvol"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "NFS volumes are created using the local driver with options: `type=nfs`, `o=addr=...,rw` for mount options, and `device=:/path` for the NFS export. The driver is still 'local' but with NFS options.",
+              "optionReasons": [
+                "There is no 'nfs' driver; use local driver with NFS options",
+                "Correct: local driver with type=nfs and appropriate options",
+                "--nfs is not a valid flag",
+                "--backend, --address, --path are not valid flags"
+              ],
+              "source": "Docker Docs: Volume drivers - NFS"
+            },
+            {
+              "prompt": "Which command shows the disk usage of Docker images, containers, volumes, and build cache?",
+              "options": [
+                "docker system df",
+                "docker volume df",
+                "docker disk usage",
+                "docker info --disk"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "`docker system df` shows a summary of disk usage by Docker objects (images, containers, volumes, build cache). Use `-v` for verbose per-object breakdown.",
+              "optionReasons": [
+                "Correct: docker system df shows disk usage",
+                "docker volume df is not a command",
+                "docker disk usage is not a command",
+                "docker info --disk is not a valid flag"
+              ],
+              "source": "Docker Docs: docker system df"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Docker security",
+      "summary": "Covers Docker security fundamentals: kernel namespaces, cgroups, capabilities, seccomp, AppArmor, SELinux, rootless mode, image signing, and security scanning.",
+      "lessons": [
+        {
+          "title": "Kernel namespaces, cgroups, and isolation fundamentals",
+          "overview": "Understand the Linux kernel primitives that provide container isolation: namespaces, cgroups, and capabilities.",
+          "content": "# Kernel Namespaces, Cgroups, and Isolation Fundamentals\n\n## Container Isolation Overview\nContainers are not VMs. They share the host kernel but use kernel features to isolate processes:\n- **Namespaces**: What you can *see* (isolation of visibility)\n- **Cgroups**: What you can *use* (resource limits)\n- **Capabilities**: What you can *do* (privilege granularity)\n- **Seccomp/AppArmor/SELinux**: What you are *allowed* to do (syscall/MAC policies)\n\n## Linux Namespaces\nNamespaces wrap a global system resource in an abstraction that makes it look like the process has its own isolated instance.\n\n### Namespace Types\n| Namespace | Constant | Isolates |\n|-----------|----------|----------|\n| **PID** | `CLONE_NEWPID` | Process IDs (each container sees PID 1) |\n| **NET** | `CLONE_NEWNET` | Network interfaces, routing, firewall rules |\n| **MNT** | `CLONE_NEWNS` | Mount points, filesystems |\n| **UTS** | `CLONE_NEWUTS` | Hostname, domain name |\n| **IPC** | `CLONE_NEWIPC` | Inter-process communication (shm, semaphores) |\n| **USER** | `CLONE_NEWUSER` | User and group IDs (UID/GID mapping) |\n| **CGROUP** | `CLONE_NEWCGROUP` | Cgroup hierarchy view |\n\n### Viewing Namespaces\n```bash\n# List namespaces for a process\nls -l /proc/<PID>/ns/\n# pid:[4026531836] net:[4026532008] mnt:[4026531840] ...\n\n# Enter a namespace\nnsenter -t <PID> -n ip addr  # enter net namespace\nnsenter -t <PID> -m mount    # enter mount namespace\n```\n\n### Docker Namespace Usage\n- Each container gets its own set of namespaces\n- `--pid=host`: Share host PID namespace\n- `--network=host`: Share host NET namespace\n- `--ipc=host`: Share host IPC namespace\n- `--uts=host`: Share host UTS namespace (hostname)\n- `--pid=container:<name>`: Share another container's PID namespace\n\n## Control Groups (cgroups)\nCgroups organize processes into hierarchical groups and apply resource limits.\n\n### cgroup v1 vs v2\n- **v1**: Multiple hierarchies (cpu, memory, blkio separate)\n- **v2**: Unified hierarchy (single mount point, better delegation)\n- Docker supports both; v2 is default on modern systems\n\n### Resource Controllers\n| Controller | Manages |\n|------------|---------|\n| `cpu` | CPU time (shares, quota, period) |\n| `memory` | Memory usage, swap, OOM control |\n| `blkio` | Block I/O bandwidth/IOPS |\n| `cpuset` | CPU/core and memory node assignment |\n| `pids` | Maximum number of processes |\n| `devices` | Device access control |\n| `freezer` | Pause/resume processes |\n\n### Docker cgroup Integration\n```bash\n# View container's cgroup\ncat /proc/<PID>/cgroup\n# 12:devices:/docker/abc123...\n# 11:memory:/docker/abc123...\n\n# Docker creates cgroup under /sys/fs/cgroup/<controller>/docker/<container-id>/\n```\n\n### cgroup Limits via Docker\n```bash\n# CPU\ndocker run --cpus=2 --cpu-shares=1024 --cpuset-cpus=0,1\n\n# Memory\ndocker run --memory=512m --memory-swap=1g --memory-reservation=256m\n\n# PIDs\ndocker run --pids-limit=100\n```\n\n## Linux Capabilities\nCapabilities break root privilege into distinct units. Root has all capabilities by default.\n\n### Common Capabilities\n| Capability | Description |\n|------------|-------------|\n| `CAP_CHOWN` | Change file ownership |\n| `CAP_DAC_OVERRIDE` | Bypass file read/write/execute checks |\n| `CAP_DAC_READ_SEARCH` | Bypass directory read/search checks |\n| `CAP_FOWNER` | Bypass permission checks on owned files |\n| `CAP_FSETID` | Don't clear setuid/setgid on file modify |\n| `CAP_KILL` | Send signals to any process |\n| `CAP_SETGID` | Manipulate GIDs |\n| `CAP_SETUID` | Manipulate UIDs |\n| `CAP_SETPCAP` | Transfer capabilities |\n| `CAP_NET_BIND_SERVICE` | Bind to ports < 1024 |\n| `CAP_NET_RAW` | Raw sockets, packet sockets |\n| `CAP_SYS_ADMIN` | **Dangerous**: mount, reboot, many admin ops |\n| `CAP_SYS_RESOURCE` | Override resource limits |\n| `CAP_SYS_PTRACE` | Trace any process |\n| `CAP_ALL` | All capabilities |\n\n### Default Docker Capabilities\nDocker drops many capabilities by default. Default set includes:\n- `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`\n- `SETGID`, `SETUID`, `SETPCAP`, `NET_BIND_SERVICE`\n- `NET_RAW`, `SYS_CHROOT`, `MKNOD`, `AUDIT_WRITE`, `SETFCAP`\n\n### Managing Capabilities\n```bash\n# Drop specific capability\ndocker run --cap-drop=SYS_ADMIN nginx\n\n# Drop all, add specific\ndocker run --cap-drop=ALL --cap-add=NET_BIND_SERVICE nginx\n\n# Add capability\ndocker run --cap-add=SYS_ADMIN nginx\n\n# View container capabilities\ndocker inspect container --format '{{.HostConfig.CapAdd}} {{.HostConfig.CapDrop}}'\n```\n\n## User Namespaces (Rootless)\n\n### User Namespace Mapping\nMaps container UID/GID to different host UID/GID:\n- Container root (UID 0) → Host unprivileged UID (e.g., 100000)\n- Prevents container root from being host root\n\n### Rootless Docker\n```bash\n# Install rootless Docker\ncurl -fsSL https://get.docker.com/rootless | sh\n\n# Runs as user, not root\n# Containers run with user namespace mapping\n```\n\n### Subuid/Subgid\n```bash\n# /etc/subuid\nuser:100000:65536\n\n# /etc/subgid\nuser:100000:65536\n```\n\n## Isolation Boundaries Summary\n\n| Boundary | Technology | Strength |\n|----------|------------|----------|\n| Process visibility | PID namespace | Strong |\n| Network stack | NET namespace | Strong |\n| Filesystem | MNT namespace + pivot_root | Strong |\n| Hostname | UTS namespace | Strong |\n| IPC | IPC namespace | Strong |\n| User IDs | USER namespace | Strong (rootless) |\n| Resources | cgroups | Strong (limits) |\n| Privileges | Capabilities | Medium (granular) |\n| Syscalls | Seccomp | Strong (filter) |\n| MAC | AppArmor/SELinux | Strong (policy) |\n\n## Security Implications\n- **Namespace escape**: Kernel vulnerabilities can break namespace isolation\n- **cgroup escape**: Less common but possible via kernel bugs\n- **Capability misuse**: `SYS_ADMIN` ≈ root in container\n- **Shared kernel**: All containers share host kernel; kernel exploit affects all\n\n## Best Practices\n1. **Run as non-root user** in container (`USER` in Dockerfile)\n2. **Drop all capabilities**, add only required (`--cap-drop=ALL --cap-add=...`)\n3. **Use rootless Docker** for strongest isolation\n4. **Enable user namespaces** in daemon (`\"userns-remap\": \"default\"`)\n5. **Avoid `--privileged`** and host namespaces (`--pid=host`, `--network=host`)\n6. **Limit resources** with cgroups (`--memory`, `--cpus`, `--pids-limit`)\n7. **Use seccomp/AppArmor/SELinux** profiles\n8. **Keep host kernel updated** for namespace/cgroup fixes\n9. **Monitor for privilege escalation** attempts\n10. **Understand the isolation boundaries** and their limits",
+          "doc_url": "https://docs.docker.com/engine/security/",
+          "doc_label": "Docker Docs: Security - Namespaces and cgroups",
+          "est_minutes": 30,
+          "tasks": [
+            "Run a container and inspect its namespaces via /proc/<PID>/ns/",
+            "Check a container's cgroup limits and controllers",
+            "Run a container with --cap-drop=ALL --cap-add=NET_BIND_SERVICE",
+            "Set up rootless Docker and verify UID mapping",
+            "Test namespace sharing with --pid=host and --network=host"
+          ],
+          "questions": [
+            {
+              "prompt": "Which Linux namespace isolates process ID numbers, making the container's init process appear as PID 1?",
+              "options": [
+                "NET",
+                "PID",
+                "MNT",
+                "UTS"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "The PID namespace (CLONE_NEWPID) isolates process ID numbers. Inside a container, the first process sees itself as PID 1, while on the host it has a different PID.",
+              "optionReasons": [
+                "NET isolates network interfaces and routing",
+                "Correct: PID namespace isolates process IDs",
+                "MNT isolates mount points and filesystems",
+                "UTS isolates hostname and domain name"
+              ],
+              "source": "Docker Docs: Kernel namespaces - PID namespace"
+            },
+            {
+              "prompt": "What is the primary purpose of cgroups in containerization?",
+              "options": [
+                "Isolate network interfaces",
+                "Limit and account resource usage (CPU, memory, I/O)",
+                "Map container UIDs to host UIDs",
+                "Filter system calls"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "Control groups (cgroups) organize processes into hierarchical groups and apply resource limits (CPU, memory, block I/O, PIDs, etc.). They control *what you can use*, while namespaces control *what you can see*.",
+              "optionReasons": [
+                "Network isolation is done by NET namespace",
+                "Correct: cgroups manage resource limits and accounting",
+                "UID mapping is done by USER namespace",
+                "Syscall filtering is done by seccomp"
+              ],
+              "source": "Docker Docs: Control groups (cgroups)"
+            },
+            {
+              "prompt": "Which capability is considered the most dangerous and should almost never be granted to a container?",
+              "options": [
+                "CAP_NET_BIND_SERVICE",
+                "CAP_SYS_ADMIN",
+                "CAP_CHOWN",
+                "CAP_SETUID"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "CAP_SYS_ADMIN is extremely broad and effectively equivalent to root within the container. It allows mount operations, filesystem administration, kernel module loading, and many other privileged operations. It should be avoided unless absolutely necessary.",
+              "optionReasons": [
+                "NET_BIND_SERVICE only allows binding to ports <1024; relatively safe",
+                "Correct: SYS_ADMIN is the most dangerous capability; encompasses many admin operations",
+                "CHOWN only allows changing file ownership",
+                "SETUID only allows manipulating user IDs"
+              ],
+              "source": "Docker Docs: Linux capabilities - SYS_ADMIN"
+            },
+            {
+              "prompt": "What does the `--cap-drop=ALL --cap-add=NET_BIND_SERVICE` flag combination do?",
+              "options": [
+                "Grants all capabilities except NET_BIND_SERVICE",
+                "Drops all capabilities, then adds only NET_BIND_SERVICE",
+                "Adds NET_BIND_SERVICE to the default capability set",
+                "Removes NET_BIND_SERVICE from the default set"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`--cap-drop=ALL` removes all capabilities from the default set. `--cap-add=NET_BIND_SERVICE` then adds back only the NET_BIND_SERVICE capability (binding to ports <1024). This follows the principle of least privilege.",
+              "optionReasons": [
+                "Reversed: drops all, then adds one",
+                "Correct: drops all, then adds only NET_BIND_SERVICE",
+                "This would be --cap-add without --cap-drop=ALL",
+                "This would be --cap-drop=NET_BIND_SERVICE"
+              ],
+              "source": "Docker Docs: Runtime privilege and Linux capabilities"
+            },
+            {
+              "prompt": "In rootless Docker, how is the container's root user (UID 0) mapped on the host?",
+              "options": [
+                "Directly to host root (UID 0)",
+                "To an unprivileged host UID via user namespace mapping (e.g., 100000)",
+                "To the current user's UID",
+                "To a random UID each container start"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Rootless Docker uses user namespaces to map container UID 0 to an unprivileged host UID (typically starting at 100000, defined in /etc/subuid). This prevents container root from having host root privileges.",
+              "optionReasons": [
+                "That would be rootful Docker, not rootless",
+                "Correct: container root mapped to unprivileged host UID via user namespace",
+                "Current user's UID is used for the user namespace itself, not container root",
+                "Mapping is deterministic from subuid/subgid ranges"
+              ],
+              "source": "Docker Docs: Rootless mode - User namespace mapping"
+            },
+            {
+              "prompt": "Which cgroup controller manages the maximum number of processes (PIDs) a container can create?",
+              "options": [
+                "cpu",
+                "memory",
+                "pids",
+                "cpuset"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The `pids` controller limits the number of processes (tasks) in a cgroup. Docker exposes this via `--pids-limit`. This prevents fork bombs from exhausting host PIDs.",
+              "optionReasons": [
+                "cpu controls CPU time",
+                "memory controls memory usage",
+                "Correct: pids controller limits process count",
+                "cpuset controls CPU/core assignment"
+              ],
+              "source": "Docker Docs: cgroups - pids controller"
+            },
+            {
+              "prompt": "What is the effect of running a container with `--pid=host`?",
+              "options": [
+                "The container shares the host's network stack",
+                "The container shares the host's PID namespace (can see all host processes)",
+                "The container shares the host's filesystem",
+                "The container runs as host root"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "`--pid=host` disables the PID namespace for the container. The container shares the host's PID namespace and can see all processes on the host (via ps, /proc, etc.). This reduces isolation and is a security risk.",
+              "optionReasons": [
+                "That's --network=host",
+                "Correct: shares host PID namespace; sees all host processes",
+                "That's --volume or bind mounts",
+                "That's --privileged or user namespace config"
+              ],
+              "source": "Docker Docs: Docker run reference - PID namespace"
+            },
+            {
+              "prompt": "Which file on the host defines the UID/GID ranges for user namespace mapping in rootless Docker?",
+              "options": [
+                "/etc/passwd",
+                "/etc/subuid and /etc/subgid",
+                "/etc/docker/daemon.json",
+                "/etc/login.defs"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The `/etc/subuid` and `/etc/subgid` files define the subordinate UID/GID ranges for each user. These ranges are used by the kernel to map container UIDs/GIDs to host UIDs/GIDs in user namespaces.",
+              "optionReasons": [
+                "/etc/passwd defines user accounts, not subordinate ranges",
+                "Correct: subuid/subgid define mapping ranges for user namespaces",
+                "daemon.json configures the daemon, not user namespace ranges",
+                "login.defs defines login defaults, not subordinate IDs"
+              ],
+              "source": "Docker Docs: Rootless mode - subuid/subgid"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
