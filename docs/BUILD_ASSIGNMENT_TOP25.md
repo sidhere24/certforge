@@ -85,7 +85,7 @@ capacity (flint-v1 keeps DP-600 only, north-mini keeps 200-301 only).
 |---|---|---|
 | da0-002.json (+100) | nvidia/nemotron-3.5-super-vl:free | re-assigned 2026-10-26: first owner xing4.0 died on a provider error before its first write (file verified intact at 266 Q, 0 errors). Running session ses_e8854d587ffeoxWrgCuQQkDxao. |
 | az-800.json (+60) | nvidia/nemotron-3.5-super-vl:free | ✅ DONE 2026-10-26 (ses_e8876cab7ffeHeaXWma30Gsi60): 252 total, difficulty 21/29/27/15/8 (level 4-5 band restored from 9/0), positions 25/25/25/25 kept, validator 0 errors, 0 placeholders/unique clean. Committed 2d7a027. |
-| az-801.json (+60) | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free | hard questions: 15/22/23 |
+| az-801.json (+60) | PARKED - roster flap | nano-omni's session stalled on its own environment confusion before any write (az-801 verified intact at 228 Q, 0 errors); an immediate probe found nano-omni (empty reply) and gemma-4-31b (provider error) both down this hour. Retry order when the roster flips back: nano-omni -> gemma-4-31b -> super-vl (after its da0-002 pass lands). Re-probe first. |
 
 Positions were already fixed MECHANICALLY on az-800 (36->25 in position 1)
 and da0-002 (50->25 in position 2) with the deterministic swap script
