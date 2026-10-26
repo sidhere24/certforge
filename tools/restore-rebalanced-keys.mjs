@@ -24,10 +24,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pickFromExplanation } from './lib/explain-score.mjs';
 
 const ROOT = process.cwd();
 const DIR = path.join(ROOT, 'seed/courses');
 const APPLY = process.argv.includes('--apply');
+const USE_EXCEPTION = process.argv.includes('--use-explanation-exception');
 const REF = (process.argv.find((a) => a.startsWith('--ref=')) || '--ref=72b10be').slice('--ref='.length);
 const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice('--only='.length);
 const REVIEW = path.join(ROOT, 'data/question-review/rebalance-restore.json');
@@ -44,7 +46,8 @@ const files = ONLY
   : fs.readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
 
 const records = [];
-const skipped = { notInRef: 0, promptChanged: 0, optionSetChanged: 0, explanationChanged: 0, reasonsChanged: 0, duplicateOptionText: 0 };
+const exceptions = [];
+const skipped = { notInRef: 0, promptChanged: 0, optionSetChanged: 0, explanationChanged: 0, reasonsChanged: 0, duplicateOptionText: 0, explanationDefendsCurrent: 0 };
 let scanned = 0;
 
 for (const file of files) {
@@ -100,6 +103,40 @@ for (const file of files) {
     const reasonsSame = JSON.stringify(rA) === JSON.stringify(restoredReasons);
     if (keySame && reasonsSame) continue;
 
+    // The reference commit is right in most disputes but not all: it can hold a
+    // key that the question's own explanation contradicts. When the explanation
+    // decisively picks the current key and gives the reference key almost no
+    // support, keep the current key (and the reason order that goes with it).
+    //
+    // This is opt-in. The scorer is a secondary oracle: on a 65-item sample of
+    // these very exceptions it was right about half the time (it reads "ADAL is
+    // deprecated" as support for ADAL, and it rewards a distractor that the
+    // explanation names only in order to rule it out), so it must not silently
+    // override a reference that is right in roughly seven disputes out of
+    // eight. Run with --use-explanation-exception to collect candidates.
+    if (USE_EXCEPTION && !keySame && keyA.length === 1 && restoredKey.length === 1) {
+      const pick = pickFromExplanation(q.explanation, optA);
+      const currentScore = pick.scores[keyA[0]];
+      const referenceScore = pick.scores[restoredKey[0]];
+      if (pick.best === keyA[0] && pick.margin >= 1.0 && referenceScore <= Math.max(0.3, currentScore * 0.25)) {
+        exceptions.push({
+          file,
+          module: m.title,
+          lesson: l.title,
+          prompt: q.prompt,
+          explanation: q.explanation,
+          options: optA,
+          keyKept: keyA,
+          keyNotRestored: restoredKey,
+          scores: pick.scores.map((s) => Number(s.toFixed(3))),
+          margin: Number(pick.margin.toFixed(3)),
+          referenceCommit: REF,
+        });
+        skipped.explanationDefendsCurrent += 1;
+        continue;
+      }
+    }
+
     records.push({
       file,
       module: m.title,
@@ -139,6 +176,11 @@ const reasonOnly = records.length - keyChanges;
 console.log(`\nscanned ${scanned} questions against ${REF}`);
 console.log(`  restorable: ${records.length} (${keyChanges} key change(s), ${reasonOnly} reason-order-only)`);
 console.log(`  skipped: ${JSON.stringify(skipped)}`);
+
+const EXCEPTIONS = path.join(ROOT, 'docs/audit/key-restore-exceptions.json');
+fs.mkdirSync(path.dirname(EXCEPTIONS), { recursive: true });
+fs.writeFileSync(EXCEPTIONS, JSON.stringify(exceptions, null, 2) + '\n', 'utf8');
+console.log(`  explanation-defends-current exceptions: ${exceptions.length} (${path.relative(ROOT, EXCEPTIONS)})`);
 
 if (!records.length) process.exit(0);
 
