@@ -85,7 +85,7 @@ capacity (flint-v1 keeps DP-600 only, north-mini keeps 200-301 only).
 |---|---|---|
 | da0-002.json (+100) | nvidia/nemotron-3.5-super-vl:free | ✅ DONE 2026-10-26 (ses_e8854d587ffeoxWrgCuQQkDxao): 366 total, difficulty 20/45/16/10/10, positions 25% each kept, validator 0 errors, 0 placeholders, uniques clean. Legacy Correct:/Wrong: reason prefixes (all 366 original questions) + 1 duplicated reason stripped mechanically and committed 73da083. |
 | az-800.json (+60) | nvidia/nemotron-3.5-super-vl:free | ✅ DONE 2026-10-26 (ses_e8876cab7ffeHeaXWma30Gsi60): 252 total, difficulty 21/29/27/15/8 (level 4-5 band restored from 9/0), positions 25/25/25/25 kept, validator 0 errors, 0 placeholders/unique clean. Committed 2d7a027. |
-| az-801.json (+60) | PARKED - roster flap | nano-omni's session stalled on its own environment confusion before any write (az-801 verified intact at 228 Q, 0 errors); an immediate probe found nano-omni (empty reply) and gemma-4-31b (provider error) both down this hour. Retry order when the roster flips back: nano-omni -> gemma-4-31b -> super-vl (after its da0-002 pass lands). Re-probe first. |
+| az-801.json (+60) | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free | retry launched 2026-10-26: nano-omni re-probed OK and re-owning session ses_e883221eaffeWweKv3Hrc6IZT0 with explicit script-file tooling guidance (the earlier stall was inline `node -e` escaping, not the content). First attempt stalled on environment confusion before any write; the repo-wide legacy prefix strip meanwhile cleaned az-801's 912 legacy reasons (c1f3552) - the agent must not reintroduce prefixes. |
 
 Positions were already fixed MECHANICALLY on az-800 (36->25 in position 1)
 and da0-002 (50->25 in position 2) with the deterministic swap script
