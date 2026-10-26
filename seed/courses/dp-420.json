@@ -1,0 +1,905 @@
+{
+  "exam": "DP-420",
+  "slug": "dp-420",
+  "courseSlug": "dp-420",
+  "source": "authored",
+  "title": "Microsoft Certified: Azure Cosmos DB AI Developer Associate",
+  "summary": "Prepare for Exam DP-420 across the three current domains: designing and developing database solutions, securing, optimizing and deploying them, and implementing AI retrieval, agent memory and operational analytics. Every lesson teaches one skills-measured subdomain and closes with exam-style questions whose four options are each explained.",
+  "description": "A developer-level course built from the Skills measured section of the official DP-420 study guide for the October 6, 2026 certification update. It covers the resource model and SDKs, database operations, data modelling and partitioning, change feed, AI-assisted development, security, availability and recovery, performance remediation, Fleet management, vector and hybrid retrieval, agent memory stores, and operational analytics with Fabric mirroring and the Spark connector. Lessons pair teaching text with hands-on tasks, interview practice and a scored quiz, and the questions range from single-fact recall to multi-constraint design decisions.",
+  "modules": [
+    {
+      "title": "Design and develop database solutions (40-45%)",
+      "summary": "Choose the right account, capacity and API model, then build the data access layer: SDK operations, partitioning, change feed and AI-assisted development workflows.",
+      "lessons": [
+        {
+          "title": "Evaluate resource models and SDK solutions",
+          "overview": "Maps a workload onto the account, database, container and item hierarchy, then chooses the capacity mode, API and SDK shape that meet its latency, scale and cost constraints.",
+          "content": "## The four levels you reason about\n\nEvery Azure Cosmos DB decision starts with the resource model, because throughput, partitioning, security and billing attach to one of four levels.\n\n- **Account** - the billing and global distribution boundary. It owns the endpoint, the regions, the default consistency level, the backup policy, the account keys and the Microsoft Entra identities that can reach it. An account exposes exactly one API: NoSQL, MongoDB, Cassandra, Gremlin or Table.\n- **Database** - a namespace for containers. Throughput can be provisioned at this level and shared, or each container can carry its own throughput.\n- **Container** - the unit that stores items, defines the partition key and owns the indexing policy. The container is also the scope for the change feed, stored procedures, triggers and user-defined functions.\n- **Item** - a JSON document identified by its `id` and its partition key value. That pair must be unique inside the container.\n\nA useful mental test is to ask where a setting lives. Consistency and regions belong to the account, indexing and partition key belong to the container, and RU/s belongs either to the database (shared) or to a container (dedicated).\n\n## Capacity modes\n\n**Provisioned throughput** reserves RU/s for a container or database and is billed hourly for the reserved amount. It fits steady, predictable traffic and is the basis for the strongest availability guarantees.\n\n**Autoscale** is provisioned throughput with a ceiling. You set a maximum RU/s, and the container scales between one tenth of that maximum and the maximum itself. You are billed hourly for the highest RU/s the workload actually reached in that hour, so an idle night costs less than a busy afternoon. The smallest autoscale maximum is 1,000 RU/s.\n\n**Serverless** charges per request in request units and per GB stored, with no reservation. It suits development, sporadic scripts and workloads with long idle periods. Serverless accounts are limited to a single region and cannot be geo-replicated, which rules them out when multi-region writes or automatic failover are requirements.\n\nProvisioned and autoscale throughput can be set at database scope so several containers share one budget. Sharing lowers cost but removes isolation: a sudden burst in one container consumes the shared RU/s and the other containers begin to see 429 responses sooner. Put a noisy container on its own throughput when its neighbours have latency targets.\n\n## Choosing an API\n\nThe API is chosen when the account is created and cannot be changed afterwards. The NoSQL API is the native one and exposes the full feature set, including the change feed, transactional batch, hierarchical partition keys, vector and full-text search, and Fleet management. The API for MongoDB speaks the wire protocol so existing MongoDB drivers and tools connect with little or no code change. The API for Cassandra accepts CQL, the API for Gremlin stores a property graph of vertices and edges, and the API for Table serves key-value entities over the Azure Table storage SDK surface. Feature depth differs by API, so confirm that a required capability exists for the API you pick before committing.\n\n## SDK shape\n\nThe v3 SDKs for .NET, Java, Node.js and Python follow the same object model. A `CosmosClient` represents the account, `getDatabase` returns a database handle, `getContainer` returns a container handle, and item operations hang off the container. The client manages a connection pool and a routing table that caches where each partition key range lives, so it is designed to be created once and reused for the lifetime of the process. Building a client per request throws away that cache and exhausts sockets under load.\n\nPrefer a point read when you know both the `id` and the partition key: it is the cheapest read the service offers, roughly one RU for a 1 KB item, and it bypasses the query engine entirely. Queries are for predicates and projections, and they return a `FeedIterator` that pages results with a continuation token. Keep the token if the caller needs the next page rather than re-running the query from the start.\n\nFor concurrency, every item carries an `ETag`. Sending `If-Match` with the ETag you read turns a write into a conditional update that fails with a 412 when another writer got there first. This optimistic approach avoids distributed locks and is the standard way to protect counters, inventories and workflow state.\n\n## A selection routine\n\n1. Confirm the API from the drivers and query language the team already uses.\n2. Decide single-region or multi-region, because serverless is single-region.\n3. Estimate steady RU/s and peak-to-average ratio; pick provisioned for flat demand and autoscale for spiky demand.\n4. Decide whether containers can share throughput or need isolation.\n5. Choose direct mode for lowest latency, and plan a singleton client with retry and ETag handling in the data layer.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/resource-model",
+          "doc_label": "Microsoft Learn: Azure Cosmos DB resource model",
+          "est_minutes": 24,
+          "tasks": [
+            "Draw the account, database, container and item hierarchy for a retail catalogue, labelling where regions, consistency, partition key and RU/s are configured.",
+            "Create one provisioned container and one autoscale container in a free account, run a short burst against each, and compare the RU/s and cost charts.",
+            "Write a small console app that creates a single CosmosClient at startup and performs a point read by id and partition key.",
+            "Add an ETag check to an update and force a 412 by writing the same item twice from two processes.",
+            "Change a test account from the NoSQL API to the MongoDB API in a design document and list which features the new API would lose."
+          ],
+          "interview": [
+            {
+              "q": "Why should a CosmosClient be a singleton in a service?",
+              "a": "The client owns the connection pool and a cached routing table that maps partition key ranges to physical partitions. Reusing it keeps that cache warm and avoids socket exhaustion, while creating one per request adds connection setup latency and can degrade throughput under load."
+            },
+            {
+              "q": "When is serverless the wrong capacity choice?",
+              "a": "When the solution needs more than one region, automatic failover or multi-region writes. Serverless accounts are single-region, so any availability requirement that depends on geo-replication forces provisioned or autoscale throughput."
+            },
+            {
+              "q": "What does autoscale actually bill?",
+              "a": "It bills hourly for the highest RU/s the resource reached during that hour, within the range from one tenth of the maximum up to the maximum. Setting a high ceiling does not by itself raise the bill if the workload never scales that far."
+            },
+            {
+              "q": "Why is a point read cheaper than a query that returns the same item?",
+              "a": "A point read goes straight to the partition that owns the id and partition key and returns the document without parsing or executing a query plan. A query is parsed, optimized, indexed and executed, so it consumes more RU for the same result."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which Azure Cosmos DB resource stores items, defines the partition key and owns the indexing policy?",
+              "options": [
+                "Container",
+                "Database",
+                "Account",
+                "Throughput offer"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The container is the item store and the scope for partition key, indexing, change feed and server-side objects.",
+              "optionReasons": [
+                "Correct: a container holds items and carries the partition key and indexing policy.",
+                "Wrong: a database is a namespace that groups containers and can hold shared throughput.",
+                "Wrong: an account is the billing, region and consistency boundary above databases.",
+                "Wrong: a throughput offer represents reserved RU/s and does not store items."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB resource model"
+            },
+            {
+              "prompt": "Five containers share throughput provisioned at database scope. What does each container receive from that budget?",
+              "options": [
+                "A share of the database RU/s",
+                "A fixed RU/s per partition",
+                "Dedicated throughput per container",
+                "Reserved RU/s per region"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Database-level throughput is one pool that all containers draw from on demand, with no per-container reservation.",
+              "optionReasons": [
+                "Correct: the containers compete for one shared pool of RU/s rather than owning slices of it.",
+                "Wrong: RU/s is not divided into a fixed amount per physical partition in shared mode.",
+                "Wrong: dedicated throughput is the alternative to sharing, not a property of it.",
+                "Wrong: throughput is provisioned per resource, not separately reserved in each region."
+              ],
+              "source": "Microsoft Learn - Provision throughput on a database or container"
+            },
+            {
+              "prompt": "An internal reporting tool runs a handful of queries each hour, sits idle overnight, and must stay in one region. Which capacity mode fits best?",
+              "options": [
+                "Serverless",
+                "Autoscale",
+                "Standard provisioned",
+                "Dedicated gateway"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Sporadic traffic in a single region is the documented fit for serverless, which charges per request instead of reserving RU/s.",
+              "optionReasons": [
+                "Correct: serverless bills per request and per GB, matching long idle periods in one region.",
+                "Wrong: autoscale still reserves a floor and is aimed at variable but continuous demand.",
+                "Wrong: standard provisioned reserves RU/s around the clock for a tool that is mostly idle.",
+                "Wrong: a dedicated gateway is a latency feature for a provisioned account, not a capacity mode."
+              ],
+              "source": "Microsoft Learn - Choose between serverless and provisioned throughput"
+            },
+            {
+              "prompt": "A service creates a new CosmosClient for every HTTP request and sees rising latency and socket errors under load. What should change?",
+              "options": [
+                "Reuse one CosmosClient",
+                "Raise the consistency level",
+                "Enable autoscale",
+                "Add a read region"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Client construction is expensive because it builds connections and a routing cache, so the client should be created once and shared.",
+              "optionReasons": [
+                "Correct: a long-lived client keeps the connection pool and routing table warm across requests.",
+                "Wrong: consistency affects read guarantees and RU cost, not connection churn.",
+                "Wrong: autoscale changes throughput provisioning and does not address client lifecycle.",
+                "Wrong: an extra read region changes data placement and does not fix socket exhaustion."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB .NET SDK best practices"
+            },
+            {
+              "prompt": "In autoscale provisioning, which setting defines the ceiling that throughput can scale up to?",
+              "options": [
+                "Minimum RU/s",
+                "Maximum RU/s",
+                "Target utilization",
+                "Normalized RU charge"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Autoscale takes a maximum RU/s and ranges from one tenth of it up to that maximum; the other values are monitoring signals.",
+              "optionReasons": [
+                "Wrong: the minimum is derived from the maximum rather than configured as the ceiling.",
+                "Correct: the maximum RU/s is the ceiling, and the floor is one tenth of it.",
+                "Wrong: target utilization is a concept from other autoscaling systems, not a Cosmos DB setting.",
+                "Wrong: normalized RU charge is a metric that shows how full a partition is."
+              ],
+              "source": "Microsoft Learn - Autoscale throughput"
+            },
+            {
+              "prompt": "Two services update the same item and must not silently overwrite each other. Which mechanism should they use?",
+              "options": [
+                "Change feed leases",
+                "Session tokens",
+                "Partition key ranges",
+                "ETag with If-Match"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "An If-Match header carrying the last known ETag makes the write conditional and returns 412 when the item changed.",
+              "optionReasons": [
+                "Wrong: leases coordinate change feed readers, not competing item writes.",
+                "Wrong: session tokens carry read-your-writes state for reads, not write preconditions.",
+                "Wrong: partition key ranges describe data placement and do not guard a document.",
+                "Correct: the ETag check turns the update into an optimistic concurrency test."
+              ],
+              "source": "Microsoft Learn - Optimistic concurrency control"
+            },
+            {
+              "prompt": "An application already uses MongoDB drivers and needs the smallest possible code change on Azure. Which API should the account use?",
+              "options": [
+                "API for Gremlin",
+                "API for Cassandra",
+                "API for Table",
+                "API for MongoDB"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The API for MongoDB implements the MongoDB wire protocol, so existing drivers and tools connect with minimal change.",
+              "optionReasons": [
+                "Wrong: Gremlin serves graph traversals through a different query language.",
+                "Wrong: Cassandra accepts CQL and suits wide-column models, not MongoDB drivers.",
+                "Wrong: the Table API serves key-value entities through Table storage SDKs.",
+                "Correct: the MongoDB API accepts MongoDB drivers and queries over the wire protocol."
+              ],
+              "source": "Microsoft Learn - Choose an API in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A transactional batch must succeed or fail as one unit. Which condition must its operations satisfy?",
+              "options": [
+                "Same physical partition",
+                "Same logical partition key",
+                "Same database account",
+                "Same consistency level"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A batch is scoped to one logical partition key, with limits of 100 operations, 2 MB and 5 seconds.",
+              "optionReasons": [
+                "Wrong: physical partitions are an internal placement detail and can change.",
+                "Correct: every operation in the batch targets the same logical partition key.",
+                "Wrong: an account already contains the database, so this condition says nothing useful.",
+                "Wrong: consistency is an account-level read setting and does not define batch scope."
+              ],
+              "source": "Microsoft Learn - Transactional batch"
+            },
+            {
+              "prompt": "Five containers share 10,000 RU/s at database scope. One container suddenly consumes 8,000 RU/s. What is the effect on the others?",
+              "options": [
+                "They keep a reserved share",
+                "They move to another region",
+                "They are throttled sooner",
+                "They gain dedicated throughput"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Shared throughput has no isolation, so one hot container can consume most of the pool and leave the rest facing 429 responses.",
+              "optionReasons": [
+                "Wrong: shared mode makes no per-container reservation, so no share is protected.",
+                "Wrong: data placement is unaffected by how much throughput a container consumes.",
+                "Correct: the noisy container drains the pool and its neighbours hit rate limits earlier.",
+                "Wrong: dedicated throughput is a configuration change, not a runtime effect of sharing."
+              ],
+              "source": "Microsoft Learn - Provision throughput on a database or container"
+            },
+            {
+              "prompt": "Which SDK type exposes methods to create, read, replace and delete individual items?",
+              "options": [
+                "CosmosClient",
+                "DatabaseProxy",
+                "Container",
+                "FeedIterator"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Item CRUD methods live on the container handle, while the client manages the account and the iterator pages query results.",
+              "optionReasons": [
+                "Wrong: CosmosClient is the account entry point and factory for database handles.",
+                "Wrong: a database handle lists and creates containers rather than touching items.",
+                "Correct: the container handle carries create, read, replace, upsert and delete for items.",
+                "Wrong: a FeedIterator enumerates query or change feed pages."
+              ],
+              "source": "Microsoft Learn - Get started with the .NET SDK"
+            },
+            {
+              "prompt": "One service writes an item and a second service must read that write immediately. Both use session consistency. What must the reader supply?",
+              "options": [
+                "The ETag of the write",
+                "The partition key range ID",
+                "The session token",
+                "The activity ID"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Session consistency is scoped per partition, and the session token is what lets a different client see the latest write.",
+              "optionReasons": [
+                "Wrong: an ETag identifies a document version and does not carry session progress.",
+                "Wrong: a range ID identifies where data lives, not how far a session has read.",
+                "Correct: passing the session token gives the reader the writer's session position.",
+                "Wrong: an activity ID is a diagnostic correlation value for support requests."
+              ],
+              "source": "Microsoft Learn - Consistency levels and session tokens"
+            },
+            {
+              "prompt": "A team is modelling a property graph of people, products and the edges between them. Which API matches that model?",
+              "options": [
+                "API for Table",
+                "API for Cassandra",
+                "API for MongoDB",
+                "API for Gremlin"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Gremlin is the graph API, storing vertices and edges and querying them with traversal steps.",
+              "optionReasons": [
+                "Wrong: the Table API stores key-value entities without edge traversal.",
+                "Wrong: Cassandra models wide-column tables and does not traverse a graph.",
+                "Wrong: MongoDB stores documents and has no native vertex and edge model.",
+                "Correct: Gremlin stores a property graph and queries it with traversals."
+              ],
+              "source": "Microsoft Learn - Choose an API in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A workload has unpredictable bursts, must run active-active in two regions, and needs each container to keep a guaranteed floor of throughput. Which choice meets all three constraints?",
+              "options": [
+                "Serverless with multi-region writes",
+                "Autoscale with a minimum RU/s",
+                "Standard provisioned at database scope",
+                "Serverless with a dedicated gateway"
+              ],
+              "correct": 1,
+              "difficulty": 5,
+              "explanation": "Autoscale provides multi-region support and a floor at one tenth of the maximum, while serverless is single-region and shared provisioned throughput offers no per-container floor.",
+              "optionReasons": [
+                "Wrong: serverless accounts are single-region, so active-active is unavailable.",
+                "Correct: autoscale keeps a floor and a ceiling and works with multi-region accounts.",
+                "Wrong: database-scoped provisioned throughput shares one budget with no per-container floor.",
+                "Wrong: a gateway affects connection routing and does not add regions or a floor."
+              ],
+              "source": "Microsoft Learn - Choose between serverless and provisioned throughput"
+            }
+          ]
+        },
+        {
+          "title": "Implement database operations",
+          "overview": "Build a reliable data access layer with the right write verb, paged queries, partial updates, batches and server-side objects, and handle throttling without losing writes.",
+          "content": "## Reads and writes are not symmetric\n\nAzure Cosmos DB gives you several ways to touch an item, and the differences matter for RU cost and for correctness.\n\n**Create** inserts a new item and fails with a conflict when the id and partition key pair already exists. **Upsert** inserts or replaces in one call and is the right choice for idempotent writers such as a message consumer that may see the same event twice. **Replace** overwrites the whole document, so any property the caller omitted is lost. **Patch** changes named properties and leaves the rest untouched. A **point read** by id and partition key returns one item for roughly one RU per kilobyte and never touches the query engine.\n\nChoose the verb from the intent, not from habit. A status update that flips one field should be a patch, because a replace built from a stale read silently reverts fields another writer changed. An upsert is safe only when the payload is the complete desired state, otherwise it has the same overwrite problem.\n\n## Partial document update\n\nPatch takes a list of operations, each with an action and a target path. The supported actions are add, set, remove, replace and increment. `increment` is the useful one for counters because it is applied server-side, so two concurrent increments both land. Patch cannot change the item id or the partition key, and a single patch request carries a limited number of operations. If a path does not exist, `set` creates it. Patch is a good fit for read-modify-write loops that would otherwise need an ETag retry.\n\n## Queries and paging\n\nA query returns a feed rather than an array. The SDK exposes a feed iterator; each call returns a page and a continuation token that encodes where the scan stopped, including the state of each partition. Keep the token when the client asks for the next page, and pass a maximum item count so one page cannot grow without bound. Re-running the query with an offset instead of the token forces the service to redo work and can duplicate or skip rows when data changes between calls.\n\nQueries against a single partition key are cheaper and faster than cross-partition queries, which fan out to every partition and merge the results. A cross-partition query still works, but its RU charge grows with the number of partitions touched. Parameterise predicates instead of concatenating strings: parameters avoid injection, let the service reuse the query plan, and keep the request text stable.\n\n## Transactions and server-side code\n\nA **transactional batch** groups operations on one logical partition key into an all-or-nothing unit. The documented limits are 100 operations, a 2 MB payload and a 5 second execution window. If any operation fails, the whole batch fails and nothing is committed; the caller decides whether to retry. There is no cross-partition transaction, so a design that needs atomicity across partition keys has to change the partition key or accept compensating logic.\n\n**Stored procedures** are JavaScript functions registered on a container. They run inside the database engine, execute transactionally for one logical partition key, and are subject to a bounded execution time. They are useful for multi-step logic close to the data, but they are harder to test and version than application code. **Triggers** come in two kinds: a pre-trigger runs before a write and can add or validate properties, and a post-trigger runs after a write and cannot change the item that was written. **User-defined functions** are query-time helpers that compute a scalar value inside a query; they cannot read or write documents.\n\n## Failure handling\n\nThrottling returns HTTP 429 with a `RetryAfter` value in milliseconds. The SDK retries these responses for you within its retry policy, so application code should handle the final failure rather than sleeping on every 429. Tune `MaxRetryAttemptsOnThrottledRequests` and `MaxRetryWaitTimeOnThrottledRequests` when a latency budget is tight.\n\nWrites that lose an ETag race return 412, which is a concurrency signal rather than a transient fault: re-read the item, reapply the change and try again. Conflicts from a duplicate create return 409. A payload above the item size limit returns 413. Treating these as retryable wastes capacity and hides bugs.\n\nFor high-volume ingestion, enable bulk execution on the client. It groups writes by partition, runs them concurrently and still respects the retry policy, which is far faster than awaiting each write in sequence.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/nosql/how-to-dotnet-create-item",
+          "doc_label": "Microsoft Learn: Create, read, update and delete items in Azure Cosmos DB",
+          "est_minutes": 28,
+          "tasks": [
+            "Write a console app that inserts an item, reads it by id and partition key, then replaces it and records the RU charge of each call.",
+            "Rewrite the replace as a patch that increments a counter and sets a status field, then confirm the untouched fields survive.",
+            "Create a transactional batch of five writes in one partition and force a conflict to observe that nothing commits.",
+            "Page a query with a maximum item count of five and resume from the continuation token until the feed ends.",
+            "Register a pre-trigger that stamps a last-modified value and a UDF that formats a display name for a query projection."
+          ],
+          "interview": [
+            {
+              "q": "When is a patch better than a replace?",
+              "a": "When the caller knows which fields change and does not own the whole document. A patch leaves other properties intact and can increment a counter server-side, while a replace writes a complete snapshot and can revert fields changed by another writer."
+            },
+            {
+              "q": "Why is a continuation token preferable to an offset for paging?",
+              "a": "The token records exactly where each partition stopped, so the next call resumes without rescanning. An offset makes the service redo work and can skip or repeat rows when items are inserted or deleted between pages."
+            },
+            {
+              "q": "What are the limits of a transactional batch?",
+              "a": "All operations share one logical partition key, the batch holds at most 100 operations, the payload is at most 2 MB, and execution must finish within 5 seconds. Any failure rolls back the whole batch."
+            },
+            {
+              "q": "How should a service respond to a 412 from an update?",
+              "a": "Treat it as a lost optimistic concurrency race: read the current item, reapply the intended change to the fresh version, and write again with the new ETag. Retrying the identical request with the stale ETag would fail again."
+            },
+            {
+              "q": "What can a post-trigger do that a pre-trigger cannot?",
+              "a": "A post-trigger runs after the write has been accepted, so it can act on the committed item, for example to write an audit record elsewhere. It cannot modify the item being written; a pre-trigger is the place for validation or adding properties."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which operation inserts a new item and returns a conflict when the id and partition key already exist?",
+              "options": [
+                "Create",
+                "Upsert",
+                "Replace",
+                "Patch"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Create is insert-only and surfaces a 409 conflict on a duplicate key, unlike upsert which overwrites.",
+              "optionReasons": [
+                "Correct: create fails with a conflict when the key pair is already present.",
+                "Wrong: upsert inserts or replaces, so an existing item is overwritten instead of rejected.",
+                "Wrong: replace assumes the item exists and does not guard against a duplicate insert.",
+                "Wrong: patch modifies an existing item and does not create one from scratch."
+              ],
+              "source": "Microsoft Learn - Create an item in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A service needs to change one field and leave every other property exactly as stored. Which operation fits?",
+              "options": [
+                "Patch",
+                "Replace",
+                "Upsert",
+                "Read"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Patch applies only the named operations, so omitted properties are not touched.",
+              "optionReasons": [
+                "Correct: patch changes the targeted paths and preserves everything else.",
+                "Wrong: replace writes a full document and drops properties the payload omits.",
+                "Wrong: upsert also writes a full document and can revert concurrent edits.",
+                "Wrong: a read returns the item but changes nothing on the server."
+              ],
+              "source": "Microsoft Learn - Partial document update"
+            },
+            {
+              "prompt": "A query returns its first page and the caller wants the next page without rescanning. What should the app keep?",
+              "options": [
+                "Continuation token",
+                "ETag",
+                "Session token",
+                "Lease token"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The continuation token records where each partition stopped, so the next call resumes from that point.",
+              "optionReasons": [
+                "Correct: the continuation token is the cursor for the next query page.",
+                "Wrong: an ETag identifies an item version for conditional writes.",
+                "Wrong: a session token carries read-your-writes state for a partition.",
+                "Wrong: a lease token belongs to change feed processing, not query paging."
+              ],
+              "source": "Microsoft Learn - Query items with the .NET SDK"
+            },
+            {
+              "prompt": "A stored procedure writes several items. What scope applies to those writes?",
+              "options": [
+                "Same container and region",
+                "Any partition in the container",
+                "Same database and region",
+                "Same logical partition key"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Stored procedures execute transactionally within one logical partition key, just like a transactional batch.",
+              "optionReasons": [
+                "Wrong: region and container scope are wider than the transaction boundary.",
+                "Wrong: writes cannot span partitions inside one stored procedure transaction.",
+                "Wrong: database scope is far wider than the unit of atomicity.",
+                "Correct: the transaction is scoped to a single logical partition key."
+              ],
+              "source": "Microsoft Learn - Server-side programming in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which client option lets the SDK group and run a large set of writes concurrently?",
+              "options": [
+                "MaxItemCount",
+                "AllowBulkExecution",
+                "EnableContentResponseOnWrite",
+                "ConsistencyLevel"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Bulk execution batches writes by partition and runs them in parallel while honouring retry policy.",
+              "optionReasons": [
+                "Wrong: MaxItemCount limits how many items one query page returns.",
+                "Correct: AllowBulkExecution enables the concurrent bulk write path.",
+                "Wrong: that option suppresses response bodies to reduce network cost.",
+                "Wrong: consistency level controls read guarantees, not write concurrency."
+              ],
+              "source": "Microsoft Learn - Bulk support in the .NET SDK"
+            },
+            {
+              "prompt": "An update must fail when another writer changed the item after it was read. Which request option implements that?",
+              "options": [
+                "SessionToken",
+                "IfMatchEtag",
+                "MaxItemCount",
+                "PartitionKey"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "If-Match compares the supplied ETag with the current one and returns 412 when they differ.",
+              "optionReasons": [
+                "Wrong: a session token gives read-your-writes guarantees for reads.",
+                "Correct: the If-Match ETag turns the write into a conditional update.",
+                "Wrong: MaxItemCount caps the size of a query page.",
+                "Wrong: the partition key routes the request but does not detect changes."
+              ],
+              "source": "Microsoft Learn - Optimistic concurrency control"
+            },
+            {
+              "prompt": "A patch request includes an operation that targets the item id. What is the result?",
+              "options": [
+                "The id is renamed",
+                "The patch is rejected",
+                "A new item is created",
+                "The patch becomes an upsert"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Patch cannot modify the id or the partition key, so such a request fails rather than renaming the item.",
+              "optionReasons": [
+                "Wrong: the id is immutable, so the request cannot rename it.",
+                "Correct: targeting the id or partition key makes the patch invalid.",
+                "Wrong: patch never creates a second item as a side effect.",
+                "Wrong: patch does not silently change into a different operation."
+              ],
+              "source": "Microsoft Learn - Partial document update"
+            },
+            {
+              "prompt": "A team wants server-side logic that validates and enriches an item before it is written. Which object should they register?",
+              "options": [
+                "Post-trigger",
+                "Pre-trigger",
+                "User-defined function",
+                "Stored procedure"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A pre-trigger runs before the write and can add or reject properties; a post-trigger runs after the item is stored.",
+              "optionReasons": [
+                "Wrong: a post-trigger runs after the write and cannot alter the stored item.",
+                "Correct: a pre-trigger executes before the write and can shape the document.",
+                "Wrong: a UDF computes values inside a query and cannot intercept writes.",
+                "Wrong: a stored procedure is invoked explicitly rather than on every write."
+              ],
+              "source": "Microsoft Learn - Triggers in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A caller knows both the id and the partition key of one document. Which read costs the least?",
+              "options": [
+                "A query with a filter",
+                "A query with TOP 1",
+                "A point read",
+                "A change feed read"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A point read goes directly to the owning partition and skips query parsing and execution.",
+              "optionReasons": [
+                "Wrong: a filtered query still runs the query engine across the target range.",
+                "Wrong: TOP 1 limits rows returned but still executes a query.",
+                "Correct: a point read by id and partition key is the cheapest read path.",
+                "Wrong: a change feed read returns a stream of changes rather than one item."
+              ],
+              "source": "Microsoft Learn - Read an item in Azure Cosmos DB"
+            },
+            {
+              "prompt": "The service returns 429 with a RetryAfter value. What should the application do with the request?",
+              "options": [
+                "Raise the consistency level",
+                "Recreate the client",
+                "Retry after the RetryAfter delay",
+                "Change the partition key"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "429 means the request was throttled; honouring RetryAfter is the documented recovery path and the SDK already does it within policy.",
+              "optionReasons": [
+                "Wrong: consistency changes read semantics and does not relieve throttling.",
+                "Wrong: rebuilding the client discards connections and routing state without adding capacity.",
+                "Correct: waiting the indicated delay lets the request succeed on a later attempt.",
+                "Wrong: changing the key alters data placement and does not answer the throttle."
+              ],
+              "source": "Microsoft Learn - Handle rate limiting in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A transactional batch contains 120 operations on one partition key. What happens?",
+              "options": [
+                "All 120 commit",
+                "The first 100 commit",
+                "The batch is rejected",
+                "The operations split automatically"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "A batch is capped at 100 operations, so the oversized request is refused before anything executes.",
+              "optionReasons": [
+                "Wrong: the documented operation limit is 100, so 120 cannot all succeed.",
+                "Wrong: batches are atomic, so a partial commit is not an outcome.",
+                "Correct: exceeding the operation limit rejects the batch as a whole.",
+                "Wrong: the client does not silently divide one batch into several."
+              ],
+              "source": "Microsoft Learn - Transactional batch"
+            },
+            {
+              "prompt": "Which statement describes how a stored procedure executes?",
+              "options": [
+                "It runs across partitions",
+                "It is client-side logic",
+                "It persists between requests",
+                "It runs in one logical partition"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A stored procedure is JavaScript executed by the database engine, transactionally, within a single logical partition key.",
+              "optionReasons": [
+                "Wrong: a stored procedure transaction cannot span partitions.",
+                "Wrong: it runs inside the database engine rather than in the client process.",
+                "Wrong: each invocation starts fresh and carries no state between calls.",
+                "Correct: execution is scoped to one logical partition key."
+              ],
+              "source": "Microsoft Learn - Server-side programming in Azure Cosmos DB"
+            },
+            {
+              "prompt": "An ingestion service disables content in write responses. What is the effect?",
+              "options": [
+                "Higher RU charge per write",
+                "Automatic retry disabled",
+                "ETag checks skipped",
+                "No response body returned"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Disabling the content response avoids serializing the written document back to the client, saving network and CPU without changing durability.",
+              "optionReasons": [
+                "Wrong: the RU charge reflects the write itself and does not rise from this option.",
+                "Wrong: retry behaviour is governed by retry policy, not by response content.",
+                "Wrong: concurrency checks still use ETags supplied by the caller.",
+                "Correct: the call returns status and headers but omits the item body."
+              ],
+              "source": "Microsoft Learn - Optimize cost with request options"
+            },
+            {
+              "prompt": "A team needs 80 writes across two partition keys to commit atomically. Which approach satisfies that requirement?",
+              "options": [
+                "A batch per partition key",
+                "One stored procedure per key",
+                "A single batch after key redesign",
+                "Two batches with manual rollback"
+              ],
+              "correct": 2,
+              "difficulty": 5,
+              "explanation": "Atomicity is bounded by one logical partition key, so the keys must be redesigned to co-locate all 80 writes before a batch can cover them.",
+              "optionReasons": [
+                "Wrong: two independent batches can leave one side committed if the other fails.",
+                "Wrong: two procedures have the same cross-partition atomicity gap as two batches.",
+                "Correct: moving the writes under one logical partition key makes a single atomic batch possible.",
+                "Wrong: manual rollback is compensating logic, not an atomic commit."
+              ],
+              "source": "Microsoft Learn - Transactional batch"
+            }
+          ]
+        },
+        {
+          "title": "Design and implement data models and partitioning strategies",
+          "overview": "Shape documents around the reads the application performs, then choose a partition key that keeps each logical partition under its limits without creating hot spots.",
+          "content": "## Model for the read, not for the diagram\n\nAzure Cosmos DB is a document store with no cross-document joins and no server-side foreign keys. A relational model that splits every entity into its own table produces an application that issues many round trips and pays for a cross-partition query each time. The useful starting point is the access pattern: list the reads and writes the application performs, then design one document shape that answers the most frequent read in a single request.\n\nTwo techniques cover most cases.\n\n**Embedding** stores child data inside the parent document. An order with its line items, a customer with a small list of addresses, or a device with its latest readings all fit, because the children are bounded, are read with the parent, and change with it. Embedding gives one read, one RU charge and one atomic write.\n\n**Referencing** stores a pointer such as an id and fetches the other document separately. Use it when the child is unbounded (an activity log with millions of entries), is shared by many parents (a product referenced by thousands of orders), or changes on a different schedule from the parent. Referencing costs a second read, so reserve it for data that genuinely does not belong in the aggregate.\n\nDenormalisation is expected rather than a defect. Copy the product name into the order line so the order can render without a lookup. The price is that a change to the source must be propagated to the copies, and the change feed is the usual mechanism for that. Record a schema version on each document so a new shape can roll out while old documents are still readable.\n\n## Partition key selection\n\nThe partition key decides how data is grouped into logical partitions and how those groups are spread across physical partitions. A good key has three properties:\n\n- **High cardinality** - enough distinct values that the data can spread across many physical partitions.\n- **Even access** - reads and writes arrive across those values at a similar rate, so no single value dominates.\n- **Query affinity** - the most common reads include the key, so they stay inside one partition.\n\nA key is immutable once items exist. Changing it means creating a new container and copying the data, which is why the choice deserves a design review rather than a guess. `id` alone is usually wrong: it has perfect cardinality but almost every multi-item query becomes a fan-out. A low-cardinality status or country field is worse: the whole workload lands on a handful of logical partitions.\n\n## Limits that shape the design\n\nA logical partition, meaning all items with the same partition key value, can grow to **20 GB**. Items inside it are limited to **2 MB** each. Physical partitions hold roughly **50 GB** and serve up to **10,000 RU/s** each, and the service splits a logical partition's data across physical partitions as it grows. When one logical partition receives a disproportionate share of traffic, its physical partition saturates first and throttles even though the container has spare RU/s overall. The normalized RU consumption metric exposes that imbalance per partition key range.\n\n## Synthetic keys and hierarchical keys\n\nWhen a natural key is hot, add controlled variation. A synthetic key appends a suffix such as a hash bucket or a time bucket to the natural value: `tenant-42#3`. Writes spread across the buckets, but every read must supply the suffix, so the application has to derive it consistently. This is the standard remedy for a single large tenant that would otherwise own one 20 GB logical partition.\n\n**Hierarchical partition keys** solve a related problem with up to three levels, for example `/tenantId` then `/userId` then `/sessionId`. Queries that supply a prefix of the hierarchy stay within the matching scope, so a query for one tenant reads only that tenant's partitions. A point read still needs the complete key path, because only the full tuple identifies one item. Hierarchical keys also let a tenant that outgrows 20 GB spread across several logical partitions while remaining addressable by tenant.\n\n## Choosing between them\n\nUse a single high-cardinality key when one value matches the dominant query and stays well under 20 GB. Use a synthetic key when one natural value is too large or too hot and the application can compute the suffix. Use a hierarchical key when the workload queries at several levels, such as tenant then user, and needs both scopes to be efficient. In every case, test with production-shaped data: a key that looks balanced at 10,000 documents can reveal a single hot tenant at 10 million.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/partitioning",
+          "doc_label": "Microsoft Learn: Partitioning and horizontal scaling in Azure Cosmos DB",
+          "est_minutes": 30,
+          "tasks": [
+            "Write down the five most frequent reads for an order system and mark which ones can be answered by one embedded document.",
+            "Create a container keyed by customer id and insert 10,000 orders, then inspect the partition statistics for size and RU imbalance.",
+            "Build a hierarchical key container with tenant, user and session levels and compare the RU charge of a tenant query and a full-key point read.",
+            "Add a synthetic suffix to a hot tenant key in a test container and measure how the normalized RU consumption changes.",
+            "Split a document that exceeds 2 MB into a parent and child items, then rewrite the read path to fetch both."
+          ],
+          "interview": [
+            {
+              "q": "Why is id a poor partition key even though it is unique?",
+              "a": "Uniqueness gives cardinality but not query affinity. Almost every multi-item query, such as all orders for a customer, becomes a cross-partition fan-out, so the workload pays merging cost on the most common reads."
+            },
+            {
+              "q": "What is the difference between a logical and a physical partition?",
+              "a": "A logical partition is all items sharing one partition key value and is capped at 20 GB. A physical partition is the storage and throughput unit that holds one or more logical partitions, at roughly 50 GB and 10,000 RU/s."
+            },
+            {
+              "q": "When would you choose a hierarchical partition key?",
+              "a": "When the application queries at more than one level, such as tenant and then user, and a single tenant can exceed the 20 GB logical partition limit. Prefix queries stay within the tenant while the full key still addresses one item."
+            },
+            {
+              "q": "What does a synthetic key cost the read path?",
+              "a": "Every read must be able to derive the suffix. If the application cannot compute it, the query has to fan out across all buckets, which trades a write hot spot for a read fan-out."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "What is the maximum size of a single logical partition in Azure Cosmos DB?",
+              "options": [
+                "20 GB",
+                "10 GB",
+                "50 GB",
+                "2 GB"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A logical partition is capped at 20 GB; 50 GB is the approximate size of a physical partition.",
+              "optionReasons": [
+                "Correct: 20 GB is the documented logical partition limit.",
+                "Wrong: 10 GB is below the limit and would waste headroom.",
+                "Wrong: 50 GB describes a physical partition rather than a logical one.",
+                "Wrong: 2 GB is the item size limit, not the partition limit."
+              ],
+              "source": "Microsoft Learn - Partitioning and horizontal scaling"
+            },
+            {
+              "prompt": "Which property makes a field a strong partition key candidate?",
+              "options": [
+                "High cardinality",
+                "Low cardinality",
+                "Sequential timestamps",
+                "Readable text"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Many distinct values let the workload spread across physical partitions instead of concentrating on a few.",
+              "optionReasons": [
+                "Correct: high cardinality supports even distribution across partitions.",
+                "Wrong: few distinct values concentrate data and traffic on a small set of partitions.",
+                "Wrong: a timestamp that always increases funnels current writes into one partition.",
+                "Wrong: readable text says nothing about how many values exist or how they are accessed."
+              ],
+              "source": "Microsoft Learn - Choose a partition key"
+            },
+            {
+              "prompt": "An order system is almost always queried by customer, and each customer has a manageable number of orders. Which partition key fits best?",
+              "options": [
+                "/customerId",
+                "/orderId",
+                "/status",
+                "/country"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Customer id matches the dominant query and spreads a large customer base, while order id would force a fan-out for customer history.",
+              "optionReasons": [
+                "Correct: customer id keeps the common history query inside one partition.",
+                "Wrong: order id is unique, so a customer history query touches many partitions.",
+                "Wrong: status has very few values and would create a handful of hot partitions.",
+                "Wrong: country has low cardinality and does not match the query pattern."
+              ],
+              "source": "Microsoft Learn - Choose a partition key"
+            },
+            {
+              "prompt": "How many levels can a hierarchical partition key define?",
+              "options": [
+                "Three levels",
+                "Two levels",
+                "Four levels",
+                "Five levels"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Hierarchical partition keys support up to three levels, such as tenant, user and session.",
+              "optionReasons": [
+                "Correct: the documented maximum is three levels.",
+                "Wrong: two levels are allowed but do not use the full supported depth.",
+                "Wrong: four levels exceed the supported hierarchy depth.",
+                "Wrong: five levels are not part of the feature."
+              ],
+              "source": "Microsoft Learn - Hierarchical partition keys"
+            },
+            {
+              "prompt": "A query supplies only the first level of a three-level hierarchical partition key. How does it execute?",
+              "options": [
+                "It scans all partitions",
+                "It targets matching prefixes",
+                "It is rejected",
+                "It needs a stored procedure"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A prefix of the hierarchy narrows the query to the logical partitions that begin with that value.",
+              "optionReasons": [
+                "Wrong: the service can prune to the matching prefix instead of scanning everything.",
+                "Correct: prefix matching keeps the query inside the tenant or user scope.",
+                "Wrong: prefix queries are a supported access pattern, not an error.",
+                "Wrong: no server-side procedure is needed to use a prefix."
+              ],
+              "source": "Microsoft Learn - Hierarchical partition keys"
+            },
+            {
+              "prompt": "Order line items are bounded, always read with the order, and change with it. How should they be modelled?",
+              "options": [
+                "Store as separate items",
+                "Embed in the parent",
+                "Use a UDF join",
+                "Use a graph API"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Bounded children read with the parent belong in the same document, giving one read and one atomic write.",
+              "optionReasons": [
+                "Wrong: separate items add a second request for data that is always needed together.",
+                "Correct: embedding matches the aggregate boundary and the read pattern.",
+                "Wrong: a UDF cannot fetch other documents and cannot implement a join.",
+                "Wrong: a graph API changes the model without improving this read."
+              ],
+              "source": "Microsoft Learn - Model data in Azure Cosmos DB"
+            },
+            {
+              "prompt": "One tenant generates most of the traffic and saturates its partition while the container has spare RU/s. What is the most direct remedy?",
+              "options": [
+                "Raise the maximum RU/s",
+                "Enable autoscale",
+                "Add a read region",
+                "Add a synthetic suffix"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The problem is concentration, not total capacity, so spreading the tenant across suffix buckets addresses the hot logical partition.",
+              "optionReasons": [
+                "Wrong: more RU/s still lands on the same saturated partition.",
+                "Wrong: autoscale adds capacity to the container but not to the hot key range.",
+                "Wrong: another read region serves reads closer to users and leaves the write hot spot.",
+                "Correct: a suffix splits the tenant into several partitions with separate throughput."
+              ],
+              "source": "Microsoft Learn - Synthetic partition keys"
+            },
+            {
+              "prompt": "A container is already in production and the team must change its partition key path. What is required?",
+              "options": [
+                "Patch the key",
+                "Create a new container",
+                "Rebuild the index",
+                "Update the account"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "The partition key is immutable for existing items, so the data must move to a new container with the new key definition.",
+              "optionReasons": [
+                "Wrong: patch cannot change the partition key of an item.",
+                "Correct: a new container and a data migration are the supported route.",
+                "Wrong: rebuilding an index changes lookup structures, not the key path.",
+                "Wrong: the account does not hold the partition key definition."
+              ],
+              "source": "Microsoft Learn - Partitioning and horizontal scaling"
+            },
+            {
+              "prompt": "A query does not include the partition key. What does the service do?",
+              "options": [
+                "It reads one partition",
+                "It is rejected by default",
+                "It fans out to partitions",
+                "It uses the change feed"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A cross-partition query executes against every partition and merges the results, which raises RU cost as partition count grows.",
+              "optionReasons": [
+                "Wrong: without the key there is no single partition to target.",
+                "Wrong: cross-partition queries are allowed and commonly used.",
+                "Correct: the query fans out and the results are merged by the service.",
+                "Wrong: the change feed streams changes and does not answer ad hoc queries."
+              ],
+              "source": "Microsoft Learn - Query across partitions"
+            },
+            {
+              "prompt": "A document has grown beyond the 2 MB item limit. What is the appropriate design change?",
+              "options": [
+                "Compress the JSON",
+                "Raise the limit",
+                "Split into related items",
+                "Disable indexing"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The item limit is fixed, so oversized aggregates must be broken into a parent and child items that the application reads together.",
+              "optionReasons": [
+                "Wrong: compression reduces bytes but leaves the fixed item ceiling in place.",
+                "Wrong: the item limit is a service limit and is not a per-container setting.",
+                "Correct: splitting the aggregate keeps each item within the limit.",
+                "Wrong: indexing policy changes lookup cost and does not change item size."
+              ],
+              "source": "Microsoft Learn - Service quotas and limits"
+            },
+            {
+              "prompt": "A point read on a container with a three-level hierarchical partition key must supply which values?",
+              "options": [
+                "The first level",
+                "Any one level",
+                "All levels",
+                "The last level"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "The complete key tuple identifies one item, so a point read supplies every level of the hierarchy.",
+              "optionReasons": [
+                "Wrong: the first level identifies a tenant scope, not one item.",
+                "Wrong: one arbitrary level does not determine the logical partition.",
+                "Correct: all levels together form the full partition key for the item.",
+                "Wrong: the final level alone omits the parent scope."
+              ],
+              "source": "Microsoft Learn - Hierarchical partition keys"
+            },
+            {
+              "prompt": "A telemetry container receives a high, steady write rate from millions of devices and is queried per device. Which key spreads writes best?",
+              "options": [
+                "/status",
+                "/region",
+                "/timestamp",
+                "/deviceId"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Device id has high cardinality and matches the read pattern, so writes spread and per-device queries stay in one partition.",
+              "optionReasons": [
+                "Wrong: status has a few values and would concentrate writes on hot partitions.",
+                "Wrong: region has limited cardinality and does not match per-device reads.",
+                "Wrong: a timestamp funnels current writes into the newest partition.",
+                "Correct: device id spreads writes and supports per-device queries."
+              ],
+              "source": "Microsoft Learn - Choose a partition key"
+            },
+            {
+              "prompt": "Denormalised copies of product names live inside order documents. Which feature keeps those copies current?",
+              "options": [
+                "Stored procedures",
+                "Time to live",
+                "Composite indexes",
+                "Change feed"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The change feed emits product updates that a background process can use to refresh the duplicated copies.",
+              "optionReasons": [
+                "Wrong: a stored procedure runs on demand and does not observe other containers.",
+                "Wrong: TTL deletes expired items and does not synchronise values.",
+                "Wrong: a composite index speeds multi-property sorts and stores no data.",
+                "Correct: the change feed provides the stream of updates to propagate."
+              ],
+              "source": "Microsoft Learn - Change feed in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A team adds a random suffix to a hot tenant key to spread writes. What consequence must the read path handle?",
+              "options": [
+                "Reads become cheaper",
+                "Writes lose atomicity within a suffix",
+                "Indexing is disabled for the container",
+                "Reads must supply the suffix"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Spreading writes across buckets means the application must derive the bucket on read, or query every bucket and accept a fan-out.",
+              "optionReasons": [
+                "Wrong: spreading the key adds read complexity rather than reducing cost.",
+                "Wrong: atomicity within one logical partition is unchanged by adding buckets.",
+                "Wrong: indexing still applies to every item in the container.",
+                "Correct: the suffix becomes part of the key that reads must compute."
+              ],
+              "source": "Microsoft Learn - Synthetic partition keys"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
