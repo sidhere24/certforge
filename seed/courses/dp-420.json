@@ -2375,6 +2375,1296 @@
               "source": "Microsoft Learn - Indexing policies in Azure Cosmos DB"
             }
           ]
+        },
+        {
+          "title": "Implement Fleet management and monitoring across multiple accounts and subscriptions",
+          "overview": "Group a multitenant estate into fleets, fleetspaces and pools, then monitor both the shared throughput and each account with the metrics and logs that reveal tenant-level pressure.",
+          "content": "## Why a fleet is a different unit\n\nA single account is easy to reason about. A multitenant SaaS product may run thousands of accounts, often across subscriptions and regions, and managing each one by hand does not scale. **Fleet management** treats that estate as one entity: a fleet is the set of Azure Cosmos DB accounts that serve one multitenant application, and a **fleetspace** is the grouping inside it that shares configuration and throughput policy. Accounts remain real accounts with their own endpoints, but the fleet layer provides bulk operations, pooled throughput and cross-account analytics.\n\nFleet and its related capabilities have been introduced as preview features, so confirm the current regional and subscription support before designing a production dependency on them.\n\n## Pools\n\nA **pool** shares throughput across the accounts assigned to it. Instead of provisioning RU/s per tenant, the operator sets a range for the pool and member accounts draw from it. The pool has a minimum and a maximum RU/s, and the maximum-to-minimum ratio is capped at **10x**. A tenant whose demand swings from 400 to 8,000 RU/s therefore cannot be represented by a single pool range, because 8,000 is twenty times 400. The pool is a sharing mechanism, not an unlimited elastic buffer.\n\nThe documented default limits include **3,000 accounts per fleetspace** and **1,000,000 RU/s per pool**, with additional RU/s available per physical partition. Those defaults are planning inputs: a fleet that expects 5,000 tenants needs a limit increase or a sharding plan across fleetspaces before launch.\n\n## Fleet analytics\n\nFleet analytics aggregate activity across the accounts in a fleet. They are produced **hourly** and land in **Fabric OneLake or Azure Data Lake Storage Gen2**, where they can be joined with tenant metadata and queried with the analytics tooling the organisation already uses. The destination is a choice, not a fixed service, and it must exist before analytics can be enabled.\n\nThis is the layer that answers estate-level questions: which tenants consumed the most RU last month, which accounts are approaching a partition limit, and how utilization changed after a pricing change. Per-account metrics answer questions about one account; fleet analytics answer questions about the population.\n\n## Azure Monitor\n\nEvery account exposes platform metrics through Azure Monitor. The ones that matter for day-to-day operation are:\n\n- **Total Requests** and **Total Request Units**, for volume and cost.\n- **Normalized RU Consumption**, which shows how full each partition key range is. A value near 100 percent on one range while others are low is the signature of a hot partition.\n- **Http 429**, the count of throttled requests.\n- **Replication Latency**, which grows when a region falls behind.\n- **Data Usage** and **Index Usage**, for storage growth.\n\n**Diagnostic logs** add the detail metrics cannot: DataPlaneRequests records the identity, operation, status and RU charge of item operations, and ControlPlaneRequests records account changes. Send them to Log Analytics for querying, storage for retention or Event Hubs for streaming.\n\n## Alert design\n\nAlert on symptoms that change what an operator would do. A 429 alert should fire on a sustained rate rather than a single response, because transient throttling is normal. A normalized RU alert should fire when one range stays near its ceiling, because that is a design problem rather than a capacity problem. A replication latency alert should fire when the value exceeds the business freshness bound. A storage alert should fire well before a container approaches a documented limit.\n\nInclude the account, database and container in the alert payload, and route fleet-wide alerts to the team that owns the shared platform rather than to an individual tenant's on-call rotation. Finally, review the alert inventory quarterly: an alert nobody has acted on in a year is noise, and noise trains operators to ignore the page that matters.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/fleet",
+          "doc_label": "Microsoft Learn: Fleet management in Azure Cosmos DB",
+          "est_minutes": 26,
+          "tasks": [
+            "Sketch a fleet, fleetspace and pool hierarchy for a SaaS product with 2,000 tenants and mark where throughput is shared.",
+            "Calculate whether a pool can cover tenant demand ranging from 500 to 9,000 RU/s and justify the answer.",
+            "Configure diagnostic settings to send DataPlaneRequests to Log Analytics and query the top identities by RU charge.",
+            "Create an alert on sustained 429 responses and another on replication latency, then route them to different action groups.",
+            "Review normalized RU consumption for three accounts and identify which one has a hot partition key range."
+          ],
+          "interview": [
+            {
+              "q": "What is the difference between a fleet and a fleetspace?",
+              "a": "A fleet is the whole set of accounts serving one multitenant application. A fleetspace is a grouping inside the fleet that shares configuration and throughput policy, and it carries limits such as the default account count."
+            },
+            {
+              "q": "What does the 10x pool ratio limit mean in practice?",
+              "a": "A pool's maximum RU/s can be at most ten times its minimum. A tenant whose peak is more than ten times its trough cannot be covered by one pool range and needs a different pool or a dedicated allocation."
+            },
+            {
+              "q": "Which metric reveals a hot partition?",
+              "a": "Normalized RU Consumption per partition key range. A range at or near 100 percent while others are low means the load is concentrated rather than the container being uniformly busy."
+            },
+            {
+              "q": "Why are fleet analytics separate from account metrics?",
+              "a": "Account metrics describe one account in near real time. Fleet analytics aggregate hourly across the estate into OneLake or ADLS Gen2, which supports cross-tenant questions that per-account metrics cannot answer."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "In Fleet management, what does a fleet represent?",
+              "options": [
+                "A group of accounts",
+                "A single container",
+                "A backup policy",
+                "A consistency level"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A fleet is the collection of Azure Cosmos DB accounts that serve one multitenant application.",
+              "optionReasons": [
+                "Correct: the fleet groups the accounts of one application.",
+                "Wrong: a container is a data resource inside one account.",
+                "Wrong: a backup policy is configured per account and is not a fleet.",
+                "Wrong: consistency is an account setting rather than a fleet grouping."
+              ],
+              "source": "Microsoft Learn - Fleet management in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which resource groups accounts inside a fleet and carries shared configuration?",
+              "options": [
+                "A fleetspace",
+                "A partition",
+                "A lease",
+                "A role"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Fleetspaces are the grouping unit within a fleet and hold the accounts that share policy and throughput.",
+              "optionReasons": [
+                "Correct: a fleetspace groups accounts under a fleet.",
+                "Wrong: a partition is a storage unit inside a container.",
+                "Wrong: a lease tracks change feed progress, not account grouping.",
+                "Wrong: a role grants permissions and does not group accounts."
+              ],
+              "source": "Microsoft Learn - Fleet management in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A SaaS operator wants tenant accounts to draw from a shared throughput range. Which feature provides that?",
+              "options": [
+                "Fleet pools",
+                "Change feed",
+                "Private endpoints",
+                "Composite indexes"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Pools share a configured RU/s range across the accounts assigned to them.",
+              "optionReasons": [
+                "Correct: fleet pools allocate shared throughput to member accounts.",
+                "Wrong: the change feed streams data changes and does not pool throughput.",
+                "Wrong: private endpoints control network access, not capacity sharing.",
+                "Wrong: composite indexes support sorting and have no throughput role."
+              ],
+              "source": "Microsoft Learn - Fleet pools"
+            },
+            {
+              "prompt": "What is the maximum ratio between a pool's maximum and minimum RU/s?",
+              "options": [
+                "5x",
+                "10x",
+                "20x",
+                "2x"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A pool's maximum can be at most ten times its minimum, which bounds how variable a tenant it can absorb.",
+              "optionReasons": [
+                "Wrong: five times is narrower than the documented cap.",
+                "Correct: the maximum-to-minimum ratio is capped at ten times.",
+                "Wrong: twenty times exceeds the supported ratio.",
+                "Wrong: two times is far below the allowed range."
+              ],
+              "source": "Microsoft Learn - Fleet pools"
+            },
+            {
+              "prompt": "What is the documented default maximum throughput for a fleet pool?",
+              "options": [
+                "10,000 RU/s",
+                "1,000,000 RU/s",
+                "100,000 RU/s",
+                "20,000 RU/s"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The default pool ceiling is 1,000,000 RU/s, with additional capacity available per physical partition.",
+              "optionReasons": [
+                "Wrong: 10,000 RU/s is the per-physical-partition serving rate, not the pool default.",
+                "Correct: one million RU/s is the documented default pool maximum.",
+                "Wrong: 100,000 RU/s is well below the default pool ceiling.",
+                "Wrong: 20,000 RU/s is a common container size, not the pool default."
+              ],
+              "source": "Microsoft Learn - Fleet pools"
+            },
+            {
+              "prompt": "What is the default limit on accounts in a single fleetspace?",
+              "options": [
+                "300",
+                "3,000",
+                "30,000",
+                "30"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A fleetspace defaults to 3,000 accounts, so a larger estate needs a limit increase or more fleetspaces.",
+              "optionReasons": [
+                "Wrong: 300 is an order of magnitude below the default.",
+                "Correct: 3,000 accounts is the documented default per fleetspace.",
+                "Wrong: 30,000 exceeds the default by ten times.",
+                "Wrong: 30 is far below any realistic tenant count."
+              ],
+              "source": "Microsoft Learn - Fleet management in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Where does fleet analytics write its aggregated data?",
+              "options": [
+                "Azure SQL Database",
+                "Fabric OneLake or ADLS Gen2",
+                "A storage archive",
+                "Event Hubs"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Fleet analytics lands in Fabric OneLake or Azure Data Lake Storage Gen2, where it can be joined with tenant data.",
+              "optionReasons": [
+                "Wrong: Azure SQL Database is not the analytics sink for this feature.",
+                "Correct: OneLake and ADLS Gen2 are the supported destinations.",
+                "Wrong: a storage archive is a retention tier rather than the analytics target.",
+                "Wrong: Event Hubs is a streaming service, not the fleet analytics store."
+              ],
+              "source": "Microsoft Learn - Fleet analytics"
+            },
+            {
+              "prompt": "How often is fleet analytics data produced?",
+              "options": [
+                "Every minute",
+                "Every hour",
+                "Once a day",
+                "Every five minutes"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Fleet analytics is generated hourly, which is why it suits estate reporting rather than real-time alerting.",
+              "optionReasons": [
+                "Wrong: minute-level output belongs to platform metrics, not fleet analytics.",
+                "Correct: hourly is the documented cadence for fleet analytics.",
+                "Wrong: daily output would be too coarse for the feature's reporting role.",
+                "Wrong: five-minute intervals are not the analytics cadence."
+              ],
+              "source": "Microsoft Learn - Fleet analytics"
+            },
+            {
+              "prompt": "Which metric shows that one partition key range is under pressure while others are idle?",
+              "options": [
+                "Total storage",
+                "Index size",
+                "Normalized RU consumption",
+                "Account count"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Normalized RU consumption is reported per partition key range, so a high value on one range exposes skew.",
+              "optionReasons": [
+                "Wrong: storage shows data volume and does not reveal request pressure.",
+                "Wrong: index size is a storage measure rather than utilization.",
+                "Correct: per-range normalized RU consumption exposes the hot range.",
+                "Wrong: account count is a fleet inventory value, not a partition metric."
+              ],
+              "source": "Microsoft Learn - Monitor and troubleshoot with metrics"
+            },
+            {
+              "prompt": "Which metric counts requests that were throttled?",
+              "options": [
+                "Replication latency",
+                "Normalized RU",
+                "429 responses",
+                "Data latency"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Throttled requests return HTTP 429, and the platform metric counts them directly.",
+              "optionReasons": [
+                "Wrong: replication latency measures regional lag, not throttling.",
+                "Wrong: normalized RU shows utilization rather than rejection count.",
+                "Correct: the 429 metric counts throttled responses.",
+                "Wrong: data latency measures request duration, not rate limiting."
+              ],
+              "source": "Microsoft Learn - Monitor and troubleshoot with metrics"
+            },
+            {
+              "prompt": "Which diagnostic category records item operations with the calling identity?",
+              "options": [
+                "ControlPlaneRequests",
+                "PartitionKeyStatistics",
+                "DataPlaneRequests",
+                "MetricRequests"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "DataPlaneRequests carries the identity, operation, status and RU charge for item-level calls.",
+              "optionReasons": [
+                "Wrong: control plane logs cover account management rather than item access.",
+                "Wrong: partition statistics report storage distribution, not callers.",
+                "Correct: data plane logs attribute item operations to an identity.",
+                "Wrong: metric requests describe telemetry collection, not data access."
+              ],
+              "source": "Microsoft Learn - Monitor data using diagnostic logs"
+            },
+            {
+              "prompt": "Which metric should be alerted when a read region falls behind the write region?",
+              "options": [
+                "Normalized RU",
+                "Index size",
+                "Storage",
+                "Replication latency"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Replication latency measures how far a region lags, which is the signal for stale reads after a regional problem.",
+              "optionReasons": [
+                "Wrong: normalized RU measures local capacity pressure.",
+                "Wrong: index size is a storage measure and does not track replication.",
+                "Wrong: storage growth is unrelated to regional lag.",
+                "Correct: replication latency directly reports how far a region trails."
+              ],
+              "source": "Microsoft Learn - Monitor and troubleshoot with metrics"
+            },
+            {
+              "prompt": "An operator needs warning of sustained throttling across many accounts. Which alert is appropriate?",
+              "options": [
+                "A storage alert",
+                "An index alert",
+                "A region alert",
+                "A 429 response alert"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A sustained 429 alert catches throttling at the fleet level and can route to the platform team.",
+              "optionReasons": [
+                "Wrong: storage alerts catch growth, not rate limiting.",
+                "Wrong: index alerts are not a platform metric for this symptom.",
+                "Wrong: region alerts cover availability events rather than throttling rates.",
+                "Correct: the 429 metric is the direct signal for sustained throttling."
+              ],
+              "source": "Microsoft Learn - Monitor and troubleshoot with metrics"
+            },
+            {
+              "prompt": "A tenant's demand ranges from 400 to 8,000 RU/s and must sit in one pool. Why does that range fail?",
+              "options": [
+                "The 3,000 account cap",
+                "The 50 GB partition cap",
+                "The 20 GB partition cap",
+                "The 10x ratio cap"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "The peak is twenty times the trough, which exceeds the ten-times maximum-to-minimum ratio a pool allows.",
+              "optionReasons": [
+                "Wrong: the account cap limits how many tenants join, not the RU range.",
+                "Wrong: the 50 GB figure is a physical partition size, not a pool ratio.",
+                "Wrong: the 20 GB figure is a logical partition limit, not a pool ratio.",
+                "Correct: the 8,000 to 400 ratio is 20x, beyond the 10x pool cap."
+              ],
+              "source": "Microsoft Learn - Fleet pools"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Implement AI and analytics capabilities in database solutions (20-25%)",
+      "summary": "Build grounded retrieval and durable agent memory on Azure Cosmos DB, then expose operational data to analytics through Fabric mirroring and the Spark connector.",
+      "lessons": [
+        {
+          "title": "Design and implement AI retrieval",
+          "overview": "Combine vector similarity, full-text search and metadata filters into a hybrid retrieval layer that returns the right context for a grounded AI response.",
+          "content": "## Retrieval is a database problem\n\nA generative model answers from its weights unless the application supplies context. Retrieval-augmented generation puts that context in the prompt: the application turns the question into a search, fetches the most relevant documents and includes them with the instruction. Azure Cosmos DB is the store for those documents, and its retrieval features are what make the search work at low latency and predictable cost.\n\n## Vector search\n\nA vector is an array of numbers produced by an embedding model. Documents and queries are embedded by the same model, and similarity between the vectors approximates semantic similarity between the texts. In the NoSQL API, the `VectorDistance` function computes that similarity inside a query, and the container needs a vector policy that declares the path, the number of dimensions, the data type and the distance function:\n\n- **Dimensions** must match the embedding model exactly. A 1536-dimension model needs a 1536-dimension policy.\n- **Data types** are `float32`, `float16`, `int8` and `uint8`. Smaller types save memory at some cost in precision.\n- **Distance functions** are cosine, dot product and Euclidean. Cosine is the common default for text embeddings.\n\nThree index types cover different scales. **flat** is exact and stores vectors in memory; it accepts up to 505 dimensions. **quantizedFlat** compresses vectors and **diskANN** uses a disk-based graph index; both accept up to 4,096 dimensions and require at least 1,000 vectors before they are useful. For a small collection, flat is the right choice; for millions of vectors, diskANN trades a little recall for scale and memory efficiency.\n\nA query orders by `VectorDistance` and takes the top results:\n\n```\nSELECT TOP 10 c.title, c.body,\n       VectorDistance(c.embedding, @queryVector) AS score\nFROM c\nORDER BY VectorDistance(c.embedding, @queryVector)\n```\n\nThe score's meaning depends on the distance function, so do not mix scores from different functions in one ranking.\n\n## Full-text search\n\nThe NoSQL API also provides full-text search with a `fullTextPolicy` that declares the indexed paths and language. The query functions are `FullTextContains`, `FullTextContainsAll` and `FullTextContainsAny`; `FullTextScore` produces a BM25 relevance score that can be used in an `ORDER BY RANK` clause. BM25 rewards documents that contain the query terms often while discounting terms that are common across the collection, which is why it works better than a raw substring match.\n\nFull-text search is not a substitute for vector search. It excels at exact names, product codes and quoted phrases where an embedding blurs the distinction. Vector search excels at paraphrase and intent where the words differ but the meaning matches.\n\n## Hybrid search\n\nHybrid retrieval runs both searches and fuses the rankings. The documented approach is **reciprocal rank fusion (RRF)**, which combines the rank positions from the vector and full-text results rather than adding raw scores that live on different scales. In a query, `RRF` takes the two ranking expressions in an `ORDER BY RANK` clause. The result is a ranking that keeps exact matches from full-text while benefiting from semantic recall.\n\n## Sharded DiskANN\n\nA single diskANN index over a very large, multi-tenant collection can become expensive to search. **Sharded DiskANN** adds a `vectorIndexShardKey` so the index is partitioned by a property such as tenant id or category. A query that filters on that property searches only the relevant shard. This is a preview capability, and it works best when the shard key matches the dominant filter and has enough values to keep shards balanced.\n\n## Designing the retrieval layer\n\n1. Choose the embedding model and record its dimension and distance function; the policy must match both.\n2. Store the source text and the vector in the same document, along with metadata used for filters.\n3. Filter first where possible. A `WHERE` predicate on tenant, category or date narrows the candidate set before ranking.\n4. Retrieve a bounded top-k and pass only those documents to the model. More context is not automatically better; it costs tokens and can dilute the answer.\n5. Keep the document id and source metadata in the response so the application can cite what it used.\n6. Evaluate retrieval quality with a labelled question set, not by reading a handful of outputs. Recall at k and rank quality are the metrics that predict whether the generated answer can be grounded.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/vector-search",
+          "doc_label": "Microsoft Learn: Vector search in Azure Cosmos DB",
+          "est_minutes": 34,
+          "tasks": [
+            "Create a container with a vector policy for 1536 dimensions and cosine distance, then insert ten embedded documents.",
+            "Run a VectorDistance query with TOP 5 and compare the returned order with a keyword search for the same question.",
+            "Add a full-text policy to a container and query it with FullTextContains and FullTextScore in ORDER BY RANK.",
+            "Combine vector and full-text rankings with RRF and inspect how the fused order differs from either input.",
+            "Configure a sharded DiskANN index on tenant id and compare latency for a tenant-filtered search against an unfiltered one."
+          ],
+          "interview": [
+            {
+              "q": "Why must the vector policy dimensions match the embedding model?",
+              "a": "The index stores fixed-length vectors and the distance function compares positions element by element. A different length cannot be compared, so the policy must declare exactly the dimension the model produces."
+            },
+            {
+              "q": "When would you choose full-text over vector search?",
+              "a": "When the query depends on exact tokens such as a product code, a person's name or a quoted phrase. Embeddings blur those distinctions, while BM25 ranking rewards the literal terms."
+            },
+            {
+              "q": "Why use RRF instead of adding vector and full-text scores?",
+              "a": "The two scores use different scales and directions, so a raw sum lets one dominate arbitrarily. RRF combines rank positions, which makes the fusion independent of the underlying score scales."
+            },
+            {
+              "q": "What does the shard key do in sharded DiskANN?",
+              "a": "It partitions the vector index by a property such as tenant or category. A query that filters on that property searches only the matching shard instead of the whole collection."
+            },
+            {
+              "q": "Why is a bounded top-k important in RAG?",
+              "a": "Every retrieved document consumes prompt tokens and can distract the model. A small, high-quality set improves grounding and keeps latency and cost predictable."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which function computes similarity between a stored vector and a query vector?",
+              "options": [
+                "VectorDistance",
+                "FullTextScore",
+                "RRF",
+                "ST_Distance"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "VectorDistance returns the distance between two vectors using the configured distance function.",
+              "optionReasons": [
+                "Correct: VectorDistance is the vector similarity function in the NoSQL query language.",
+                "Wrong: FullTextScore returns a BM25 relevance score for text terms.",
+                "Wrong: RRF fuses rankings rather than comparing two vectors.",
+                "Wrong: ST_Distance is a geospatial function, not a vector function."
+              ],
+              "source": "Microsoft Learn - Vector search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "What is the maximum number of dimensions for a flat vector index?",
+              "options": [
+                "505",
+                "4,096",
+                "1,000",
+                "2,000"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Flat indexes accept up to 505 dimensions; quantized flat and DiskANN accept up to 4,096.",
+              "optionReasons": [
+                "Correct: 505 is the flat index limit.",
+                "Wrong: 4,096 is the limit for quantized flat and DiskANN.",
+                "Wrong: 1,000 is the minimum vector count for the approximate indexes.",
+                "Wrong: 2,000 is not a documented dimension limit."
+              ],
+              "source": "Microsoft Learn - Vector index types"
+            },
+            {
+              "prompt": "A collection holds millions of 1536-dimension embeddings and needs scalable approximate search. Which index type fits?",
+              "options": [
+                "DiskANN",
+                "Flat",
+                "Quantized flat",
+                "Spatial"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "DiskANN is the disk-based approximate index designed for large vector collections within the 4,096-dimension limit.",
+              "optionReasons": [
+                "Correct: DiskANN scales to large collections and supports 1536 dimensions.",
+                "Wrong: flat is exact but limited to 505 dimensions.",
+                "Wrong: quantized flat supports the dimensions but is aimed at memory-efficient exact search.",
+                "Wrong: a spatial index serves geometry, not embeddings."
+              ],
+              "source": "Microsoft Learn - Vector index types"
+            },
+            {
+              "prompt": "How many vectors does a container need before quantized flat or DiskANN is appropriate?",
+              "options": [
+                "1,000",
+                "100",
+                "10,000",
+                "500"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The approximate and quantized indexes are intended for at least 1,000 vectors; smaller sets use flat.",
+              "optionReasons": [
+                "Correct: 1,000 is the documented minimum for those index types.",
+                "Wrong: 100 is below the recommended threshold.",
+                "Wrong: 10,000 exceeds the minimum but is not the requirement.",
+                "Wrong: 500 is below the minimum for the approximate indexes."
+              ],
+              "source": "Microsoft Learn - Vector index types"
+            },
+            {
+              "prompt": "Which distance function is the usual default for text embeddings?",
+              "options": [
+                "Dot product",
+                "Cosine",
+                "Euclidean",
+                "Manhattan"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Cosine compares direction and is the common choice for normalized text embeddings.",
+              "optionReasons": [
+                "Wrong: dot product is supported but is not the usual default for text.",
+                "Correct: cosine is the standard distance for text embedding similarity.",
+                "Wrong: Euclidean measures straight-line distance and is less common for text.",
+                "Wrong: Manhattan distance is not a supported vector distance function here."
+              ],
+              "source": "Microsoft Learn - Vector search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which function tests whether a document contains one specific term?",
+              "options": [
+                "FullTextScore",
+                "FullTextContains",
+                "VectorDistance",
+                "RRF"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "FullTextContains matches a single term or phrase, while the All and Any variants combine several terms.",
+              "optionReasons": [
+                "Wrong: FullTextScore returns a relevance score rather than a boolean match.",
+                "Correct: FullTextContains tests for one term or phrase.",
+                "Wrong: VectorDistance compares embeddings rather than text terms.",
+                "Wrong: RRF fuses result rankings and does not test a term."
+              ],
+              "source": "Microsoft Learn - Full-text search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which technique fuses vector and full-text rankings in hybrid search?",
+              "options": [
+                "BM25",
+                "RRF",
+                "Cosine",
+                "ETag"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Reciprocal rank fusion combines the rank positions from both searches into one ranking.",
+              "optionReasons": [
+                "Wrong: BM25 is the scoring method behind full-text relevance.",
+                "Correct: RRF is the documented fusion method for hybrid search.",
+                "Wrong: cosine is a vector distance function, not a fusion technique.",
+                "Wrong: an ETag is a version marker for concurrency control."
+              ],
+              "source": "Microsoft Learn - Hybrid search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "In which clause does FullTextScore produce a ranked result?",
+              "options": [
+                "SELECT",
+                "ORDER BY RANK",
+                "WHERE",
+                "GROUP BY"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "FullTextScore is used with ORDER BY RANK so the BM25 score determines the result order.",
+              "optionReasons": [
+                "Wrong: SELECT projects the value but does not order by relevance.",
+                "Correct: ORDER BY RANK is the clause that consumes the relevance score.",
+                "Wrong: WHERE filters documents and does not rank them.",
+                "Wrong: GROUP BY aggregates rows and has no relevance ordering."
+              ],
+              "source": "Microsoft Learn - Full-text search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A multi-tenant collection needs vector search isolated to one tenant at a time. Which feature fits?",
+              "options": [
+                "A flat index",
+                "A spatial index",
+                "A sharded DiskANN index",
+                "A range index"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A sharded DiskANN index uses a shard key such as tenant id so a filtered query searches only that tenant's shard.",
+              "optionReasons": [
+                "Wrong: a flat index is global and exact, with no tenant sharding.",
+                "Wrong: a spatial index serves location queries, not embeddings.",
+                "Correct: the shard key isolates tenant vector search to the matching shard.",
+                "Wrong: a range index supports scalar predicates, not vector similarity."
+              ],
+              "source": "Microsoft Learn - Sharded DiskANN"
+            },
+            {
+              "prompt": "The embedding model produces 1024 dimensions but the vector policy declares 1536. What should change?",
+              "options": [
+                "Use a larger model",
+                "Switch to cosine",
+                "Match the policy dimensions",
+                "Disable the index"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The policy must declare the exact dimension of the vectors being stored, otherwise the index and query cannot use them.",
+              "optionReasons": [
+                "Wrong: changing the model does not fix a policy that disagrees with it.",
+                "Wrong: the distance function is independent of vector length.",
+                "Correct: the declared dimensions must equal the model output.",
+                "Wrong: disabling the index removes search capability instead of fixing it."
+              ],
+              "source": "Microsoft Learn - Vector search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "What is the retrieval step in a retrieval-augmented generation pipeline?",
+              "options": [
+                "Summarize all documents",
+                "Fine-tune the model",
+                "Retrieve top-k matches",
+                "Rebuild the index"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Retrieval selects the top-k relevant documents to place in the prompt as grounding context.",
+              "optionReasons": [
+                "Wrong: summarization may follow retrieval but does not select the context.",
+                "Wrong: fine-tuning changes model weights and happens outside the request.",
+                "Correct: top-k retrieval supplies the documents the prompt will use.",
+                "Wrong: rebuilding an index is maintenance, not a per-request step."
+              ],
+              "source": "Microsoft Learn - Retrieval-augmented generation with Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which data types are supported for vector properties?",
+              "options": [
+                "int16, int32, int64, bool",
+                "string, number, boolean, null",
+                "float32, float16, int8, uint8",
+                "cosine, dot, euclidean, manhattan"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Vector data types are float32, float16, int8 and uint8; the last option lists distance functions instead.",
+              "optionReasons": [
+                "Wrong: those are integer and boolean scalar types, not vector element types.",
+                "Wrong: those are JSON value types rather than vector encodings.",
+                "Correct: those four types are the supported vector element types.",
+                "Wrong: those are distance functions, not data types."
+              ],
+              "source": "Microsoft Learn - Vector search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which vector index is exact but keeps the full vectors in memory?",
+              "options": [
+                "DiskANN",
+                "Quantized flat",
+                "Sharded DiskANN",
+                "Flat"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Flat performs an exact comparison over in-memory vectors, which is accurate but memory-hungry at scale.",
+              "optionReasons": [
+                "Wrong: DiskANN is an approximate disk-based index.",
+                "Wrong: quantized flat compresses vectors and is not exact.",
+                "Wrong: sharded DiskANN is an approximate index partitioned by a shard key.",
+                "Correct: flat is the exact in-memory index."
+              ],
+              "source": "Microsoft Learn - Vector index types"
+            },
+            {
+              "prompt": "Which score does FullTextScore produce?",
+              "options": [
+                "VectorDistance",
+                "RRF",
+                "ST_Distance",
+                "FullTextScore"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The question asks which score the function produces, and the answer is its own BM25 relevance score, listed here as the function name.",
+              "optionReasons": [
+                "Wrong: VectorDistance is a different function that compares embeddings.",
+                "Wrong: RRF fuses rankings rather than producing a text score.",
+                "Wrong: ST_Distance is a geospatial function.",
+                "Correct: FullTextScore returns the BM25 relevance value for the text match."
+              ],
+              "source": "Microsoft Learn - Full-text search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A vector query must be limited to one product category before ranking. How should that be expressed?",
+              "options": [
+                "Use a larger TOP",
+                "Switch to eventual",
+                "Rebuild the index",
+                "Add a WHERE predicate"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A WHERE predicate on the category narrows the candidate set before the vector ranking is applied.",
+              "optionReasons": [
+                "Wrong: a larger TOP returns more results without restricting the category.",
+                "Wrong: consistency level does not filter documents.",
+                "Wrong: rebuilding the index does not add a category constraint.",
+                "Correct: the WHERE clause filters candidates before vector ranking."
+              ],
+              "source": "Microsoft Learn - Vector search in Azure Cosmos DB"
+            },
+            {
+              "prompt": "A container holds only 200 embeddings. Which index type is appropriate?",
+              "options": [
+                "DiskANN",
+                "Quantized flat",
+                "A range index",
+                "Flat"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Quantized flat and DiskANN require at least 1,000 vectors, so a small collection uses the exact flat index.",
+              "optionReasons": [
+                "Wrong: DiskANN is intended for collections of at least 1,000 vectors.",
+                "Wrong: quantized flat also expects at least 1,000 vectors.",
+                "Wrong: a range index supports scalar comparisons, not vector similarity.",
+                "Correct: flat is exact and works for a small vector set."
+              ],
+              "source": "Microsoft Learn - Vector index types"
+            }
+          ]
+        },
+        {
+          "title": "Design and implement agent memory stores",
+          "overview": "Persist conversations, summaries and durable facts so an agent can recall context across turns and sessions without letting the history grow without bound.",
+          "content": "## Three kinds of memory\n\nAn agent needs different things at different time scales. **Short-term memory** is the current conversation: the turns the model must see to follow the thread. **Long-term memory** is what should survive the session: a user's stated preferences, stable facts about an account, decisions made weeks ago. **Episodic memory** records what happened in a past interaction so it can be summarised or searched later.\n\nA context window is a fixed budget. Pasting the entire history into every prompt eventually exceeds it, costs more tokens and buries the relevant detail. The memory store exists to select a small, relevant slice: recent turns plus retrieved facts, not everything ever written.\n\n## One document per turn\n\nThe recommended Cosmos DB model is **one document per conversational turn**. Each document holds the conversation or thread id, the user or tenant id, the role (user, assistant, tool), the content, a timestamp, an optional embedding, and a type that distinguishes a raw turn from a summary or a fact. A per-turn document is small, append-only and easy to expire, which avoids the 2 MB item ceiling that a single growing transcript would eventually hit.\n\nA typical item looks like this:\n\n```\n{\n  \"id\": \"turn-8f2c\",\n  \"threadId\": \"thread-42\",\n  \"userId\": \"user-7\",\n  \"type\": \"turn\",\n  \"role\": \"user\",\n  \"content\": \"I prefer window seats.\",\n  \"createdAt\": \"2026-10-26T09:14:00Z\",\n  \"ttl\": 2592000,\n  \"embedding\": [0.012, -0.034, 0.087]\n}\n```\n\n## Choosing the partition key\n\nThe key follows the read pattern. If the agent always loads one thread, `/threadId` keeps the conversation in one logical partition and makes recent-turn queries single-partition. If the agent loads a user's memories across threads, `/userId` matches that read but risks a hot partition and unbounded growth for a heavy user. A **hierarchical partition key** such as `/tenantId` then `/userId` or `/tenantId` then `/threadId` gives tenant isolation and lets a large tenant spread across partitions while prefix queries stay scoped.\n\nTime to live is part of the model, not an afterthought. Raw turns can expire after a retention window, while summaries and facts live much longer. Set the `ttl` per document type so the store self-cleans without a delete job.\n\n## Extracting durable memory\n\nRaw turns are not memory by themselves. A background process reads new turns, asks a model to extract stable facts and preferences, and writes them as separate fact documents with their own retention and embeddings. The **change feed** is the natural trigger for that pipeline: it emits new turns in partition order, and Durable Functions or a similar orchestrator can batch the extraction, handle retries and write the results back. Keeping extraction asynchronous means the chat response does not wait for it.\n\nSummarisation follows the same pattern. When a thread exceeds a token threshold, a worker writes a summary document and the agent loads the summary instead of the oldest turns. The summary is a derived artefact: it can be regenerated, so a bug in the summariser does not destroy the source.\n\n## The Agent Memory Toolkit\n\nThe **Agent Memory Toolkit** is a preview Python library for this pattern. It stores turns, summaries, facts and user summaries, and it can use the Cosmos DB change feed together with Durable Functions and Microsoft Foundry embeddings to build the extraction pipeline. It is a starting point, not a schema you must adopt unchanged: the partition key, retention and extraction rules still come from the application's access patterns and privacy requirements.\n\n## Retrieval and correctness\n\nFor each request, load the recent turns for the thread and run a vector or hybrid search over the user's facts. Keep the two result sets separate in the prompt: recent turns preserve conversational flow, while retrieved facts supply durable knowledge. Use session consistency for the same thread so the agent reads its own last write.\n\nMake writes idempotent with deterministic ids, because a retried turn must not appear twice. Deletion is a design requirement, not an operational favour: a user erasure request has to find every document for that user, across partitions, and remove it, including derived facts and embeddings. Record the deletion path in the runbook and test it.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cosmos-db/gen-ai/agentic-memories",
+          "doc_label": "Microsoft Learn: Agentic memories with Azure Cosmos DB",
+          "est_minutes": 32,
+          "tasks": [
+            "Model a conversation as one document per turn with thread id, role, content, timestamp, ttl and an optional embedding.",
+            "Query the most recent twenty turns for a thread and confirm the query stays in one logical partition.",
+            "Add a summary document when a thread exceeds a token threshold and load the summary instead of the oldest turns.",
+            "Build a change feed worker that extracts a stated preference into a fact document with a longer TTL.",
+            "Write and test a deletion routine that removes every turn, summary and fact for one user id."
+          ],
+          "interview": [
+            {
+              "q": "Why store one document per turn instead of one document per conversation?",
+              "a": "A growing transcript eventually hits the 2 MB item limit, makes every read expensive and rewrites the whole history on each turn. Per-turn documents stay small, append cheaply and can expire individually."
+            },
+            {
+              "q": "How do summaries and facts differ from raw turns?",
+              "a": "Raw turns are the source record and can expire after a short retention window. Summaries and facts are derived, smaller and longer-lived, and they are what the agent retrieves when the original turns are gone."
+            },
+            {
+              "q": "What triggers asynchronous memory extraction?",
+              "a": "The change feed. New turns appear in partition order, and a worker such as Durable Functions can extract facts and write them back without blocking the conversation response."
+            },
+            {
+              "q": "Why is userId risky as the only partition key?",
+              "a": "A heavy user can accumulate a very large logical partition and dominate traffic, approaching the 20 GB limit. A hierarchical key with tenant or thread levels spreads the data and still supports scoped reads."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "What is the recommended document granularity for storing a conversation?",
+              "options": [
+                "One per turn",
+                "One per thread",
+                "One per user",
+                "One per agent"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "One document per turn keeps items small, supports append-only writes and allows per-turn expiry.",
+              "optionReasons": [
+                "Correct: per-turn documents avoid a growing transcript and expire independently.",
+                "Wrong: one thread document grows toward the item limit as the conversation continues.",
+                "Wrong: one user document mixes unrelated threads and grows without bound.",
+                "Wrong: an agent-level document does not separate conversations or users."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "An agent loads the most recent turns of one conversation. Which partition key matches that read?",
+              "options": [
+                "threadId",
+                "userId",
+                "role",
+                "model"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Keying by thread id keeps all turns of a conversation in one logical partition, so the recent-turn query stays single-partition.",
+              "optionReasons": [
+                "Correct: thread id groups the turns the agent loads together.",
+                "Wrong: user id groups across threads and widens the query.",
+                "Wrong: role has very low cardinality and creates hot partitions.",
+                "Wrong: model name is not a conversation-scoped value."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "A conversation has grown beyond the model context window. What is the standard memory technique?",
+              "options": [
+                "Summarize older turns",
+                "Increase TOP",
+                "Disable TTL",
+                "Use eventual consistency"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A summary replaces the oldest turns with a compact representation, keeping the prompt within budget while preserving context.",
+              "optionReasons": [
+                "Correct: summarisation compresses old turns into a smaller record.",
+                "Wrong: a larger TOP returns more text and worsens the overflow.",
+                "Wrong: TTL controls expiry and does not reduce the current prompt size.",
+                "Wrong: consistency level has no effect on context length."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "What is the primary purpose of TTL on raw conversation turns?",
+              "options": [
+                "To expire old turns",
+                "To encrypt turns",
+                "To index turns",
+                "To replicate turns"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "TTL removes short-term memory automatically after its retention window, while longer-lived summaries and facts remain.",
+              "optionReasons": [
+                "Correct: TTL deletes expired turns without a scheduled job.",
+                "Wrong: encryption is configured separately and is not a TTL function.",
+                "Wrong: indexing policy controls lookup structures, not expiry.",
+                "Wrong: replication is a regional topology concern, not a TTL behaviour."
+              ],
+              "source": "Microsoft Learn - Time to live in Azure Cosmos DB"
+            },
+            {
+              "prompt": "The Agent Memory Toolkit is published for which language?",
+              "options": [
+                "Java",
+                "Python",
+                ".NET",
+                "Go"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The preview toolkit is a Python library; other languages can implement the same pattern with their own SDK code.",
+              "optionReasons": [
+                "Wrong: Java has a Cosmos DB SDK but is not the toolkit's language.",
+                "Correct: the Agent Memory Toolkit is a Python package.",
+                "Wrong: .NET has a Cosmos DB SDK but not this toolkit.",
+                "Wrong: Go is not a target of the toolkit."
+              ],
+              "source": "Microsoft Learn - Agent Memory Toolkit"
+            },
+            {
+              "prompt": "Which Cosmos DB feature naturally triggers asynchronous fact extraction from new turns?",
+              "options": [
+                "Composite index",
+                "Change feed",
+                "Private endpoint",
+                "Stored procedure"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The change feed emits each new turn as it arrives, which is what an extraction worker needs.",
+              "optionReasons": [
+                "Wrong: an index speeds queries and does not emit changes.",
+                "Correct: the change feed provides the stream of new turns.",
+                "Wrong: a private endpoint is a network control with no event role.",
+                "Wrong: a stored procedure runs when called, not when a turn is inserted."
+              ],
+              "source": "Microsoft Learn - Change feed in Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which hierarchical key isolates tenant memory and keeps thread reads scoped?",
+              "options": [
+                "id",
+                "tenantId/threadId",
+                "role",
+                "timestamp"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A tenant then thread hierarchy keeps each tenant separate and lets a thread query use the full key prefix.",
+              "optionReasons": [
+                "Wrong: id alone forces a fan-out for every thread query.",
+                "Correct: tenant and thread levels match the isolation and read pattern.",
+                "Wrong: role has low cardinality and does not isolate tenants.",
+                "Wrong: a timestamp key concentrates current writes in one partition."
+              ],
+              "source": "Microsoft Learn - Hierarchical partition keys"
+            },
+            {
+              "prompt": "Why can userId alone become a problematic partition key for long-term memory?",
+              "options": [
+                "Weak consistency",
+                "Unbounded partition growth",
+                "Slow indexing",
+                "High latency"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A heavy user accumulates an ever-growing logical partition, approaching the 20 GB limit and concentrating traffic.",
+              "optionReasons": [
+                "Wrong: consistency is set on the account and is unrelated to key choice.",
+                "Correct: one user's memory can grow without bound inside one partition.",
+                "Wrong: indexing cost depends on the policy rather than the key alone.",
+                "Wrong: latency may rise, but the structural problem is partition growth."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "How should an agent recall a durable preference stated months ago?",
+              "options": [
+                "Point read by role",
+                "Cross-partition scan",
+                "Vector search over facts",
+                "Stored procedure"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Facts are stored as their own documents with embeddings, so semantic search retrieves the relevant preference.",
+              "optionReasons": [
+                "Wrong: role is not unique and a point read needs a full key.",
+                "Wrong: scanning every document is expensive and does not rank relevance.",
+                "Correct: vector search over fact documents finds the relevant memory.",
+                "Wrong: a stored procedure executes logic and does not perform semantic recall."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which consistency level keeps an agent reading its own last turn in the same thread?",
+              "options": [
+                "Strong",
+                "Eventual",
+                "Session",
+                "Consistent prefix"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Session consistency provides read-your-writes within the thread without the RU premium of strong.",
+              "optionReasons": [
+                "Wrong: strong would also work but costs more RU than the requirement needs.",
+                "Wrong: eventual cannot guarantee the agent sees its own write.",
+                "Correct: session keeps the same thread's writes visible to its reads.",
+                "Wrong: consistent prefix preserves order but not freshness."
+              ],
+              "source": "Microsoft Learn - Consistency levels in Azure Cosmos DB"
+            },
+            {
+              "prompt": "How should turn writes be made safe against retries?",
+              "options": [
+                "Random ids",
+                "Longer TTL",
+                "Deterministic message ids",
+                "Larger documents"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A deterministic id derived from the message makes a retried write an upsert rather than a duplicate turn.",
+              "optionReasons": [
+                "Wrong: random ids create a new document on every retry.",
+                "Wrong: TTL changes retention and does not prevent duplicates.",
+                "Correct: deterministic ids make retries idempotent.",
+                "Wrong: document size does not affect duplicate detection."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "A user requests erasure of all stored memory. What must the implementation do?",
+              "options": [
+                "Wait for TTL",
+                "Drop the container",
+                "Delete by user across partitions",
+                "Change the key"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Erasure must find every turn, summary and fact for that user, which means querying and deleting across partitions.",
+              "optionReasons": [
+                "Wrong: TTL eventually expires some records but leaves longer-lived facts.",
+                "Wrong: dropping the container destroys every user's data.",
+                "Correct: a targeted delete across partitions removes that user's records.",
+                "Wrong: changing the key does not remove existing documents."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "What should be stored alongside a turn to support later semantic recall?",
+              "options": [
+                "Only the role",
+                "Only the timestamp",
+                "The model name",
+                "The embedding with the turn"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The embedding makes the turn searchable by meaning; the original text remains the source of truth.",
+              "optionReasons": [
+                "Wrong: role alone carries no semantic content.",
+                "Wrong: a timestamp supports recency but not similarity search.",
+                "Wrong: the model name records provenance, not meaning.",
+                "Correct: the embedding enables vector recall of the turn."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            },
+            {
+              "prompt": "Which components fit an asynchronous memory extraction pipeline?",
+              "options": [
+                "A composite index",
+                "A private endpoint",
+                "A dedicated gateway",
+                "Change feed and Durable Functions"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The change feed supplies new turns and Durable Functions orchestrates extraction and writes with retries.",
+              "optionReasons": [
+                "Wrong: a composite index supports sorting and does not orchestrate work.",
+                "Wrong: a private endpoint controls network access.",
+                "Wrong: a dedicated gateway improves connection routing and caching.",
+                "Correct: the change feed and an orchestrator form the extraction pipeline."
+              ],
+              "source": "Microsoft Learn - Agent Memory Toolkit"
+            },
+            {
+              "prompt": "An agent must recall a preference from six months ago while keeping only 30 days of raw turns. Which design meets both needs?",
+              "options": [
+                "Raise the TTL on all turns",
+                "Use strong consistency",
+                "Store one document per user",
+                "Keep summarized facts longer"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Durable facts are extracted into their own documents with longer retention, so raw turns can expire without losing the preference.",
+              "optionReasons": [
+                "Wrong: a longer TTL keeps every raw turn and grows storage without extracting memory.",
+                "Wrong: consistency affects reads and does not extend retention.",
+                "Wrong: one document per user grows toward the item limit and mixes concerns.",
+                "Correct: facts outlive raw turns and preserve the preference."
+              ],
+              "source": "Microsoft Learn - Agentic memories with Azure Cosmos DB"
+            }
+          ]
+        },
+        {
+          "title": "Design and implement operational analytics on Azure Cosmos DB",
+          "overview": "Expose transactional data to analytics without competing with the application, choosing between Fabric mirroring for near-real-time SQL and the Spark connector for code-heavy pipelines and write-back.",
+          "content": "## Two workloads, one dataset\n\nAn application needs short point reads and writes with predictable latency. An analyst needs large scans, joins and aggregations. Running the second workload against the transactional container competes for the same RU/s and turns a dashboard refresh into an outage. Operational analytics moves the analytical work to a copy or a columnar representation while the transactional store keeps serving the application.\n\nAzure Cosmos DB has two current paths for this, plus a legacy one.\n\n## Fabric mirroring\n\nMicrosoft Fabric mirroring continuously replicates a Cosmos DB container into **OneLake**, where the data is stored as **Delta/Parquet** and exposed through a **SQL analytics endpoint**. Analysts query it with T-SQL or Spark, and the endpoint is **read-only**: it is an analytical surface, not a second write path.\n\nRequirements and behaviour to remember:\n\n- The source account must use **continuous backup**, with a 7-day or 30-day retention tier.\n- Only the **NoSQL API** is supported.\n- The account must have a **single write region**; multi-region writes are not supported.\n- Replication into OneLake does not consume RU/s on the source account, so it does not steal capacity from the application.\n- Data arrives with near-real-time latency, not transactional consistency. A query can lag the latest writes.\n- The mirrored data lives in OneLake, so storage and compute costs move to Fabric rather than to Cosmos DB RU/s.\n\nMirroring is the low-code option: enable it, wait for the initial snapshot, and query with SQL. It suits dashboards, reporting and business intelligence where the team already works in Fabric.\n\n## The Spark connector\n\nThe Azure Cosmos DB Spark connector reads and writes Cosmos DB data from Spark. It uses the `cosmos.oltp` format for the transactional store and supports predicate pushdown, so filters are evaluated in the database rather than by transferring every document into the Spark cluster. It can also write results back to a container, which mirroring cannot do through its read-only endpoint.\n\nThe connector is the right choice when the pipeline is code: notebooks, complex transformations, machine learning feature engineering or a write-back step that publishes an aggregate into a serving container. Reads through the connector consume RU/s on the source account, so throughput control and off-peak scheduling matter.\n\n## The legacy analytical store\n\nAzure Synapse Link with the analytical store was the earlier way to get a columnar copy. It is being superseded by Fabric mirroring, and new designs should start with mirroring or the Spark connector. Recognise the older terminology for the exam, but do not build a new architecture around it.\n\n## Choosing a path\n\n| Need | Better fit |\n|---|---|\n| T-SQL over near-real-time data without managing a pipeline | Fabric mirroring |\n| Spark notebooks, custom transformations or write-back | Spark connector |\n| Zero RU impact on the source | Fabric mirroring |\n| Joins with data already in OneLake | Fabric mirroring |\n| Full control of read throughput and batching | Spark connector |\n\n## Design checks\n\nDecide whether the analytical copy may lag. If a report must reflect the last second, operational analytics is the wrong tool and the application should read the transactional store directly. Confirm the account meets the mirroring prerequisites before promising a delivery date, especially continuous backup and a single write region. Model the analytics schema in OneLake rather than expecting the document shape to be a star schema; flattening and dimensional modelling belong in the analytical layer. Finally, size the Spark cluster and the source RU budget together, because a large read through the connector is a real load on the account.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/mirroring/azure-cosmos-db",
+          "doc_label": "Microsoft Learn: Mirror Azure Cosmos DB in Microsoft Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "Enable Fabric mirroring on a continuous-backup NoSQL account and query the mirrored table through the SQL analytics endpoint.",
+            "Compare the latency of a mirrored query with a direct query against the source container and record the gap.",
+            "Read a container with the Spark connector using the cosmos.oltp format and inspect the physical plan for predicate pushdown.",
+            "Write an aggregated result from Spark back into a serving container and verify the document shape.",
+            "List the prerequisites that would block mirroring for a given account, including API, backup mode and write topology."
+          ],
+          "interview": [
+            {
+              "q": "What does Fabric mirroring require on the source account?",
+              "a": "Continuous backup with a 7-day or 30-day tier, the NoSQL API and a single write region. Replication then lands Delta/Parquet data in OneLake."
+            },
+            {
+              "q": "Does mirroring consume RU/s on the source?",
+              "a": "No. The replication path does not draw on the account's provisioned throughput, which is why it does not compete with the application. Storage and compute costs are incurred in Fabric instead."
+            },
+            {
+              "q": "When is the Spark connector a better choice than mirroring?",
+              "a": "When the pipeline needs custom code, complex transformations or write-back. The connector supports Spark workloads and writes to Cosmos DB, while the mirrored SQL endpoint is read-only."
+            },
+            {
+              "q": "Why is the SQL analytics endpoint read-only?",
+              "a": "It queries the Delta representation in OneLake. Writes belong to the transactional store or to a pipeline that explicitly writes back, so the analytical endpoint cannot become a second source of truth."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Which feature continuously replicates a Cosmos DB container into OneLake?",
+              "options": [
+                "Fabric mirroring",
+                "Change feed",
+                "Spark connector",
+                "Private endpoint"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Fabric mirroring copies the container into OneLake as Delta/Parquet for analytical queries.",
+              "optionReasons": [
+                "Correct: mirroring is the replication path into OneLake.",
+                "Wrong: the change feed emits changes to a consumer but does not land them in OneLake.",
+                "Wrong: the Spark connector reads and writes on demand rather than mirroring continuously.",
+                "Wrong: a private endpoint is a network control and moves no data."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "Which Azure Cosmos DB API does Fabric mirroring support?",
+              "options": [
+                "NoSQL",
+                "Gremlin",
+                "Cassandra",
+                "Table"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Fabric mirroring currently supports the NoSQL API only.",
+              "optionReasons": [
+                "Correct: the NoSQL API is the supported source for mirroring.",
+                "Wrong: Gremlin graph accounts are outside the supported API.",
+                "Wrong: Cassandra accounts are outside the supported API.",
+                "Wrong: Table accounts are outside the supported API."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "Which backup mode must the source account use for Fabric mirroring?",
+              "options": [
+                "Continuous backup",
+                "Periodic backup",
+                "A dedicated gateway",
+                "A composite index"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Mirroring requires continuous backup with a supported retention tier.",
+              "optionReasons": [
+                "Correct: continuous backup is a prerequisite for mirroring.",
+                "Wrong: periodic backup does not provide the required retention model.",
+                "Wrong: a gateway is a connection component, not a backup mode.",
+                "Wrong: an index affects query performance, not replication eligibility."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "In what format does mirrored data land in OneLake?",
+              "options": [
+                "JSON lines",
+                "Delta/Parquet",
+                "CSV files",
+                "XML documents"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "OneLake stores the mirrored data as Delta/Parquet tables that the SQL and Spark engines can read.",
+              "optionReasons": [
+                "Wrong: JSON lines is a streaming format, not the mirrored table format.",
+                "Correct: Delta/Parquet is the storage format used by the mirror.",
+                "Wrong: CSV loses types and is not the mirror format.",
+                "Wrong: XML is not used for the mirrored tables."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "How does mirroring replication affect the source account's RU/s?",
+              "options": [
+                "It consumes RU per row",
+                "It consumes no RU",
+                "It consumes RU per column",
+                "It consumes storage RU"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The replication path does not draw on provisioned throughput, so the transactional workload keeps its capacity.",
+              "optionReasons": [
+                "Wrong: billing is not per replicated row.",
+                "Correct: mirroring does not consume the account's RU/s.",
+                "Wrong: there is no per-column RU charge for replication.",
+                "Wrong: storage is measured separately and this is not a request-unit charge."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "What access does the SQL analytics endpoint provide over mirrored data?",
+              "options": [
+                "Read-write",
+                "Read-only",
+                "Append-only",
+                "Write-only"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "The endpoint queries the Delta copy and does not accept writes, which keeps the transactional store authoritative.",
+              "optionReasons": [
+                "Wrong: the endpoint does not accept writes to the mirrored table.",
+                "Correct: analysts query the endpoint and cannot modify it.",
+                "Wrong: append-only is not the access model for the endpoint.",
+                "Wrong: write-only would make analytical queries impossible."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "A team needs Spark notebooks with custom transformations and a write-back step. Which tool fits?",
+              "options": [
+                "Fabric mirroring",
+                "The SQL endpoint",
+                "The Spark connector",
+                "A stored procedure"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The Spark connector supports code-driven reads and writes, including publishing results back to a container.",
+              "optionReasons": [
+                "Wrong: mirroring provides a read-only analytical copy without custom code.",
+                "Wrong: the SQL endpoint is read-only and does not run Spark jobs.",
+                "Correct: the Spark connector supports transformations and write-back.",
+                "Wrong: a stored procedure runs inside the database and cannot replace Spark."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Spark connector"
+            },
+            {
+              "prompt": "Which format name does the Spark connector use for the transactional store?",
+              "options": [
+                "cosmos.analytics",
+                "delta.parquet",
+                "cosmos.oltp",
+                "sql.endpoint"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "The connector reads the transactional container through the cosmos.oltp format.",
+              "optionReasons": [
+                "Wrong: cosmos.analytics is not the connector format for the transactional store.",
+                "Wrong: delta.parquet describes the mirrored files, not the connector format.",
+                "Correct: cosmos.oltp is the documented format name.",
+                "Wrong: sql.endpoint is not a Spark data source format."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Spark connector"
+            },
+            {
+              "prompt": "Which account topology is required for Fabric mirroring?",
+              "options": [
+                "Multi-region writes",
+                "Serverless",
+                "Single-write",
+                "Free tier"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Mirroring requires a single write region; multi-region write accounts are not supported.",
+              "optionReasons": [
+                "Wrong: multi-region writes are excluded from the supported topology.",
+                "Wrong: serverless accounts are single-region and do not satisfy the other prerequisites.",
+                "Correct: a single write region is the supported topology.",
+                "Wrong: a pricing tier is not the topology requirement."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "Which continuous backup retention tiers are supported by Fabric mirroring?",
+              "options": [
+                "1 or 3 days",
+                "14 or 60 days",
+                "7 or 30 days",
+                "35 or 90 days"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Mirroring supports the 7-day and 30-day continuous backup tiers.",
+              "optionReasons": [
+                "Wrong: one and three days are not offered as mirroring tiers.",
+                "Wrong: fourteen and sixty days are not the documented options.",
+                "Correct: seven and thirty days are the supported retention tiers.",
+                "Wrong: thirty-five days belongs to another backup configuration."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "Analysts need near-real-time dashboards without adding load to the transactional container. Which approach fits?",
+              "options": [
+                "Point reads",
+                "Stored procedures",
+                "Composite indexes",
+                "Fabric mirroring"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Mirroring moves the analytical reads to OneLake and does not consume source RU/s.",
+              "optionReasons": [
+                "Wrong: point reads serve application lookups and add load per call.",
+                "Wrong: stored procedures execute transactional logic, not dashboard queries.",
+                "Wrong: indexes speed queries but the analytical scans still hit the container.",
+                "Correct: mirroring separates analytical reads from the transactional workload."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "Which surface lets an analyst run T-SQL over mirrored Cosmos DB data?",
+              "options": [
+                "The lease container",
+                "The change feed",
+                "The dedicated gateway",
+                "The SQL analytics endpoint"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The SQL analytics endpoint exposes the OneLake Delta tables to T-SQL queries.",
+              "optionReasons": [
+                "Wrong: a lease container stores change feed progress.",
+                "Wrong: the change feed streams changes to a consumer rather than serving SQL.",
+                "Wrong: a dedicated gateway is a connection and caching component.",
+                "Correct: the SQL analytics endpoint is the T-SQL surface for mirrored data."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "What benefit does predicate pushdown provide in the Spark connector?",
+              "options": [
+                "It doubles RU",
+                "It disables indexing",
+                "It changes consistency",
+                "It reduces data read"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Pushdown evaluates filters in Cosmos DB, so fewer documents cross the network into Spark.",
+              "optionReasons": [
+                "Wrong: pushdown reduces work rather than doubling the cost.",
+                "Wrong: it does not change the container's indexing policy.",
+                "Wrong: consistency is an account setting and is unaffected.",
+                "Correct: filtering in the database reduces the data transferred."
+              ],
+              "source": "Microsoft Learn - Azure Cosmos DB Spark connector"
+            },
+            {
+              "prompt": "How fresh and how writable is the data exposed by Fabric mirroring?",
+              "options": [
+                "Transactional and writable",
+                "Batch and writable",
+                "Synchronous and writable",
+                "Near real-time and read-only"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Mirroring is near real-time rather than transactional, and its SQL endpoint is read-only.",
+              "optionReasons": [
+                "Wrong: the copy does not provide transactional consistency or writes.",
+                "Wrong: mirroring is continuous rather than batch, and the endpoint is read-only.",
+                "Wrong: replication is asynchronous, not synchronous.",
+                "Correct: the copy is near real-time and the analytical surface is read-only."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "A team wants mirroring for near-real-time T-SQL analytics, but the account uses multi-region writes. What must change?",
+              "options": [
+                "Enable mirroring as-is",
+                "Use the Spark connector",
+                "Add a read region",
+                "Switch to single-write"
+              ],
+              "correct": 3,
+              "difficulty": 5,
+              "explanation": "Mirroring requires a single write region, so the topology must change before the feature can be enabled.",
+              "optionReasons": [
+                "Wrong: mirroring cannot be enabled on a multi-region write account.",
+                "Wrong: the Spark connector is a different tool and does not satisfy the mirroring requirement.",
+                "Wrong: adding a read region does not remove multi-region writes.",
+                "Correct: reconfiguring to a single write region makes the account eligible."
+              ],
+              "source": "Microsoft Learn - Mirror Azure Cosmos DB in Microsoft Fabric"
+            }
+          ]
         }
       ]
     }
