@@ -1,0 +1,184 @@
+{
+  "exam": "DCA",
+  "slug": "dca-docker-certified-associate",
+  "source": "authored",
+  "title": "DCA: Docker Certified Associate",
+  "summary": "Validates foundational Docker skills for container operations, image management, networking, storage, security, and Swarm orchestration.",
+  "description": "This exam covers the core competencies required to run containerized applications in production using Docker Engine and Docker Swarm. It tests practical knowledge of image building, registry operations, container lifecycle, networking models, volume management, security hardening, and cluster orchestration.",
+  "modules": [
+    {
+      "title": "Image creation, management and registry",
+      "summary": "Covers Dockerfile authoring, multi-stage builds, image tagging and registry operations, layer inspection, optimization techniques, and vulnerability scanning.",
+      "lessons": [
+        {
+          "title": "Dockerfile best practices and multi-stage builds",
+          "overview": "Write efficient Dockerfiles using layer caching, multi-stage builds, and security-conscious instructions.",
+          "content": "# Dockerfile Best Practices and Multi-Stage Builds\n\n## Layer Caching and Instruction Order\nDocker builds images in layers. Each instruction in a Dockerfile creates a new layer. Layers are cached, so unchanged layers are reused on subsequent builds. To maximize cache hits:\n\n- Place instructions that change infrequently (base image, package installation) early\n- Place instructions that change frequently (application code copy) late\n- Combine related RUN commands to reduce layer count\n- Use `.dockerignore` to exclude files that would invalidate cache unnecessarily\n\n## Multi-Stage Builds\nMulti-stage builds use multiple `FROM` statements. Each stage can use a different base image. Artifacts are copied between stages using `COPY --from=<stage>`. Benefits:\n\n- Smaller final images (build tools excluded)\n- Separation of build-time and runtime dependencies\n- Single Dockerfile for development and production\n\nExample:\n```dockerfile\n# Build stage\nFROM golang:1.21 AS builder\nWORKDIR /app\nCOPY go.mod go.sum ./\nRUN go mod download\nCOPY . .\nRUN CGO_ENABLED=0 GOOS=linux go build -o myapp\n\n# Runtime stage\nFROM gcr.io/distroless/static-debian12\nCOPY --from=builder /app/myapp /myapp\nENTRYPOINT [\"/myapp\"]\n```\n\n## Key Instructions\n- `FROM`: Base image. Use specific tags (not `latest`) for reproducibility\n- `WORKDIR`: Sets working directory; creates it if missing\n- `COPY` vs `ADD`: Prefer `COPY`; `ADD` has tar extraction and URL fetching behavior\n- `RUN`: Executes at build time; use `&&` to chain commands\n- `CMD` vs `ENTRYPOINT`: `ENTRYPOINT` sets the executable; `CMD` provides default arguments\n- `EXPOSE`: Documents ports; does not publish them\n- `USER`: Switch to non-root user for security\n- `HEALTHCHECK`: Defines container health probe\n- `ARG`: Build-time variables; not available at runtime unless passed to `ENV`\n- `ENV`: Runtime environment variables\n\n## Security Best Practices\n- Run as non-root user (`USER appuser`)\n- Use minimal base images (distroless, alpine, scratch)\n- Scan images for vulnerabilities (`docker scan`, Trivy, Snyk)\n- Avoid secrets in images; use build secrets (`--mount=type=secret`) or runtime secrets\n- Pin base image digests (`FROM ubuntu@sha256:...`)\n\n## Build Secrets (BuildKit)\n```dockerfile\n# syntax = docker/dockerfile:1.4\nRUN --mount=type=secret,id=npmrc npm install\n```\nPass at build time: `DOCKER_BUILDKIT=1 docker build --secret id=npmrc,src=.npmrc .`\n\n## Image Optimization\n- Use multi-stage builds\n- Remove package manager caches (`apt-get clean`, `rm -rf /var/lib/apt/lists/*`)\n- Use `.dockerignore` aggressively\n- Prefer smaller base images\n- Combine RUN commands\n- Use `--squash` (experimental) or `docker-slim` for extreme reduction",
+          "doc_url": "https://docs.docker.com/build/building/best-practices/",
+          "doc_label": "Docker Docs: Dockerfile best practices",
+          "est_minutes": 30,
+          "tasks": [
+            "Convert a single-stage Dockerfile to multi-stage for a Go/Node/Python app",
+            "Use `docker history` to analyze layer sizes and identify optimization opportunities",
+            "Build an image with BuildKit secrets and verify the secret is not in the final image"
+          ],
+          "questions": [
+            {
+              "prompt": "A Dockerfile copies package.json and runs npm install before copying the rest of the application source code. What is the primary benefit of this ordering?",
+              "options": [
+                "Reduces final image size",
+                "Leverages layer caching when source code changes",
+                "Runs npm install in a separate container",
+                "Enables multi-stage builds"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Copying package.json first allows Docker to cache the npm install layer. When only application source changes, the cached dependency layer is reused, speeding up builds. This is a standard layer caching optimization.",
+              "optionReasons": [
+                "Image size is not directly affected by instruction order; multi-stage builds reduce size",
+                "Correct: package.json changes infrequently, so the RUN npm install layer is cached and reused when only source code changes",
+                "npm install runs in the same build container; separate containers require multi-stage builds",
+                "Multi-stage builds use multiple FROM statements; instruction order alone does not enable them"
+              ],
+              "source": "Docker Docs: Dockerfile best practices - Layer caching"
+            },
+            {
+              "prompt": "In a multi-stage Dockerfile, how are artifacts copied from a previous build stage to the current stage?",
+              "options": [
+                "COPY --from=builder /app/binary /app/binary",
+                "COPY --stage=builder /app/binary /app/binary",
+                "COPY --source=builder /app/binary /app/binary",
+                "COPY --previous /app/binary /app/binary"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "The `--from` flag specifies the source stage by name or index. This is the only valid syntax for cross-stage copies in multi-stage builds.",
+              "optionReasons": [
+                "Correct: --from accepts stage name (builder) or zero-based index (0)",
+                "--stage is not a valid COPY flag",
+                "--source is not a valid COPY flag",
+                "--previous is not a valid COPY flag"
+              ],
+              "source": "Docker Docs: Multi-stage builds - Copying from other stages"
+            },
+            {
+              "prompt": "Which instruction should be used to define the default executable for a container, allowing arguments to be overridden at runtime?",
+              "options": [
+                "CMD",
+                "ENTRYPOINT",
+                "RUN",
+                "EXPOSE"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "ENTRYPOINT sets the container's main executable. CMD provides default arguments to ENTRYPOINT and can be overridden by arguments passed to `docker run`.",
+              "optionReasons": [
+                "CMD provides default arguments; the executable itself is set by ENTRYPOINT",
+                "Correct: ENTRYPOINT defines the executable; CMD arguments can be overridden at runtime",
+                "RUN executes at build time, not runtime",
+                "EXPOSE only documents ports; it does not set an executable"
+              ],
+              "source": "Docker Docs: Dockerfile reference - ENTRYPOINT"
+            },
+            {
+              "prompt": "A developer wants to pass a GitHub token to `npm install` during the build without storing it in the image. Which Dockerfile syntax enables this with BuildKit?",
+              "options": [
+                "ARG GITHUB_TOKEN\nRUN npm install",
+                "RUN --mount=type=secret,id=github_token npm install",
+                "ENV GITHUB_TOKEN=secret\nRUN npm install",
+                "COPY .github_token /tmp/token\nRUN npm install"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "BuildKit's `--mount=type=secret` makes the secret available only during the RUN command execution. The secret is never written to the image filesystem or layer history.",
+              "optionReasons": [
+                "ARG values are embedded in the image and visible in `docker history`",
+                "Correct: BuildKit secret mounts provide the secret only at build time, not in the final image",
+                "ENV values persist in the image and are visible at runtime",
+                "COPY places the file in the image layer, exposing the secret"
+              ],
+              "source": "Docker Docs: BuildKit - Build secrets"
+            },
+            {
+              "prompt": "Which base image choice produces the smallest runtime image for a compiled Go binary?",
+              "options": [
+                "golang:1.21-alpine",
+                "ubuntu:22.04",
+                "gcr.io/distroless/static-debian12",
+                "debian:bookworm-slim"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Distroless images contain only the application and its runtime dependencies (no shell, package manager, or standard utilities). For statically linked Go binaries, `static-debian12` is minimal.",
+              "optionReasons": [
+                "Includes Go toolchain and build dependencies; larger than distroless",
+                "Full Ubuntu distribution; significantly larger",
+                "Correct: Distroless static contains only libc and SSL certs; no shell or package manager",
+                "Slim Debian still includes package manager and shell; larger than distroless"
+              ],
+              "source": "Docker Docs: Multi-stage builds - Use minimal base images"
+            },
+            {
+              "prompt": "What is the effect of the `.dockerignore` file on the build context?",
+              "matched": "Excludes matching files and directories from being sent to the Docker daemon",
+              "options": [
+                "Excludes matching files and directories from being sent to the Docker daemon",
+                "Prevents matching files from being copied by COPY instructions",
+                "Deletes matching files from the build container after the build",
+                "Marks matching files as read-only in the final image"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": ".dockerignore prevents files from being included in the build context uploaded to the daemon. This reduces upload time, avoids cache invalidation, and keeps secrets out of the build.",
+              "optionReasons": [
+                "Correct: .dockerignore filters the build context before it reaches the daemon",
+                "COPY operates on the already-filtered context; .dockerignore acts earlier",
+                "Files never reach the build container; there is nothing to delete",
+                ".dockerignore does not affect file permissions in the image"
+              ],
+              "source": "Docker Docs: .dockerignore file"
+            },
+            {
+              "prompt": "A Dockerfile uses `FROM ubuntu:latest` as its base image. Why is this discouraged for production images?",
+              "options": [
+                "The image will be larger than necessary",
+                "The base image can change without notice, breaking reproducibility",
+                "Ubuntu images do not support multi-stage builds",
+                "The latest tag is not available on Docker Hub"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The `latest` tag is mutable; Docker Hub can update it to a new version at any time. Builds run at different times may produce different images. Pinning to a digest or specific version tag ensures reproducibility.",
+              "optionReasons": [
+                "Size is not the primary concern; mutability is",
+                "Correct: latest is a mutable tag; the underlying image can change, breaking build reproducibility",
+                "Ubuntu fully supports multi-stage builds",
+                "latest is the default tag on Docker Hub and is always available"
+              ],
+              "source": "Docker Docs: Dockerfile best practices - Use specific tags"
+            },
+            {
+              "prompt": "Which HEALTHCHECK syntax correctly defines a check that runs every 30 seconds, times out after 10 seconds, and retries 3 times before marking the container unhealthy?",
+              "options": [
+                "HEALTHCHECK --interval=30s --timeout=10s --retries=3 CMD curl -f http://localhost/ || exit 1",
+                "HEALTHCHECK --every=30s --timeout=10s --retries=3 CMD curl -f http://localhost/ || exit 1",
+                "HEALTHCHECK --interval=30s --timeout=10s --retry=3 CMD curl -f http://localhost/ || exit 1",
+                "HEALTHCHECK --interval=30s --timeout=10s --retries=3 RUN curl -f http://localhost/ || exit 1"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "HEALTHCHECK uses `--interval`, `--timeout`, `--retries`, and `--start-period` flags followed by `CMD` (or `CMD-SHELL`). The command runs inside the container.",
+              "optionReasons": [
+                "Correct: Uses proper flag names (--interval, --timeout, --retries) and CMD",
+                "--every is not a valid flag; it is --interval",
+                "--retry is singular; the flag is --retries (plural)",
+                "HEALTHCHECK requires CMD, not RUN; RUN executes at build time"
+              ],
+              "source": "Docker Docs: Dockerfile reference - HEALTHCHECK"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
