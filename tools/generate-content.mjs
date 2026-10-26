@@ -681,6 +681,15 @@ async function buildExam(code, state, opts = {}) {
       // completion check has to run on this path too - otherwise a finished exam
       // looks like a stalled one.
       if (examFinished(reply, code)) {
+        const soFar = questionsIn(slug).questions;
+        if (soFar < doneAt) {
+          // A model that gives up early still announces "done". The count guard
+          // keeps a premature marker from marking an under-built exam as built
+          // (2026-10-26: flint-v1 declared DP-600 done at 56 of 150).
+          log(`  ${code}: done-marker ignored - only ${soFar} of ${doneAt} question(s) so far`);
+          history.push({ role: 'user', content: `Exam ${code} is NOT complete: it holds ${soFar} question(s) and needs ${doneAt}+. Do not declare it done. Output the next lesson JSON object now.` });
+          continue;
+        }
         log(`  ${code}: the model reports the exam is complete after ${batches} batch(es)`);
         return { done: true, batches };
       }
@@ -739,6 +748,14 @@ async function buildExam(code, state, opts = {}) {
     checkpoint({ code, history, batches });
 
     if (examFinished(reply, code)) {
+      const soFar = questionsIn(slug).questions;
+      if (soFar < doneAt) {
+        // Same guard as the no-JSON path: a premature done-marker must not end
+        // an under-built exam.
+        log(`  ${code}: done-marker ignored - only ${soFar} of ${doneAt} question(s) so far`);
+        history.push({ role: 'user', content: `Exam ${code} is NOT complete: it holds ${soFar} question(s) and needs ${doneAt}+. Do not declare it done. Output the next lesson JSON object now.` });
+        continue;
+      }
       log(`  ${code}: the model reports the exam is complete after ${batches} batch(es)`);
       return { done: true, batches };
     }
