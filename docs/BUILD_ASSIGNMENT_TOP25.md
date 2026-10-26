@@ -72,12 +72,14 @@ files, so resume is clean. Progress when paused: DA0-002 at 256 questions
 DP-600 30, DCA 7 (flint-v1 state says in-progress, so its queue continues),
 GH-900 4, GH-300 5.
 
-DA0-002 polish list (provisional, not blocking): the Data Governance domain
-(14% in the official structure) has no module of its own while the description
-promises five domains; correct answers sit at 50% in position 2 (cap 30%);
-difficulty peaks at levels 1-2 (89%) with no level 4-5; the header omits
-courseSlug, which the runner-built files should carry. Fold this into the
-post-build polish pass.
+DA0-002 polish list (provisional, not blocking): correct answers sit at
+50% in position 2 (cap 30%) and difficulty peaks at levels 1-2 (27/62/11/
+0/0) - both inherited from the first SHARD-built rounds and only a
+rebalance pass would fix them; one duplicated reason-note pair; the header
+omits courseSlug. The Data Governance module gap initially flagged was
+closed by the shard's final extension batches (one lesson appended,
+5.5k-char content, validated 0 errors 0 warnings 2026-10-26 09:01, 266
+questions - DONE per the runner's 150-question rule).
 
 Runner command per shard (separate queue AND state file, so parallel instances
 never tread on each other):
