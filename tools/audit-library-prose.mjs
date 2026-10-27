@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { mechanicalDefects } from './lib/prose-rules.mjs';
 
 const arg = process.argv.find((a) => a.startsWith('--json='));
 const JSON_OUT = arg ? arg.slice('--json='.length) : 'docs/audit/library-prose.json';
@@ -52,7 +53,10 @@ function wordCount(text) {
   return String(text).split(/\s+/).filter(Boolean).length;
 }
 
-// Text that is objectively broken, wherever it appears.
+// Text that is objectively broken, wherever it appears. The mechanical rules
+// live in tools/lib/prose-rules.mjs so this audit and the repair tool cannot
+// disagree about what is broken, and so code, dotted names and ratio notation
+// are not reported as English errors.
 function checkText(label, text, { allowAcronyms = true } = {}) {
   const t = String(text || '');
   if (!t.trim()) return;
@@ -60,16 +64,7 @@ function checkText(label, text, { allowAcronyms = true } = {}) {
   if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(t)) add(errors, 'control-chars', label, 'control characters in text');
   if (PLACEHOLDER.test(t)) add(errors, 'placeholder', label, 'placeholder text left in learner-facing prose', t.match(PLACEHOLDER)?.[0]);
 
-  const doubled = t.match(/\b([A-Za-z]{3,})\s+\1\b/i);
-  if (doubled) add(errors, 'doubled-word', label, `doubled word "${doubled[0]}"`, doubled[0]);
-  const beforePunct = t.match(/[A-Za-z0-9)]\s+[,;:!?]/);
-  if (beforePunct) add(errors, 'space-before-punctuation', label, 'space before punctuation', beforePunct[0]);
-  const joined = t.match(/[a-z]{2}[.!?][A-Z][a-z]/);
-  if (joined) add(errors, 'missing-space', label, 'missing space after a full stop', joined[0]);
-  const bold = (t.match(/\*\*/g) || []).length;
-  if (bold % 2) add(errors, 'unclosed-bold', label, 'odd number of ** markers, so one is never closed');
-  if (/&(amp|lt|gt|quot|#\d+);/.test(t) && !/```/.test(t)) add(errors, 'leaked-entity', label, 'HTML entity in prose (it renders literally)');
-  if (/<\/?(div|span|p|br|strong|em|ul|li|table|script)\b/i.test(t)) add(errors, 'leaked-html', label, 'HTML tag in markdown prose (it is escaped and shows as text)');
+  for (const d of mechanicalDefects(t)) add(errors, d.kind, label, d.detail, d.sample);
 
   const long = sentences(t).filter((s) => wordCount(s) > 40);
   if (long.length) add(clarity, 'long-sentence', label, `${long.length} sentence(s) over 40 words`, long[0]);

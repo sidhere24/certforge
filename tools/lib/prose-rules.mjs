@@ -58,22 +58,63 @@ const DOUBLED_ALLOW = new Set([
   'very', 'long', 'no', 'so', 'on', 'it', 'do', 'be', 'by', 'or', 'as',
 ]);
 
+// Product names that end in the same word they modify.
+const TECHNICAL_PHRASES = new Set([
+  'Cloud Build build',
+  'Lightning Component component',
+]);
+
 export function doubledWordHits(text) {
   const masked = maskTechnical(text);
   const rawLines = String(text || '').split('\n');
   const hits = [];
   masked.split('\n').forEach((line, i) => {
-    for (const m of line.matchAll(/\b([A-Za-z]{3,})\s+\1\b/gi)) {
-      if (DOUBLED_ALLOW.has(m[1].toLowerCase())) continue;
-      hits.push({ line: i + 1, sample: m[0].trim(), raw: rawLines[i]?.trim().slice(0, 200) || '' });
+    for (const m of line.matchAll(/\b([A-Za-z]{3,})\s+([A-Za-z]{3,})\b(?!-)/g)) {
+      const [whole, a, b] = m;
+      if (a.toLowerCase() !== b.toLowerCase()) continue;
+      if (DOUBLED_ALLOW.has(a.toLowerCase())) continue;
+      // "three three-week" is a number followed by a hyphenated compound, not a
+      // repeat.
+      if (masked.slice(m.index + whole.length, m.index + whole.length + 1) === '-') continue;
+      // "SET LOCKS locks instances" is a code keyword followed by the English
+      // verb. The keyword is technical, so it is not a prose repeat.
+      const first = a;
+      if (first.length > 1 && first === first.toUpperCase() && b === b.toLowerCase()) continue;
+      // A product name followed by the ordinary noun: "a Cloud Build build is
+      // described by a build configuration file" is correct English.
+      if (TECHNICAL_PHRASES.has(`${a} ${b}`)) continue;
+      hits.push({ line: i + 1, sample: whole.trim(), raw: rawLines[i]?.trim().slice(0, 200) || '' });
     }
   });
   return hits;
 }
 
+// A dotted name such as `Microsoft.DefaultV2`, `CodeDeployDefault.AllAtOnce`
+// or `User.Read)` is not a missing space. A real missing space is a sentence
+// boundary: `the end.Next` where both sides are ordinary words.
+function looksLikeDottedName(text, index, match) {
+  const start = text.lastIndexOf(' ', index) + 1;
+  let end = index + match.length;
+  while (end < text.length && !/\s/.test(text[end])) end += 1;
+  const token = text.slice(start, end);
+  if (!token) return false;
+  if ((token.match(/\./g) || []).length > 1) return true;
+  if (/[_/]/.test(token)) return true;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const left = token.slice(0, dot);
+  const right = token.slice(dot + 1);
+  if (/[A-Z]/.test(left.slice(1))) return true;   // CamelCase or PascalCase prefix
+  if (/[A-Z].*[A-Z]/.test(right) || /[A-Z][a-z]+[A-Z]/.test(right)) return true; // inner capital
+  if (/[)\]}>,;:*"'`]/.test(token.slice(-1))) return true; // follows a name in parentheses
+  return false;
+}
+
 export function spaceBeforePunctuationHits(text) {
   const masked = maskTechnical(text);
-  return [...masked.matchAll(/[A-Za-z0-9)]\s+[,;:!?]/g)].map((m) => ({
+  // Colon is excluded on purpose: "1 : √3 : 2" is ratio notation and ":Z" is a
+  // mount option. A space before a colon is not, by itself, a defect.
+  return [...masked.matchAll(/[A-Za-z0-9)]\s+[,;!?]/g)].map((m) => ({
     sample: m[0],
     context: visible(masked.slice(Math.max(0, m.index - 60), m.index + m[0].length + 60)).replace(/\s+/g, ' '),
   }));
@@ -81,10 +122,12 @@ export function spaceBeforePunctuationHits(text) {
 
 export function missingSpaceHits(text) {
   const masked = maskTechnical(text);
-  return [...masked.matchAll(/[a-z]{2}[.!?][A-Z][a-z]/g)].map((m) => ({
-    sample: m[0],
-    context: visible(masked.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50)).replace(/\s+/g, ' '),
-  }));
+  return [...masked.matchAll(/[a-z]{2}[.!?][A-Z][a-z]/g)]
+    .filter((m) => !looksLikeDottedName(masked, m.index, m[0]))
+    .map((m) => ({
+      sample: m[0],
+      context: visible(masked.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50)).replace(/\s+/g, ' '),
+    }));
 }
 
 // A line is bold-broken when its ** markers do not pair up. Checked line by

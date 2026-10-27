@@ -64,8 +64,23 @@ function decodeEntities(text) {
   });
 }
 
+// Prose that is broken in a way no general rule can see: a mangled sentence, a
+// duplicated word that is correct in another context, a code keyword that reads
+// like a repeat. Each one is reviewed, scoped to a file and matched exactly, so
+// it cannot fire anywhere else.
+const CONTEXT_FIXES = [
+  { file: 'az-700.json', from: 'deployed in active active or active passive styles', to: 'deployed in active-active or active-passive styles' },
+  { file: 'ccna-automation.json', from: 'the kind of test test-driven development produces first', to: 'the kind of test that test-driven development produces first' },
+  { file: 'ccnp-dc.json', from: 'E-port port channels bundle inter-switch links', to: 'E-port channels bundle inter-switch links' },
+  { file: 'sap-abapd.json', from: 'named with WITH KEY or USING KEY', to: 'named with `WITH KEY` or `USING KEY`' },
+  { file: 'sap-abapd.json', from: 'and SET LOCKS locks instances', to: 'and `SET LOCKS` locks instances' },
+  { file: 'sap-abapd.json', from: 'The statement block CLASS class DEFINITION to ENDCLASS declares', to: 'The statement block `CLASS class DEFINITION` to `ENDCLASS` declares' },
+  { file: 'sf-appb.json', from: 'from the Lightning Component component in App Builder', to: 'from the Lightning Component in App Builder' },
+  { file: 'isc2-cissp.json', from: 'The **star property** property**, or confidentiality property, says', to: 'The **star property**, or confidentiality property, says' },
+];
+
 // Fix one block of prose. Returns { text, changes: [...] }.
-function repairText(kind, text, where) {
+function repairText(kind, text, where, file) {
   let out = String(text ?? '');
   const changes = [];
 
@@ -105,6 +120,13 @@ function repairText(kind, text, where) {
     }
   }
 
+  // 3b: reviewed, file-scoped repairs.
+  for (const fix of CONTEXT_FIXES) {
+    if (fix.file !== file || !out.includes(fix.from)) continue;
+    out = out.split(fix.from).join(fix.to);
+    changes.push({ rule: 'reviewed-context', from: fix.from, to: fix.to });
+  }
+
   // 4: leaked entities in prose. Skip a block that still contains a fence,
   // because a code sample may legitimately show the entity as text.
   if (!/```/.test(out) && leakedEntityHits(out).length) {
@@ -127,7 +149,7 @@ for (const file of files) {
   const entries = [];
 
   const handle = (kind, where, text, setter) => {
-    const { text: next, changes } = repairText(kind, text, where);
+    const { text: next, changes } = repairText(kind, text, where, file);
     if (changes.length) {
       setter(next);
       entries.push({ kind, where, changes });
@@ -193,9 +215,9 @@ if (!APPLY) {
 
 if (PUBLISH) {
   const db = new DatabaseSync(path.join('data', 'lms.db'));
-  const findCourse = db.prepare('SELECT id FROM courses WHERE slug = ?');
-  const findModule = db.prepare('SELECT id FROM modules WHERE course_id = ? AND title = ?');
-  const findLesson = db.prepare('SELECT id FROM lessons WHERE module_id = ? AND title = ?');
+  const findCourse = db.prepare('SELECT id, summary, description FROM courses WHERE slug = ?');
+  const findModule = db.prepare('SELECT id, summary FROM modules WHERE course_id = ? AND title = ?');
+  const findLesson = db.prepare('SELECT id, content, overview FROM lessons WHERE module_id = ? AND title = ?');
   const setCourse = db.prepare('UPDATE courses SET summary = ?, description = ? WHERE id = ?');
   const setModule = db.prepare('UPDATE modules SET summary = ? WHERE id = ?');
   const setLesson = db.prepare('UPDATE lessons SET content = ?, overview = ? WHERE id = ?');
@@ -203,30 +225,49 @@ if (PUBLISH) {
   let modules = 0;
   let lessons = 0;
   const missed = [];
+  const drift = [];
+
+  // Publish only a difference this tool owns: the live text, run through the
+  // same repairs, must equal the seed text. Anything else is a deliberate edit
+  // made elsewhere, and is reported rather than overwritten.
+  const owned = (kind, live, seed, where, file) => {
+    if (String(live ?? '') === String(seed ?? '')) return false;
+    const { text } = repairText(kind, live ?? '', where, file);
+    if (text === String(seed ?? '')) return true;
+    drift.push(`${where} (live text differs for another reason)`);
+    return false;
+  };
+
   db.exec('BEGIN');
   try {
-    for (const { file, entries } of report) {
+    for (const file of files) {
       const bank = JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8'));
       const c = findCourse.get(bank.slug);
       if (!c) { missed.push(`course ${bank.slug}`); continue; }
-      if (entries.some((e) => e.kind.startsWith('course-'))) {
+      const courseOwned =
+        owned('course-summary', c.summary, bank.summary, `${bank.slug} / summary`, file) ||
+        owned('course-description', c.description, bank.description, `${bank.slug} / description`, file);
+      if (courseOwned) {
         setCourse.run(bank.summary, bank.description, c.id);
         courses += 1;
       }
       for (const mod of bank.modules || []) {
         const m = findModule.get(c.id, mod.title);
         if (!m) { missed.push(`module ${bank.slug} / ${mod.title}`); continue; }
-        if (entries.some((e) => e.kind === 'module' && e.where === `${bank.slug} / ${mod.title}`)) {
+        if (owned('module', m.summary, mod.summary, `${bank.slug} / ${mod.title}`, file)) {
           setModule.run(mod.summary, m.id);
           modules += 1;
         }
         for (const lesson of mod.lessons || []) {
           const where = `${bank.slug} / ${mod.title} / ${lesson.title}`;
-          if (!entries.some((e) => e.where === where)) continue;
           const l = findLesson.get(m.id, lesson.title);
           if (!l) { missed.push(`lesson ${where}`); continue; }
-          setLesson.run(lesson.content ?? null, lesson.overview ?? null, l.id);
-          lessons += 1;
+          const contentOwned = owned('lesson-content', l.content, lesson.content, where, file);
+          const overviewOwned = owned('lesson-overview', l.overview, lesson.overview, where, file);
+          if (contentOwned || overviewOwned) {
+            setLesson.run(lesson.content ?? null, lesson.overview ?? null, l.id);
+            lessons += 1;
+          }
         }
       }
     }
@@ -239,4 +280,5 @@ if (PUBLISH) {
   }
   console.log(`published: ${courses} course(s), ${modules} module(s), ${lessons} lesson(s)`);
   for (const m of missed) console.log(`  MISSING ${m}`);
+  for (const d of drift) console.log(`  KEPT LIVE ${d}`);
 }
