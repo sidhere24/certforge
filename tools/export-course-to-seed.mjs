@@ -59,7 +59,7 @@ function buildCourse(slug) {
   `).all(c.id).map((r) => r.source);
   const source = sources.length === 1 ? sources[0] : 'authored';
 
-  const modules = db.prepare('SELECT id, title, summary FROM modules WHERE course_id = ? ORDER BY position, id').all(c.id);
+  const modules = db.prepare('SELECT id, title, summary, position FROM modules WHERE course_id = ? ORDER BY position, id').all(c.id);
   const bank = {
     exam: c.exam_id || null,
     slug: c.slug,

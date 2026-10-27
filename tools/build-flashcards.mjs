@@ -108,6 +108,29 @@ for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json') && !x.
   }
 }
 
+// Curated cards that have no lesson to derive from. They live in
+// seed/raw/EXTRA_FLASHCARDS.json so a rebuild reproduces the deck instead of
+// dropping them. One card (AZ-900, cloud shared responsibility) was added by
+// hand and survived only in the live database before this file existed.
+{
+  const extraFile = path.join(ROOT, 'seed', 'raw', 'EXTRA_FLASHCARDS.json');
+  if (fs.existsSync(extraFile)) {
+    for (const c of JSON.parse(fs.readFileSync(extraFile, 'utf8'))) {
+      if (!c || !c.exam_id || !c.front) continue;
+      const key = `${c.exam_id}|${c.category || ''}|${c.front}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cards.push({
+        exam_id: c.exam_id,
+        category: c.category || '',
+        front: c.front,
+        back: c.back || '',
+        kind: c.kind || 'extra',
+      });
+    }
+  }
+}
+
 console.log(`cards built: ${cards.length}`);
 const byExam = {};
 for (const c of cards) byExam[c.exam_id] = (byExam[c.exam_id] || 0) + 1;

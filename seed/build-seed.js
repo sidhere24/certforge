@@ -79,7 +79,10 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
     // A course file may carry `published: 0` for a course that was taken off
     // the site deliberately. A rebuild must reproduce that state rather than
     // publishing it again; files without the field default to published.
-    def.published === 0 ? 0 : 1, position,
+    def.published === 0 ? 0 : 1,
+    // An explicit position preserves the catalogue order the live site shows.
+    // Without it a rebuild numbers courses by file name and the list reorders.
+    Number.isInteger(def.position) ? def.position : position,
   );
   const cid = Number(info.lastInsertRowid);
   let qCount = 0;
@@ -100,7 +103,13 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
         // file order.
         Number.isInteger(lesson.position) ? lesson.position : li + 1,
         lesson.title, lesson.overview || '',
-        lesson.content || '', lesson.video_url || null, lesson.doc_url || null,
+        lesson.content || '',
+        // Two shapes exist in seed/courses: the researched-video object
+        // ({ id, url, title, channel, duration }) written by
+        // tools/apply-videos.mjs, and a bare `video_url`. Only reading the
+        // second dropped every researched video on a rebuild (1,575 lessons).
+        lesson.video_url || lesson.video?.url || null,
+        lesson.doc_url || null,
         lesson.doc_label || null, lesson.est_minutes ?? null,
         JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
       );

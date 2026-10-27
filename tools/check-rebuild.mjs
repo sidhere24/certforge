@@ -52,36 +52,17 @@ const temp = new DatabaseSync(TEMP, { readOnly: true });
 // here, or a row missing on either side, fails the check.
 const KNOWN = {
   courses: {
-    position: 'live positions were curated by hand; the rebuild numbers courses from the file order',
     exam_id: '16 catalog exams were removed from the live registry, leaving 15 courses orphaned (exam_id null)',
-    published: 'one multi-track course is hidden by hand in the live database',
-    title: 'one course title was edited in the live database (aws-solutions-architect-professional)',
-  },
-  modules: {
-    position: 'the six signpost modules sit at position 0 in the live database',
   },
   lessons: {
-    video_url: '1,705 lessons carry legacy YouTube search links in the live database only; real videos come from data/videos.json via tools/apply-videos.mjs',
-    source_key: '79 live lessons have no source key; the rebuild assigns one from the module/lesson position',
-    position: 'the six signpost lessons sit at position 0 in the live database',
+    video_url: 'the live database still carries legacy YouTube search links for lessons the research could not match; the seed holds only researched videos',
+    source_key: '79 live lessons have a source key that differs from the one a rebuild derives',
   },
   questions: {
     position: 'the live bank was renumbered when items were quarantined; the content is the same',
-    option_reasons: 'one ct-linux-plus item had its reasons realigned in the live database only',
-    // A number is a ceiling: the difference is allowed up to that many rows and
-    // fails above it. Five rhce items cite a published objectives document in
-    // the seed but carry the course label live, because their option text was
-    // edited in the live row and the citation could not be matched to it.
-    source: 5,
-  },
-  flashcards: {
-    missing: 'one AZ-900 card ("Cloud Shared Responsibility") was added to the live deck by hand',
-  },
-  'case studies': {
-    exam_id: 'Case Study 2 was moved from the empty exam id to SC-500 in the live database',
   },
   domains: {
-    extra: 'the rebuild builds domains for the courses whose exams the live registry omits (65 rows)',
+    extra: 'the rebuild builds domains for the courses whose exams the live registry omits',
   },
 };
 
