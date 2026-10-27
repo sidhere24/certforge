@@ -51,18 +51,17 @@ const temp = new DatabaseSync(TEMP, { readOnly: true });
 // Field names that are expected to differ, with the reason. A field not named
 // here, or a row missing on either side, fails the check.
 const KNOWN = {
-  courses: {
-    exam_id: '16 catalog exams were removed from the live registry, leaving 15 courses orphaned (exam_id null)',
-  },
   lessons: {
-    video_url: 'the live database still carries legacy YouTube search links for lessons the research could not match; the seed holds only researched videos',
-    source_key: '79 live lessons have a source key that differs from the one a rebuild derives',
+    // The hidden multi-track suite keeps the source keys it was imported with;
+    // a rebuild derives d<module>s<lesson> for it. No domain section references
+    // either set, and the course is not published, so this cannot mislead a
+    // learner. A number is a ceiling: more drift than this fails.
+    source_key: 28,
   },
   questions: {
-    position: 'the live bank was renumbered when items were quarantined; the content is the same',
-  },
-  domains: {
-    extra: 'the rebuild builds domains for the courses whose exams the live registry omits',
+    // The live bank was renumbered when items were quarantined; the content is
+    // identical and the order is compared separately below.
+    position: 7286,
   },
 };
 
@@ -180,13 +179,17 @@ for (const table of TABLES) {
   }
 }
 
-// The exam registry is curated by hand in the live database; report, do not fail.
+// The exam registry. Equal is the expected state; a difference is reported
+// rather than failed because the registry is the one table a product decision
+// can legitimately change. An alias pair is marked `registered: false` in the
+// catalogue instead of being deleted, so the seed still explains the older id.
 const ids = (db) => new Set(db.prepare('SELECT id FROM exams').all().map((r) => r.id));
 const liveIds = ids(live);
 const tempIds = ids(temp);
 const missingExams = [...tempIds].filter((x) => !liveIds.has(x));
 const extraExams = [...liveIds].filter((x) => !tempIds.has(x));
-console.log(`\nexam registry: live ${liveIds.size}, rebuild ${tempIds.size} (curated by hand; not part of the pass/fail)`);
+console.log(`\nexam registry: live ${liveIds.size}, rebuild ${tempIds.size}`
+  + (missingExams.length || extraExams.length ? ' (differs; not part of the pass/fail)' : ' (identical)'));
 if (extraExams.length) console.log(`  live-only: ${extraExams.join(', ')}`);
 if (missingExams.length) console.log(`  rebuild-only: ${missingExams.join(', ')}`);
 

@@ -58,15 +58,27 @@ for (const c of measurable) {
 }
 
 const rows = [];
+const setKey = db.prepare('UPDATE lessons SET source_key = ? WHERE id = ? AND (source_key IS NULL OR TRIM(source_key) = \'\')');
+let filled = 0;
 for (const [examId, course] of primary) {
   const modules = db.prepare('SELECT id, title, position FROM modules WHERE course_id = ? ORDER BY position').all(course.id);
   modules.forEach((m, mi) => {
-    const lessons = db.prepare('SELECT source_key, title, position FROM lessons WHERE module_id = ? ORDER BY position').all(m.id);
-    const sections = lessons.map((l) => l.source_key).filter(Boolean);
+    const lessons = db.prepare('SELECT id, source_key, title, position FROM lessons WHERE module_id = ? ORDER BY position').all(m.id);
+    // Step 1 writes the key into the seed file. The live row for a newly added
+    // course may not have it yet, and a module whose lessons have no key was
+    // skipped entirely, which left 19 domains missing. Derive the same key here
+    // (d<module>s<lesson>) and store it, so the row and the domain agree.
+    const sections = lessons.map((l, li) => {
+      if (l.source_key) return l.source_key;
+      const key = `d${mi + 1}s${li + 1}`;
+      if (!DRY) { setKey.run(key, l.id); filled += 1; }
+      return key;
+    }).filter(Boolean);
     if (!sections.length) return;
     rows.push({ exam_id: examId, label: m.title, sections: JSON.stringify(sections), position: mi });
   });
 }
+if (filled) console.log(`live lesson keys filled: ${filled}`);
 
 if (!DRY) {
   db.exec('DELETE FROM exam_domains');

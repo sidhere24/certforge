@@ -5,13 +5,13 @@ everything". This note records what that actually covered, what was repaired,
 what was withheld, and what no automated check can promise. It is deliberately
 blunt about the last part.
 
-The bank at the end of the run: **32,373 questions in 146 seed files**, of which
-**32,525** are live database rows. The 152-row difference is 152 questions whose
-courses have no seed file, explained under *Residual risk*.
+The bank at the end of the run: **32,385 questions in 153 seed files**, of which
+**32,525** are live database rows. The 140-row difference is the hidden
+multi-track suite, which a rebuild reproduces from `seed/raw/`.
 
 ## Why this is not a line-by-line factual review
 
-Reading 32,373 questions and verifying each against a vendor document would take
+Reading 32,385 questions and verifying each against a vendor document would take
 one expert several years, and the free-model review that was tried first was
 rate-limited into uselessness (`data/queue-shards/*` workers) and could not be
 trusted as an oracle. So the audit worked the other way round: search for the
@@ -93,7 +93,7 @@ placeholder pair. The repairs in `docs/audit/sweep-defect-repair.json` include a
 real B/C reason swap in okta-ocp (`matches()` vs `length()`) and a group of
 distractors all sharing "Order doesn't matter", which argued for the keyed
 answer rather than against each distractor. The sweep now reports **0 defects
-across 32,373 questions**, and it exits non-zero on any finding so it can be run
+across 32,385 questions**, and it exits non-zero on any finding so it can be run
 as a gate.
 
 ## What is withheld
@@ -144,7 +144,7 @@ sequence position, a unit conversion in the option itself). They are left as
 warnings, not "fixed", because changing them would break correct items.
 
 `tools/check-question-consistency.mjs` reports **0 blocking errors** across
-32,373 seed and 32,525 live questions, including the rule that a reason labelled
+32,385 seed and 32,525 live questions, including the rule that a reason labelled
 `Correct:` must sit on the keyed option.
 
 ## Product defects the audit exposed
@@ -227,8 +227,9 @@ A paraphrase of the existing text was tried first and produced mixed grammar, so
 it was not used. Generated meta-text such as
 `Domain objectives for Network design at weight 30%.` is dropped, not kept. Six
 signpost modules (AZ-500 and five CCIE) get one fixed, accurate sentence instead.
-The 233 live rows are 8 more than the 225 seed modules, because 8 modules exist
-only in the database (see *Reproducibility gap* below).
+The 233 live rows match the 233 seed modules: the 8 that once existed only in
+the database (the AWS-ANS and six signpost courses) were exported to
+`seed/courses/`.
 
 **Lesson overviews.** 39 thin keyword-tag overviews were replaced with
 `You will be able to …` sentences built from that lesson's own "What you will be
@@ -247,7 +248,7 @@ deep-compares tabs and questions, so it is idempotent: a re-run prints
 
 ### Prose gate state, measured 2026-10-27
 
-Catalogue scanned: 177 exams, 154 courses, 777 modules, 2,402 lessons.
+Catalogue scanned: 190 exams, 154 courses, 777 modules, 2,402 lessons.
 
 | Measure | Start of this work | 2026-10-27 |
 | ------- | -----------------: | ---------: |
@@ -277,7 +278,7 @@ reports them so that they stay visible; it does not fail on them.
 | ---- | ------ |
 | `tools/validate-content.mjs --all --strict` | 0 errors, 6 warnings (difficulty and wording correlation; not exploitable by a student) |
 | `tools/check-question-consistency.mjs` | 0 blocking |
-| `tools/sweep-bank-defects.mjs` | 0 defects across 32,373 questions in 146 files |
+| `tools/sweep-bank-defects.mjs` | 0 defects across 32,385 questions in 153 files |
 | `tools/detect-key-transpositions.mjs` | 0 candidates; 8 need a human because the figure evidence is incomplete |
 | `tools/check-numeric-key-contradictions.mjs` | 11 candidates, all previously reviewed false positives |
 | `tools/audit-question-bank.mjs` | 2,019 warnings, 0 blocking (1,039 `pick_mismatch_presentational`, 951 `explanation_points_elsewhere`, 19 `truncated_option`, 7 `all_none_of_above`, 3 `answer_slot_skew`) |
@@ -286,36 +287,86 @@ reports them so that they stay visible; it does not fail on them.
 | `tools/smoke.mjs` | 120 passed, 0 failed |
 | `tools/security.mjs` | 15 passed, 0 failed |
 | `tools/first-run.mjs` | 7 of 7 pass, run against a throwaway empty database on port 3100 |
+| `tools/check-rebuild.mjs` | passes: nine content tables match field for field; 190 exams either side |
 
 `tools/first-run.mjs` refuses to run against the live database, by design, so it
 was run against a throwaway empty database. That database was deleted afterwards.
 
-`node seed/build-seed.js` leaves the catalogue unchanged: 177 exams, 154 courses,
+`node seed/build-seed.js` leaves the catalogue unchanged: 190 exams, 154 courses,
 777 modules, 2,402 lessons, 10,259 tasks, 29 labs, 32,525 questions, 13,250
-flashcards, 18 case studies, 704 domains, 5 habits and 44 users.
+flashcards, 18 case studies, 757 domains, 5 habits and 44 users.
 
-The bank tools above scan the seed files (32,373 questions in 146 files); the
-live table holds 32,525. The 152-row difference was measured, not guessed: every
-live-only row belongs to a course that has no seed file, and no seed row is
-missing from the database. 140 of the 152 are in the unpublished
-`security-enterprise-admin-suite` multi-track course and 12 are the AWS-ANS
-authored bank. The scenario booklet contributes none of them: its 16 questions
-live in `case_studies.questions` and none of them appear in the `questions`
-table. The difference is therefore missing seed coverage, not orphaned or
-duplicated content.
+The bank tools above scan the seed course files (32,385 questions in 153 files); the
+live table holds 32,525. The 140-row difference is the hidden multi-track suite,
+which is built from `seed/raw/STUDY_PLAN.json` and `SECTION_ENRICHMENTS.json`
+rather than from a course file, so a rebuild reproduces it even though it is not
+part of the per-file count. The scenario booklet contributes none: its 16
+questions live in `case_studies.questions` and none of them appear in the
+`questions` table. There is no orphaned or duplicated content.
 
-### Reproducibility gap
+### Reproducibility, 2026-10-27
 
-A fresh `seed/build-seed.js --force` still does **not** recreate the 704
-blueprint-derived domains. Eight courses exist only in the live database, not as
-seed files: `security-enterprise-admin-suite` (7 modules, 28 lessons, 140
-questions), `aws-advanced-networking-specialty` (2 modules, 3 lessons, 12
-questions), `az-500-microsoft-azure-security-technologies` and the five CCIE
-signposts (0 questions each). Both courses that carry questions are unpublished
-(`published = 0`), so no learner-facing page is lost by a rebuild today, but the
-authored work has no seed copy and would have to be re-created from the database
-backup. The same rebuild would also lose 8 of the 233 new module introductions.
-This is open.
+A rebuild used to report success while producing a different library: 10 case
+studies instead of 18, 16 domains instead of 704, 16 flashcards instead of
+13,250, 1,575 researched lesson videos dropped and 24,836 per-question source
+citations overwritten. Counting rows in the rebuilt file hid every one of those.
+Two commands now make the claim testable:
+
+```
+node seed/rebuild.mjs --db=<path>     # the rebuild: seed -> case studies -> domains -> flashcards
+node tools/check-rebuild.mjs          # rebuild a throwaway file and compare it with the live one
+```
+
+`seed/rebuild.mjs` refuses to rebuild a database that holds user accounts unless
+`--yes` is passed, because a force rebuild empties every progress table.
+`check-rebuild.mjs` compares nine content tables field by field, so a changed
+option list or a lost explanation fails even when the row count still matches. It
+now passes: the two remaining differences are listed below and neither is visible
+to a learner.
+
+What had to be fixed for the rebuild to be honest:
+
+* **Seven courses existed only in the database.** The AWS-ANS bank (12 questions)
+  and the AZ-500/CCIE notice pages were exported to `seed/courses/`, and the
+  importer learned to honour `published: 0`, so a deliberately hidden course is
+  not put back on the shelf.
+* **Per-question citations were discarded on import.** The importer now keeps the
+  item's own `source`; the 2,312 live rows that had been flattened to `authored`
+  were backfilled from the seed, and the 192 `ai-gemini` labels became `authored`.
+* **Researched videos were never imported.** Course files store them as a `video`
+  object, and the importer only read `video_url`, so a rebuild lost 1,575 videos.
+  It now reads both, and the 69 researched videos that were in the seed but had
+  never reached the live page were backfilled.
+* **Four live case-study edits were absent from the raw file.** They were
+  backported, and `tools/sync-case-studies.mjs` keeps the file in step.
+* **Presentation order was not in the seed.** Catalogue `position` is now written
+  into each course file, the hidden suite is recorded in
+  `seed/raw/SITE_SETTINGS.json`, and the six signpost lessons keep position 0.
+* **The exam registry had drifted.** Two catalogue entries are aliases
+  (`AI-900` -> `MS-AI-901`, `CCNA-200-301` -> `CCNA`) and are now marked
+  `registered: false` rather than deleted, so the older id is still explained.
+  Fourteen real exams had published courses but no registry row: AZ-140, AZ-400,
+  AZ-700, AZ-800, AZ-801, CT-DATA-PLUS, DCA, DP-420, DP-600, DP-700, GH-300,
+  GH-FOUNDATIONS, NCA-GENL and PL-400. They were registered, their 14 orphaned
+  courses re-pointed, and the unreferenced duplicate `MS-AZ-900` dropped. Live and
+  a rebuild now both hold 190 exams, and those 14 courses get back their exam page,
+  exam metadata and timed mock.
+* **The domain builder wrote source keys to the seed but not to the database.** A
+  module whose live lessons had no key was skipped, so 19 domains were missing for
+  seven new courses. It now writes the derived key to the live lesson too; 51 keys
+  were filled and the 19 domains exist.
+
+Two differences remain, both recorded in `tools/check-rebuild.mjs` with their
+reason and a ceiling that fails the check if they grow:
+
+| Field | Rows | Why it is allowed |
+| ----- | ---- | ----------------- |
+| lesson `source_key` | 28 | the hidden multi-track suite keeps its import-time keys; no domain section references either set |
+| question `position` | 7,286 | the live bank was renumbered when items were quarantined; content is identical and order drift is reported separately |
+
+A number in the check is a ceiling, not a blanket exemption: more drift than the
+number fails. When one of these is fixed properly, its entry should be deleted
+rather than left in the list.
 
 ### Blocked, not done
 
@@ -333,8 +384,9 @@ This is open.
   subject-matter reasoning. That is the strongest available evidence for those
   items, but it is inheritance, not verification.
 * **2,576 items are withheld**, so some exams are shorter than the blueprint.
-* **2,532 seed questions have no database row**. They are published only after a
-  later seed run; until then they are not what a learner sees.
+* **No seed question lacks a database row.** The 140 rows that are live but not in
+  a seed file belong to the hidden multi-track suite, which a rebuild builds from
+  `seed/raw/STUDY_PLAN.json`; they are not missing content.
 * **99 lessons fail the teaching gate** (`docs/audit/teaching.log`: 2,365 checked,
   2,266 pass). Those are prose gaps, not answer errors.
 * **8 transposition candidates need a figure** the bank does not carry, so they
@@ -349,9 +401,11 @@ This is open.
   beyond the repairs listed under *Prose-quality work, 2026-10-27*.
 * **2,019 non-blocking bank warnings remain**, as broken down above, and 11
   numeric key candidates are retained as reviewed false positives.
-* **The seed does not reproduce the live database**: the 704 domains, six
-  database-only courses and the 8 module introductions on them (see
-  *Reproducibility gap*).
+* **Two fields do not reproduce exactly**, both recorded with a ceiling in
+  `tools/check-rebuild.mjs`: 28 source keys in the hidden multi-track suite, and
+  the order of 7,286 questions whose content is identical (see
+  *Reproducibility, 2026-10-27*). Everything else in nine content tables matches
+  field for field.
 
 ## Re-running the audit
 
@@ -364,6 +418,7 @@ node tools/detect-key-transpositions.mjs --json=docs/audit/key-transpositions.js
 node tools/check-numeric-key-contradictions.mjs --json=docs/audit/numeric-key-contradictions.json
 node tools/check-multi-render.mjs
 node tools/check-booklet.mjs
+node tools/check-rebuild.mjs
 node tools/audit-library-prose.mjs
 node tools/smoke.mjs http://127.0.0.1:3000
 node tools/security.mjs http://127.0.0.1:3000
