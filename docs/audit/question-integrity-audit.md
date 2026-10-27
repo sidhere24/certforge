@@ -149,7 +149,7 @@ warnings, not "fixed", because changing them would break correct items.
 
 ## Product defects the audit exposed
 
-Three were not content bugs at all:
+Four were not content bugs at all:
 
 * **"Select two" rendered as radio buttons.** The onboarding diagnostic graded
   with `Number(body[q<id>])` against `correct_index`, so a multiple-response
@@ -166,6 +166,15 @@ Three were not content bugs at all:
 * **A non-existent "scenario booklet" reference.** The phrase was removed
   everywhere and replaced with "the exam's project scenario", plus a note that
   CertForge practice items are standalone.
+* **A course with no exam row borrowed every other exam's case studies.** The
+  course page asked for the case studies of `exam_id`; when that was NULL the
+  query returned all 17 instead of none, so 15 courses claimed "This exam uses
+  case studies" and listed SC-300, MS-102 and the rest. The same page asserted
+  "Passing score: Not published by the vendor" without an exam record to read
+  that from - false for AZ-700, whose vendor publishes 700. Both blocks now stop
+  at the missing exam record: no case studies, and no claim about a pass mark.
+  Verified on the live pages for AZ-700, DCA and CCNA (Cisco genuinely publishes
+  none, so that row stays).
 
 ## Prose-quality work, 2026-10-27
 

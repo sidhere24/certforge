@@ -68,10 +68,14 @@ function keyFacts(course, spread, tree) {
   if (course.workload_hours) rows.push(factRow('Vendor study estimate', `${course.workload_hours} hours`));
   if (course.passing_score) {
     rows.push(factRow('Passing score', String(course.passing_score)));
-  } else {
+  } else if (course.exam_code) {
     // Some vendors publish no pass mark at all - Cisco says outright that
     // passing scores are set by statistical analysis and are not published.
     // The page has to say so rather than quietly leave the row out.
+    //
+    // Only when there is an exam record, though. A course whose exam row is
+    // absent has no vendor here to speak for, and claiming "the vendor does not
+    // publish it" would be a statement about a document this page has not read.
     const mark = passMark({ vendor: course.exam_vendor, passing_score: null });
     if (!mark.published) rows.push(factRow('Passing score', 'Not published by the vendor'));
   }
