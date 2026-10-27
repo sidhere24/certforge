@@ -1,17 +1,17 @@
-# The accuracy audit of the whole bank, October 2026
+﻿# The accuracy audit of the whole bank, October 2026
 
 The brief was "audit every question for truthfulness and accuracy and fix
 everything". This note records what that actually covered, what was repaired,
 what was withheld, and what no automated check can promise. It is deliberately
 blunt about the last part.
 
-The bank at the end of the run: **32,385 questions in 153 seed files**, of which
-**32,525** are live database rows. The 140-row difference is the hidden
+The bank at the end of the run: **32,373 questions in 153 seed files**, of which
+**32,513** are live database rows. The 140-row difference is the hidden
 multi-track suite, which a rebuild reproduces from `seed/raw/`.
 
 ## Why this is not a line-by-line factual review
 
-Reading 32,385 questions and verifying each against a vendor document would take
+Reading 32,373 questions and verifying each against a vendor document would take
 one expert several years, and the free-model review that was tried first was
 rate-limited into uselessness (`data/queue-shards/*` workers) and could not be
 trusted as an oracle. So the audit worked the other way round: search for the
@@ -54,8 +54,8 @@ of an explanation alone.
 | Flagged items confirmed | 15 | `docs/audit/flagged-item-repair.json` |
 | Arithmetic/ratio error (Beacon Books) | 1 | `docs/audit/beacon-book-repair.json` |
 | Authoring scratch chatter | 12 | `docs/audit/scratch-repair-record.json` |
-| Authoring filler ("This aligns with the documented…") | 379 fields, 1,136 reasons | `docs/audit/filler-strip-record.json` |
-| Meta-text ("documented Microsoft…", "Consider the change window…") | 932 items | `docs/audit/meta-text-repair.json` |
+| Authoring filler ("This aligns with the documentedâ€¦") | 379 fields, 1,136 reasons | `docs/audit/filler-strip-record.json` |
+| Meta-text ("documented Microsoftâ€¦", "Consider the change windowâ€¦") | 932 items | `docs/audit/meta-text-repair.json` |
 | Structural sweep | 10 items in 6 files | `docs/audit/sweep-defect-repair.json` |
 
 A **transposed key** is the corruption that reads as a factual error: the prompt,
@@ -82,7 +82,7 @@ gates did not:
 2. two questions in one bank with an identical prompt
 3. an explanation that names option letters and never names the keyed one
 4. an explanation that says "the correct answer is X" for a different X
-5. an option count outside 2–6
+5. an option count outside 2â€“6
 6. an empty option
 7. a reason count that does not match the option count
 8. an empty reason, a placeholder ("..."), or "No reason provided"
@@ -93,7 +93,7 @@ placeholder pair. The repairs in `docs/audit/sweep-defect-repair.json` include a
 real B/C reason swap in okta-ocp (`matches()` vs `length()`) and a group of
 distractors all sharing "Order doesn't matter", which argued for the keyed
 answer rather than against each distractor. The sweep now reports **0 defects
-across 32,385 questions**, and it exits non-zero on any finding so it can be run
+across 32,373 questions**, and it exits non-zero on any finding so it can be run
 as a gate.
 
 ## What is withheld
@@ -116,7 +116,7 @@ later reviewer can repair it without re-deriving why it was pulled.
 
 `pick_mismatch` is the biggest class: a prompt that asks for two things with a
 key that names one. Where the keyed option *itself* enumerated the two things
-("Both A and B"), the item was kept and downgraded to a presentational warning —
+("Both A and B"), the item was kept and downgraded to a presentational warning â€”
 1,039 of those survive as `pick_mismatch_presentational`. The rest were withheld.
 
 These exams are therefore **thinner than their blueprints**. The catalogue
@@ -135,7 +135,7 @@ counts only live questions, so the shortfall is visible rather than hidden.
 | `answer_slot_skew` | 3 | key distribution in one small bank |
 
 `tools/validate-content.mjs --all --strict` reports **0 errors, 6 warnings**: in
-each, harder items are longer (1.9x–2.8x), which is normal exam style.
+each, harder items are longer (1.9xâ€“2.8x), which is normal exam style.
 
 `tools/check-numeric-key-contradictions.mjs` flags **11** items in 6 files where
 a number in the explanation disagrees with the keyed option. All 11 were read and
@@ -144,7 +144,7 @@ sequence position, a unit conversion in the option itself). They are left as
 warnings, not "fixed", because changing them would break correct items.
 
 `tools/check-question-consistency.mjs` reports **0 blocking errors** across
-32,385 seed and 32,525 live questions, including the rule that a reason labelled
+32,373 seed and 32,513 live questions, including the rule that a reason labelled
 `Correct:` must sit on the keyed option.
 
 ## Product defects the audit exposed
@@ -156,7 +156,7 @@ Three were not content bugs at all:
   item was both rendered and marked wrong. It now renders checkboxes named
   `q<id>[]` with a "Select N" hint and grades through `chosenFor` +
   `isAnswerRight`. Proved end to end with the Sable Books item (row `100057`,
-  key `[0,2]`): one of two → 0/1, both → 1/1, wrong pair → 0/1.
+  key `[0,2]`): one of two â†’ 0/1, both â†’ 1/1, wrong pair â†’ 0/1.
 * **A lesson quiz could render zero questions and store a 0/0 attempt.** A
   lesson whose exam has no published free slice (the bundled `ALL` course, a
   draft course) was filtered down to nothing, then graded as an empty paper. The
@@ -222,7 +222,7 @@ The repairs were applied batch by batch. The figures below are the real counts.
 **Module introductions.** 233 modules had no introduction or a stub. The method
 is deliberately structural, not a paraphrase: each introduction names the lesson
 range, the lesson count and the practice volume, for example
-`Four lessons, from “1.1 …” to “1.4 …”, with 44 practice questions, one set per lesson.`
+`Four lessons, from â€œ1.1 â€¦â€ to â€œ1.4 â€¦â€, with 44 practice questions, one set per lesson.`
 A paraphrase of the existing text was tried first and produced mixed grammar, so
 it was not used. Generated meta-text such as
 `Domain objectives for Network design at weight 30%.` is dropped, not kept. Six
@@ -232,7 +232,7 @@ the database (the AWS-ANS and six signpost courses) were exported to
 `seed/courses/`.
 
 **Lesson overviews.** 39 thin keyword-tag overviews were replaced with
-`You will be able to …` sentences built from that lesson's own "What you will be
+`You will be able to â€¦` sentences built from that lesson's own "What you will be
 able to do" bullets, so no new claim was introduced. The **63 remaining thin
 overviews were read and deliberately left**: each is either a complete short
 sentence or a deliberate keyword tag in a lesson with no outcome list, and
@@ -248,7 +248,7 @@ deep-compares tabs and questions, so it is idempotent: a re-run prints
 
 ### Prose gate state, measured 2026-10-27
 
-Catalogue scanned: 190 exams, 154 courses, 777 modules, 2,402 lessons.
+Catalogue scanned: 176 registered exams, 154 courses, 777 modules, 2,402 lessons.
 
 | Measure | Start of this work | 2026-10-27 |
 | ------- | -----------------: | ---------: |
@@ -278,7 +278,7 @@ reports them so that they stay visible; it does not fail on them.
 | ---- | ------ |
 | `tools/validate-content.mjs --all --strict` | 0 errors, 6 warnings (difficulty and wording correlation; not exploitable by a student) |
 | `tools/check-question-consistency.mjs` | 0 blocking |
-| `tools/sweep-bank-defects.mjs` | 0 defects across 32,385 questions in 153 files |
+| `tools/sweep-bank-defects.mjs` | 0 defects across 32,373 questions in 153 files |
 | `tools/detect-key-transpositions.mjs` | 0 candidates; 8 need a human because the figure evidence is incomplete |
 | `tools/check-numeric-key-contradictions.mjs` | 11 candidates, all previously reviewed false positives |
 | `tools/audit-question-bank.mjs` | 2,019 warnings, 0 blocking (1,039 `pick_mismatch_presentational`, 951 `explanation_points_elsewhere`, 19 `truncated_option`, 7 `all_none_of_above`, 3 `answer_slot_skew`) |
@@ -287,17 +287,17 @@ reports them so that they stay visible; it does not fail on them.
 | `tools/smoke.mjs` | 120 passed, 0 failed |
 | `tools/security.mjs` | 15 passed, 0 failed |
 | `tools/first-run.mjs` | 7 of 7 pass, run against a throwaway empty database on port 3100 |
-| `tools/check-rebuild.mjs` | passes: nine content tables match field for field; 190 exams either side |
+| `tools/check-rebuild.mjs` | passes: nine content tables match field for field; 176 exams either side |
 
 `tools/first-run.mjs` refuses to run against the live database, by design, so it
 was run against a throwaway empty database. That database was deleted afterwards.
 
-`node seed/build-seed.js` leaves the catalogue unchanged: 190 exams, 154 courses,
-777 modules, 2,402 lessons, 10,259 tasks, 29 labs, 32,525 questions, 13,250
-flashcards, 18 case studies, 757 domains, 5 habits and 44 users.
+`node seed/build-seed.js` leaves the catalogue unchanged: 176 exams, 154 courses,
+777 modules, 2,402 lessons, 10,259 tasks, 29 labs, 32,513 questions, 13,250
+flashcards, 18 case studies, 704 domains, 5 habits and 44 users.
 
-The bank tools above scan the seed course files (32,385 questions in 153 files); the
-live table holds 32,525. The 140-row difference is the hidden multi-track suite,
+The bank tools above scan the seed course files (32,373 questions in 153 files); the
+live table holds 32,513. The 140-row difference is the hidden multi-track suite,
 which is built from `seed/raw/STUDY_PLAN.json` and `SECTION_ENRICHMENTS.json`
 rather than from a course file, so a rebuild reproduces it even though it is not
 part of the per-file count. The scenario booklet contributes none: its 16
@@ -342,19 +342,29 @@ What had to be fixed for the rebuild to be honest:
 * **Presentation order was not in the seed.** Catalogue `position` is now written
   into each course file, the hidden suite is recorded in
   `seed/raw/SITE_SETTINGS.json`, and the six signpost lessons keep position 0.
-* **The exam registry had drifted.** Two catalogue entries are aliases
-  (`AI-900` -> `MS-AI-901`, `CCNA-200-301` -> `CCNA`) and are now marked
-  `registered: false` rather than deleted, so the older id is still explained.
-  Fourteen real exams had published courses but no registry row: AZ-140, AZ-400,
+* **The exam registry had drifted.** The invariant is that an exam is registered
+  only when `seed/raw/EXAM_CONTRACTS.json` holds its published blueprint. Two
+  catalogue entries are aliases (`AI-900` -> `MS-AI-901`, `CCNA-200-301` -> `CCNA`)
+  and are marked `registered: false` rather than deleted, so the older id is still
+  explained. Fourteen more have published courses but no contract: AZ-140, AZ-400,
   AZ-700, AZ-800, AZ-801, CT-DATA-PLUS, DCA, DP-420, DP-600, DP-700, GH-300,
-  GH-FOUNDATIONS, NCA-GENL and PL-400. They were registered, their 14 orphaned
-  courses re-pointed, and the unreferenced duplicate `MS-AZ-900` dropped. Live and
-  a rebuild now both hold 190 exams, and those 14 courses get back their exam page,
-  exam metadata and timed mock.
-* **The domain builder wrote source keys to the seed but not to the database.** A
-  module whose live lessons had no key was skipped, so 19 domains were missing for
-  seven new courses. It now writes the derived key to the live lesson too; 51 keys
-  were filled and the 19 domains exist.
+  GH-FOUNDATIONS, NCA-GENL and PL-400. Registering them was tried and reverted:
+  `tools/audit-library-prose.mjs` failed with 13 `no-contract` errors, which is the
+  gate doing its job. They are now marked `registered: false` with that reason, the
+  live rows were removed and their courses returned to `exam_id` NULL. The
+  unreferenced duplicate `MS-AZ-900` was dropped. Live and a rebuild both hold
+  **176 exams**.
+  The cost is 15 courses with no exam row: the 14 above plus the legacy `ai-900`
+  course, which is a duplicate of `ms-azure-ai-fundamentals`. Those course pages
+  still teach, but they show no exam page, no blueprint-derived domains and no
+  timed mock. The fix is to author a contract from the vendor's published
+  blueprint, then run `node tools/register-missing-exams.mjs --apply`. That is a
+  content job, not a mechanical one, so it is recorded rather than rushed.
+* **The domain builder wrote source keys to the seed but not to the database.**
+  A module whose live lessons had no key was skipped. It now writes the derived
+  key (`d<module>s<lesson>`) to the live lesson too, and the 51 missing keys are
+  filled. Their courses are currently unregistered, so no live domain depends on
+  them yet; the point is that the key exists when a contract is authored.
 
 Two differences remain, both recorded in `tools/check-rebuild.mjs` with their
 reason and a ceiling that fails the check if they grow:
@@ -393,7 +403,7 @@ rather than left in the list.
   were left alone rather than guessed at.
 * **Free-model review was tried and abandoned.** The workers wrote nothing that
   could be trusted, and their output is not part of any repair here.
-* **No full expert factual review has been done** of the 32,525 questions or the
+* **No full expert factual review has been done** of the 32,513 questions or the
   2,402 lessons, and none is claimed. The prose gate checks form, not truth.
 * **3,681 prose clarity notes are queued** (2,052 long sentences, 856 lesson
   bodies missing a house-shape section, 544 undefined acronyms, 166 wordy
@@ -427,7 +437,7 @@ node tools/security.mjs http://127.0.0.1:3000
 `tools/security.mjs` now flips the registration mode to `approval` for its
 approval checks and restores it afterwards (including the "no stored row" case),
 because a gate that is only tested when it happens to be switched on is not
-tested. `tools/first-run.mjs` now checks the product's actual contract — the
-first-run admin shortcut is opt-in (`LMS_FIRST_USER_IS_ADMIN`) — by checking the
+tested. `tools/first-run.mjs` now checks the product's actual contract â€” the
+first-run admin shortcut is opt-in (`LMS_FIRST_USER_IS_ADMIN`) â€” by checking the
 page's promise first and then the database against that promise, so drift between
 them fails the run.
