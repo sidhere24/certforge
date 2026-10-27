@@ -68,6 +68,11 @@ const KNOWN = {
   questions: {
     position: 'the live bank was renumbered when items were quarantined; the content is the same',
     option_reasons: 'one ct-linux-plus item had its reasons realigned in the live database only',
+    // A number is a ceiling: the difference is allowed up to that many rows and
+    // fails above it. Five rhce items cite a published objectives document in
+    // the seed but carry the course label live, because their option text was
+    // edited in the live row and the citation could not be matched to it.
+    source: 5,
   },
   flashcards: {
     missing: 'one AZ-900 card ("Cloud Shared Responsibility") was added to the live deck by hand',
@@ -158,11 +163,19 @@ for (const table of TABLES) {
 
   const known = KNOWN[table.label] || {};
   const knownRows = { missing: Boolean(known.missing), extra: Boolean(known.extra) };
-  const unexpectedFields = [...fieldCounts.keys()].filter((f) => !(f in known));
+  // A known field is either always allowed (a string reason) or allowed up to a
+  // ceiling (a number), so a regression in a field that is currently small still
+  // fails once it grows.
+  const withinKnown = (field, n) => {
+    const k = known[field];
+    if (k === undefined) return false;
+    return typeof k === 'number' ? n <= k : true;
+  };
+  const unexpectedFields = [...fieldCounts].filter(([f, n]) => !withinKnown(f, n)).map(([f]) => f);
   const unexpectedRows = (missing.length && !knownRows.missing) || (extra.length && !knownRows.extra);
 
   const notes = [];
-  for (const [f, n] of fieldCounts) notes.push(`${f}=${n}${f in known ? ' (known)' : ''}`);
+  for (const [f, n] of fieldCounts) notes.push(`${f}=${n}${withinKnown(f, n) ? ' (known)' : ''}`);
   if (missing.length) notes.push(`live-only=${missing.length}${knownRows.missing ? ' (known)' : ''}`);
   if (extra.length) notes.push(`rebuild-only=${extra.length}${knownRows.extra ? ' (known)' : ''}`);
 
