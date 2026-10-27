@@ -190,17 +190,25 @@ export function seedDatabase({ force = false } = {}) {
     }
 
     // ---- exams ----
-    CATALOG.forEach((e, i) => {
+    // `registered: false` marks a catalogue entry that is deliberately not in
+    // the exam registry: an alias of an exam that is listed under another id
+    // (CCNA-200-301 -> CCNA) or a superseded entry (AI-900 -> MS-AI-901). Its
+    // course file may still name it; resolveExam then yields no exam, which is
+    // what the live site shows. Skipping it here keeps a rebuild in step with
+    // the registry instead of re-adding a duplicate.
+    let examPosition = 0;
+    CATALOG.forEach((e) => {
+      if (e.registered === false) return;
       run(
         `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position, status, retires_on, successor, vendor, item_count, duration_minutes)
          VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         e.id, e.shortCode || e.code || e.id, e.name || e.code || e.id, e.level || null,
-        e.workloadHours ?? null, e.passingScore ?? null, e.description || '', e.badgeClass || null, i,
+        e.workloadHours ?? null, e.passingScore ?? null, e.description || '', e.badgeClass || null, examPosition++,
         e.status || 'current', e.retiresOn || null, e.successor || null, e.vendor || 'Other',
         e.itemCount ?? null, e.durationMinutes ?? null,
       );
     });
-    const examIds = new Set(CATALOG.map((e) => e.id));
+    const examIds = new Set(CATALOG.filter((e) => e.registered !== false).map((e) => e.id));
     const examIdByCode = new Map();
     for (const e of CATALOG) {
       examIdByCode.set(String(e.id).toLowerCase(), e.id);
