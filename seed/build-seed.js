@@ -69,8 +69,12 @@ function checkedQuestion(q, where) {
 export function importCourseDef(def, position, resolveExam, sourceMeta = 'authored') {
   const info = run(
     `INSERT INTO courses(slug, exam_id, title, summary, description, published, position)
-     VALUES(?, ?, ?, ?, ?, 1, ?)`,
-    def.slug, resolveExam(def.exam), def.title, def.summary || '', def.description || '', position,
+     VALUES(?, ?, ?, ?, ?, ?, ?)`,
+    def.slug, resolveExam(def.exam), def.title, def.summary || '', def.description || '',
+    // A course file may carry `published: 0` for a course that was taken off
+    // the site deliberately. A rebuild must reproduce that state rather than
+    // publishing it again; files without the field default to published.
+    def.published === 0 ? 0 : 1, position,
   );
   const cid = Number(info.lastInsertRowid);
   let qCount = 0;

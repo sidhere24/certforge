@@ -40,7 +40,7 @@ for (const f of fs.readdirSync(COURSES).filter((x) => x.endsWith('.json') && !x.
 console.log(`source keys written: ${keyed}`);
 
 // 2. the domains, built from the real courses
-const db = new DatabaseSync(path.join(ROOT, 'data', 'lms.db'));
+const db = new DatabaseSync(process.env.LMS_DB_PATH || path.join(ROOT, 'data', 'lms.db'));
 const courses = db.prepare(`SELECT c.id, c.slug, c.exam_id, c.title,
     (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id=q.lesson_id JOIN modules m ON m.id=l.module_id WHERE m.course_id=c.id) AS questions
   FROM courses c WHERE c.published = 1 AND c.exam_id IS NOT NULL`).all();

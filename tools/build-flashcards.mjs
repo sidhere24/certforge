@@ -115,7 +115,7 @@ console.log('per exam:', Object.entries(byExam).map(([k, v]) => `${k}=${v}`).joi
 
 if (DRY) process.exit(0);
 
-const db = new DatabaseSync(path.join(ROOT, 'data', 'lms.db'));
+const db = new DatabaseSync(process.env.LMS_DB_PATH || path.join(ROOT, 'data', 'lms.db'));
 const existing = db.prepare('SELECT COUNT(*) n FROM flashcards').get().n;
 
 // The cards are matched by their key (exam, category, front) and updated in
@@ -134,11 +134,18 @@ const ins = db.prepare('INSERT INTO flashcards(exam_id, category, front, back) V
 // foreign key will not accept, and one of those cards must not stop the
 // whole deck from being built.
 const knownExams = new Set(db.prepare('SELECT id FROM exams').all().map((r) => r.id));
+// A card for a course that is deliberately hidden would put exam material on
+// the Recall page that the course page does not show. Skip any exam that has no
+// published course; an exam with at least one published course keeps its deck.
+const publishedExams = new Set(db.prepare(
+  "SELECT DISTINCT exam_id FROM courses WHERE published = 1 AND exam_id IS NOT NULL",
+).all().map((r) => r.exam_id));
 let skipped = 0;
 let added = 0;
 let updated = 0;
 for (const c of cards) {
   if (!knownExams.has(c.exam_id)) { skipped += 1; continue; }
+  if (!publishedExams.has(c.exam_id)) { skipped += 1; continue; }
   const key = `${c.exam_id}|${c.category}|${c.front}`;
   const found = byKey.get(key);
   if (found) {
@@ -148,7 +155,7 @@ for (const c of cards) {
     added += 1;
   }
 }
-if (skipped) console.log(`cards skipped: ${skipped} (their exam is not in the registry)`);
+if (skipped) console.log(`cards skipped: ${skipped} (exam not in the registry, or no published course)`);
 
 // Cards that are no longer in the deck go, but only when nobody has reviewed
 // them - a card with somebody's schedule on it stays.
