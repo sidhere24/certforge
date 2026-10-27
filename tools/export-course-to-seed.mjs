@@ -76,7 +76,8 @@ function buildCourse(slug) {
 
   for (const mod of modules) {
     const lessons = [];
-    for (const l of db.prepare('SELECT * FROM lessons WHERE module_id = ? ORDER BY position, id').all(mod.id)) {
+    const modLessons = db.prepare('SELECT * FROM lessons WHERE module_id = ? ORDER BY position, id').all(mod.id);
+    for (const [li, l] of modLessons.entries()) {
       const tasks = db.prepare('SELECT text FROM lesson_tasks WHERE lesson_id = ? ORDER BY position, id').all(l.id).map((t) => t.text);
       const lab = db.prepare('SELECT title, shell_type, arch_flow, code, output FROM lesson_labs WHERE lesson_id = ? ORDER BY id LIMIT 1').get(l.id);
       const interview = json(l.interview, []);
@@ -112,6 +113,7 @@ function buildCourse(slug) {
 
       const lesson = {
         title: l.title,
+        ...(l.position === li + 1 ? {} : { position: l.position }),
         overview: l.overview || '',
         content: l.content || '',
         ...(l.video_url ? { video_url: l.video_url } : {}),
@@ -134,7 +136,14 @@ function buildCourse(slug) {
       };
       lessons.push(lesson);
     }
-    bank.modules.push({ title: mod.title, summary: mod.summary || '', lessons });
+    bank.modules.push({
+      title: mod.title,
+      summary: mod.summary || '',
+      // Written only when it differs from the file order, so ordinary exports
+      // stay uncluttered; the importer honours it either way.
+      ...(mod.position === bank.modules.length + 1 ? {} : { position: mod.position }),
+      lessons,
+    });
   }
 
   return { bank, qTotal, problems };

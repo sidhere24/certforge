@@ -11,6 +11,11 @@ const SEED_DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.join(SEED_DIR, 'raw');
 const COURSES_DIR = path.join(SEED_DIR, 'courses');
 const read = (name) => JSON.parse(fs.readFileSync(path.join(RAW, `${name}.json`), 'utf8'));
+// Same as read(), for a settings file that may not exist yet.
+const readOptional = (name) => {
+  const p = path.join(RAW, `${name}.json`);
+  return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
+};
 
 // Extra hand-authored courses live as one JSON file per course in seed/courses/.
 function readCourseDefs() {
@@ -81,14 +86,20 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
   (def.modules || []).forEach((mod, mi) => {
     const modInfo = run(
       'INSERT INTO modules(course_id, position, title, summary) VALUES(?, ?, ?, ?)',
-      cid, mi + 1, mod.title, mod.summary || '',
+      cid, Number.isInteger(mod.position) ? mod.position : mi + 1, mod.title, mod.summary || '',
     );
     const moduleId = Number(modInfo.lastInsertRowid);
     (mod.lessons || []).forEach((lesson, li) => {
       const lessonInfo = run(
         `INSERT INTO lessons(module_id, source_key, position, title, overview, content, video_url, doc_url, doc_label, est_minutes, interview)
          VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        moduleId, lesson.source_key || null, li + 1, lesson.title, lesson.overview || '',
+        moduleId, lesson.source_key || null,
+        // A lesson may carry an explicit position. The signpost lessons sit at
+        // position 0 in the live database as a notice above the course, and a
+        // rebuild used to move them to 1. Files without the field keep the
+        // file order.
+        Number.isInteger(lesson.position) ? lesson.position : li + 1,
+        lesson.title, lesson.overview || '',
         lesson.content || '', lesson.video_url || null, lesson.doc_url || null,
         lesson.doc_label || null, lesson.est_minutes ?? null,
         JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
@@ -157,6 +168,7 @@ export function seedDatabase({ force = false } = {}) {
   const EXAM_DOMAINS = read('EXAM_DOMAINS');
   const HABITS = read('DAILY_HABITS');
   const COURSE_DEFS = readCourseDefs();
+  const SITE = readOptional('SITE_SETTINGS');
 
   tx(() => {
     if (force) {
@@ -196,15 +208,21 @@ export function seedDatabase({ force = false } = {}) {
     const importCourse = (def, position, sourceMeta) => importCourseDef(def, position, resolveExam, sourceMeta);
 
     // ---- the master course built from the 7-day plan ----
+    // The multi-track suite is hidden on the live site: it is a collected
+    // revision path, not an exam a learner sits, so it is not offered in the
+    // catalogue. `seed/raw/SITE_SETTINGS.json` records that decision so a
+    // rebuild does not put it back on the shelf. Missing setting = published.
     const master = CATALOG.find((e) => e.id === 'ALL') || CATALOG[0];
+    const masterPublished = SITE.masterCoursePublished === 0 ? 0 : 1;
     const courseInfo = run(
       `INSERT INTO courses(slug, exam_id, title, summary, description, published, position)
-       VALUES(?, ?, ?, ?, ?, 1, 0)`,
+       VALUES(?, ?, ?, ?, ?, ?, 0)`,
       'security-enterprise-admin-suite',
       master ? master.id : null,
       master ? `${master.name}` : 'Microsoft Certification Track',
       'Structured, hands-on preparation across the Microsoft identity, security and modern-workplace exams.',
       master ? master.description : '',
+      masterPublished,
     );
     const courseId = Number(courseInfo.lastInsertRowid);
 
