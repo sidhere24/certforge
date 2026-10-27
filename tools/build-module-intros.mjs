@@ -46,7 +46,7 @@ const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean);
 const isThin = (s) => !String(s || '').trim() || words(s).length < 12;
 
 // A summary a generator wrote about the bank rather than the subject.
-const META = /^(domain objectives?\b.*|objectives\b.*|covers?\b.*\bat weight\b.*|this module\b.*)/i;
+const META = /^(domain objectives?\b.*|domain\s+\d+\s*:.*|objectives\b.*|covers?\b.*\bat weight\b.*|this module\b.*)/i;
 
 const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
@@ -76,15 +76,47 @@ function practice(lessons, questions) {
 
 const SIGNPOST = 'Where the preparation for this certification lives now: which course to continue with instead, and what happened to the material that used to be here.';
 
+// An introduction this tool wrote on an earlier run. A module that is still
+// under 12 words must be regenerated, not prefixed with its own old sentence.
+const GENERATED = /(?:^|\. )(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+) lessons?, (?:from |\u201c)/;
+
+// The first sentence of the lesson's own overview, as a coverage clause. Used
+// only when the structural sentence is still too short to orient a learner.
+// "This lesson explains how to ..." is stripped so the clause follows "It
+// covers"; nothing is added that the lesson does not already say.
+function coverSentence(lesson) {
+  let s = String(lesson.overview || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  const stop = s.search(/[.!?](\s|$)/);
+  if (stop > 0) s = s.slice(0, stop);
+  s = s.replace(/^(This lesson explains how to|This lesson explains|This lesson teaches you to|This lesson teaches|This lesson shows how to|This lesson covers|This lesson introduces|In this lesson,? you will learn to|You will learn to|You will learn)\s+/i, '');
+  s = s.replace(/[.:;,\s]+$/, '').trim();
+  if (words(s).length < 4) return '';
+  if (/^[A-Z][a-z]/.test(s)) s = s.charAt(0).toLowerCase() + s.slice(1);
+  return `It covers ${s}.`;
+}
+
 function introduction(module, lessons, questions) {
   const signpost = lessons.length === 1
     && questions === 0
     && /^what happened to this course$/i.test(String(module.title || '').trim());
   if (signpost) return SIGNPOST;
 
-  const existing = META.test(String(module.summary || '').trim()) ? '' : String(module.summary || '').trim();
+  const raw = String(module.summary || '').trim();
+  const existing = META.test(raw) || GENERATED.test(raw) ? '' : raw;
   const sentence = `${arc(lessons)}${practice(lessons, questions)}.`;
-  return existing ? `${existing} ${sentence}` : sentence;
+  let text = !existing
+    ? sentence
+    : `${existing}${/[.!?]$/.test(existing) ? ' ' : '. '}${sentence}`;
+
+  // A one-lesson module with a short title clears the structural sentence in
+  // fewer than 12 words, which is exactly what the audit calls a thin
+  // introduction. Add the lesson's own coverage line rather than boilerplate.
+  if (words(text).length < 12) {
+    const cover = coverSentence(lessons[0]);
+    if (cover) text = `${text} ${cover}`;
+  }
+  return text;
 }
 
 const db = new DatabaseSync(path.join('data', 'lms.db'));
@@ -97,7 +129,7 @@ const modules = db.prepare(`
 const plan = [];
 for (const m of modules) {
   if (!isThin(m.summary)) continue;
-  const lessons = db.prepare('SELECT id, title FROM lessons WHERE module_id = ? ORDER BY position, id').all(m.id)
+  const lessons = db.prepare('SELECT id, title, overview FROM lessons WHERE module_id = ? ORDER BY position, id').all(m.id)
     .map((l) => ({ ...l, questions: db.prepare('SELECT COUNT(*) AS n FROM questions WHERE lesson_id = ?').get(l.id).n }));
   if (!lessons.length) continue;
   const questions = lessons.reduce((n, l) => n + l.questions, 0);
