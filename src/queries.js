@@ -408,10 +408,19 @@ export function flashcardReviewDetails(userId) {
   return new Map(rows.map((r) => [r.flashcard_id, r]));
 }
 
+// The case studies written for one exam. A missing exam id means "this course has
+// no exam record", not "every exam": returning the whole library put all nine
+// Microsoft case studies on each of the 15 courses whose exam row is absent, and
+// the page then claimed "this exam uses case studies" about an unrelated exam.
+// The hub that genuinely wants all of them calls listAllCaseStudies().
 export function listCaseStudies(examId = null) {
-  const rows = examId
-    ? all("SELECT * FROM case_studies WHERE kind = 'case' AND exam_id = ? ORDER BY position, id", examId)
-    : all("SELECT * FROM case_studies WHERE kind = 'case' ORDER BY position, id");
+  if (!examId) return [];
+  const rows = all("SELECT * FROM case_studies WHERE kind = 'case' AND exam_id = ? ORDER BY position, id", examId);
+  return rows.map((r) => ({ ...r, tabs: JSON.parse(r.tabs || '[]'), questions: JSON.parse(r.questions || '[]') }));
+}
+
+export function listAllCaseStudies() {
+  const rows = all("SELECT * FROM case_studies WHERE kind = 'case' ORDER BY position, id");
   return rows.map((r) => ({ ...r, tabs: JSON.parse(r.tabs || '[]'), questions: JSON.parse(r.questions || '[]') }));
 }
 

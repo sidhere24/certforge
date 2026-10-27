@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity } from '../db.js';
-import { FREE_SHARE, listBooklets, listCaseStudies, listExams } from '../queries.js';
+import { FREE_SHARE, listAllCaseStudies, listBooklets, listCaseStudies, listExams } from '../queries.js';
 import { entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
@@ -133,7 +133,7 @@ export function registerExamRoutes(router) {
       return sendHtml(res, layout({ title: 'Exam simulator', user: null, active: 'examsim', content: signInPrompt() }));
     }
     const examsById = new Map(listExams().map((e) => [e.id, e]));
-    const studies = listCaseStudies();
+    const studies = listAllCaseStudies();
     const booklets = listBooklets();
     const groups = new Map();
     for (const cs of studies) {
