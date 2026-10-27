@@ -145,6 +145,7 @@ export function seedDatabase({ force = false } = {}) {
   const VIDEOS = read('YOUTUBE_VIDEOS');
   const FLASHCARDS = read('EXAM_TRAP_FLASHCARDS');
   const CASES = read('PEARSON_CASE_STUDIES');
+  const BOOKLETS = read('SCENARIO_BOOKLETS').booklets || [];
   const EXAM_DOMAINS = read('EXAM_DOMAINS');
   const HABITS = read('DAILY_HABITS');
   const COURSE_DEFS = readCourseDefs();
@@ -307,6 +308,22 @@ export function seedDatabase({ force = false } = {}) {
         JSON.stringify(c.tabs || []), JSON.stringify(c.questions || []), i);
     });
 
+    // ---- shared scenario booklets ----
+    // A booklet is a multi-document project pack followed by questions that
+    // cannot be answered without it. It lives in the same table as a case
+    // study because the simulator and the review renderer are the same, but
+    // it is listed and metered separately (first booklet per exam free).
+    BOOKLETS.forEach((b, i) => {
+      run(
+        `INSERT INTO case_studies(exam_id, title, tabs, questions, position, kind, intro, pass_pct, default_minutes)
+         VALUES(?, ?, ?, ?, ?, 'booklet', ?, ?, ?)`,
+        resolveExam(b.exam), b.title || `Scenario booklet ${i + 1}`,
+        JSON.stringify(b.tabs || []), JSON.stringify(b.questions || []), i,
+        b.intro || '', Number.isFinite(b.passPct) ? b.passPct : 60,
+        Number.isFinite(b.defaultMinutes) ? b.defaultMinutes : 45,
+      );
+    });
+
     setMeta('seeded_at', new Date().toISOString());
     setMeta('content_source', 'Microsoft certification sprint plan (original single-file LMS)');
   });
@@ -316,7 +333,7 @@ export function seedDatabase({ force = false } = {}) {
 
 // Additive upgrade for databases seeded before domains/habits existed. Never deletes.
 function topUp() {
-  const { EXAM_DOMAINS, HABITS, STUDY_PLAN, CATALOG } = readRaw();
+  const { EXAM_DOMAINS, HABITS, STUDY_PLAN, CATALOG, BOOKLETS } = readRaw();
   const examIdByCode = new Map();
   for (const e of CATALOG) {
     examIdByCode.set(String(e.id).toLowerCase(), e.id);
@@ -378,6 +395,21 @@ function topUp() {
         });
       });
     }
+
+    // Add any scenario booklet this database has not seen. Matched by title so
+    // a re-run is a no-op and an edited booklet is never silently replaced.
+    for (const [i, b] of BOOKLETS.entries()) {
+      const examId = resolveExam(b.exam);
+      if (!examId) continue;
+      if (get("SELECT id FROM case_studies WHERE kind = 'booklet' AND title = ?", b.title)) continue;
+      run(
+        `INSERT INTO case_studies(exam_id, title, tabs, questions, position, kind, intro, pass_pct, default_minutes)
+         VALUES(?, ?, ?, ?, ?, 'booklet', ?, ?, ?)`,
+        examId, b.title, JSON.stringify(b.tabs || []), JSON.stringify(b.questions || []), i,
+        b.intro || '', Number.isFinite(b.passPct) ? b.passPct : 60,
+        Number.isFinite(b.defaultMinutes) ? b.defaultMinutes : 45,
+      );
+    }
   });
 
   // Add newly authored course files (additive: existing progress is untouched).
@@ -400,6 +432,7 @@ function readRaw() {
     EXAM_DOMAINS: read('EXAM_DOMAINS'),
     HABITS: read('DAILY_HABITS'),
     CATALOG: read('MICROSOFT_EXAM_CATALOG'),
+    BOOKLETS: read('SCENARIO_BOOKLETS').booklets || [],
   };
 }
 

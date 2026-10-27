@@ -150,7 +150,13 @@ CREATE TABLE IF NOT EXISTS case_studies (
   title     TEXT NOT NULL,
   tabs      TEXT NOT NULL DEFAULT '[]',
   questions TEXT NOT NULL DEFAULT '[]',
-  position  INTEGER NOT NULL DEFAULT 0
+  position  INTEGER NOT NULL DEFAULT 0,
+  -- 'case' is a short timed case study; 'booklet' is a long shared project
+  -- pack with one set of questions, the shape some live exams use.
+  kind              TEXT NOT NULL DEFAULT 'case',
+  intro             TEXT NOT NULL DEFAULT '',
+  pass_pct          INTEGER NOT NULL DEFAULT 70,
+  default_minutes   INTEGER NOT NULL DEFAULT 30
 );
 
 CREATE TABLE IF NOT EXISTS enrollments (
@@ -563,6 +569,14 @@ function migrate(database) {
   // The exam-facing study notes for the lesson: the facts it is responsible
   // for, one per line, for revision.
   addColumnIfMissing(database, 'lessons', 'notes', 'notes TEXT');
+  // A shared scenario booklet is a different product from a short case study:
+  // the learner reads a multi-document pack first and then answers items that
+  // can only be resolved from it. The columns are additive, so every existing
+  // case study keeps kind 'case' and the old 30-minute default.
+  addColumnIfMissing(database, 'case_studies', 'kind', "kind TEXT NOT NULL DEFAULT 'case'");
+  addColumnIfMissing(database, 'case_studies', 'intro', "intro TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing(database, 'case_studies', 'pass_pct', 'pass_pct INTEGER NOT NULL DEFAULT 70');
+  addColumnIfMissing(database, 'case_studies', 'default_minutes', 'default_minutes INTEGER NOT NULL DEFAULT 30');
   // What kind of activity a row is. 'activity' is ordinary study time; the
   // other kinds are the streak freeze and the freeze that was earned, which
   // are not study time and must not count as such.

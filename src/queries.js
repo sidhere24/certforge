@@ -410,8 +410,19 @@ export function flashcardReviewDetails(userId) {
 
 export function listCaseStudies(examId = null) {
   const rows = examId
-    ? all('SELECT * FROM case_studies WHERE exam_id = ? ORDER BY position, id', examId)
-    : all('SELECT * FROM case_studies ORDER BY position, id');
+    ? all("SELECT * FROM case_studies WHERE kind = 'case' AND exam_id = ? ORDER BY position, id", examId)
+    : all("SELECT * FROM case_studies WHERE kind = 'case' ORDER BY position, id");
+  return rows.map((r) => ({ ...r, tabs: JSON.parse(r.tabs || '[]'), questions: JSON.parse(r.questions || '[]') }));
+}
+
+// Shared scenario booklets: a multi-document project pack read once, then a
+// set of questions answered from it. They are kept out of listCaseStudies so
+// the case-study meter and the booklet meter cannot eat each other's free
+// share.
+export function listBooklets(examId = null) {
+  const rows = examId
+    ? all("SELECT * FROM case_studies WHERE kind = 'booklet' AND exam_id = ? ORDER BY position, id", examId)
+    : all("SELECT * FROM case_studies WHERE kind = 'booklet' ORDER BY position, id");
   return rows.map((r) => ({ ...r, tabs: JSON.parse(r.tabs || '[]'), questions: JSON.parse(r.questions || '[]') }));
 }
 

@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity } from '../db.js';
-import { FREE_SHARE, listCaseStudies, listExams } from '../queries.js';
+import { FREE_SHARE, listBooklets, listCaseStudies, listExams } from '../queries.js';
 import { entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
+import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
 import { pageMeta } from './seo.js';
@@ -44,11 +45,17 @@ function normalizeQuestion(raw, index) {
   const optionReasons = Array.isArray(rawReasons) && rawReasons.length === options.length
     ? rawReasons.map(String)
     : [];
+  // A "select TWO" item stores its whole key set. The renderer has to know,
+  // or it publishes a single-answer question and silently drops the rest of
+  // the key. correctOptions() is the one place that knows both shapes.
+  const correctIndices = correctOptions({ correctIndices: q.correctIndices ?? q.correct_indices, correct });
   return {
     prompt: String(prompt),
     options: options.map(String),
     optionReasons,
-    correct,
+    correct: correctIndices.length ? correctIndices[0] : correct,
+    correctIndices,
+    multi: correctIndices.length > 1,
     explanation: String(explanation),
   };
 }
@@ -127,6 +134,7 @@ export function registerExamRoutes(router) {
     }
     const examsById = new Map(listExams().map((e) => [e.id, e]));
     const studies = listCaseStudies();
+    const booklets = listBooklets();
     const groups = new Map();
     for (const cs of studies) {
       const key = cs.exam_id || '';
@@ -189,6 +197,12 @@ export function registerExamRoutes(router) {
           <p class="muted">${drill ? escapeHtml(drill.title) : 'Drill data is currently unavailable.'}</p>
           <div class="course-card-meta"><span>one question at a time</span><span>no going back</span></div>
         </a>
+        <a class="course-card" href="/exam/booklet">
+          <div class="course-card-top">${badge('Booklet', 'exam')}<span class="muted small">${booklets.length ? `${booklets.length} pack${booklets.length === 1 ? '' : 's'}` : 'none yet'}</span></div>
+          <h2>Scenario booklets</h2>
+          <p class="muted">A multi-document project pack you read first, then answer questions that depend on it - the format some live exams use.</p>
+          <div class="course-card-meta"><span>read the pack</span><span>then answer</span></div>
+        </a>
         <a class="course-card" href="/practice">
           <div class="course-card-top">${badge('Practice', 'ok')}<span class="muted small">balanced draw</span></div>
           <h2>Practice by exam</h2>
@@ -196,7 +210,38 @@ export function registerExamRoutes(router) {
           <div class="course-card-meta"><span>10 · 20 · 40 questions</span><span>scored, with full review</span></div>
         </a>
       </div>
-      ${groupHtml || emptyState('No case studies', 'Case studies have not been seeded yet.')}`;
+      ${groupHtml || emptyState('No case studies', 'Case studies have not been seeded yet.')}
+      ${booklets.length ? `
+      <section class="panel" id="booklets">
+        <div class="panel-row">
+          <h2>Shared scenario booklets</h2>
+          ${badge(`${booklets.length} booklet${booklets.length === 1 ? '' : 's'}`, 'exam')}
+        </div>
+        <p class="muted">A booklet gives you a full project pack - business case, organisation, plan, registers and progress report - and then asks questions that can only be answered from it. The first booklet for an exam is free; further booklets are part of that exam's Sprint Pack.</p>
+        <p class="muted small">CertForge booklets are original mock project packs written to the published syllabus. They are not the examining body's own booklet and are not past papers.</p>
+        <div class="grid-cards">
+          ${booklets.map((b) => {
+            const siblings = b.exam_id ? listBooklets(b.exam_id) : [b];
+            const position = siblings.findIndex((s) => s.id === b.id);
+            const open = position < 1 || (b.exam_id && entitledForExam(user.id, b.exam_id));
+            const price = formatPrice('sprint', bandForRequest(req).band);
+            return open ? `
+              <a class="course-card" href="/exam/booklet/${b.id}">
+                <div class="course-card-top">${badge(examLabel(b.exam_id, examsById), 'exam')}</div>
+                <h3>${escapeHtml(b.title)}</h3>
+                <p class="muted">${escapeHtml(`${(b.questions || []).length} questions · ${(b.tabs || []).length} documents · ${b.default_minutes || 45} minutes`)}</p>
+              </a>` : `
+              <div class="course-card is-muted">
+                <div class="course-card-top">${badge(examLabel(b.exam_id, examsById), 'exam')}<span class="muted small">Sprint Pack</span></div>
+                <h3>${escapeHtml(b.title)}</h3>
+                <p class="muted">${escapeHtml(`${(b.questions || []).length} questions · ${(b.tabs || []).length} documents`)}</p>
+                <div class="card-actions">
+                  <a class="btn btn-primary btn-sm" href="/pricing?exam=${encodeURIComponent(b.exam_id)}&plan=sprint">Unlock with the Sprint Pack (${escapeHtml(price)})</a>
+                </div>
+              </div>`;
+          }).join('\n')}
+        </div>
+      </section>` : ''}`;
     sendHtml(res, layout({
       title: 'Exam simulator', user, active: 'examsim', content,
       meta: pageMeta(req, {
@@ -207,89 +252,161 @@ export function registerExamRoutes(router) {
     }));
   });
 
-  // ---- timed case study -----------------------------------------------------
-  // The meter, enforced on the door (GET) and, since the 2026-10-25 red-team
-  // pass, on the submission (POST) too. The POST used to skip this check, so
-  // a free learner could hand-build a form for a locked case study and
-  // receive the full graded review - every correct answer and every
-  // explanation - instead of the lock page the GET shows.
-  function caseLockMarkup(user, cs, req) {
+  // ---- scenario booklet hub --------------------------------------------------
+  router.get('/exam/booklet', (req, res) => {
+    const user = currentUser(req);
+    if (!user) {
+      return sendHtml(res, layout({ title: 'Scenario booklets', user: null, active: 'examsim', content: signInPrompt() }));
+    }
+    const examsById = new Map(listExams().map((e) => [e.id, e]));
+    const booklets = listBooklets();
+    const price = formatPrice('sprint', bandForRequest(req).band);
+    const cards = booklets.map((b) => {
+      const siblings = b.exam_id ? listBooklets(b.exam_id) : [b];
+      const position = siblings.findIndex((s) => s.id === b.id);
+      const open = position < 1 || (b.exam_id && entitledForExam(user.id, b.exam_id));
+      const meta = `${(b.questions || []).length} questions · ${(b.tabs || []).length} documents · ${b.default_minutes || 45} minutes`;
+      if (open) {
+        return `
+          <a class="course-card" href="/exam/booklet/${b.id}">
+            <div class="course-card-top">${badge(examLabel(b.exam_id, examsById), 'exam')}<span class="muted small">free</span></div>
+            <h3>${escapeHtml(b.title)}</h3>
+            <p class="muted">${escapeHtml(meta)}</p>
+          </a>`;
+      }
+      return `
+        <div class="course-card is-muted">
+          <div class="course-card-top">${badge(examLabel(b.exam_id, examsById), 'exam')}<span class="muted small">Sprint Pack</span></div>
+          <h3>${escapeHtml(b.title)}</h3>
+          <p class="muted">${escapeHtml(meta)}</p>
+          <div class="card-actions">
+            <a class="btn btn-primary btn-sm" href="/pricing?exam=${encodeURIComponent(b.exam_id)}&plan=sprint">Unlock with the Sprint Pack (${escapeHtml(price)})</a>
+          </div>
+        </div>`;
+    }).join('\n');
+
+    const content = `
+      <div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
+      ${pageHeader('Scenario booklets', 'Read a full project pack, then answer questions that depend on it. The format some live exams use, rebuilt as an original mock.')}
+      <div class="notice">CertForge booklets are original, unofficial mock project packs written to the published syllabus. They are not the examining body's own booklet, not a past paper, and no question is a prediction of the live exam.</div>
+      ${booklets.length ? `<div class="grid-cards">${cards}</div>` : emptyState('No booklets yet', 'Scenario booklets have not been seeded yet.')}
+      <section class="panel">
+        <h2>How to use a booklet</h2>
+        <ol>
+          <li><strong>Read the pack first.</strong> The documents are the scenario: business case, organisation, plan, registers and progress report.</li>
+          <li><strong>Answer from the documents.</strong> A plausible textbook answer can still be wrong for this project. Check the tolerance, the owner and the date.</li>
+          <li><strong>Review every option.</strong> The marked review explains why each wrong option is wrong, not only why the key is right.</li>
+        </ol>
+        <p class="muted small">The first booklet for an exam is free. Further booklets are part of that exam's Sprint Pack, alongside the whole question bank.</p>
+      </section>`;
+    sendHtml(res, layout({
+      title: 'Scenario booklets', user, active: 'examsim', content,
+      meta: pageMeta(req, {
+        path: '/exam/booklet',
+        robots: 'noindex,follow',
+        description: 'Original mock scenario booklets: read a project pack, then answer questions that depend on it.',
+      }),
+    }));
+  });
+
+  // ---- timed case study and shared scenario booklet -------------------------
+  // Both use the same simulator: read a pack, answer under time, grade on the
+  // server, review with per-option reasons. They are metered separately: case
+  // studies keep the 20% share, a booklet opens the first one per exam.
+  // The meter is enforced on the door (GET) and on the submission (POST): a
+  // free learner must not be able to hand-build a form for a locked pack and
+  // receive the full graded review instead of the lock page.
+  function studyLockMarkup(user, cs, req) {
     if (!cs.exam_id) return null;
-    const siblings = listCaseStudies(cs.exam_id);
-    const freeTake = Math.max(1, Math.ceil(siblings.length * FREE_SHARE));
+    const isBooklet = cs.kind === 'booklet';
+    const siblings = isBooklet ? listBooklets(cs.exam_id) : listCaseStudies(cs.exam_id);
+    const freeTake = isBooklet
+      ? Math.min(1, siblings.length)
+      : Math.max(1, Math.ceil(siblings.length * FREE_SHARE));
     const position = siblings.findIndex((s) => s.id === cs.id);
     if (position >= freeTake && !entitledForExam(user.id, cs.exam_id)) {
       const examLabelName = examLabel(cs.exam_id, new Map(listExams().map((e) => [e.id, e])));
       const price = formatPrice('sprint', bandForRequest(req).band);
+      const what = isBooklet ? 'scenario booklet' : 'case study';
       return `<div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
       <section class="panel">
         <h2>“${escapeHtml(cs.title)}” is part of the Sprint Pack</h2>
-        <p class="muted">This case study is beyond the free share of ${escapeHtml(examLabelName)} — the first ${freeTake} of ${siblings.length} are open to every signed-in learner. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every case study and the whole question bank.</p>
+        <p class="muted">This ${what} is beyond the free share of ${escapeHtml(examLabelName)} — ${isBooklet ? 'the first booklet is open to every signed-in learner' : `the first ${freeTake} of ${siblings.length} are open to every signed-in learner`}. The Sprint Pack (${escapeHtml(price)} for this exam) unlocks every ${what} and the whole question bank.</p>
         <div class="quiz-actions">
           <a class="btn btn-primary" href="/pricing?exam=${encodeURIComponent(cs.exam_id)}&plan=sprint">See the Sprint Pack</a>
-          <a class="btn btn-ghost" href="/exam">Back to the free case studies</a>
+          <a class="btn btn-ghost" href="${isBooklet ? '/exam/booklet' : '/exam'}">Back to the free ${what}s</a>
         </div>
       </section>`;
     }
     return null;
   }
 
-  router.get('/exam/case/:id', (req, res, { params }) => {
+  function studyGet(req, res, { params }) {
     const user = currentUser(req);
     if (!user) {
       return sendHtml(res, layout({ title: 'Exam simulator', user: null, active: 'examsim', content: signInPrompt() }));
     }
     const cs = getCaseStudy(params.id);
     if (!cs) {
-      return sendHtml(res, layout({ title: 'Not found', user, active: 'examsim', content: emptyState('Case study not found', 'No such case study.') }), 404);
+      const what = params.id && String(params.id).startsWith('booklet') ? 'Booklet' : 'Case study';
+      return sendHtml(res, layout({ title: 'Not found', user, active: 'examsim', content: emptyState(`${what} not found`, `No such ${what.toLowerCase()}.`) }), 404);
     }
-    // The meter enforced on the door itself, not just on the cards: a study
+    const isBooklet = cs.kind === 'booklet';
+    const base = isBooklet ? '/exam/booklet' : '/exam/case';
+    // The meter enforced on the door itself, not just on the cards: a pack
     // beyond the free share of its exam needs the Sprint Pack, All-Access or
-    // a licence. Free studies open for anybody signed in.
-    const lock = caseLockMarkup(user, cs, req);
+    // a licence. Free packs open for anybody signed in.
+    const lock = studyLockMarkup(user, cs, req);
     if (lock) {
       return sendHtml(res, layout({ title: `${cs.title} — Sprint Pack`, user, active: 'examsim', content: lock }));
     }
     const questions = (cs.questions || []).map((q, i) => normalizeQuestion(q, i));
     if (!questions.length) {
-      return sendHtml(res, layout({ title: cs.title, user, active: 'examsim', content: emptyState('No questions', 'This case study has no questions yet.') }), 404);
+      return sendHtml(res, layout({ title: cs.title, user, active: 'examsim', content: emptyState('No questions', `This ${isBooklet ? 'booklet' : 'case study'} has no questions yet.`) }), 404);
     }
     const url = new URL(req.url, 'http://localhost');
-    const minutes = clampMinutes(url.searchParams.get('minutes'), 30);
+    const fallbackMinutes = Number.isInteger(cs.default_minutes) ? cs.default_minutes : 30;
+    const minutes = clampMinutes(url.searchParams.get('minutes'), fallbackMinutes);
     const totalSeconds = minutes * 60;
     const tabs = tabEntries(cs.tabs);
 
     const content = `
-      <div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
-      ${pageHeader(cs.title, `${questions.length} questions · ${minutes} minutes · locked-backward: do not go back once you start answering.`)}
-      <form method="get" action="/exam/case/${cs.id}" class="inline-form" style="margin-bottom:1rem">
+      <div class="breadcrumb"><a href="${isBooklet ? '/exam/booklet' : '/exam'}">← ${isBooklet ? 'Scenario booklets' : 'Exam simulator'}</a></div>
+      ${pageHeader(cs.title, `${questions.length} questions · ${tabs.length} document${tabs.length === 1 ? '' : 's'} · ${minutes} minutes · locked-backward: do not go back once you start answering.`)}
+      ${isBooklet && cs.intro ? `<div class="notice">${escapeHtml(cs.intro)}</div>` : ''}
+      <form method="get" action="${base}/${cs.id}" class="inline-form" style="margin-bottom:1rem">
         <label for="minutes">Time limit (5–180 min)</label>
         <input id="minutes" name="minutes" type="number" min="5" max="180" value="${minutes}" style="max-width:120px">
         <button class="btn btn-ghost btn-sm" type="submit">Set timer</button>
       </form>
       <section class="panel">
-        <h2>Scenario — read first</h2>
+        <h2>${isBooklet ? 'The project pack — read first' : 'Scenario — read first'}</h2>
         ${tabs.map((t) => `<h3>${escapeHtml(t.label)}</h3><div class="prose">${renderText(t.body)}</div>`).join('\n')}
       </section>
       <div class="notice">Time remaining: <span id="exam-clock" class="mono">${minutes}:00</span> — the form auto-submits at zero. Do not use the back button; only submitted answers are graded.</div>
-      <form id="exam-form" method="post" action="/exam/case/${cs.id}?minutes=${minutes}" class="quiz-form">
+      <form id="exam-form" method="post" action="${base}/${cs.id}?minutes=${minutes}" class="quiz-form">
         <input type="hidden" name="started_at" value="${Date.now()}">
         <input type="hidden" name="budget" value="${minutes}">
-        ${questions.map((q, i) => `
+        ${questions.map((q, i) => {
+          const type = q.multi ? 'checkbox' : 'radio';
+          const name = `q${i}${q.multi ? '[]' : ''}`;
+          return `
           <fieldset class="question">
             <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
+            ${q.multi ? `<p class="muted small">Select ${q.correctIndices.length}.</p>` : ''}
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="radio" name="q${i}" value="${oi}" required>
+                  <input type="${type}" name="${name}" value="${oi}" required>
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}
             </div>
-          </fieldset>`).join('\n')}
+          </fieldset>`;
+        }).join('\n')}
         <div class="quiz-actions">
-          <button class="btn btn-primary" type="submit">Submit exam</button>
-          <a class="btn btn-ghost" href="/exam">Abandon</a>
+          <button class="btn btn-primary" type="submit">Submit ${isBooklet ? 'booklet' : 'exam'}</button>
+          <a class="btn btn-ghost" href="${isBooklet ? '/exam/booklet' : '/exam'}">Abandon</a>
         </div>
       </form>
       <script nonce="{{nonce}}">
@@ -304,7 +421,7 @@ export function registerExamRoutes(router) {
           if (remaining <= 0) {
             clearInterval(timer);
             if (form) {
-              var inputs = form.querySelectorAll('input[type="radio"]');
+              var inputs = form.querySelectorAll('input[required]');
               for (var k = 0; k < inputs.length; k++) { inputs[k].required = false; }
               form.submit();
             }
@@ -313,35 +430,43 @@ export function registerExamRoutes(router) {
       })();
       </script>`;
     sendHtml(res, layout({ title: cs.title, user, active: 'examsim', content }));
-  });
+  }
 
-  router.post('/exam/case/:id', (req, res, { params, body }) => {
+  function studyPost(req, res, { params, body }) {
     const user = requireUser(req, res);
     if (!user) return;
     const cs = getCaseStudy(params.id);
     if (!cs) return redirect(res, '/exam');
+    const isBooklet = cs.kind === 'booklet';
+    const base = isBooklet ? '/exam/booklet' : '/exam/case';
     // The same lock as the door: a graded POST must never serve content the
     // GET would have refused.
-    const lock = caseLockMarkup(user, cs, req);
+    const lock = studyLockMarkup(user, cs, req);
     if (lock) {
       return sendHtml(res, layout({ title: `${cs.title} — Sprint Pack`, user, active: 'examsim', content: lock }));
     }
     const questions = (cs.questions || []).map((q, i) => normalizeQuestion(q, i));
 
+    // One grading path for radio and checkbox items. isAnswerRight() requires
+    // the selected set to match the key exactly, with no partial credit - the
+    // rule the vendors use for "select TWO" items.
     const answers = questions.map((q, i) => {
-      const chosen = Number(body[`q${i}`]);
+      const chosen = chosenFor(body, i);
       return {
         prompt: q.prompt,
         options: q.options,
         optionReasons: q.optionReasons,
-        chosen: Number.isInteger(chosen) ? chosen : -1,
+        chosen,
         correct: q.correct,
+        correctIndices: q.correctIndices,
         explanation: q.explanation,
+        ok: isAnswerRight(q, chosen),
       };
     });
-    const score = answers.filter((a) => a.chosen === a.correct).length;
+    const score = answers.filter((a) => a.ok).length;
     const pct = questions.length ? (score / questions.length) * 100 : 0;
-    const passed = pct >= 70;
+    const passMark = Number.isInteger(cs.pass_pct) ? cs.pass_pct : 70;
+    const passed = pct >= passMark;
 
     const started = Number(body.started_at);
     let elapsed = Number.isFinite(started) ? Math.round((Date.now() - started) / 60000) : NaN;
@@ -352,22 +477,21 @@ export function registerExamRoutes(router) {
     logActivity(user.id, Math.max(1, Math.min(180, elapsed)));
 
     const content = `
-      <div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
+      <div class="breadcrumb"><a href="${isBooklet ? '/exam/booklet' : '/exam'}">← ${isBooklet ? 'Scenario booklets' : 'Exam simulator'}</a></div>
       <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
         <div class="score-value">${score}<span>/${questions.length}</span></div>
         <div>
           <h1>${passed ? 'Pass' : 'Not yet passing'} — ${escapeHtml(cs.title)}</h1>
-          <p class="muted">${Math.round(pct)}% correct · pass mark 70%${passed ? '' : ' — review the explanations below and try again.'}</p>
+          <p class="muted">${Math.round(pct)}% correct · pass mark ${passMark}%${passed ? '' : ' — review the explanations below and try again.'}</p>
           ${progressBar(pct)}
         </div>
       </div>
       <ol class="review-list">
         ${answers.map((a, i) => {
-          const ok = a.chosen === a.correct;
-          return `<li class="review-item ${ok ? 'is-correct' : 'is-wrong'}">
+          return `<li class="review-item ${a.ok ? 'is-correct' : 'is-wrong'}">
             <div class="review-head">
               <span class="q-index">Q${i + 1}</span>
-              ${badge(ok ? 'Correct' : 'Incorrect', ok ? 'ok' : 'bad')}
+              ${badge(a.ok ? 'Correct' : 'Incorrect', a.ok ? 'ok' : 'bad')}
             </div>
             <p class="review-prompt">${escapeHtml(a.prompt)}</p>
             ${reviewOptions(a)}
@@ -375,11 +499,16 @@ export function registerExamRoutes(router) {
         }).join('\n')}
       </ol>
       <div class="quiz-actions">
-        <a class="btn btn-primary" href="/exam/case/${cs.id}">Retake</a>
-        <a class="btn btn-ghost" href="/exam">Back to simulator</a>
+        <a class="btn btn-primary" href="${base}/${cs.id}">Retake</a>
+        <a class="btn btn-ghost" href="${isBooklet ? '/exam/booklet' : '/exam'}">Back to ${isBooklet ? 'booklets' : 'simulator'}</a>
       </div>`;
     sendHtml(res, layout({ title: `Result: ${cs.title}`, user, active: 'examsim', content }));
-  });
+  }
+
+  router.get('/exam/case/:id', studyGet);
+  router.get('/exam/booklet/:id', studyGet);
+  router.post('/exam/case/:id', studyPost);
+  router.post('/exam/booklet/:id', studyPost);
 
   // ---- non-reversible drill --------------------------------------------------
   router.get('/exam/drill', (req, res) => {
