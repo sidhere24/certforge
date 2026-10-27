@@ -6,8 +6,8 @@ what was withheld, and what no automated check can promise. It is deliberately
 blunt about the last part.
 
 The bank at the end of the run: **32,373 questions in 146 seed files**, of which
-**29,993** are live database rows. The difference is explained under *Residual
-risk*.
+**32,525** are live database rows. The 152-row difference is 152 questions whose
+courses have no seed file, explained under *Residual risk*.
 
 ## Why this is not a line-by-line factual review
 
@@ -144,7 +144,7 @@ sequence position, a unit conversion in the option itself). They are left as
 warnings, not "fixed", because changing them would break correct items.
 
 `tools/check-question-consistency.mjs` reports **0 blocking errors** across
-32,373 seed and 29,993 live questions, including the rule that a reason labelled
+32,373 seed and 32,525 live questions, including the rule that a reason labelled
 `Correct:` must sit on the keyed option.
 
 ## Product defects the audit exposed
@@ -292,17 +292,30 @@ was run against a throwaway empty database. That database was deleted afterwards
 
 `node seed/build-seed.js` leaves the catalogue unchanged: 177 exams, 154 courses,
 777 modules, 2,402 lessons, 10,259 tasks, 29 labs, 32,525 questions, 13,250
-flashcards, 18 case studies, 704 domains, 5 habits and 44 users. The question
-total there is the seed builder's own count and is not the 32,373 reported by the
-bank tools above; this note does not reconcile the two.
+flashcards, 18 case studies, 704 domains, 5 habits and 44 users.
+
+The bank tools above scan the seed files (32,373 questions in 146 files); the
+live table holds 32,525. The 152-row difference was measured, not guessed: every
+live-only row belongs to a course that has no seed file, and no seed row is
+missing from the database. 140 of the 152 are in the unpublished
+`security-enterprise-admin-suite` multi-track course and 12 are the AWS-ANS
+authored bank. The scenario booklet contributes none of them: its 16 questions
+live in `case_studies.questions` and none of them appear in the `questions`
+table. The difference is therefore missing seed coverage, not orphaned or
+duplicated content.
 
 ### Reproducibility gap
 
 A fresh `seed/build-seed.js --force` still does **not** recreate the 704
-blueprint-derived domains. Six courses (AWS-ANS and five CCIE signposts) exist
-only in the live database, not as seed files. The consequence is that 8 of the
-233 new module introductions exist only in the database and would be lost by a
-rebuild from the seed alone. This is open.
+blueprint-derived domains. Eight courses exist only in the live database, not as
+seed files: `security-enterprise-admin-suite` (7 modules, 28 lessons, 140
+questions), `aws-advanced-networking-specialty` (2 modules, 3 lessons, 12
+questions), `az-500-microsoft-azure-security-technologies` and the five CCIE
+signposts (0 questions each). Both courses that carry questions are unpublished
+(`published = 0`), so no learner-facing page is lost by a rebuild today, but the
+authored work has no seed copy and would have to be re-created from the database
+backup. The same rebuild would also lose 8 of the 233 new module introductions.
+This is open.
 
 ### Blocked, not done
 
