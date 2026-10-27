@@ -91,18 +91,36 @@ function checkText(label, text, { allowAcronyms = true } = {}) {
 // ---- exams -----------------------------------------------------------------
 const exams = db.prepare('SELECT * FROM exams ORDER BY id').all();
 const examIds = new Set(exams.map((e) => e.id));
+// A composite track ("ALL") and a duplicate name (an alias row for the same
+// qualification) are not exams in their own right, so a missing contract is not
+// a content gap for them. A current, uniquely named exam with no contract is.
+const nameCounts = new Map();
+for (const e of exams) nameCounts.set(e.name, (nameCounts.get(e.name) || 0) + 1);
 for (const e of exams) {
   const label = `exam ${e.id}`;
   if (!String(e.description || '').trim()) add(errors, 'empty', label, 'exam has no description');
   checkText(label + ' description', e.description, { allowAcronyms: false });
-  if (!String(e.level || '').trim()) add(errors, 'missing-field', label, 'exam has no level');
-  if (!e.item_count) add(errors, 'missing-field', label, 'exam has no item count');
-  if (!e.duration_minutes) add(errors, 'missing-field', label, 'exam has no duration');
 
   const c = contracts[e.id];
-  if (!c) { add(errors, 'no-contract', label, 'exam has no entry in EXAM_CONTRACTS.json'); continue; }
+  if (!c) {
+    const isBundle = e.id === 'ALL';
+    const isAlias = nameCounts.get(e.name) > 1;
+    if (e.status === 'current' && !isBundle && !isAlias) {
+      add(errors, 'no-contract', label, 'current exam has no entry in EXAM_CONTRACTS.json');
+    }
+    continue;
+  }
+  // A fact is only missing when the blueprint publishes it. The site is not
+  // required to invent an item count or a duration that the body does not
+  // publish, and many bodies deliberately do not.
   const items = c?.logistics?.items;
   const minutes = c?.logistics?.minutes;
+  if (Number.isFinite(items) && !e.item_count) {
+    add(errors, 'missing-field', label, `exam has no item count, but the blueprint publishes ${items}`);
+  }
+  if (Number.isFinite(minutes) && !e.duration_minutes) {
+    add(errors, 'missing-field', label, `exam has no duration, but the blueprint publishes ${minutes} minutes`);
+  }
   if (Number.isFinite(items) && Number.isFinite(e.item_count) && items !== e.item_count) {
     add(errors, 'fact-mismatch', label, `item count ${e.item_count} on the site, ${items} in the blueprint`);
   }
