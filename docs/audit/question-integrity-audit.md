@@ -167,6 +167,150 @@ Three were not content bugs at all:
   everywhere and replaced with "the exam's project scenario", plus a note that
   CertForge practice items are standalone.
 
+## Prose-quality work, 2026-10-27
+
+The sections above concern answer keys and item structure. This section records
+a separate pass over the prose of courses, modules and lessons. It is about
+spelling, spacing, duplication and readability. It does not verify any fact, and
+it does not change any answer key.
+
+### The prose gate
+
+`tools/audit-library-prose.mjs` is the gate. Its mechanical rules are: missing
+space, doubled word, space before punctuation, unclosed bold, mojibake,
+placeholders and control characters. They live in one shared module,
+`tools/lib/prose-rules.mjs`, so the audit and the repair tool
+(`tools/repair-prose-defects.mjs`) cannot disagree about what a defect is.
+
+The rules are code-aware. Fenced and inline code, dotted identifiers
+(CamelCase or PascalCase, two or more dots, a trailing `)]}`), ratio and `:Z`
+notation, tables and HTML comments are masked with a U+0001 sentinel rather than
+blanked to spaces, so masked text cannot join two neighbouring words into a false
+match.
+
+Two rules are worth stating because they decide what counts as an error:
+
+* **A technical repeat is not a prose error.** `CLASS class`, `SET LOCKS locks`,
+  `WITH KEY`, `three three-week`, `kubeadm kubeadm.sha256` and
+  `Cloud Build build` are allowlisted. Doubled-word repair is restricted to an
+  explicit reviewed list, so the repair tool never removes a word the allowlist
+  has not been checked against.
+* **Unclosed bold is checked line by line, with headings kept**, so a stray `**`
+  in one line cannot be paired with one many lines later.
+
+The audit also reports **clarity notes**. These are not errors and do not fail
+the gate: long sentences (over 40 words), lesson bodies missing a "house shape"
+section, undefined acronyms, wordy phrases and thin overviews. A new
+`clarity:duplicate-overview` check flags two lessons in one course that share the
+same overview paragraph, compared after whitespace and case normalisation and per
+course.
+
+### What was repaired
+
+The repairs were applied batch by batch. The figures below are the real counts.
+
+| Work | Items | Notes |
+| ---- | ----: | ----- |
+| Mechanical prose repairs | 40 across 16 course files | applied to the seed and to the live database |
+| Reviewed context fixes | 8 | each read in context before it was applied |
+| Lessons published | 37 | a second run of `tools/repair-prose-defects.mjs` made 0 repairs and published 0 |
+| Duplicate course descriptions replaced | 16 | 10 in the seed, 6 database-only (including AWS-ANS and five CCIE signposts) |
+| Module introductions written | 233 | 225 seed modules and 233 live rows; second run has 0 to do |
+| Thin lesson overviews replaced | 39 | 39 in the seed, 39 in the database |
+| Duplicate lesson overviews | 1 pair | the DP-600 pair; re-run of `tools/fix-lesson-overview-duplicates.mjs` reports 0 |
+
+**Module introductions.** 233 modules had no introduction or a stub. The method
+is deliberately structural, not a paraphrase: each introduction names the lesson
+range, the lesson count and the practice volume, for example
+`Four lessons, from “1.1 …” to “1.4 …”, with 44 practice questions, one set per lesson.`
+A paraphrase of the existing text was tried first and produced mixed grammar, so
+it was not used. Generated meta-text such as
+`Domain objectives for Network design at weight 30%.` is dropped, not kept. Six
+signpost modules (AZ-500 and five CCIE) get one fixed, accurate sentence instead.
+The 233 live rows are 8 more than the 225 seed modules, because 8 modules exist
+only in the database (see *Reproducibility gap* below).
+
+**Lesson overviews.** 39 thin keyword-tag overviews were replaced with
+`You will be able to …` sentences built from that lesson's own "What you will be
+able to do" bullets, so no new claim was introduced. The **63 remaining thin
+overviews were read and deliberately left**: each is either a complete short
+sentence or a deliberate keyword tag in a lesson with no outcome list, and
+padding them would repeat the body directly below. They remain counted as
+clarity notes (see *Prose gate state* below).
+
+**Duplicate overviews.** The one DP-600 pair now has distinct leads derived from
+each lesson's own content, written by `tools/fix-lesson-overview-duplicates.mjs`.
+
+**Booklet publishing.** `tools/sync-booklets.mjs` now compares every field and
+deep-compares tabs and questions, so it is idempotent: a re-run prints
+`= unchanged` and reports 0 would change.
+
+### Prose gate state, measured 2026-10-27
+
+Catalogue scanned: 177 exams, 154 courses, 777 modules, 2,402 lessons.
+
+| Measure | Start of this work | 2026-10-27 |
+| ------- | -----------------: | ---------: |
+| `tools/audit-library-prose.mjs` errors | 112 | **0** |
+| Clarity notes | 3,955 | **3,681** |
+
+The 3,681 clarity notes break down as:
+
+| Clarity note | Count |
+| ------------ | ----: |
+| Long sentence (over 40 words) | 2,052 |
+| Lesson body not in house shape | 856 |
+| Undefined acronym | 544 |
+| Wordy phrase | 166 |
+| Thin overview | 63 |
+
+**These are queued, not fixed.** Each one needs a judgement about the subject
+matter: whether a long sentence can be split without losing a condition, whether
+an acronym is already known to the course's reader, whether a missing section
+has anything true to say. A mechanical rewrite would risk exactly the mixed
+grammar and invented claims the module-introduction work avoided. The gate
+reports them so that they stay visible; it does not fail on them.
+
+### Other gates, same date
+
+| Gate | Result |
+| ---- | ------ |
+| `tools/validate-content.mjs --all --strict` | 0 errors, 6 warnings (difficulty and wording correlation; not exploitable by a student) |
+| `tools/check-question-consistency.mjs` | 0 blocking |
+| `tools/sweep-bank-defects.mjs` | 0 defects across 32,373 questions in 146 files |
+| `tools/detect-key-transpositions.mjs` | 0 candidates; 8 need a human because the figure evidence is incomplete |
+| `tools/check-numeric-key-contradictions.mjs` | 11 candidates, all previously reviewed false positives |
+| `tools/audit-question-bank.mjs` | 2,019 warnings, 0 blocking (1,039 `pick_mismatch_presentational`, 951 `explanation_points_elsewhere`, 19 `truncated_option`, 7 `all_none_of_above`, 3 `answer_slot_skew`) |
+| `tools/check-multi-render.mjs` | exits 0 |
+| `tools/check-booklet.mjs` | passes: 1 booklet, 16 questions, 2 multi-answer, 8 documents |
+| `tools/smoke.mjs` | 120 passed, 0 failed |
+| `tools/security.mjs` | 15 passed, 0 failed |
+| `tools/first-run.mjs` | 7 of 7 pass, run against a throwaway empty database on port 3100 |
+
+`tools/first-run.mjs` refuses to run against the live database, by design, so it
+was run against a throwaway empty database. That database was deleted afterwards.
+
+`node seed/build-seed.js` leaves the catalogue unchanged: 177 exams, 154 courses,
+777 modules, 2,402 lessons, 10,259 tasks, 29 labs, 32,525 questions, 13,250
+flashcards, 18 case studies, 704 domains, 5 habits and 44 users. The question
+total there is the seed builder's own count and is not the 32,373 reported by the
+bank tools above; this note does not reconcile the two.
+
+### Reproducibility gap
+
+A fresh `seed/build-seed.js --force` still does **not** recreate the 704
+blueprint-derived domains. Six courses (AWS-ANS and five CCIE signposts) exist
+only in the live database, not as seed files. The consequence is that 8 of the
+233 new module introductions exist only in the database and would be lost by a
+rebuild from the seed alone. This is open.
+
+### Blocked, not done
+
+* No domain has been purchased and no mail provider account exists.
+* `LMS_PUBLIC_URL` is unset, so canonical URLs point at `127.0.0.1` and nothing is
+  indexable.
+* No payment provider is connected; orders are granted by an administrator.
+
 ## Residual risk, stated plainly
 
 * **No gate proves a fact is true.** An item that is internally consistent and
@@ -184,6 +328,17 @@ Three were not content bugs at all:
   were left alone rather than guessed at.
 * **Free-model review was tried and abandoned.** The workers wrote nothing that
   could be trusted, and their output is not part of any repair here.
+* **No full expert factual review has been done** of the 32,525 questions or the
+  2,402 lessons, and none is claimed. The prose gate checks form, not truth.
+* **3,681 prose clarity notes are queued** (2,052 long sentences, 856 lesson
+  bodies missing a house-shape section, 544 undefined acronyms, 166 wordy
+  phrases, 63 thin overviews). They are not errors and none has been fixed
+  beyond the repairs listed under *Prose-quality work, 2026-10-27*.
+* **2,019 non-blocking bank warnings remain**, as broken down above, and 11
+  numeric key candidates are retained as reviewed false positives.
+* **The seed does not reproduce the live database**: the 704 domains, six
+  database-only courses and the 8 module introductions on them (see
+  *Reproducibility gap*).
 
 ## Re-running the audit
 
@@ -195,6 +350,8 @@ node tools/sweep-bank-defects.mjs
 node tools/detect-key-transpositions.mjs --json=docs/audit/key-transpositions.json
 node tools/check-numeric-key-contradictions.mjs --json=docs/audit/numeric-key-contradictions.json
 node tools/check-multi-render.mjs
+node tools/check-booklet.mjs
+node tools/audit-library-prose.mjs
 node tools/smoke.mjs http://127.0.0.1:3000
 node tools/security.mjs http://127.0.0.1:3000
 ```
