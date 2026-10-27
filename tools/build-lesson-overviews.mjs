@@ -8,10 +8,12 @@
 //   lesson author.
 //
 // HOW THE TEXT IS WRITTEN
-//   The overview keeps its own keyword line and gains one sentence built only
-//   from that lesson's outcome bullets: "You will be able to name ..., explain
-//   ..., and describe ...". The bullets are verbatim apart from the leading
-//   capital and the joining punctuation, so no claim is added.
+//   The thin tag is replaced with one outcome sentence built only from that
+//   lesson's own "What you will be able to do" bullets: "You will be able to
+//   name ..., explain ..., and describe ...". The bullets are verbatim apart
+//   from the leading capital and the joining punctuation, so no claim is added.
+//   Appending instead of replacing would repeat the tag's keywords inside the
+//   outcome sentence and leave two summary lines above the body.
 //
 // WHAT IT DOES NOT DO
 //   Lessons with no outcome list are left alone. Their overview is either a
@@ -63,17 +65,19 @@ function joinList(items) {
   const xs = items.filter(Boolean);
   if (!xs.length) return '';
   if (xs.length === 1) return xs[0];
-  if (xs.length === 2) return `${xs[0]} and ${xs[1]}`;
-  return `${xs.slice(0, -1).join(', ')}, and ${xs[xs.length - 1]}`;
+  // A bullet can carry its own comma list ("least privilege, defence in depth,
+  // fail-safe defaults"). Plain commas between bullets would then merge two
+  // lists into one; a comma before "and" (two bullets) or semicolons (three)
+  // keeps the boundaries visible.
+  const complex = xs.some((x) => /,/.test(x));
+  if (xs.length === 2) return complex ? `${xs[0]}, and ${xs[1]}` : `${xs[0]} and ${xs[1]}`;
+  return `${xs.slice(0, -1).join(complex ? '; ' : ', ')}${complex ? '; and ' : ', and '}${xs[xs.length - 1]}`;
 }
 
-function overviewWithOutcomes(overview, content) {
+function overviewWithOutcomes(content) {
   const bullets = outcomes(content);
   if (!bullets.length) return '';
-  const lead = String(overview || '').trim();
-  const sentence = `You will be able to ${joinList(bullets.map(lowerFirst))}.`;
-  if (!lead) return sentence;
-  return `${lead}${/[.!?]$/.test(lead) ? ' ' : '. '}${sentence}`;
+  return `You will be able to ${joinList(bullets.map(lowerFirst))}.`;
 }
 
 const db = new DatabaseSync(path.join('data', 'lms.db'));
@@ -88,7 +92,7 @@ const rows = db.prepare(`
 const plan = [];
 for (const row of rows) {
   if (!isThin(row.overview)) continue;
-  const text = overviewWithOutcomes(row.overview, row.content);
+  const text = overviewWithOutcomes(row.content);
   if (!text || words(text).length < 12) continue;
   plan.push({ ...row, text });
 }

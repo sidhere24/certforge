@@ -189,6 +189,28 @@ for (const m of modules) {
   }
 }
 
+// Two lessons in one course that open with the same paragraph are one lesson's
+// lead copied onto another; the learner cannot tell them apart before opening
+// either one. Compared after whitespace and case normalisation, per course, so
+// two unrelated courses may legitimately share a sentence.
+const overviewGroups = new Map();
+for (const l of lessons) {
+  const t = String(l.overview || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!t) continue;
+  const m = modules.find((x) => x.id === l.module_id);
+  const key = `${m ? m.course_id : 0}\u0000${t}`;
+  if (!overviewGroups.has(key)) overviewGroups.set(key, []);
+  overviewGroups.get(key).push(l);
+}
+for (const group of overviewGroups.values()) {
+  if (group.length < 2) continue;
+  const first = group[0];
+  const m = modules.find((x) => x.id === first.module_id);
+  const c = m ? courseById.get(m.course_id) : null;
+  const titles = group.map((l) => `"${l.title}"`).join(', ');
+  add(clarity, 'duplicate-overview', `${c ? c.slug : 'module ' + first.module_id} / lessons ${titles}`, 'lessons share the same overview paragraph');
+}
+
 const summary = {
   scannedAt: new Date().toISOString(),
   exams: exams.length,
