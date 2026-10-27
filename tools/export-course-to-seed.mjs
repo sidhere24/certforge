@@ -105,6 +105,7 @@ function buildCourse(slug) {
           explanation: q.explanation || '',
         };
         if (Array.isArray(reasons) && reasons.length) item.optionReasons = reasons;
+        if (q.source) item.source = q.source;
         questions.push(item);
       }
       qTotal += questions.length;

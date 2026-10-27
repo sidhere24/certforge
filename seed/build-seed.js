@@ -125,7 +125,11 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           lessonId, qpos++, prompt, JSON.stringify(options),
           correctIndex, JSON.stringify(correctSet),
-          difficulty, q.explanation || '', reasonList(q.optionReasons, options.length), sourceMeta,
+          difficulty, q.explanation || '', reasonList(q.optionReasons, options.length),
+          // A question may cite its own source ("ICH E6(R3) section 2.8.1").
+          // Overwriting that with the course-level label destroyed 24,836
+          // citations on a rebuild, so the item's own source wins when present.
+          q.source || sourceMeta,
         );
         qCount++;
       }
