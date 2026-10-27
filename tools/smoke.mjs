@@ -381,6 +381,37 @@ r = await req('POST', '/exam/case/1', {
 check('case exam submits to a scored review', r.status === 200 && r.text.includes('review-item'));
 check('case review renders the answer list', r.text.includes('review-options'));
 
+// --- shared scenario booklet ------------------------------------------------
+{
+  const bdb = db();
+  const row = bdb.prepare("SELECT id, title, questions FROM case_studies WHERE kind = 'booklet' ORDER BY id LIMIT 1").get();
+  bdb.close();
+  check('a scenario booklet is seeded', Boolean(row), row ? row.title : 'none');
+  if (row) {
+    const bookletQuestions = JSON.parse(row.questions || '[]');
+    r = await req('GET', '/exam/booklet');
+    check('booklet hub lists the pack', r.status === 200 && r.text.includes('Tern: Northbay Ferries'));
+    check('booklet hub says it is an original mock', r.text.includes('original, unofficial mock'));
+
+    r = await req('GET', `/exam/booklet/${row.id}`);
+    check('booklet page renders the pack and timer', r.status === 200 && r.text.includes('The project pack') && r.text.includes('exam-clock'));
+    check('booklet multi item renders checkboxes', r.text.includes('type="checkbox"') && r.text.includes('Select 2'));
+
+    const fields = { started_at: String(Date.now()), budget: '45' };
+    bookletQuestions.forEach((q, i) => {
+      const key = Array.isArray(q.correctIndices) && q.correctIndices.length > 1 ? q.correctIndices : [q.correct];
+      if (key.length > 1) fields[`q${i}[]`] = key.map(String);
+      else fields[`q${i}`] = String(key[0]);
+    });
+    r = await req('POST', `/exam/booklet/${row.id}?minutes=45`, { form: fields });
+    check('a perfect booklet paper scores full marks', r.status === 200 && r.text.includes(`${bookletQuestions.length}<span>/${bookletQuestions.length}</span>`), `${bookletQuestions.length} questions`);
+    check('booklet passes at its own 60% mark', r.text.includes('Pass') && r.text.includes('pass mark 60%'));
+
+    r = await req('GET', '/exam/booklet/9999');
+    check('unknown booklet is a 404', r.status === 404);
+  }
+}
+
 r = await req('GET', '/exam/drill');
 check('non-reversible drill renders step 1', r.status === 200 && r.text.includes('Step 1 of') && r.text.includes('Lock in answer'));
 
