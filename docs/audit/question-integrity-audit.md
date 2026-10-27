@@ -1,4 +1,4 @@
-﻿# The accuracy audit of the whole bank, October 2026
+# The accuracy audit of the whole bank, October 2026
 
 The brief was "audit every question for truthfulness and accuracy and fix
 everything". This note records what that actually covered, what was repaired,
@@ -54,8 +54,8 @@ of an explanation alone.
 | Flagged items confirmed | 15 | `docs/audit/flagged-item-repair.json` |
 | Arithmetic/ratio error (Beacon Books) | 1 | `docs/audit/beacon-book-repair.json` |
 | Authoring scratch chatter | 12 | `docs/audit/scratch-repair-record.json` |
-| Authoring filler ("This aligns with the documentedâ€¦") | 379 fields, 1,136 reasons | `docs/audit/filler-strip-record.json` |
-| Meta-text ("documented Microsoftâ€¦", "Consider the change windowâ€¦") | 932 items | `docs/audit/meta-text-repair.json` |
+| Authoring filler ("This aligns with the documented…") | 379 fields, 1,136 reasons | `docs/audit/filler-strip-record.json` |
+| Meta-text ("documented Microsoft…", "Consider the change window…") | 932 items | `docs/audit/meta-text-repair.json` |
 | Structural sweep | 10 items in 6 files | `docs/audit/sweep-defect-repair.json` |
 
 A **transposed key** is the corruption that reads as a factual error: the prompt,
@@ -82,7 +82,7 @@ gates did not:
 2. two questions in one bank with an identical prompt
 3. an explanation that names option letters and never names the keyed one
 4. an explanation that says "the correct answer is X" for a different X
-5. an option count outside 2â€“6
+5. an option count outside 2–6
 6. an empty option
 7. a reason count that does not match the option count
 8. an empty reason, a placeholder ("..."), or "No reason provided"
@@ -116,7 +116,7 @@ later reviewer can repair it without re-deriving why it was pulled.
 
 `pick_mismatch` is the biggest class: a prompt that asks for two things with a
 key that names one. Where the keyed option *itself* enumerated the two things
-("Both A and B"), the item was kept and downgraded to a presentational warning â€”
+("Both A and B"), the item was kept and downgraded to a presentational warning —
 1,039 of those survive as `pick_mismatch_presentational`. The rest were withheld.
 
 These exams are therefore **thinner than their blueprints**. The catalogue
@@ -135,7 +135,7 @@ counts only live questions, so the shortfall is visible rather than hidden.
 | `answer_slot_skew` | 3 | key distribution in one small bank |
 
 `tools/validate-content.mjs --all --strict` reports **0 errors, 6 warnings**: in
-each, harder items are longer (1.9xâ€“2.8x), which is normal exam style.
+each, harder items are longer (1.9x–2.8x), which is normal exam style.
 
 `tools/check-numeric-key-contradictions.mjs` flags **11** items in 6 files where
 a number in the explanation disagrees with the keyed option. All 11 were read and
@@ -156,7 +156,7 @@ Three were not content bugs at all:
   item was both rendered and marked wrong. It now renders checkboxes named
   `q<id>[]` with a "Select N" hint and grades through `chosenFor` +
   `isAnswerRight`. Proved end to end with the Sable Books item (row `100057`,
-  key `[0,2]`): one of two â†’ 0/1, both â†’ 1/1, wrong pair â†’ 0/1.
+  key `[0,2]`): one of two → 0/1, both → 1/1, wrong pair → 0/1.
 * **A lesson quiz could render zero questions and store a 0/0 attempt.** A
   lesson whose exam has no published free slice (the bundled `ALL` course, a
   draft course) was filtered down to nothing, then graded as an empty paper. The
@@ -222,7 +222,7 @@ The repairs were applied batch by batch. The figures below are the real counts.
 **Module introductions.** 233 modules had no introduction or a stub. The method
 is deliberately structural, not a paraphrase: each introduction names the lesson
 range, the lesson count and the practice volume, for example
-`Four lessons, from â€œ1.1 â€¦â€ to â€œ1.4 â€¦â€, with 44 practice questions, one set per lesson.`
+`Four lessons, from “1.1 …” to “1.4 …”, with 44 practice questions, one set per lesson.`
 A paraphrase of the existing text was tried first and produced mixed grammar, so
 it was not used. Generated meta-text such as
 `Domain objectives for Network design at weight 30%.` is dropped, not kept. Six
@@ -232,7 +232,7 @@ the database (the AWS-ANS and six signpost courses) were exported to
 `seed/courses/`.
 
 **Lesson overviews.** 39 thin keyword-tag overviews were replaced with
-`You will be able to â€¦` sentences built from that lesson's own "What you will be
+`You will be able to …` sentences built from that lesson's own "What you will be
 able to do" bullets, so no new claim was introduced. The **63 remaining thin
 overviews were read and deliberately left**: each is either a complete short
 sentence or a deliberate keyword tag in a lesson with no outcome list, and
@@ -437,7 +437,7 @@ node tools/security.mjs http://127.0.0.1:3000
 `tools/security.mjs` now flips the registration mode to `approval` for its
 approval checks and restores it afterwards (including the "no stored row" case),
 because a gate that is only tested when it happens to be switched on is not
-tested. `tools/first-run.mjs` now checks the product's actual contract â€” the
-first-run admin shortcut is opt-in (`LMS_FIRST_USER_IS_ADMIN`) â€” by checking the
+tested. `tools/first-run.mjs` now checks the product's actual contract — the
+first-run admin shortcut is opt-in (`LMS_FIRST_USER_IS_ADMIN`) — by checking the
 page's promise first and then the database against that promise, so drift between
 them fails the run.
