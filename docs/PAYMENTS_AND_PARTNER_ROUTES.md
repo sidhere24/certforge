@@ -142,6 +142,26 @@ This is a pricing/product decision, not a coding detail.
 
 These are not optional polish. Each one can lose money or grant access twice.
 
+> **Status: 2026-10-28 — all five are fixed.** The shapes below are what was
+> specified; the code that landed differs in two places, and both differences
+> are deliberate:
+>
+> | | Landed |
+> |---|---|
+> | 3.1 | `GET /pricing/order` now only redirects to `/pricing`; the order is created by `POST /pricing/order` alone. There is no `/pricing/checkout` yet because no provider session can be created — the amount is still resolved server-side from `priceFor()`/`bandCPrice()`, and the browser's price is never trusted. |
+> | 3.2 | A `reserved_order_id` column on `referral_credits`. Reserved in the same transaction that writes the order; spent inside the settlement transaction; released by `setOrderStatus()` on any terminal non-paid status. The discount breakdown is stored on the order (`discount_minor`, `discount_percent`). |
+> | 3.3 | `referral_code`, `provider`, `provider_payment_id`, `provider_session_id`, `provider_event_id` added; `referral_code` backfilled from `external_id` where it starts with `ref:`; `external_id` kept as history and no longer written with codes. |
+> | 3.4 | `fulfillOrder(orderId, event)` in `src/pricing.js`, used by the admin button (`src/routes/admin.js`) and by the webhook (`src/routes/webhooks.js`). One `tx()` call; `grantEntitlement()` also refuses a second entitlement for the same (order, user). |
+> | 3.5 | `readRawBody()` in `src/util.js`; `server.js` exempts exactly `/webhooks/stripe` and `/webhooks/razorpay` from CSRF and reads them raw; `src/routes/webhooks.js` verifies the HMAC signature over those bytes before it parses or touches an order, and settles through `fulfillOrder()`. |
+>
+> One thing the spec did not call for and the code needed: the
+> first-purchase referral rate was recorded at order **creation**, so an
+> abandoned order spent the learner's one-time discount. It is now recorded
+> inside the settlement transaction, against money actually taken.
+>
+> Tests: `node tools/test-referral.mjs` (25 assertions, 7–10 are the new
+> ones), plus HTTP probes for the webhook pipeline and the Grant button.
+
 ### 3.1 An order is created by a GET request
 
 `GET /pricing/order` writes an order and sends an email every time it is

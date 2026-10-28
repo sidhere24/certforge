@@ -455,6 +455,68 @@ signed-in HTTP probes of all 17 surfaces, not by reading the code.
   banner and the study guide and says so in the contract notes; nothing on the
   site can make those pages agree.
 
+### Payments: the five money defects, 2026-10-28
+
+`docs/PAYMENTS_AND_PARTNER_ROUTES.md` §3 listed five defects that could lose
+money or grant access twice. All five are fixed. The specification is the
+runbook; what landed is recorded there under a status block, because two
+pieces differ from it deliberately.
+
+* **A referral credit was destroyed by opening a checkout.**
+  `consumeReferralCredit()` ran while the order was being *created*, so an
+  order that was never paid took money the learner had already earned and
+  gave nothing back. Credits are now **reserved** by the order that asks for
+  them (`referral_credits.reserved_order_id`), spent only inside the
+  settlement transaction, and released by `setOrderStatus()` the moment the
+  order stops being payable. The learner can see a held credit on the
+  referral page rather than finding it missing.
+* **`orders.external_id` held two unrelated facts.** It carried the referral
+  code *and* was the slot for a provider payment id, so connecting a provider
+  would have overwritten the attribution. Attribution now lives in
+  `orders.referral_code`, backfilled from the `ref:` history; `provider`,
+  `provider_payment_id`, `provider_session_id` and `provider_event_id` are
+  columns of their own; `external_id` is kept as history and is no longer
+  written with codes.
+* **The admin Grant button granted twice.** `settleOrder()` returned early on
+  an already-paid order, and the route granted an entitlement
+  unconditionally after it, so a double-click minted a second entitlement for
+  the same order. `fulfillOrder(orderId, event)` now does the mark-paid, the
+  credit spend, the discount record, the entitlement and the referral rewards
+  in **one** `BEGIN IMMEDIATE` transaction, and both the admin button and the
+  webhook call it. `grantEntitlement()` additionally refuses a second
+  entitlement for the same (order, user). Verified over HTTP: three clicks,
+  one entitlement; the fourth is told the order was already paid.
+* **A webhook could not have reached a handler at all.** `server.js` parsed
+  every POST and enforced CSRF on all of them, but a provider signs the raw
+  bytes and carries no session token. `readRawBody()` was added and exactly
+  `/webhooks/stripe` and `/webhooks/razorpay` are exempt — matched exactly, so
+  a trailing slash, a sub-path or a different case still requires a token.
+  `src/routes/webhooks.js` verifies the HMAC over those bytes *before* it
+  parses or reads an order, rejects a replay outside a five-minute window,
+  acknowledges (200) an event it will not act on rather than making the
+  provider retry it for days, and settles through `fulfillOrder()`.
+* **The one-time referral rate was spent by an abandoned order.**
+  `recordDiscountApplication()` fired at order creation, so creating and
+  closing a checkout used up the learner's first-purchase rate. The order now
+  stores what was quoted (`discount_minor`, `discount_percent`) and the rate
+  is recorded inside the settlement transaction, against money actually
+  taken.
+
+Two of these were found by writing the test rather than by reading the code,
+and one was found by a probe after the tests were green: the order route
+referenced `reserveCreditIds` where the variable was `reservedCreditIds`.
+Because the route wrapped `createOrder()` in a bare `catch` that redirected
+to `/pricing`, every order silently failed and nothing looked wrong. The
+catch is now narrow enough that only the reservation failure it was written
+for is handled; any other error surfaces as a 500. A broad catch around
+money code hides bugs instead of fixing them.
+
+Gates after the change: `test-referral.mjs` 25/25 (assertions 7–10 cover
+reservation, the first-purchase rate, triple settlement and the attribution
+columns), `smoke.mjs` 120/120, `check-multi-render`, `check-question-consistency`
+and `sweep-bank-defects` all clean, and the 17-surface honest-line probe
+still passes.
+
 ### Blocked, not done
 
 * No domain has been purchased and no mail provider account exists.
