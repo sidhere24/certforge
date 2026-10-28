@@ -124,13 +124,19 @@ export function registerLearnRoutes(router) {
     // video's own thumbnail, so a learner can see that there is a walkthrough
     // before they commit to the reading - and the player only loads when
     // they ask for it, so the page stays quick.
-    const video = lesson.video_url ? `
-      <div class="video-slot" id="videoSlot">
-      <section class="panel video-card" id="videoCard">
+    // Once the learner has marked the walkthrough watched, the card stops
+    // being a 500-pixel picture of a video they have already seen and becomes
+    // one line. The lesson page is long on a phone; this is the top of it.
+    const videoWatched = Number(progress.watched_pct) >= 100;
+    // The body is built for every lesson that has a video. Guarding the URL
+    // here matters: the body used to be built only inside the video branch,
+    // and a lesson with no video would have thrown on `.match`.
+    const videoUrl = lesson.video_url || '';
+    const videoBody = `
         <h2>Walkthrough</h2>
-        <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
+        <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (videoUrl.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
              data-embed="${escapeHtml(embed || '')}"
-             style="background-image:url('https://i.ytimg.com/vi/${escapeHtml((lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || '')}/hqdefault.jpg')"
+             style="background-image:url('https://i.ytimg.com/vi/${escapeHtml((videoUrl.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || '')}/hqdefault.jpg')"
              role="button" tabindex="0"
              aria-label="Play the walkthrough: ${escapeHtml(lesson.video_title || 'video')}">
           <span class="video-play" aria-hidden="true"></span>
@@ -140,9 +146,22 @@ export function registerLearnRoutes(router) {
           ${lesson.video_channel ? `<span class="muted small"> &middot; ${escapeHtml(lesson.video_channel)}</span>` : ''}
           ${lesson.video_duration ? `<span class="muted small"> &middot; ${Math.round(lesson.video_duration / 60)} min</span>` : ''}
         </p>
-        <p class="muted small">The text below is the reference; the video is the same material shown. <a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></p>
+        <p class="muted small">The text below is the reference; the video is the same material shown. <a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer">Watch on YouTube</a></p>`;
+
+    const video = !lesson.video_url ? '' : videoWatched
+      ? `
+      <section class="panel video-card is-watched" id="videoCard">
+        <details class="video-watched">
+          <summary>Walkthrough &mdash; watched. Show it again</summary>
+          ${videoBody}
+        </details>
+      </section>`
+      : `
+      <div class="video-slot" id="videoSlot">
+      <section class="panel video-card" id="videoCard">
+        ${videoBody}
       </section>
-      </div>` : '';
+      </div>`;
 
     // "Try it first": the two key terms a learner is most likely to meet cold.
     // Answering before reading is what makes the reading stick, and the

@@ -472,6 +472,27 @@ CREATE TABLE IF NOT EXISTS entitlements (
 );
 CREATE INDEX IF NOT EXISTS idx_entitlements_user ON entitlements(user_id, scope, exam_id);
 
+-- Bulk content, staged before it becomes live.
+--
+-- The admin console takes one module at a time, which is the right shape for
+-- fixing a typo and the wrong shape for adding a vendor. A whole course file
+-- is pasted or uploaded here, inspected, and only applied to the library when
+-- an administrator has seen the counts and the problems. The row is the audit
+-- trail of that decision: what was submitted, what the inspector said, and
+-- which course it became.
+CREATE TABLE IF NOT EXISTS content_imports (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT NOT NULL DEFAULT 'course',
+  status     TEXT NOT NULL DEFAULT 'staged',
+  payload    TEXT NOT NULL,
+  report     TEXT NOT NULL DEFAULT '{}',
+  course_id  INTEGER REFERENCES courses(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  applied_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_content_imports_status ON content_imports(status, id);
+
 -- A shareable readiness certificate.
 --
 -- The verdict itself is private. A certificate is a separate, deliberate act:

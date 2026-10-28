@@ -69,22 +69,38 @@ this afternoon's two fixes.
   page shows no overflow after the CSS fix.
 - Security headers from the first audit: `x-content-type-options`,
   `x-frame-options`, `referrer-policy`, `permissions-policy`, COOP, CSP all
-  present. **HSTS still absent** (expected on plain-HTTP loopback; applies to
-  the real HTTPS deployment — carry the standing finding forward).
+  present. **HSTS** was absent; it is now sent, but only on a request that
+  actually arrived over TLS (terminated here, or `x-forwarded-proto: https`
+  with `LMS_TRUST_PROXY=1`), because telling a browser to force HTTPS on a
+  host that speaks plain HTTP locks the site out.
 
-## Open items carried from the first audit (unchanged)
+## Open items carried from the first audit — resolved 2026-10-27
 
-1. Hero CTAs dead-end guests into `/login` (P1).
+The three P1s below were closed after this re-audit ran; each is now guarded
+by a smoke check, and the full status of every P1/P2 is in
+`docs/FIXES_2026-10-27_P1_P2.md`.
+
+1. Hero CTAs dead-end guests into `/login` (P1). **Fixed.** The landing hero,
+   the exam hub, the course page and the catalog all offer a free account
+   beside sign-in. The last dead end was `/referral`, which bounced guests to
+   `/login`; it is now a public explainer with a register CTA.
 2. Copy/code drift: certificate free-vs-sold, "free mock" window wording,
-   refund promise without mechanism (P1).
-3. `GET /pricing/order` state mutation + dead referral reward (P1).
+   refund promise without mechanism (P1). **Verified and reconciled.** Every
+   surface now says the certificate is part of the Sprint Pack, the mock is
+   one per exam per 30 days, and no page promises a refund mechanism that
+   does not exist. The referral line that read "15% off anything else they
+   buy" now says "on that first purchase", which is what the code does.
+3. `GET /pricing/order` state mutation + dead referral reward (P1). **Fixed
+   before this pass** (`e717f4c`, red-team fix B) and verified: the GET is a
+   pure redirect, and the tier-10 reward, the friend's extra mock and the
+   credit cap are all honoured in `src/pricing.js` and `src/routes/readiness.js`.
 
 ## Recommended priority
 1. Done: settings overflow (fixed this session).
-2. Then: the three carried business-flow P1s — these cost conversion; the
-   web-quality numbers do not.
-3. Finally: TBT polish + `/referral` meta tags, in whatever commit touches
-   those files next.
+2. Done: the three carried business-flow P1s (2026-10-27).
+3. Still open: TBT polish + `/referral` meta tags, in whatever commit touches
+   those files next. The remaining P2s are listed in
+   `docs/FIXES_2026-10-27_P1_P2.md` with what is code and what is a decision.
 
 ## Verification status
 - Automated: Lighthouse JSONs kept at

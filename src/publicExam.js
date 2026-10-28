@@ -66,8 +66,15 @@ function keyFacts(course, spread, tree) {
   const range = difficultyRange(spread.minDifficulty, spread.maxDifficulty);
   if (range) rows.push(factRow('Question difficulty', range));
   if (course.workload_hours) rows.push(factRow('Vendor study estimate', `${course.workload_hours} hours`));
-  if (course.passing_score) {
+  // A multi-track suite spans several exams, and each of them has its own
+  // published mark (or none at all). Printing the suite's single stored
+  // number - 700 - looked like one exam's mark and was true of no exam in the
+  // track, so the row says what is actually the case instead.
+  const multiTrack = course.exam_code === 'ALL';
+  if (course.passing_score && !multiTrack) {
     rows.push(factRow('Passing score', String(course.passing_score)));
+  } else if (multiTrack) {
+    rows.push(factRow('Passing score', 'Set per exam - each exam in this track has its own mark'));
   } else {
     // Some vendors publish no pass mark at all - Cisco says outright that
     // passing scores are set by statistical analysis and are not published.
@@ -81,7 +88,7 @@ function keyFacts(course, spread, tree) {
   // Only shown where a score is actually printed. Vendors genuinely use different
   // scales (Microsoft scores out of 1000; several Google and Cisco exams do not), so
   // a bare number with no caveat would mislead a candidate.
-  const caveat = course.passing_score
+  const caveat = course.passing_score && !multiTrack
     ? '<p class="muted small">Passing scores are published by the exam vendor, and the scale differs between vendors.</p>'
     : '';
 

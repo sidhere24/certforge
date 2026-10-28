@@ -19,6 +19,13 @@ import { streak as streakCount } from './streak.js';
 const COURSE_CACHE_MS = 5000;
 let courseCache = null;
 
+// The catalogue row list is cached for a few seconds. A content change an
+// administrator has just made must not wait for that clock: applying a bank
+// and then opening the catalogue is one action, not two.
+export function invalidateCourseCache() {
+  courseCache = null;
+}
+
 export function listCourses({ publishedOnly = true } = {}) {
   const key = publishedOnly ? 'published' : 'all';
   const now = Date.now();

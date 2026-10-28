@@ -77,6 +77,34 @@ export function pricingJsonLd(req, band) {
   };
 }
 
+// The plan comparison, as data, so the wide table and the phone-sized
+// disclosure render the same rows and cannot drift apart. On a phone the
+// stacked comparison added about 1,500 px above the FAQ; it is behind a
+// summary there and always visible on a wide screen.
+function compareRows(band) {
+  return [
+    ['Every lesson and lab', '✓', '✓', '✓'],
+    ['Question bank', 'First 20%', 'Whole bank', 'Whole bank'],
+    ['Practice draws', 'From the free 20%', 'From the whole bank', 'From the whole bank'],
+    ['Timed case studies', 'First 20%', 'Every one', 'Every one'],
+    ['Recall deck and the drill', '✓', '✓', '✓'],
+    ['Timed mocks', 'One per exam, every 30 days', 'Unlimited on one exam', 'Unlimited on every exam'],
+    ['Domain-by-domain verdict against the pass mark', "The free mock's", 'Every mock', 'Every mock'],
+    ['Printable readiness certificate', '—', '✓', '✓'],
+    ['New banks as they are published', '—', '—', 'For a year'],
+    ['Price', '<strong>Free</strong>', `${escapeHtml(formatPrice('sprint', band))} / one exam`, `${escapeHtml(formatPrice('all', band))} / year`],
+  ];
+}
+
+function compareTable(rows, className = '') {
+  return `<table${className ? ` class="${className}"` : ''}>
+          <thead><tr><th>What you get</th><th>Free</th><th>Sprint Pack</th><th>All-Access</th></tr></thead>
+          <tbody>
+            ${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('\n            ')}
+          </tbody>
+        </table>`;
+}
+
 function planCard(plan, band, fields) {
   const p = PLANS[plan];  if (!p) return '';
   const isLicence = plan === 'licence';
@@ -282,21 +310,11 @@ export function registerPricingRoutes(router) {
       <section class="panel plan-compare">
         <h2>What the plans actually add</h2>
         <p class="muted small">The free column is not a trial. It is the study product at free depth.</p>
-        <table>
-          <thead><tr><th>What you get</th><th>Free</th><th>Sprint Pack</th><th>All-Access</th></tr></thead>
-          <tbody>
-            <tr><td>Every lesson and lab</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Question bank</td><td>First 20%</td><td>Whole bank</td><td>Whole bank</td></tr>
-            <tr><td>Practice draws</td><td>From the free 20%</td><td>From the whole bank</td><td>From the whole bank</td></tr>
-            <tr><td>Timed case studies</td><td>First 20%</td><td>Every one</td><td>Every one</td></tr>
-            <tr><td>Recall deck and the drill</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Timed mocks</td><td>One per exam, every 30 days</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
-            <tr><td>Domain-by-domain verdict against the pass mark</td><td>The free mock's</td><td>Every mock</td><td>Every mock</td></tr>
-            <tr><td>Printable readiness certificate</td><td>—</td><td>✓</td><td>✓</td></tr>
-            <tr><td>New banks as they are published</td><td>—</td><td>—</td><td>For a year</td></tr>
-            <tr><td>Price</td><td><strong>Free</strong></td><td>${escapeHtml(formatPrice('sprint', band))} / one exam</td><td>${escapeHtml(formatPrice('all', band))} / year</td></tr>
-          </tbody>
-        </table>
+        ${compareTable(compareRows(band), 'plan-compare-wide')}
+        <details class="plan-compare-narrow">
+          <summary>Compare the plans row by row</summary>
+          ${compareTable(compareRows(band))}
+        </details>
       </section>
 
       <details class="panel region-switch">

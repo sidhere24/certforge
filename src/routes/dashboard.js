@@ -277,6 +277,11 @@ function renderLanding(req, res) {
         <button class="btn btn-primary" type="submit">Find my exam</button>
       </form>
 
+      <div class="landing-sticky-cta" aria-label="Get started">
+        <a class="btn btn-primary" href="/register">Start free — no card</a>
+        <a class="btn btn-ghost" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Free mock</a>
+      </div>
+
       <div class="promise-grid" aria-label="What this site is for">
         <a class="promise-card" href="#free">
           <span class="promise-k">Free for life</span>

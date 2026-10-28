@@ -179,6 +179,7 @@ export function registerAdminRoutes(router) {
           <a href="/admin/people">The learners dashboard</a> - who is using the site, how ready they are, and what they are telling us is wrong.
           &nbsp;·&nbsp; <a href="/admin/feedback">The feedback queue</a>
           &nbsp;·&nbsp; <a href="/admin/orders">Orders</a>
+          &nbsp;·&nbsp; <a href="/admin/import">Bulk import</a>
         </p>
       </div>
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}

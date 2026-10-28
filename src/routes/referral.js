@@ -7,10 +7,16 @@
 //
 // The page is the shareable half of that: the link, the words to send with
 // it, what it is worth, and what the sharer has earned so far.
-import { requireUser } from '../auth.js';
+//
+// It is public. A guest who follows the landing page's "Get your code" used
+// to be bounced to /login, which is a dead end for somebody who has no
+// account yet - the one visitor this page exists to convert. A guest now
+// reads the whole offer and is invited to create an account; the link and
+// the earnings appear once there is an account to attach them to.
+import { currentUser } from '../auth.js';
 import { generateReferralCode, referralSummary } from '../queries.js';
 import { REFERRAL_DISCOUNT_PCT, REFERRAL_SPRINT_PCT, REFERRAL_TIER_SPRINT, REFERRAL_TIER_YEAR } from '../pricing.js';
-import { baseUrl } from './seo.js';
+import { baseUrl, pageMeta } from './seo.js';
 import { escapeHtml, sendHtml } from '../util.js';
 import { layout, pageHeader } from '../views.js';
 
@@ -18,12 +24,63 @@ const money = (minor) => (minor / 100).toFixed(2);
 
 export function registerReferralRoutes(router) {
   router.get('/referral', (req, res) => {
-    const user = requireUser(req, res);
-    if (!user) return;
+    const user = currentUser(req);
+    const base = baseUrl(req);
+
+    // The friend's half of the bargain, written once and used by the public
+    // page and the signed-in page alike, so the two cannot drift.
+    const friendTerms = `
+      <section class="panel">
+        <h2>What they get</h2>
+        <ul class="check-list">
+          <li><strong>${REFERRAL_SPRINT_PCT}% off</strong> their first Sprint Pack, and ${REFERRAL_DISCOUNT_PCT}% off anything else they buy on that first purchase.</li>
+          <li><strong>An extra exam mock</strong> on the exam they buy, on top of the one they get.</li>
+          <li>Free to sign up. The study material is free for life either way.</li>
+        </ul>
+      </section>`;
+
+    if (!user) {
+      // Public. The offer, the ladder and the way in - no account needed to
+      // read it, because the reader is exactly the person who has not got one.
+      const content = `
+        ${pageHeader('Refer a friend', 'Both of you get something out of it: they get their first Sprint Pack cheaper, and you get credit towards your next one.')}
+
+        ${friendTerms}
+
+        <section class="panel">
+          <h2>What you get</h2>
+          <ul class="check-list">
+            <li><strong>${REFERRAL_DISCOUNT_PCT}% of what they pay</strong>, as credit towards your next order. It comes off automatically.</li>
+            <li><strong>A free Sprint Pack</strong> at ${REFERRAL_TIER_SPRINT} paid referrals, and <strong>a year of everything</strong> at ${REFERRAL_TIER_YEAR}.</li>
+            <li>A referral counts when they <strong>pay</strong>, not when they click.</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h2>Your link</h2>
+          <p class="muted">Your code is made with your account, and it is on this page the moment you
+            sign in. Friends who arrive with your link have it remembered for them, so they do not
+            have to type it in.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/register?next=%2Freferral">Create a free account</a>
+            <a class="btn btn-ghost" href="/login?next=%2Freferral">Sign in</a>
+          </div>
+          <p class="muted small">Free accounts can refer too. The lessons stay free whoever they are.</p>
+        </section>`;
+
+      // Public and findable, with a description that says what the page is
+      // for rather than repeating the landing page's.
+      return sendHtml(res, layout({
+        title: 'Refer a friend', user: null, active: 'settings', content,
+        meta: pageMeta(req, {
+          path: '/referral',
+          description: 'Give a friend 20% off their first Sprint Pack and an extra timed mock; earn 15% of what they pay as credit, a free Sprint Pack at ten paid referrals and a free year at twenty-five.',
+        }),
+      }));
+    }
 
     const summary = referralSummary(user.id);
     const code = summary.code?.code || generateReferralCode(user.id);
-    const base = baseUrl(req);
     const link = `${base}/?ref=${code}`;
 
     const shareText = [
@@ -62,14 +119,7 @@ export function registerReferralRoutes(router) {
         <textarea id="share-text" class="share-text mono" rows="4" readonly>${escapeHtml(shareText)}</textarea>
       </section>
 
-      <section class="panel">
-        <h2>What they get</h2>
-        <ul class="check-list">
-          <li><strong>20% off</strong> their first Sprint Pack, and 15% off anything else they buy.</li>
-          <li><strong>An extra exam mock</strong> on the exam they buy, on top of the one they get.</li>
-          <li>Free to sign up. The study material is free for life either way.</li>
-        </ul>
-      </section>
+      ${friendTerms}
 
       <section class="panel">
         <h2>What you have earned</h2>
@@ -93,6 +143,12 @@ export function registerReferralRoutes(router) {
         <textarea class="share-text mono" rows="3" readonly>${escapeHtml(shareText)}</textarea>
       </section>`;
 
-    return sendHtml(res, layout({ title: 'Refer a friend', user, active: 'settings', content }));
+    return sendHtml(res, layout({
+      title: 'Refer a friend', user, active: 'settings', content,
+      meta: pageMeta(req, {
+        path: '/referral',
+        description: 'Give a friend 20% off their first Sprint Pack and an extra timed mock; earn 15% of what they pay as credit, a free Sprint Pack at ten paid referrals and a free year at twenty-five.',
+      }),
+    }));
   });
 }

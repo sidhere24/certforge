@@ -26,6 +26,7 @@ import { registerFlashcardRoutes } from './src/routes/flashcards.js';
 import { registerExamRoutes } from './src/routes/exam.js';
 import { registerPracticeRoutes } from './src/routes/practice.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
+import { registerAdminImportRoutes } from './src/routes/adminImport.js';
 import { registerStudyRoutes } from './src/routes/study.js';
 import { registerSeoRoutes } from './src/routes/seo.js';
 import { registerBookingRoutes } from './src/routes/links.js';
@@ -57,6 +58,7 @@ registerFlashcardRoutes(router);
 registerExamRoutes(router);
 registerPracticeRoutes(router);
 registerAdminRoutes(router);
+registerAdminImportRoutes(router);
 registerStudyRoutes(router);
 registerBookingRoutes(router);
 registerReferralRoutes(router);
@@ -90,6 +92,19 @@ const server = http.createServer(async (req, res) => {
 
     // Issue (or refresh) the CSRF token cookie for every request; handlers embed it.
     res._csrfToken = ensureCsrf(req, res);
+
+    // HSTS, but only where it can be true. A browser that is told to upgrade
+    // every request to HTTPS on a host that speaks HTTP cannot reach the site
+    // at all, so the header is sent only when this request actually arrived
+    // over TLS - either terminated here or by a proxy that says so. The
+    // deployment kits in deploy/ terminate TLS at the proxy, so
+    // LMS_TRUST_PROXY=1 is what makes the proxy's word count.
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const overTls = Boolean(req.socket.encrypted)
+      || (process.env.LMS_TRUST_PROXY && forwardedProto === 'https');
+    if (overTls) {
+      res.setHeader('strict-transport-security', 'max-age=15552000; includeSubDomains');
+    }
 
     // Remember a referral code that arrived in the link.
     //
@@ -180,8 +195,14 @@ const server = http.createServer(async (req, res) => {
 
     let body = {};
     if (req.method === 'POST') {
+      // A whole course file is bigger than a form. The bulk-import route is
+      // the one place that accepts one; it is admin-only, and the larger
+      // ceiling is also conditioned on there being a session at all, so an
+      // anonymous request cannot make the server buffer 12MB.
+      const hasSession = /(?:^|;\s*)lms_session=/.test(String(req.headers.cookie || ''));
+      const limit = url.pathname.startsWith('/admin/import') && hasSession ? 12_000_000 : 1_000_000;
       try {
-        body = await parseBody(req);
+        body = await parseBody(req, limit);
       } catch (err) {
         res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
         return;

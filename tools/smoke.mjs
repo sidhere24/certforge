@@ -605,5 +605,90 @@ if (onbExam) {
   check('onboarding list offers an exam to pick', false, 'no exam_id radio found');
 }
 
+// --- the public half of the referral page --------------------------------
+// A guest used to be bounced from /referral to /login, which is a dead end
+// for the one visitor the page is for. It is public now: the offer, the
+// ladder and the way in. The check runs without the session in the jar.
+{
+  const res = await fetch(`${BASE}/referral`, { redirect: 'manual' });
+  const html = await res.text();
+  check('GET /referral is public (no login redirect)', res.status === 200, `status ${res.status}`);
+  check('the public referral page explains both sides',
+    html.includes('What they get') && html.includes('What you get'));
+  check('the public referral page offers an account, not a wall',
+    html.includes('/register?next=%2Freferral'));
+}
+
+// --- a multi-track suite does not print one exam's pass mark -------------
+r = await req('GET', '/courses/security-enterprise-admin-suite');
+check('a multi-track suite labels its pass mark per exam',
+  r.status === 200 && r.text.includes('Set per exam'),
+  'a single number would be true of no exam in the track');
+
+// --- the plan comparison is a disclosure on a phone ----------------------
+r = await req('GET', '/pricing');
+check('the plan comparison has a phone-sized disclosure',
+  r.text.includes('plan-compare-narrow') && r.text.includes('Compare the plans row by row'));
+check('the plan comparison renders its rows once, in two containers',
+  (r.text.match(/Printable readiness certificate/g) || []).length === 2);
+
+// --- bulk import: stage, inspect, apply ----------------------------------
+r = await req('GET', '/admin/import');
+check('the bulk import page renders', r.status === 200 && r.text.includes('Stage a course file'));
+
+const importStamp = Date.now();
+const importTitle = `Smoke Imported Bank ${importStamp}`;
+const importPrompt = `A learner is preparing for an exam and asks which of the following statements about the topic in this lesson is true, and why the others are not, in the vendor's own terms. Which statement is correct?`;
+const importCourse = {
+  title: importTitle,
+  exam: `SMOKE-IMP-${importStamp}`,
+  modules: [{
+    title: 'Module one',
+    lessons: [{
+      title: 'Lesson one',
+      content: 'This lesson teaches the topic in enough words to count as teaching. '.repeat(6),
+      tasks: ['Read it'],
+      questions: [{
+        prompt: importPrompt,
+        options: ['Option A', 'Option B', 'Option C', 'Option D'],
+        correct: 1,
+        difficulty: 2,
+        explanation: 'Option B is right for the reason the lesson gives.',
+        optionReasons: ['wrong', 'right', 'wrong', 'wrong'],
+      }],
+    }],
+  }],
+};
+r = await req('POST', '/admin/import', { form: { payload: JSON.stringify(importCourse) } });
+const importId = /staged=(\d+)/.exec(String(r.location || ''))?.[1];
+check('a course file is staged, not published', r.status === 303 && Boolean(importId), `location ${r.location}`);
+
+r = await req('GET', `/admin/import?staged=${importId}`);
+check('the inspector reports what the file contains',
+  r.status === 200 && r.text.includes('1 modules') && r.text.includes('1 questions'));
+check('the inspector reports no errors on a good file', r.text.includes('No errors'));
+
+r = await req('POST', `/admin/import/${importId}/apply`, { form: {} });
+check('apply publishes the staged bank', r.status === 303 && decodeURIComponent(String(r.location)).includes('Applied'));
+
+r = await req('GET', `/catalog?q=${encodeURIComponent(importTitle)}`);
+check('the imported bank is in the catalogue', r.status === 200 && r.text.includes(importTitle));
+
+// A file whose answer points at an option that does not exist must be
+// stopped by the inspector, and the apply must refuse it.
+r = await req('POST', '/admin/import', {
+  form: {
+    payload: JSON.stringify({
+      title: `Smoke Broken Bank ${importStamp}`,
+      modules: [{ title: 'M', lessons: [{ title: 'L', questions: [{ prompt: importPrompt, options: ['a', 'b'], correct: 7 }] }] }],
+    }),
+  },
+});
+const brokenId = /staged=(\d+)/.exec(String(r.location || ''))?.[1];
+r = await req('GET', `/admin/import?staged=${brokenId}`);
+check('the inspector blocks an answer that does not exist', r.text.includes('does not exist'));
+r = await req('POST', `/admin/import/${brokenId}/apply`, { form: {} });
+check('a broken file cannot be applied', String(r.location || '').includes('err='));
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
