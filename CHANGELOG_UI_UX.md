@@ -633,3 +633,64 @@ folder was touched; the live app is now the source of truth.
   `docs/DESIGN_RESEARCH.md`, not measured on real learners.
 * The 39 starter templates are still listed in the catalogue (with a note) rather than
   separated into their own section. That grouping is still an open decision.
+
+---
+
+## Quick wins — 2026-10-28 (sticky CTA, pricing disclosure, video collapse)
+
+**Trigger:** the user asked to improve the UI/UX, starting from quick wins and proceeding incrementally, testing and committing each change before moving on.
+
+### QW-1: Sticky landing CTA after hero (mobile)
+
+**What changed:**
+- `src/routes/dashboard.js` — Added a `<div class="landing-sticky-cta" id="landingStickyCta" hidden>` block right after the hero section and before `#free`. It holds the same two CTAs as the hero ("Start free — no card", "Take a free timed mock") so the primary action is reachable once the hero scrolls off-screen on a phone.
+- `public/styles.css` — Added `.landing-sticky-cta` (fixed bottom bar, above the safe-area inset, flex row of two buttons, z-index 40, box shadow) and `@media (min-width: 901px) { .landing-sticky-cta { display: none !important; } }` so it never shows on desktop.
+- `public/app.js` — `setupStickyLandingCta()` uses `IntersectionObserver` on `.landing-hero` with `threshold: 0`; hides the bar while any of the hero is visible, shows it once scrolled past. Exits early on `>=901px` viewports. Registered in `DOMContentLoaded`.
+
+**Rollback:** remove the `<div class="landing-sticky-cta">` block from `renderLanding`, delete the `.landing-sticky-cta` ruleset and its media query from `styles.css`, and remove `setupStickyLandingCta()` + its call from `app.js`.
+
+### QW-2: Pricing mobile "Compare plans" disclosure
+
+**What changed:**
+- `src/routes/pricing.js` — The plan comparison `<section class="panel plan-compare">` became `<details class="panel plan-compare" id="planCompare" open>` with a `<summary>Compare the plans</summary>` so the table starts collapsed on phones instead of stacking into ~1,500px of labelled cards.
+- `public/styles.css` — Added `.plan-compare > summary` styles (cursor pointer, accent color, `▶`/`▼` marker) plus a `::-webkit-details-marker` hide.
+- `public/app.js` — `setupPlanCompare()` removes the `open` attribute when `window.matchMedia('(max-width: 640px)').matches`; registered in `DOMContentLoaded`.
+
+**Rollback:** change `<details ... id="planCompare" open>` back to `<section class="panel plan-compare">`, remove the summary stylesheet rules, and remove `setupPlanCompare()` + its call.
+
+### QW-3: Lesson page video collapses after watch
+
+**What changed:**
+- `src/routes/learn.js` — `progress.watched_pct` is read into `const watched = (progress.watched_pct || 0) >= 100;` and the video card gets class `is-watched` when true (`<section class="panel video-card${watched ? ' is-watched' : ''}" id="videoCard">`).
+- `public/styles.css` — `.video-card.is-watched` collapses to a compact flex row: 160×90 thumbnail, smaller heading/caption, reduced padding; row direction on `<=640px`.
+- `public/app.js` — `setupWatchSlider()` now toggles `.is-watched` on `#videoCard` in the same session when the learner clicks "Watched" (`card.classList.toggle('is-watched', !already)`).
+
+**Rollback:** revert the `watched` variable and class interpolation in `learn.js`, delete the `.video-card.is-watched` ruleset and its media query, and remove the `classList.toggle('is-watched', ...)` line from `setupWatchSlider`.
+
+### Offline messaging — no change needed
+
+The install copy already says "Add CertForge to your home screen" (`src/routes/more.js:51`, `public/app.js:108`) and the service-worker offline page honestly says "You are offline" (`public/sw.js:50`) — consistent with `docs/AUDIT_2026-10-23.md:346` ("add to home screen", not "works offline"). Nothing to revert.
+
+### Differentiated mock buttons on Today — no change needed
+
+Already differentiated: "Take a timed mock" (`dashboard.js:669`) vs "All exams and mocks" (`dashboard.js:98`). No countdown card exists on Today (`sessionCountdown` was replaced by a plain "Next up" statement per `components.js:372-390`). Nothing to revert.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `node -c public/app.js` | ✅ |
+| `node -c src/routes/dashboard.js` | ✅ |
+| `node -c src/routes/pricing.js` | ✅ |
+| `node -c src/routes/learn.js` | ✅ |
+| `node tools/smoke.mjs` | **120 passed, 0 failed** |
+| Video collapse (watched_pct=0 → no `is-watched`; →100 → `is-watched` present) | **6 passed, 0 failed** (custom end-to-end test with real session) |
+| Server starts cleanly on http://127.0.0.1:3000 | ✅ |
+
+### Git record
+
+All changes are committed on `main` and pushed to `origin/main` (remote `https://github.com/sidhere24/certforge.git`):
+- `6079c79` Auto-save 2026-10-28 18:07 — sticky CTA (dashboard.js, styles.css, app.js)
+- `9626737` Auto-save 2026-10-28 18:12 — pricing disclosure (pricing.js, styles.css, app.js)
+- `782782e` Auto-save 2026-10-28 18:17 — video collapse (learn.js, styles.css, app.js)
+- `e69b12d` Auto-save 2026-10-28 18:22 — cleanup of temp test files
