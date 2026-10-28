@@ -139,12 +139,23 @@ export function registerWebhookRoutes(router) {
       providerPaymentId: paymentId || null,
       providerEventId: eventId || null,
     });
+
+    // The id in the event was well-formed but names no order we have. It is
+    // still an acknowledgement, not a failure: reporting `acted: true` here
+    // would tell the operator an entitlement had been granted when nothing
+    // at all had happened.
+    if (!result) {
+      logAudit({ action: 'webhook.unmatched', target: provider, meta: { eventId: eventId || null, paymentId: paymentId || null, orderId } });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ received: true, acted: false, reason: 'no_matching_order', orderId }));
+      return;
+    }
+
     logAudit({
-      actorEmail: 'webhook', action: result?.alreadyPaid ? 'webhook.settle_ignored' : 'webhook.order_paid',
-      target: `order:${orderId}`, meta: { provider, eventId: eventId || null, referral: result?.referral?.code || null },
+      actorEmail: 'webhook', action: result.alreadyPaid ? 'webhook.settle_ignored' : 'webhook.order_paid',
+      target: `order:${orderId}`, meta: { provider, eventId: eventId || null, referral: result.referral?.code || null },
     });
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-      received: true, acted: !result?.alreadyPaid, orderId,
+      received: true, acted: !result.alreadyPaid, orderId,
     }));
   };
 
