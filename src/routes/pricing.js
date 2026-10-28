@@ -418,6 +418,13 @@ export function registerPricingRoutes(router) {
 
     // One transaction: the order and the credits it holds. If a reservation
     // fails, no order exists at a price no credit backs.
+    //
+    // The catch is deliberately narrow. It used to be a bare catch, which
+    // turned a programming error (a typo'd variable) into a silent redirect
+    // to /pricing - the checkout looked broken rather than wrong, and
+    // nothing surfaced until a probe read the audit log. Only the one
+    // failure this block exists for is handled; anything else is a bug and
+    // must surface as one.
     let orderId;
     try {
       orderId = createOrder({
@@ -425,9 +432,10 @@ export function registerPricingRoutes(router) {
         source: 'manual',
         referralCode: refInfo ? refInfo.code : null,
         discountMinor, discountPercent: percent,
-        reserveCreditIds,
+        reserveCreditIds: reservedCreditIds,
       });
     } catch (err) {
+      if (!/could not be reserved/.test(String(err?.message || err))) throw err;
       logAudit({
         actorId: user.id, actorEmail: user.email, action: 'pricing.order_rejected',
         target: `plan:${plan}`, meta: { plan, examId, band, error: String(err?.message || err) },
