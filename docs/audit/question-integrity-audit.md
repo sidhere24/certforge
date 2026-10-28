@@ -439,9 +439,11 @@ signed-in HTTP probes of all 17 surfaces, not by reading the code.
 * **`src/publicExam.js` labels a house estimate "Vendor study estimate."**
   `workloadHours` is a house estimate on every catalogue row (Microsoft, like
   every other body, publishes no study-hour figure), so the row attributes a
-  number to the vendor that no vendor published. Recorded, not fixed here: the
-  fix is a label change plus a decision about whether the estimate belongs on the
-  page at all.
+  number to the vendor that no vendor published. **Fixed 2026-10-28**: the row
+  is now "Suggested study time" and a note under the key-facts table says in
+  words that it is CertForge's own estimate and not one the examining body
+  publishes. Swept across all 152 published course pages: no page carries the
+  note without the figure, and no page still carries the old label.
 * **A force rebuild loses the contract logistics.** `seed/rebuild.mjs` rebuilds
   `exams` from the catalogue and does not re-apply the contract's
   `passing_scale`, `item_types` or `exam_url`; `check-rebuild` compares exam id
