@@ -387,6 +387,74 @@ A number in the check is a ceiling, not a blanket exemption: more drift than the
 number fails. When one of these is fixed properly, its entry should be deleted
 rather than left in the list.
 
+### Four more exams registered, 2026-10-28
+
+The registry invariant is that an exam is registered only when
+`seed/raw/EXAM_CONTRACTS.json` holds its published blueprint. Four exams had a
+published course and a catalogue row but no contract, so their pages carried no
+"how the real exam is taken" block and no blueprint of record:
+
+| Exam | What the research found and changed |
+| ---- | ----------------------------------- |
+| **CT-DATA-PLUS** (DA0-002) | CompTIA's Exam details block gives 90 questions / 90 minutes / 675 on a 100–900 scale; the FAQ on the same page says 720, and the conflict is recorded rather than resolved silently. DA0-001 (V1) retired 2026-04-14 and must never be built. |
+| **AZ-800** | **Retired 2026-09-30** (exam page banner; the study guide gives the time, 5:00 PM CST). Successor AZ-802. The catalogue called it current and used a credential name Microsoft never published; it now carries Microsoft's own exam name and the five published skill areas (measured as of January 21, 2026). |
+| **AZ-801** | **Retired 2026-09-30**, successor AZ-802. Microsoft's two pages disagree on two weights (study guide 15–20% / 15–20% vs exam page 10–15% / 20–25%); the study guide is the blueprint of record and the conflict is in the contract notes. |
+| **DP-700** | The study guide is headed "Skills measured as of October 19, 2026" and publishes **three** domains at 30–35% each; the site's four-domain list was the launch-era outline. The exam page publishes the 100-minute duration, which the catalogue now carries. |
+
+Microsoft publishes no item count, no per-exam item-type list and (for AZ-800/
+AZ-801) no per-exam duration, so those fields are null: a blank is correct and an
+invented number is not. The retired pair are registered as `status: "retired"`
+with `retiresOn` and `successor`, so their pages show the retirement banner and
+link AZ-802, and their courses were re-pointed to them deliberately — a learner
+arriving on the old code gets told the code is dead rather than finding a
+missing page. The catalogue's `registered: false` count went from 16 to 12; the
+remaining entries are two aliases and ten exams whose contracts are still
+unreviewed proposals.
+
+The full research for each exam is archived at
+`docs/research/exam-contracts-2026-10-28/`; the public `notes` on the contract
+are a condensed version of it. Registry went 176 → 180 exams; the four courses
+were re-pointed and `tools/build-exam-domains.mjs` rebuilt 722 domains across
+135 exams. Gates after the change: `check-rebuild` PASS (180 = 180 identical),
+`check-blueprint` 141 banks (6 drifts, all pre-existing notice-page courses),
+`audit-library-prose` 0 errors, `validate-content --all --strict` 0 errors,
+`check-question-consistency` 0 blocking, `check-multi-render` exit 0,
+`check-booklet` pass, `sweep-bank-defects` 0, `smoke` 120/120.
+
+### The honest line on every practice surface, 2026-10-28
+
+The expansion plan promises one sentence, verbatim, wherever a learner answers
+practice questions. It existed on the public exam page only — and there in the
+wrong wording ("the certification body" instead of "the relevant examining
+body"). It is now a single helper, `honestLine()` in `src/components.js`, so the
+wording cannot drift, and it renders on: the public access note, the practice
+index (signed in and signed out), the practice runner and review, the lesson quiz
+runner and review, the mock runner and verdict, the onboarding diagnostic, the
+booklet and case-study runners and reviews, the drill runner and its result, the
+scenario-booklet index, and the readiness and simulator index pages. Proved by
+signed-in HTTP probes of all 17 surfaces, not by reading the code.
+
+### Product defects the audit exposed, 2026-10-28
+
+* **`src/publicExam.js` labels a house estimate "Vendor study estimate."**
+  `workloadHours` is a house estimate on every catalogue row (Microsoft, like
+  every other body, publishes no study-hour figure), so the row attributes a
+  number to the vendor that no vendor published. Recorded, not fixed here: the
+  fix is a label change plus a decision about whether the estimate belongs on the
+  page at all.
+* **A force rebuild loses the contract logistics.** `seed/rebuild.mjs` rebuilds
+  `exams` from the catalogue and does not re-apply the contract's
+  `passing_scale`, `item_types` or `exam_url`; `check-rebuild` compares exam id
+  sets only, so the loss is invisible to the gate. The four newly registered rows
+  were repaired with the same COALESCE semantics `build-exam-contracts.mjs`
+  uses. A rebuild followed by `node tools/backfill-exam-logistics.mjs` is the
+  current workaround; wiring that into `rebuild.mjs` is the fix.
+* **Microsoft's own AZ-801 pages contradict each other** on two domain weights,
+  and the AZ-800/AZ-801 exam pages contradict themselves on retirement
+  ("Retirement date: none" beside a retired banner). The site follows the
+  banner and the study guide and says so in the contract notes; nothing on the
+  site can make those pages agree.
+
 ### Blocked, not done
 
 * No domain has been purchased and no mail provider account exists.
