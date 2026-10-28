@@ -66,7 +66,14 @@ function keyFacts(course, spread, tree) {
 
   const range = difficultyRange(spread.minDifficulty, spread.maxDifficulty);
   if (range) rows.push(factRow('Question difficulty', range));
-  if (course.workload_hours) rows.push(factRow('Vendor study estimate', `${course.workload_hours} hours`));
+  // `workloadHours` is a HOUSE estimate on every catalogue row. Microsoft
+  // publishes no study-hour figure, and neither does most of the rest of the
+  // trade; the content prompt that produced these numbers asks a builder for
+  // "a realistic study estimate for that level". Labelling it "Vendor study
+  // estimate" put a number in a vendor's mouth that no vendor published, so
+  // the row now says whose estimate it is, and the note under the table says
+  // so in words.
+  if (course.workload_hours) rows.push(factRow('Suggested study time', `${course.workload_hours} hours`));
   if (course.passing_score) {
     rows.push(factRow('Passing score', String(course.passing_score)));
   } else if (course.exam_code) {
@@ -89,11 +96,18 @@ function keyFacts(course, spread, tree) {
   const caveat = course.passing_score
     ? '<p class="muted small">Passing scores are published by the exam vendor, and the scale differs between vendors.</p>'
     : '';
+  // The study figure is the other way round: it is ours, not theirs, and a
+  // row sitting three lines below a row of published facts reads as though
+  // the vendor said it too.
+  const studyNote = course.workload_hours
+    ? '<p class="muted small">The study time is CertForge\'s own estimate for this level, not a figure the examining body publishes.</p>'
+    : '';
 
   return `<section class="panel key-facts" id="key-facts">
     <h2>Key facts</h2>
     ${rows.join('\n')}
     ${caveat}
+    ${studyNote}
   </section>`;
 }
 
