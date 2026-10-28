@@ -49,6 +49,7 @@ export function registerPracticeRoutes(router) {
             <a class="btn btn-primary" href="/login?next=%2Fpractice">Sign in</a>
             <a class="btn btn-ghost" href="/register">Create account</a>
           </div>
+          ${honestLine()}
         </section>`,
       }));
     }
@@ -96,6 +97,7 @@ export function registerPracticeRoutes(router) {
           <div class="grid-cards list-remainder" id="practiceRemainder">${rest}</div>
         </details>` : ''}
       </div>
+      ${honestLine()}
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>
       ${exams.length > withPool.length ? `<p class="muted small">${exams.length - withPool.length} exam${exams.length - withPool.length === 1 ? '' : 's'} in the library ${exams.length - withPool.length === 1 ? 'has' : 'have'} no bank yet.</p>` : ''}`;
 

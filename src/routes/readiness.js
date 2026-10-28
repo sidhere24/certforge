@@ -775,7 +775,8 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         <summary class="vendor-group-head"><span class="vendor-title">Every other exam</span><span class="muted small">${rest.length} exam${rest.length === 1 ? '' : 's'}</span></summary>
         <div class="grid-cards">${rest.map(card).join('\n')}</div>
       </details>` : ''}
-      ${rows.length ? '' : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}`;
+      ${rows.length ? '' : `<div class="empty"><h3>Nothing to mock yet</h3><p class="muted">No exam has a question bank yet.</p></div>`}
+      ${honestLine()}`;
 
     sendHtml(res, layout({
       title: 'Readiness', user, active: 'examsim', content,

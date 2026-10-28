@@ -242,7 +242,8 @@ export function registerExamRoutes(router) {
               </div>`;
           }).join('\n')}
         </div>
-      </section>` : ''}`;
+      </section>` : ''}
+      ${honestLine()}`;
     sendHtml(res, layout({
       title: 'Exam simulator', user, active: 'examsim', content,
       meta: pageMeta(req, {
