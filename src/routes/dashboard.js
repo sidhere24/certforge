@@ -310,6 +310,13 @@ function renderLanding(req, res) {
         domains, ${withPassMark} with the vendor's own pass mark. Where a vendor publishes nothing, the page says so.</p>
     </section>
 
+    <!-- Sticky "start" bar on phones: appears once the hero has scrolled away,
+         so the primary CTA is never more than a thumb's reach. -->
+    <div class="landing-sticky-cta" id="landingStickyCta" hidden>
+      <a class="btn btn-primary" href="/register">Start free — no card</a>
+      <a class="btn btn-ghost" href="/mock/${encodeURIComponent(exampleExam?.id || 'SC-300')}">Take a free timed mock</a>
+    </div>
+
     <section class="panel landing-band" id="free">
       <div class="landing-band-head">
         <div>

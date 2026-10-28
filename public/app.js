@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupSessionCountdown();
   setupSwipeGestures();
   setupInstallPrompt();
+  setupStickyLandingCta();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -117,6 +118,21 @@ function setupInstallPrompt() {
   // it explains the two taps instead of doing nothing.
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (isIos && !window.navigator.standalone) button.hidden = false;
+}
+
+// ---- landing: sticky CTA that appears once the hero scrolls away ----
+function setupStickyLandingCta() {
+  const hero = document.querySelector('.landing-hero');
+  const bar = document.getElementById('landingStickyCta');
+  if (!hero || !bar) return;
+  // Desktop keeps the full hero in view, so the bar is never needed there.
+  if (window.matchMedia('(min-width: 901px)').matches) return;
+  const io = new IntersectionObserver((entries) => {
+    const [e] = entries;
+    // Hide while any of the hero is in view; show once it has scrolled past.
+    bar.hidden = e.isIntersecting;
+  }, { root: null, threshold: 0 });
+  io.observe(hero);
 }
 
 // ---- flashcards: flip + spaced-repetition grading ----
