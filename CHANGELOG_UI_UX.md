@@ -636,6 +636,63 @@ folder was touched; the live app is now the source of truth.
 
 ---
 
+## QW-6: Question of the Day — 2026-10-28
+
+**Trigger:** the user asked to proceed with complex UI/UX tasks, starting with Question of the Day + streak.
+
+### What changed
+
+**`src/db.js`** — Schema migration:
+- Added `qod_answers` table: one row per user per day, recording which question was answered and whether it was correct. PK(user_id, day).
+- Added `qod_streak` table: one row per user, tracking current streak, best streak, last_day, and updated_at. PK(user_id).
+
+**`src/queries.js`** — Query helpers:
+- `qodHash(userId, day)` — deterministic per-user per-day hash (SDBM-style), so the same learner sees the same question on the same day.
+- `qodQuestionsForCourse(courseId)` — returns all questions for a course with options parsed via `jsonArray`.
+- `qodQuestionForDay(userId, day)` — returns the QOD for a user on a given day. Draws from their primary course (enrolled course with the most questions), preferring unseen questions. Handles already-answered case. Returns parsed options and `alreadyAnswered` flag.
+- `qodAnswer(userId, day, questionId, correct)` — records the answer, logs 5 minutes of activity, and updates the QOD streak (consecutive days answered, correct or not).
+- `qodStreak(userId)` — returns current/best streak and last day.
+
+**`src/routes/dashboard.js`** — Routes + UI:
+- `GET /qod/answer` — renders the QOD panel HTML for a given day.
+- `POST /qod/answer` — records the answer (CSRF-protected), re-renders the panel with feedback.
+- `qodPanel(q, streak, result)` — renders the QOD panel: question, radio options, correct/incorrect feedback with explanation, lesson link.
+- Added QOD panel to the Today page bento (after Daily habits, before Activity heatmap).
+- Computes `qodToday`, `qod`, `qodStreakData` in `renderToday`.
+
+**`public/styles.css`** — QOD styling:
+- `.qod-question`, `.qod-option` (radio labels with hover), `.qod-form`
+- `.qod-answer.is-ok` / `.qod-answer.is-bad` (feedback with ✓/✗)
+- `.qod-btn-loading` (submitted state)
+
+**`public/app.js`** — Frontend:
+- `setupQOD()` — AJAX form submission via `fetch` to `/qod/answer`, re-renders the panel in place with feedback, re-hooks the form if still unanswered. Registered in `DOMContentLoaded`.
+
+### Rollback
+- Drop `qod_answers` and `qod_streak` tables (they're additive; dropping is safe).
+- Remove `qodQuestionForDay`, `qodAnswer`, `qodStreak`, `qodHash`, `qodQuestionsForCourse` from `queries.js`.
+- Remove `GET /qod/answer` and `POST /qod/answer` from `dashboard.js`, plus `qodPanel` function.
+- Remove `${qodPanel(qod, qodStreakData)}` from Today bento and the QOD computation in `renderToday`.
+- Remove `.qod-*` rulesets from `styles.css`.
+- Remove `setupQOD()` from `app.js`.
+
+### Verification
+| Check | Result |
+|---|---|
+| `node -c src/db.js` | ✅ |
+| `node -c src/queries.js` | ✅ |
+| `node -c src/routes/dashboard.js` | ✅ |
+| `node -c public/app.js` | ✅ |
+| `node tools/smoke.mjs` | **120 passed, 0 failed** |
+| QOD end-to-end (panel, answer, streak, activity, already-answered) | **16 passed, 0 failed** (custom test) |
+
+### Git record
+- `9e87e58` Auto-save 2026-10-28 18:32 — QOD implementation (5 files)
+- `a9216a3` Auto-save 2026-10-28 18:37 — QOD double-parse bug fix (queries.js)
+
+
+---
+
 ## Quick wins — 2026-10-28 (sticky CTA, pricing disclosure, video collapse)
 
 **Trigger:** the user asked to improve the UI/UX, starting from quick wins and proceeding incrementally, testing and committing each change before moving on.
