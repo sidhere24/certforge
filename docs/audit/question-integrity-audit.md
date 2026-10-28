@@ -447,10 +447,33 @@ signed-in HTTP probes of all 17 surfaces, not by reading the code.
 * **A force rebuild loses the contract logistics.** `seed/rebuild.mjs` rebuilds
   `exams` from the catalogue and does not re-apply the contract's
   `passing_scale`, `item_types` or `exam_url`; `check-rebuild` compares exam id
-  sets only, so the loss is invisible to the gate. The four newly registered rows
-  were repaired with the same COALESCE semantics `build-exam-contracts.mjs`
-  uses. A rebuild followed by `node tools/backfill-exam-logistics.mjs` is the
-  current workaround; wiring that into `rebuild.mjs` is the fix.
+  sets only, so the loss is invisible to the gate. **Fixed 2026-10-28.** Three
+  parts:
+  - `seed/build-seed.js` now inserts `passing_scale`, which the catalogue has
+    carried on 84 entries and the insert was dropping.
+  - `tools/apply-exam-logistics.mjs` is a new step inside `rebuild.mjs` that
+    re-applies `item_types`, `exam_url` and `scenario_share` (and fills any
+    gap in `item_count` / `duration_minutes`) from `EXAM_CONTRACTS.json`. Those
+    three facts exist in no other file, so a rebuild was setting 168 of them
+    to NULL while every gate passed. It fills gaps and never overwrites: where
+    the live row and the blueprint disagree it reports a fact-mismatch and
+    changes nothing.
+  - `tools/check-rebuild.mjs` now compares the six logistics fields as well as
+    the id set, so this class of loss fails the gate instead of hiding behind
+    an identical row count. Verified: a full rebuild now reports **0 facts
+    lost, 0 differing**.
+* **`exams.scenario_share` was written in two different units.** The column is
+  `REAL` and nothing reads it, so no page was ever wrong — but it held 43 rows
+  as a percentage (40, 45, 55 …, the unit `TAKING_RESEARCH_BRIEF.md`
+  specifies), 9 as a fraction (0.69 … 0.98) and 3 as zero. A `1` is
+  uninterpretable — one per cent or all of it — and a `0` asserts that an
+  examining body publishes a zero scenario share, which is a claim no body
+  made. `tools/repair-scenario-share.mjs` normalised all 52 rows to the
+  blueprint's units in one explicit pass: 32 corrected, and where the contract
+  publishes nothing the column is NULL rather than zero. It is a separate tool
+  on purpose — `apply-exam-logistics.mjs` fills gaps and never overwrites,
+  which is right for facts a vendor publishes, but a unit error is not a fact
+  anyone corrected and should not be repaired silently on every rebuild.
 * **Microsoft's own AZ-801 pages contradict each other** on two domain weights,
   and the AZ-800/AZ-801 exam pages contradict themselves on retirement
   ("Retirement date: none" beside a retired banner). The site follows the
