@@ -455,18 +455,21 @@ export function registerExamRoutes(router) {
         window.addEventListener('paste', logViolation);
         window.addEventListener('cut', logViolation);
         window.addEventListener('contextmenu', logViolation);
-        var timer = setInterval(function () {
-          remaining -= 1;
-          if (clock) clock.textContent = Math.floor(Math.max(0, remaining) / 60) + ':' + pad(Math.max(0, remaining) % 60);
-          if (remaining <= 0) {
-            clearInterval(timer);
-            if (form) {
-              var inputs = form.querySelectorAll('input[required]');
-              for (var k = 0; k < inputs.length; k++) { inputs[k].required = false; }
-              form.submit();
+        var timer;
+        if (!form.dataset.untimed) {
+          timer = setInterval(function () {
+            remaining -= 1;
+            if (clock) clock.textContent = Math.floor(Math.max(0, remaining) / 60) + ':' + pad(Math.max(0, remaining) % 60);
+            if (remaining <= 0) {
+              clearInterval(timer);
+              if (form) {
+                var inputs = form.querySelectorAll('input[required]');
+                for (var k = 0; k < inputs.length; k++) { inputs[k].required = false; }
+                form.submit();
+              }
             }
-          }
-        }, 1000);
+          }, 1000);
+        }
         // Write the final count before any manual submit too.
         form.addEventListener('submit', function () {
           violationsField.value = violations;
