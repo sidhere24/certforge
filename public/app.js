@@ -462,6 +462,8 @@ function setupWatchSlider() {
     btn.dataset.pct = already ? '0' : '100';
     btn.textContent = already ? 'I watched the walkthrough' : 'Watched';
     btn.classList.toggle('is-done', !already);
+    const card = document.getElementById('videoCard');
+    if (card) card.classList.toggle('is-watched', !already);
   });
 }
 

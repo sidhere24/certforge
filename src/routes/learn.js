@@ -124,9 +124,12 @@ export function registerLearnRoutes(router) {
     // video's own thumbnail, so a learner can see that there is a walkthrough
     // before they commit to the reading - and the player only loads when
     // they ask for it, so the page stays quick.
+    // Once the learner marks it watched it collapses to a compact thumbnail
+    // row, so it stops being the biggest block on a long mobile lesson.
+    const watched = (progress.watched_pct || 0) >= 100;
     const video = lesson.video_url ? `
       <div class="video-slot" id="videoSlot">
-      <section class="panel video-card" id="videoCard">
+      <section class="panel video-card${watched ? ' is-watched' : ''}" id="videoCard">
         <h2>Walkthrough</h2>
         <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
              data-embed="${escapeHtml(embed || '')}"
