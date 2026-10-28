@@ -6,7 +6,7 @@ import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
   lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
-  weakestDomains,
+  weakestDomains, qodQuestionForDay, qodAnswer, qodStreak,
 } from '../queries.js';
 import { escapeHtml, redirect, relativeTime, sendHtml, truncate } from '../util.js';
 import { bandForRequest, formatPrice } from '../pricing.js';
@@ -48,6 +48,52 @@ const LANDING_FAQ = [
 function todayMinutes(userId) {
   const s = activitySeries(userId, 1);
   return s.length ? s[0].minutes : 0;
+}
+
+// Question of the Day panel: a single question, answered once per day, with a
+// streak that rewards showing up every day.
+function qodPanel(q, streak, result = null) {
+  if (!q) return `<section class="panel span-3" id="qod">
+    <h2>Question of the day</h2>
+    <p class="muted small">Answer one question each day to keep your QOD streak alive.</p>
+    <p class="muted small">No questions available yet for your enrolled courses.</p>
+  </section>`;
+
+  const options = Array.isArray(q.options) ? q.options : [];
+  const key = (i) => String.fromCharCode(65 + i);
+  const correctIdx = Number.isInteger(q.correct_index) ? q.correct_index : 0;
+
+  let answerHtml = '';
+  if (result && result.answered) {
+    answerHtml = `
+      <div class="qod-answer${result.correct ? ' is-ok' : ' is-bad'}">
+        ${result.correct ? 'Correct!' : `Not quite — option ${key(correctIdx)} is correct.`}
+        ${q.explanation ? `<p class="muted small">${escapeHtml(q.explanation)}</p>` : ''}
+      </div>`;
+  } else if (q.alreadyAnswered) {
+    answerHtml = `<div class="qod-answer is-ok">You already answered this today.</div>`;
+  } else {
+    answerHtml = `
+      <form class="qod-form" id="qodForm" data-correct="${correctIdx}">
+        ${options.map((o, i) => `
+          <label class="qod-option">
+            <input type="radio" name="option" value="${i}"> ${escapeHtml(key(i))}. ${escapeHtml(o)}
+          </label>`).join('\n')}
+        <input type="hidden" name="question_id" value="${q.id}">
+        <input type="hidden" name="day" value="${new Date().toISOString().slice(0, 10)}">
+        <button class="btn btn-primary btn-sm" type="submit" id="qodBtn">Answer</button>
+      </form>`;
+  }
+
+  return `<section class="panel span-3" id="qod">
+    <h2>Question of the day <span class="muted small">· day ${streak.current} streak</span></h2>
+    <div class="qod-question">
+      <p class="muted small">One question. Once a day.</p>
+      <p>${escapeHtml(q.prompt)}</p>
+      ${answerHtml}
+      ${q.lesson_title ? `<p class="muted small">From <strong>${escapeHtml(q.lesson_title)}</strong>. <a href="/lessons/${q.lesson_id}#content">Open the lesson</a></p>` : ''}
+    </div>
+  </section>`;
 }
 
 // The learner's verdicts: the best mock for each exam they have sat, and what
@@ -174,6 +220,31 @@ export function registerDashboardRoutes(router) {
       return redirect(res, `/?ok=${encodeURIComponent(`Freeze used. Your streak is ${result.streak} days.`)}`);
     }
     return redirect(res, `/?err=${encodeURIComponent(result.reason || 'No streak to protect.')}`);
+  });
+
+  // Question of the Day: one question per user per day, drawn from their
+  // primary course. GET renders the panel; POST records the answer.
+  router.get('/qod/answer', (req, res) => {
+    const user = currentUser(req);
+    if (!user) return redirect(res, '/login');
+    const url = new URL(req.url, 'http://localhost');
+    const day = url.searchParams.get('day') || new Date().toISOString().slice(0, 10);
+    const streak = qodStreak(user.id);
+    const q = qodQuestionForDay(user.id, day);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(qodPanel(q, streak));
+  });
+
+  router.post('/qod/answer', (req, res, { body }) => {
+    const user = currentUser(req);
+    if (!user) return redirect(res, '/login');
+    const day = String(body.day || new Date().toISOString().slice(0, 10));
+    const questionId = Number(body.question_id || 0);
+    const correct = body.correct === '1' || body.correct === 'true';
+    const result = qodAnswer(user.id, day, questionId, correct);
+    if (!result.ok) return redirect(res, '/');
+    const q = qodQuestionForDay(user.id, day);
+    const streak = qodStreak(user.id);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(qodPanel(q, streak, { correct, answered: true }));
   });
 
   router.get('/', (req, res) => {
@@ -525,6 +596,11 @@ function renderToday(req, res, user) {
   const weak = course ? weakestDomains(user.id, course.id, 3) : [];
   const prefs = getPrefs(user.id);
 
+  // Question of the day: one question per user per day from their primary course.
+  const qodToday = new Date().toISOString().slice(0, 10);
+  const qod = qodQuestionForDay(user.id, qodToday);
+  const qodStreakData = qodStreak(user.id);
+
   // FIX 8: Activity heatmap, badges, score trend
   const heatmapData = activityHeatmapData(user.id);
   const badges = earnedBadges(user.id);
@@ -692,6 +768,8 @@ function renderToday(req, res, user) {
         ${habitMatrixHtml(habits, { interactive: true })}
         <p class="muted small" style="margin-top:.6rem">Click a cell to check in. Habits feed your streak.</p>
       </section>
+
+      ${qodPanel(qod, qodStreakData)}
 
       ${heatmapHtml}
       ${badgesHtml}

@@ -2,7 +2,7 @@
 
 import { randomInt } from 'node:crypto';
 
-import { all, get, run } from './db.js';
+import { all, get, run, logActivity } from './db.js';
 import { VENDOR_ORDER } from './vendor.js';
 import { streak as streakCount } from './streak.js';
 
@@ -2071,4 +2071,120 @@ export function referralSummary(userId) {
     heldCredits: live.filter((c) => c.reserved_order_id),
     spentCredits: credits.filter((c) => c.consumed_at).length,
   };
+}
+
+// ---- Question of the Day ----
+
+// A stable, per-user, per-day hash: the same learner sees the same question on
+// the same day, and a different question on a different day.
+function qodHash(userId, day) {
+  let h = 0;
+  const s = `${userId}|${day}`;
+  for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return h;
+}
+
+export function qodQuestionsForCourse(courseId) {
+  return all(
+    `SELECT q.id, q.prompt, q.options, q.correct_index, q.difficulty, q.explanation,
+            q.option_reasons, l.id AS lesson_id, l.title AS lesson_title
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ?
+      ORDER BY m.position, m.id, l.position, l.id, q.position, q.id`,
+    courseId,
+  ).map((q) => ({
+    ...q,
+    options: jsonArray(q.options),
+    option_reasons: jsonArray(q.option_reasons),
+  }));
+}
+
+// The question of the day for one user. Deterministic: the same user on the
+// same day always sees the same question. Drawn from their primary course's
+// questions (the enrolled course with the most questions), preferring ones not
+// yet answered as QOD; when every question has been seen, repeats are allowed.
+export function qodQuestionForDay(userId, day) {
+  if (!userId || !day) return null;
+  const today = day;
+
+  const already = get('SELECT question_id FROM qod_answers WHERE user_id = ? AND day = ?', userId, today);
+  if (already) {
+    const row = get(
+      `SELECT q.id, q.prompt, q.options, q.correct_index, q.difficulty, q.explanation,
+              q.option_reasons, l.id AS lesson_id, l.title AS lesson_title
+         FROM questions q
+         JOIN lessons l ON l.id = q.lesson_id
+         JOIN modules m ON m.id = l.module_id
+        WHERE q.id = ?`,
+      already.question_id,
+    );
+    if (row) return { ...row, options: jsonArray(row.options), option_reasons: jsonArray(row.option_reasons), alreadyAnswered: true };
+  }
+
+  const enrolled = enrollmentsFor(userId);
+  let questions = [];
+  for (const c of enrolled) {
+    const qs = qodQuestionsForCourse(c.id);
+    if (qs.length > questions.length) questions = qs;
+  }
+  if (!questions.length) return null;
+
+  const answered = new Set();
+  for (const r of all('SELECT question_id FROM qod_answers WHERE user_id = ?', userId)) {
+    answered.add(r.question_id);
+  }
+  const unseen = questions.filter((q) => !answered.has(q.id));
+  const pool = unseen.length ? unseen : questions;
+  const pick = pool[Math.abs(qodHash(userId, today)) % pool.length];
+
+  return {
+    ...pick,
+    options: jsonArray(pick.options),
+    option_reasons: jsonArray(pick.option_reasons),
+    alreadyAnswered: false,
+  };
+}
+
+// Record an answer to today's question of the day, and update the QOD streak.
+export function qodAnswer(userId, day, questionId, correct) {
+  if (!userId || !day || !questionId) return { ok: false };
+  const correctInt = correct ? 1 : 0;
+
+  run(
+    `INSERT INTO qod_answers(user_id, day, question_id, correct, answered_at)
+      VALUES(?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(user_id, day) DO UPDATE SET
+        question_id = excluded.question_id,
+        correct = excluded.correct,
+        answered_at = datetime('now')`,
+    userId, day, questionId, correctInt,
+  );
+  logActivity(userId, 5);
+
+  const streak = get('SELECT * FROM qod_streak WHERE user_id = ?', userId);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  let current = 1;
+  if (streak && streak.last_day === yesterday) current = streak.current + 1;
+  if (streak && streak.last_day === today) current = streak.current;
+
+  run(
+    `INSERT INTO qod_streak(user_id, current, best, last_day, updated_at)
+      VALUES(?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(user_id) DO UPDATE SET
+        current = excluded.current,
+        best = MAX(best, excluded.current),
+        last_day = excluded.last_day,
+        updated_at = datetime('now')`,
+    userId, current, current, day,
+  );
+  return { ok: true, current, correct: correctInt };
+}
+
+export function qodStreak(userId) {
+  if (!userId) return { current: 0, best: 0, last_day: null };
+  const row = get('SELECT * FROM qod_streak WHERE user_id = ?', userId);
+  if (!row) return { current: 0, best: 0, last_day: null };
+  return { current: row.current, best: row.best, last_day: row.last_day };
 }

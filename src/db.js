@@ -514,6 +514,29 @@ CREATE TABLE IF NOT EXISTS discount_applications (
 );
 CREATE INDEX IF NOT EXISTS idx_discount_applications_user ON discount_applications(user_id);
 CREATE INDEX IF NOT EXISTS idx_discount_applications_exam ON discount_applications(exam_id);
+
+-- Question of the Day: one question per user per day, drawn from the learner's
+-- primary course. Answering it counts as study activity and feeds a QOD streak
+-- separate from the main streak (showing up is the habit; correctness is
+-- feedback).
+CREATE TABLE IF NOT EXISTS qod_answers (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day         TEXT NOT NULL,
+  question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  correct     INTEGER NOT NULL DEFAULT 0,
+  answered_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_qod_answers_user_day ON qod_answers(user_id, day);
+
+-- QOD streak: consecutive days the learner answered the question of the day.
+CREATE TABLE IF NOT EXISTS qod_streak (
+  user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  current     INTEGER NOT NULL DEFAULT 0,
+  best        INTEGER NOT NULL DEFAULT 0,
+  last_day    TEXT,
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 function migrate(database) {

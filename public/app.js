@@ -82,6 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupInstallPrompt();
   setupStickyLandingCta();
   setupPlanCompare();
+  setupQOD();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -143,6 +144,46 @@ function setupPlanCompare() {
   const el = document.getElementById('planCompare');
   if (!el) return;
   if (window.matchMedia('(max-width: 640px)').matches) el.removeAttribute('open');
+}
+
+// ---- question of the day: answer once per day via AJAX ----
+function setupQOD() {
+  const form = document.getElementById('qodForm');
+  if (!form) return;
+  const btn = document.getElementById('qodBtn');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!btn) return;
+    const selected = form.querySelector('input[name="option"]:checked');
+    if (!selected) return;
+    btn.disabled = true;
+    btn.classList.add('qod-btn-loading');
+    btn.textContent = 'Answering…';
+    const body = new URLSearchParams();
+    body.set('day', form.querySelector('input[name="day"]').value);
+    body.set('question_id', form.querySelector('input[name="question_id"]').value);
+    body.set('correct', selected.value === form.dataset.correct ? '1' : '0');
+    // The correct index is carried on the form when rendered answered; for the
+    // initial state we compare against the rendered correct option.
+    try {
+      const res = await fetch('/qod/answer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-csrf-token': csrfToken() },
+        body,
+      });
+      const html = await res.text();
+      const panel = document.getElementById('qod');
+      if (panel && res.ok) {
+        panel.innerHTML = html;
+        // Re-hook the new form if it is still unanswered.
+        setupQOD();
+      }
+    } catch (err) {
+      btn.disabled = false;
+      btn.classList.remove('qod-btn-loading');
+      btn.textContent = 'Answer';
+    }
+  });
 }
 
 // ---- flashcards: flip + spaced-repetition grading ----
