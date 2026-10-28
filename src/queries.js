@@ -2139,10 +2139,12 @@ export function qodQuestionForDay(userId, day) {
   const pool = unseen.length ? unseen : questions;
   const pick = pool[Math.abs(qodHash(userId, today)) % pool.length];
 
+  // qodQuestionsForCourse already parsed options into an array; do not
+  // re-parse (JSON.parse on an array stringifies it first and fails).
   return {
     ...pick,
-    options: jsonArray(pick.options),
-    option_reasons: jsonArray(pick.option_reasons),
+    options: Array.isArray(pick.options) ? pick.options : jsonArray(pick.options),
+    option_reasons: Array.isArray(pick.option_reasons) ? pick.option_reasons : jsonArray(pick.option_reasons),
     alreadyAnswered: false,
   };
 }
