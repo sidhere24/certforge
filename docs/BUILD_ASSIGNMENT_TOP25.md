@@ -59,6 +59,24 @@ row into the first build message; the vendor's live page still wins.
 
 | Shard file (data/queue-shards/) | Model | Exams |
 |---|---|---|
+### PROGRAM PAUSED PENDING CONTRACT DECISIONS (2026-10-28)
+
+The operator's registry sweep (c07e29b) reverted the live registry to the 176
+CONTRACTED exams: every top-25 addition now carries `registered: false` in the
+catalogue because none has an EXAM_CONTRACTS.json entry. All ten accepted banks
+below (ai-900/az-700/az-800/az-801/az-400/az-140/dp-700/dp-420/pl-400/da0-002)
+and the five in-flight shards (dp-600 94 Q, dca 111 Q, gh-300 5 Q, gh-900 6 Q,
+nca-genl 65 Q) still EXIST as files but are registry-inert (courses at
+exam_id NULL). 200-301's drifted duplicate was retired by the operator's own
+audit program into data/question-review/retired-duplicate-banks.json - the
+CCNA bank itself exists as ccna.json at gold standard. Runners are all stopped;
+nothing should be rebuilt for an uncontracted exam until the operator decides
+whether to contract the additions. Registry tooling now unregisters catalog
+entries it cannot see a contract for, so re-adding rows means writing contracts
+first (EXAM_CONTRACTS.json, operator-owned).
+
+### Roster table (pre-pause state, kept for reference)
+
 | flint-v1.json | recursive/flint-v1.0:free | DP-600 (rebuilt fresh from scratch after its partial was deleted as off-topic) |
 | north-mini.json | cohere/north-mini-code:free | 200-301 (same: partial was AZ-900 drifted, rebuilt fresh) |
 | nemotron-lightning.json | nvidia/nemotron-3.5-lightning:free | GH-300 |
