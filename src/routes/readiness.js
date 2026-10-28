@@ -424,6 +424,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         resumeIndex,
         mock: true,
       })}
+      ${honestLine()}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Leave</a></p>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
@@ -659,6 +660,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
             </li>`;
   }).join('\n')}
         </ol>
+        ${honestLine()}
         <div class="feedback-ask">
           ${feedbackForm({
             kind: 'question',

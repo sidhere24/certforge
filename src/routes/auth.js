@@ -20,7 +20,7 @@ import { clientIp, LIMITS, rateLimit, resetLimit } from '../ratelimit.js';
 import { absoluteUrl, devMailLinksMayBeShown, mailIsDevOutbox, sendMail } from '../mail.js';
 import { getRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
-import { onboardingProgress, onboardingSteps } from '../components.js';
+import { onboardingProgress, onboardingSteps, honestLine } from '../components.js';
 import * as queries from '../queries.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { flashBlock, layout, pageHeader, assetVersion } from '../views.js';
@@ -699,6 +699,7 @@ export function registerAuthRoutes(router) {
             }).join('\n')}
             <button class="btn btn-primary" type="submit">Continue</button>
           </form>
+          ${honestLine()}
         </div>
       </div>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;

@@ -12,6 +12,7 @@ import { entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
+import { honestLine } from '../components.js';
 import { pageMeta } from './seo.js';
 
 const RAW_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'seed', 'raw');
@@ -289,6 +290,7 @@ export function registerExamRoutes(router) {
       <div class="breadcrumb"><a href="/exam">← Exam simulator</a></div>
       ${pageHeader('Scenario booklets', 'Read a full project pack, then answer questions that depend on it. The format some live exams use, rebuilt as an original mock.')}
       <div class="notice">CertForge booklets are original, unofficial mock project packs written to the published syllabus. They are not the examining body's own booklet, not a past paper, and no question is a prediction of the live exam.</div>
+      ${honestLine()}
       ${booklets.length ? `<div class="grid-cards">${cards}</div>` : emptyState('No booklets yet', 'Scenario booklets have not been seeded yet.')}
       <section class="panel">
         <h2>How to use a booklet</h2>
@@ -409,6 +411,7 @@ export function registerExamRoutes(router) {
           <a class="btn btn-ghost" href="${isBooklet ? '/exam/booklet' : '/exam'}">Abandon</a>
         </div>
       </form>
+      ${honestLine()}
       <script nonce="{{nonce}}">
       (function () {
         var remaining = ${totalSeconds};
@@ -498,6 +501,7 @@ export function registerExamRoutes(router) {
           </li>`;
         }).join('\n')}
       </ol>
+      ${honestLine()}
       <div class="quiz-actions">
         <a class="btn btn-primary" href="${base}/${cs.id}">Retake</a>
         <a class="btn btn-ghost" href="${isBooklet ? '/exam/booklet' : '/exam'}">Back to ${isBooklet ? 'booklets' : 'simulator'}</a>
@@ -551,7 +555,8 @@ export function registerExamRoutes(router) {
         <div class="quiz-actions">
           <button class="btn btn-primary" type="submit">Lock in answer</button>
         </div>
-      </form>`;
+      </form>
+      ${honestLine()}`;
     sendHtml(res, layout({ title: drill.title, user, active: 'examsim', content }));
   });
 
@@ -629,6 +634,7 @@ export function registerExamRoutes(router) {
           </li>`;
         }).join('\n')}
       </ol>
+      ${honestLine()}
       <div class="quiz-actions">
         <a class="btn btn-primary" href="/exam/drill">Restart drill</a>
         <a class="btn btn-ghost" href="/exam">Back to simulator</a>
