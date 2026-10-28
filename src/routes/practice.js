@@ -10,7 +10,7 @@ import { logActivity } from '../db.js';
 import {
   completePracticeSession, discardPracticeSession, drawPracticeQuestions, examFreeIds,
   getPracticeAttempt, openPracticeSession, practiceOverview, practiceQuestionsByIds,
-  practiceRecord, questionTopics, recentPracticeAttempts, recordQuestionsSeen, savePracticeAttempt,
+  practiceRecord, percentileForExam, questionTopics, recentPracticeAttempts, recordQuestionsSeen, savePracticeAttempt,
   startPracticeSession,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -271,6 +271,10 @@ export function registerPracticeRoutes(router) {
     const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
     const passed = pct >= 70;
     const exam = practiceOverview(user.id).find((e) => e.id === attempt.exam_id);
+    const percentile = exam ? percentileForExam(attempt.exam_id, pct) : null;
+    const percentileLine = percentile != null
+      ? ` · you scored higher than ${percentile}% of all attempts on this exam`
+      : '';
     // Where each question is taught, so a wrong answer points at the material.
     const topics = questionTopics(answers.map((a) => a.questionId));
 
@@ -303,7 +307,7 @@ export function registerPracticeRoutes(router) {
         <div class="score-value">${attempt.score}<span>/${attempt.total}</span></div>
         <div>
           <h1>${escapeHtml(exam?.short_code || attempt.exam_id)} — practice</h1>
-          <p class="muted">${Math.round(pct)}% correct${exam ? ` · ${exam.unseen} of ${exam.pool} questions still unseen` : ''}</p>
+          <p class="muted">${Math.round(pct)}% correct${exam ? ` · ${exam.unseen} of ${exam.pool} questions still unseen` : ''}${percentileLine}</p>
           <p class="muted small">This was untimed practice, so it says what you got right, not whether you are
             ready. The readiness verdict comes from a timed mock in the shape of the real exam, and it is the
             timed mock that the Sprint Pack unlocks.</p>

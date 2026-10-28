@@ -4,7 +4,7 @@ import { requireUser } from '../auth.js';
 import { all, get, logActivity, run } from '../db.js';
 import {
   attemptSummary, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
-  lessonTasks, questionTopics, taskProgressMap, toggleQuestionFlag,
+  lessonTasks, percentileForLesson, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
 import { entitledForExam } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -227,6 +227,10 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
   const answers = JSON.parse(attempt.answers || '[]');
   const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
   const passed = pct >= 70;
+  const percentile = percentileForLesson(lesson.id, pct);
+  const percentileLine = percentile != null
+    ? ` · you scored higher than ${percentile}% of all attempts on this lesson`
+    : '';
 
   // Where each question is taught, so a wrong answer can point the learner at
   // the material. The topic is the exam domain when the lesson maps to one,
@@ -302,7 +306,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
       <div class="score-value">${attempt.score}<span>/${attempt.total}</span></div>
       <div>
         <h1>${passed ? 'Nice work' : 'Keep going'}</h1>
-        <p class="muted">${Math.round(pct)}% correct${passed ? '' : ' — review the explanations below and retake it.'}</p>
+        <p class="muted">${Math.round(pct)}% correct${percentileLine}${passed ? '' : ' — review the explanations below and retake it.'}</p>
         ${progressBar(pct)}
       </div>
     </div>

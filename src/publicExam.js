@@ -74,7 +74,10 @@ function keyFacts(course, spread, tree) {
   // the row now says whose estimate it is, and the note under the table says
   // so in words.
   if (course.workload_hours) rows.push(factRow('Suggested study time', `${course.workload_hours} hours`));
-  if (course.passing_score) {
+  // A multi-track suite spans several exams, each with its own pass mark.
+  // Printing one number here would mislead a candidate about which exam it
+  // belongs to, so the passing-score row is skipped for multi-track courses.
+  if (course.exam_code !== 'ALL' && course.passing_score) {
     rows.push(factRow('Passing score', String(course.passing_score)));
   } else if (course.exam_code) {
     // Some vendors publish no pass mark at all - Cisco says outright that

@@ -173,6 +173,33 @@ export function registerStudyRoutes(router) {
           <label class="checkbox"><input type="checkbox" name="auto_complete" value="1" ${prefs.auto_complete ? 'checked' : ''}> Auto-complete a lesson once every task is done and I score 80%+ on its quiz</label>
         </section>
 
+        <section class="panel">
+          <h2>Time accommodation</h2>
+          <p class="muted small">Extra time on timed mocks and case studies. Chosen once and applied to every timed attempt you sit.</p>
+          <div class="skin-grid">
+            <label class="skin-option${prefs.time_accommodation === 'none' ? ' is-selected' : ''}">
+              <input type="radio" name="time_accommodation" value="none" ${prefs.time_accommodation === 'none' ? 'checked' : ''}>
+              <span class="skin-name">Standard time</span>
+              <span class="muted small">The exam's published time limit.</span>
+            </label>
+            <label class="skin-option${prefs.time_accommodation === 'time-and-half' ? ' is-selected' : ''}">
+              <input type="radio" name="time_accommodation" value="time-and-half" ${prefs.time_accommodation === 'time-and-half' ? 'checked' : ''}>
+              <span class="skin-name">Time and a half</span>
+              <span class="muted small">1.5× the published limit.</span>
+            </label>
+            <label class="skin-option${prefs.time_accommodation === 'double-time' ? ' is-selected' : ''}">
+              <input type="radio" name="time_accommodation" value="double-time" ${prefs.time_accommodation === 'double-time' ? 'checked' : ''}>
+              <span class="skin-name">Double time</span>
+              <span class="muted small">2× the published limit.</span>
+            </label>
+            <label class="skin-option${prefs.time_accommodation === 'untimed' ? ' is-selected' : ''}">
+              <input type="radio" name="time_accommodation" value="untimed" ${prefs.time_accommodation === 'untimed' ? 'checked' : ''}>
+              <span class="skin-name">Untimed</span>
+              <span class="muted small">No clock, no auto-submit.</span>
+            </label>
+          </div>
+        </section>
+
         <div class="page-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
       </form>
 
@@ -336,6 +363,9 @@ export function registerStudyRoutes(router) {
     // can see it happen - and the server saves exactly what is on screen.
     const designId = designIds.has(body.design) ? body.design : DEFAULT_DESIGN;
 
+    const accommodation = body.time_accommodation;
+    const validAccommodation = ['none', 'time-and-half', 'double-time', 'untimed'].includes(accommodation) ? accommodation : 'none';
+
     savePrefs(user.id, {
       theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
       accent: accentIds.has(body.accent) ? body.accent : 'default',
@@ -344,6 +374,7 @@ export function registerStudyRoutes(router) {
       target_days: target,
       exam_date: examDate,
       auto_complete: body.auto_complete ? 1 : 0,
+      time_accommodation: validAccommodation,
     });
     redirect(res, safeSettingsNext(body.next) + '?ok=' + encodeURIComponent('Settings saved.'));
   });

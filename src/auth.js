@@ -106,7 +106,8 @@ export function currentUser(req) {
             COALESCE(p.theme, 'studio-light')   AS theme,
             COALESCE(p.accent, 'default')       AS accent,
             COALESCE(p.avatar_id, 'initials')   AS avatar_id,
-            COALESCE(p.design, 'studio')        AS design
+            COALESCE(p.design, 'studio')        AS design,
+            COALESCE(p.time_accommodation, 'none') AS time_accommodation
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN user_prefs p ON p.user_id = u.id
       WHERE s.id = ?`,

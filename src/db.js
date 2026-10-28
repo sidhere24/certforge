@@ -585,6 +585,7 @@ function migrate(database) {
   // The design direction the user chose (pro, campus, arcade, balance, zen, studio).
   // Saved on the profile so the choice follows the account, not the browser.
   addColumnIfMissing(database, 'user_prefs', 'design', "design TEXT NOT NULL DEFAULT 'studio'");
+  addColumnIfMissing(database, 'user_prefs', 'time_accommodation', "time_accommodation TEXT NOT NULL DEFAULT 'none'");
   addColumnIfMissing(database, 'flashcard_reviews', 'level', 'level INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'flashcard_reviews', 'reps', 'reps INTEGER NOT NULL DEFAULT 0');
   // Whether a graded run was an untimed practice set or a timed mock. Only a

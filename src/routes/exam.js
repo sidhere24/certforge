@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logActivity } from '../db.js';
-import { FREE_SHARE, listAllCaseStudies, listBooklets, listCaseStudies, listExams } from '../queries.js';
+import { get, logActivity, logAudit } from '../db.js';
+import { FREE_SHARE, listAllCaseStudies, listBooklets, listCaseStudies, listExams, percentileForExam } from '../queries.js';
 import { entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { escapeHtml, redirect, renderText, sendHtml } from '../util.js';
@@ -369,13 +369,23 @@ export function registerExamRoutes(router) {
     }
     const url = new URL(req.url, 'http://localhost');
     const fallbackMinutes = Number.isInteger(cs.default_minutes) ? cs.default_minutes : 30;
-    const minutes = clampMinutes(url.searchParams.get('minutes'), fallbackMinutes);
+    let minutes = clampMinutes(url.searchParams.get('minutes'), fallbackMinutes);
+    // Time accommodation: 1.5×, 2×, or untimed. Applied to every timed attempt.
+    const accommodation = user.time_accommodation || 'none';
+    let accommodationLabel = '';
+    if (accommodation === 'time-and-half') { minutes = Math.round(minutes * 1.5); accommodationLabel = ' (time and a half)'; }
+    else if (accommodation === 'double-time') { minutes = minutes * 2; accommodationLabel = ' (double time)'; }
+    else if (accommodation === 'untimed') { accommodationLabel = ' (untimed)'; }
     const totalSeconds = minutes * 60;
     const tabs = tabEntries(cs.tabs);
+    const isUntimed = accommodation === 'untimed';
+    const clockHtml = isUntimed
+      ? ''
+      : `<div class="notice">Time remaining: <span id="exam-clock" class="mono">${minutes}:00</span>${accommodationLabel} — the form auto-submits at zero. Do not use the back button; only submitted answers are graded.</div>`;
 
     const content = `
       <div class="breadcrumb"><a href="${isBooklet ? '/exam/booklet' : '/exam'}">← ${isBooklet ? 'Scenario booklets' : 'Exam simulator'}</a></div>
-      ${pageHeader(cs.title, `${questions.length} questions · ${tabs.length} document${tabs.length === 1 ? '' : 's'} · ${minutes} minutes · locked-backward: do not go back once you start answering.`)}
+      ${pageHeader(cs.title, `${questions.length} questions · ${tabs.length} document${tabs.length === 1 ? '' : 's'} · ${minutes} minutes${accommodationLabel} · locked-backward: do not go back once you start answering.`)}
       ${isBooklet && cs.intro ? `<div class="notice">${escapeHtml(cs.intro)}</div>` : ''}
       <form method="get" action="${base}/${cs.id}" class="inline-form" style="margin-bottom:1rem">
         <label for="minutes">Time limit (5–180 min)</label>
@@ -386,10 +396,12 @@ export function registerExamRoutes(router) {
         <h2>${isBooklet ? 'The project pack — read first' : 'Scenario — read first'}</h2>
         ${tabs.map((t) => `<h3>${escapeHtml(t.label)}</h3><div class="prose">${renderText(t.body)}</div>`).join('\n')}
       </section>
-      <div class="notice">Time remaining: <span id="exam-clock" class="mono">${minutes}:00</span> — the form auto-submits at zero. Do not use the back button; only submitted answers are graded.</div>
-      <form id="exam-form" method="post" action="${base}/${cs.id}?minutes=${minutes}" class="quiz-form">
+      ${clockHtml}
+      <form id="exam-form" method="post" action="${base}/${cs.id}?minutes=${minutes}" class="quiz-form"${isUntimed ? ' data-untimed="1"' : ''}>
         <input type="hidden" name="started_at" value="${Date.now()}">
-        <input type="hidden" name="budget" value="${minutes}">
+        <input type="hidden" name="budget" value="${isUntimed ? 99999 : minutes}">
+        <input type="hidden" name="violations" id="exam-violations" value="0">
+        <div id="exam-proctor-notice" class="notice is-warn" style="display:none">Exam conduct: please stay on this tab. Switching tabs, copying or pasting is logged.</div>
         ${questions.map((q, i) => {
           const type = q.multi ? 'checkbox' : 'radio';
           const name = `q${i}${q.multi ? '[]' : ''}`;
@@ -418,7 +430,31 @@ export function registerExamRoutes(router) {
         var remaining = ${totalSeconds};
         var clock = document.getElementById('exam-clock');
         var form = document.getElementById('exam-form');
+        var notice = document.getElementById('exam-proctor-notice');
+        var violationsField = document.getElementById('exam-violations');
+        var violations = 0;
+        var MAX_VIOLATIONS = 5;
         function pad(n) { return (n < 10 ? '0' : '') + n; }
+        function logViolation() {
+          violations += 1;
+          violationsField.value = violations;
+          if (notice) notice.style.display = 'block';
+          if (violations >= MAX_VIOLATIONS && form) {
+            var inputs = form.querySelectorAll('input[required]');
+            for (var k = 0; k < inputs.length; k++) { inputs[k].required = false; }
+            form.submit();
+          }
+        }
+        // Tab/window switches: navigating away from the exam tab.
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) logViolation();
+        });
+        window.addEventListener('blur', function () { logViolation(); });
+        // Copy / paste / cut / right-click inside the exam page.
+        window.addEventListener('copy', logViolation);
+        window.addEventListener('paste', logViolation);
+        window.addEventListener('cut', logViolation);
+        window.addEventListener('contextmenu', logViolation);
         var timer = setInterval(function () {
           remaining -= 1;
           if (clock) clock.textContent = Math.floor(Math.max(0, remaining) / 60) + ':' + pad(Math.max(0, remaining) % 60);
@@ -431,6 +467,10 @@ export function registerExamRoutes(router) {
             }
           }
         }, 1000);
+        // Write the final count before any manual submit too.
+        form.addEventListener('submit', function () {
+          violationsField.value = violations;
+        });
       })();
       </script>`;
     sendHtml(res, layout({ title: cs.title, user, active: 'examsim', content }));
@@ -471,6 +511,10 @@ export function registerExamRoutes(router) {
     const pct = questions.length ? (score / questions.length) * 100 : 0;
     const passMark = Number.isInteger(cs.pass_pct) ? cs.pass_pct : 70;
     const passed = pct >= passMark;
+    const percentile = cs.exam_id ? percentileForExam(cs.exam_id, pct) : null;
+    const percentileLine = percentile != null
+      ? ` · you scored higher than ${percentile}% of all attempts on this exam`
+      : '';
 
     const started = Number(body.started_at);
     let elapsed = Number.isFinite(started) ? Math.round((Date.now() - started) / 60000) : NaN;
@@ -480,13 +524,30 @@ export function registerExamRoutes(router) {
     }
     logActivity(user.id, Math.max(1, Math.min(180, elapsed)));
 
+    // Proctoring: tab switches, copy/paste, blur. Logged to the audit trail and
+    // shown as a warning on the review page when the count is high enough to
+    // matter. A single slip (accidental alt-tab) is not a finding; a cluster is.
+    const violations = Number(body.violations) || 0;
+    const violationWarn = violations >= 3;
+    if (violations > 0) {
+      logAudit({
+        actorEmail: user.email, action: 'exam.proctoring', target: `case:${cs.id}`,
+        meta: { violations, minutes: Math.max(1, Math.min(180, elapsed)) },
+      });
+    }
+
+    const violationBanner = violationWarn
+      ? `<div class="flash flash-warn" role="alert"><strong>Exam conduct noted.</strong> The attempt recorded ${violations} proctoring event${violations === 1 ? '' : 's'} (tab switches, copy/paste or window blur). Your score still stands — treat this as a signal about how you sat the mock, not as a disqualifier.</div>`
+      : '';
+
     const content = `
       <div class="breadcrumb"><a href="${isBooklet ? '/exam/booklet' : '/exam'}">← ${isBooklet ? 'Scenario booklets' : 'Exam simulator'}</a></div>
+      ${violationBanner}
       <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
         <div class="score-value">${score}<span>/${questions.length}</span></div>
         <div>
           <h1>${passed ? 'Pass' : 'Not yet passing'} — ${escapeHtml(cs.title)}</h1>
-          <p class="muted">${Math.round(pct)}% correct · pass mark ${passMark}%${passed ? '' : ' — review the explanations below and try again.'}</p>
+          <p class="muted">${Math.round(pct)}% correct · pass mark ${passMark}%${percentileLine}${passed ? '' : ' — review the explanations below and try again.'}</p>
           ${progressBar(pct)}
         </div>
       </div>

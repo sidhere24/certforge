@@ -446,6 +446,7 @@ const PREF_DEFAULTS = {
   exam_date: null,
   plan_started_at: null,
   auto_complete: 0,
+  time_accommodation: 'none',
 };
 
 export function getPrefs(userId) {
@@ -458,16 +459,18 @@ export function savePrefs(userId, patch = {}) {
   const current = getPrefs(userId);
   const next = { ...current, ...patch };
   run(
-    `INSERT INTO user_prefs(user_id, theme, accent, avatar_id, design, target_days, exam_date, plan_started_at, auto_complete, updated_at)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO user_prefs(user_id, theme, accent, avatar_id, design, target_days, exam_date, plan_started_at, auto_complete, time_accommodation, updated_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(user_id) DO UPDATE SET
        theme = excluded.theme, accent = excluded.accent, avatar_id = excluded.avatar_id,
        design = excluded.design,
        target_days = excluded.target_days, exam_date = excluded.exam_date,
        plan_started_at = excluded.plan_started_at, auto_complete = excluded.auto_complete,
+       time_accommodation = excluded.time_accommodation,
        updated_at = datetime('now')`,
     userId, next.theme, next.accent, next.avatar_id, next.design, next.target_days,
     next.exam_date, next.plan_started_at, next.auto_complete ? 1 : 0,
+    next.time_accommodation,
   );
   return getPrefs(userId);
 }
@@ -1223,6 +1226,29 @@ export function practiceRecord(userId, examId) {
     userId, examId,
   );
   return { attempts: row?.attempts || 0, bestPct: row?.best_pct == null ? null : Math.round(row.best_pct) };
+}
+
+// Percentile vs cohort: what percentage of all attempts for this exam scored at
+// or below this pct. Honest about small cohorts - if there are only your own
+// attempts, it says 100% (you're the whole cohort), which is true.
+export function percentileForExam(examId, pct) {
+  const rows = all(`SELECT score, total FROM practice_attempts WHERE exam_id = ?`, examId);
+  if (!rows.length) return null;
+  const belowOrEqual = rows.filter((r) => {
+    const rPct = r.total ? (r.score / r.total) * 100 : 0;
+    return rPct <= pct;
+  }).length;
+  return Math.round((belowOrEqual / rows.length) * 100);
+}
+
+export function percentileForLesson(lessonId, pct) {
+  const rows = all(`SELECT score, total FROM quiz_attempts WHERE lesson_id = ?`, lessonId);
+  if (!rows.length) return null;
+  const belowOrEqual = rows.filter((r) => {
+    const rPct = r.total ? (r.score / r.total) * 100 : 0;
+    return rPct <= pct;
+  }).length;
+  return Math.round((belowOrEqual / rows.length) * 100);
 }
 
 export function savePracticeAttempt(userId, examId, sessionId, score, total, answers, kind = 'practice') {
