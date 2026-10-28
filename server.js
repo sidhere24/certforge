@@ -35,6 +35,7 @@ import { registerBookRoutes } from './src/routes/book.js';
 import { registerFeedbackRoutes } from './src/routes/feedback.js';
 import { registerPeopleRoutes } from './src/routes/people.js';
 import { registerReferralRoutes } from './src/routes/referral.js';
+import { registerWebhookRoutes } from './src/routes/webhooks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -44,6 +45,14 @@ const HOST = process.env.HOST || '127.0.0.1';
 // stopping the scheduled task can orphan node, which keeps answering health checks
 // with stale code, so "the port replies" is not evidence that new code is running.
 const STARTED_AT = new Date().toISOString();
+
+// The only POST paths that are not browser requests, and therefore the only
+// paths exempt from CSRF. A provider webhook carries an HMAC signature over
+// its raw body instead of a session token; the signature is verified in the
+// handler before anything else happens. Matched EXACTLY - a prefix, a query
+// string or a trailing slash does not match, so no other route can reach the
+// bypass by crafting a URL.
+const WEBHOOK_PATHS = new Set(['/webhooks/stripe', '/webhooks/razorpay']);
 
 const router = new Router();
 registerSeoRoutes(router);
@@ -65,6 +74,7 @@ registerPricingRoutes(router);
 registerBookRoutes(router);
 registerFeedbackRoutes(router);
 registerPeopleRoutes(router);
+registerWebhookRoutes(router);
 
 getDb();
 if (!isSeeded()) {

@@ -2032,11 +2032,17 @@ export function referralSummary(userId) {
     )
     : { n: 0, total: 0 };
   const credits = listReferralCredits(userId);
+  const live = credits.filter((c) => !c.consumed_at);
   return {
     code: code || null,
     paidReferrals: paid?.n || 0,
     referredValueMinor: paid?.total || 0,
-    credits: credits.filter((c) => !c.consumed_at),
+    // Spendable now. A credit reserved by an order that has not been paid
+    // yet is neither spent nor free - it is held, and it goes back to the
+    // learner if that order is cancelled - so it is reported separately
+    // rather than counted twice or hidden.
+    credits: live.filter((c) => !c.reserved_order_id),
+    heldCredits: live.filter((c) => c.reserved_order_id),
     spentCredits: credits.filter((c) => c.consumed_at).length,
   };
 }

@@ -37,9 +37,11 @@ export function registerReferralRoutes(router) {
     const mailBody = `I am preparing for a certification exam with CertForge. The mock is the shape of the real exam, scored against the vendor's own pass mark, so you can see which domains you are weak in before you book.\n\nUse my link and you get 20% off your first Sprint Pack, plus an extra mock on that exam:\n${link}\n`;
 
     const credits = summary.credits || [];
+    const held = summary.heldCredits || [];
     const discountCredits = credits.filter((c) => c.kind === 'discount');
     const mockCredits = credits.filter((c) => c.kind === 'mock');
     const creditValue = discountCredits.reduce((a, c) => a + (c.minor || 0), 0);
+    const heldValue = held.filter((c) => c.kind === 'discount').reduce((a, c) => a + (c.minor || 0), 0);
 
     const toSprint = Math.max(0, REFERRAL_TIER_SPRINT - summary.paidReferrals);
     const toYear = Math.max(0, REFERRAL_TIER_YEAR - summary.paidReferrals);
@@ -80,6 +82,10 @@ export function registerReferralRoutes(router) {
         </div>
         <p class="muted small">A referral counts when your friend pays, not when they click. Your credit is
           ${REFERRAL_DISCOUNT_PCT}% of what they paid, and it comes off your next order automatically.</p>
+        ${heldValue > 0
+    ? `<p class="muted small">${escapeHtml(money(heldValue))} is held for an order that is waiting to be paid.
+           It is yours: if that order is cancelled it comes straight back, and it is only spent when the order is.</p>`
+    : ''}
         ${toSprint > 0
     ? `<p class="muted small">${toSprint} more paid referral${toSprint === 1 ? '' : 's'} and the next Sprint Pack is free.</p>`
     : '<p class="muted small">You have earned a free Sprint Pack. It is on your account now.</p>'}

@@ -9,6 +9,13 @@ import fs from 'node:fs';
 //    an entitlement with no exam id matches nothing, and the promise is
 //    silently swallowed.
 // 6. The credit is capped, so a referrer cannot take an entire order off.
+//
+// 2026-10-28, payments runbook section 3:
+// 7. A credit applied to an order is RESERVED, not spent - cancelling the
+//    order hands it back, and paying the order is what spends it.
+// 8. An abandoned order does not spend the one-time first-purchase rate.
+// 9. Granting the same order twice grants one entitlement, not two.
+// 10. Attribution lives in `orders.referral_code`, not in `external_id`.
 import fsSync from 'node:fs';
 import path from 'node:path';
 
@@ -22,9 +29,10 @@ process.env.LMS_DB_PATH = `${QA_DIR}/lms.db`;
 process.env.LMS_DATA_DIR = QA_DIR;
 
 const { all, get, run } = await import('file:///C:/CertForge/src/db.js');
-const { settleOrder } = await import('file:///C:/CertForge/src/pricing.js');
-const { referralSummary, listReferralCredits, generateReferralCode } = await import('file:///C:/CertForge/src/queries.js');
-const { listEntitlements } = await import('file:///C:/CertForge/src/pricing.js');
+const { settleOrder, fulfillOrder, createOrder, setOrderStatus, listEntitlements } = await import('file:///C:/CertForge/src/pricing.js');
+const {
+  referralSummary, listReferralCredits, generateReferralCode, unspentReferralCredits,
+} = await import('file:///C:/CertForge/src/queries.js');
 
 const ok = (label, cond) => console.log(`  ${cond ? 'PASS' : 'FAIL'}  ${label}`);
 
@@ -37,11 +45,12 @@ const friend = run(
 );
 const friendId = Number(friend.lastInsertRowid);
 
-const buy = (userId, examId, amount) => Number(run(
-  `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id, created_at)
-   VALUES(?, 'sprint', ?, 'A', ?, 'USD', 'pending', 'manual', ?, datetime('now'))`,
-  userId, examId, amount, `ref:${code}`,
-).lastInsertRowid);
+const buy = (userId, examId, amount, opts = {}) => createOrder({
+  userId, plan: 'sprint', examId, band: 'A', amountMinor: amount, currency: 'USD',
+  source: 'manual', referralCode: opts.legacy ? null : code, externalId: opts.legacy ? `ref:${code}` : null,
+  discountMinor: opts.discountMinor || 0, discountPercent: opts.discountPercent || 0,
+  reserveCreditIds: opts.reserveCreditIds || [],
+});
 
 const orderId = buy(friendId, 'CT-PENTEST-PLUS', 7900);
 ok('nothing is given away before the order is paid',

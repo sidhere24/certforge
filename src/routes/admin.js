@@ -639,11 +639,17 @@ export function registerAdminRoutes(router) {
     const rows = orders.map((o) => {
       const symbol = o.currency === 'INR' ? '₹' : '$';
       const amount = (o.amount_minor / 100).toFixed(2);
+      // The referral attribution and what came off the price. Without it the
+      // operator cannot see that a pending order is priced below the list
+      // price, or by how much, or on whose code.
+      const ref = o.referral_code
+        ? `<div class="muted small">code ${escapeHtml(o.referral_code)}${o.provider_payment_id ? ` · ${escapeHtml(o.provider)} ${escapeHtml(String(o.provider_payment_id).slice(0, 14))}` : ''}</div>`
+        : '';
       return `<tr>
         <td class="small">${escapeHtml(String(o.created_at).slice(0, 16))}</td>
         <td class="small">${escapeHtml(o.user_email)}</td>
         <td class="small">${escapeHtml(PLANS[o.plan]?.name || o.plan)}${o.exam_id ? ` <span class="muted small">${escapeHtml(o.exam_id)}</span>` : ''}</td>
-        <td class="mono">${symbol}${amount} <span class="muted small">${escapeHtml(o.band)}</span></td>
+        <td class="mono">${symbol}${amount} <span class="muted small">${escapeHtml(o.band)}</span>${(o.discount_minor || 0) > 0 ? `<div class="muted small">−${symbol}${(o.discount_minor / 100).toFixed(2)} referral (${escapeHtml(String(o.discount_percent || ''))}%)</div>` : ''}${ref}</td>
         <td class="small">${escapeHtml(o.status)}</td>
         <td>${o.status === 'pending' ? `<form method="post" action="/admin/orders/${o.id}/grant" class="inline">
             <button class="btn btn-primary btn-sm" type="submit">Grant</button>
