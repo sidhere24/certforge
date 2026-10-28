@@ -84,4 +84,107 @@ const credits = referralSummary(referrer.id).credits;
 const total = credits.reduce((a, c) => a + (c.minor || 0), 0);
 ok('the referrer has accumulated credits', credits.length > 0, `${credits.length} credits worth $${(total / 100).toFixed(2)}`);
 
+// ---- 7. a credit is RESERVED by an order, not spent -------------------------
+// A second referrer, so the tier counts above are not disturbed.
+const second = run(
+  `INSERT INTO users(email, name, password_hash, role, status, created_at) VALUES(?,?,?,'learner','active',datetime('now'))`,
+  `ref-test2-${Date.now()}@example.com`, 'Referral Test 2', 'scrypt$qa$qa',
+);
+const secondId = Number(second.lastInsertRowid);
+const code2 = generateReferralCode(secondId);
+run(
+  `INSERT INTO referral_credits(user_id, kind, exam_id, minor, source_code, created_at)
+   VALUES(?, 'discount', NULL, 1500, ?, datetime('now'))`,
+  secondId, code2,
+);
+const heldCreditId = Number(get(
+  'SELECT id FROM referral_credits WHERE user_id = ? AND kind = ? AND consumed_at IS NULL ORDER BY id DESC LIMIT 1',
+  secondId, 'discount',
+).id);
+
+const heldOrder = createOrder({
+  userId: secondId, plan: 'sprint', examId: 'CT-PENTEST-PLUS', band: 'A',
+  amountMinor: 6400, currency: 'USD', source: 'manual', referralCode: code2,
+  reserveCreditIds: [heldCreditId],
+});
+const heldRow = get('SELECT * FROM referral_credits WHERE id = ?', heldCreditId);
+ok('7. a credit applied to an order is reserved, not spent', heldRow.reserved_order_id === heldOrder && !heldRow.consumed_at);
+ok('7. a reserved credit is not offered to the next checkout',
+  unspentReferralCredits(secondId, 'discount').every((c) => c.id !== heldCreditId));
+ok('7. the learner can SEE it is held, not lost',
+  referralSummary(secondId).heldCredits.some((c) => c.id === heldCreditId)
+  && referralSummary(secondId).credits.every((c) => c.id !== heldCreditId));
+
+setOrderStatus(heldOrder, 'cancelled');
+const released = get('SELECT * FROM referral_credits WHERE id = ?', heldCreditId);
+ok('7. cancelling the order hands the credit straight back',
+  released.reserved_order_id == null && !released.consumed_at
+  && unspentReferralCredits(secondId, 'discount').some((c) => c.id === heldCreditId));
+
+// Re-reserve it, and pay: only then is it spent.
+const paidOrder = createOrder({
+  userId: secondId, plan: 'sprint', examId: 'CT-PENTEST-PLUS', band: 'A',
+  amountMinor: 6400, currency: 'USD', source: 'manual', referralCode: code2,
+  reserveCreditIds: [heldCreditId],
+});
+settleOrder(paidOrder);
+const spentRow = get('SELECT * FROM referral_credits WHERE id = ?', heldCreditId);
+ok('7. paying the order is what spends the credit', spentRow.consumed_at != null);
+
+// ---- 8. an abandoned order does not spend the one-time rate -----------------
+const third = run(
+  `INSERT INTO users(email, name, password_hash, role, status, created_at) VALUES(?,?,?,'learner','active',datetime('now'))`,
+  `ref-test3-${Date.now()}@example.com`, 'Referral Test 3', 'scrypt$qa$qa',
+);
+const thirdId = Number(third.lastInsertRowid);
+const abandoned = createOrder({
+  userId: thirdId, plan: 'sprint', examId: 'CT-PENTEST-PLUS', band: 'A',
+  amountMinor: 7900, currency: 'USD', source: 'manual', referralCode: code2,
+  discountMinor: 1580, discountPercent: 20,
+});
+ok('8. the order stores what was quoted',
+  get('SELECT * FROM orders WHERE id = ?', abandoned).discount_minor === 1580);
+ok('8. an abandoned order has not spent the first-purchase rate',
+  get('SELECT COUNT(*) n FROM discount_applications WHERE user_id = ?', thirdId).n === 0);
+settleOrder(abandoned);
+ok('8. paying the order is what records the rate',
+  get('SELECT * FROM discount_applications WHERE user_id = ?', thirdId).discount_minor === 1580);
+
+// ---- 9. the same order granted twice grants once ----------------------------
+// A fresh order, settled three times through the path the admin button and a
+// provider webhook both use.
+const triple = createOrder({
+  userId: thirdId, plan: 'sprint', examId: 'CT-PENTEST-PLUS', band: 'A',
+  amountMinor: 7900, currency: 'USD', source: 'manual',
+});
+const entCount = () => get('SELECT COUNT(*) n FROM entitlements WHERE order_id = ?', triple).n;
+ok('9. an order that is granted once grants once', entCount() === 0);
+fulfillOrder(triple, { provider: 'stripe', providerPaymentId: 'pi_test_123', providerEventId: 'evt_test_1' });
+const afterFirst = entCount();
+fulfillOrder(triple, { provider: 'admin' });
+fulfillOrder(triple, { provider: 'stripe', providerPaymentId: 'pi_test_123', providerEventId: 'evt_test_1' });
+ok('9. settling the same order three times grants one entitlement', entCount() === afterFirst && afterFirst === 1,
+  `entitlements for order ${triple}: ${entCount()} (after first grant: ${afterFirst})`);
+ok('9. the second and third calls say so rather than acting',
+  fulfillOrder(triple).alreadyPaid === true);
+
+// ---- 10. attribution is a column of its own ---------------------------------
+const attributed = get('SELECT * FROM orders WHERE id = ?', triple);
+ok('10. an order with no referral carries no referral code',
+  attributed.referral_code == null && attributed.external_id == null);
+ok('10. the provider payment id has a column of its own',
+  attributed.provider === 'stripe' && attributed.provider_payment_id === 'pi_test_123'
+  && attributed.provider_event_id === 'evt_test_1');
+ok('10. the referral code lives in referral_code, not external_id',
+  get('SELECT * FROM orders WHERE id = ?', abandoned).referral_code === code2
+  && get('SELECT * FROM orders WHERE id = ?', abandoned).external_id == null);
+
+// A legacy order - written before the split, carrying `ref:CODE` in
+// external_id - still counts and still pays out.
+const legacyOrder = buy(friendId, 'CT-PENTEST-PLUS', 7900, { legacy: true });
+const paidBeforeLegacy = referralSummary(referrer.id).paidReferrals;
+settleOrder(legacyOrder);
+ok('10. an old order that carried the code in external_id still pays out',
+  referralSummary(referrer.id).paidReferrals === paidBeforeLegacy + 1);
+
 console.log('\n  the test ran against a copy; the live database was not touched');

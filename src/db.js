@@ -643,18 +643,18 @@ function migrate(database) {
   //    `reserved_order_id` holds the credit for the order that asked for it:
   //    it is still unspent, it cannot be spent twice, and cancelling the
   //    order hands it straight back.
-  addColumnIfMissing(database, 'referral_credits', 'reserved_order_id INTEGER');
+  addColumnIfMissing(database, 'referral_credits', 'reserved_order_id', 'reserved_order_id INTEGER');
   database.exec('CREATE INDEX IF NOT EXISTS idx_referral_credits_reserved ON referral_credits(reserved_order_id, consumed_at);');
   // 2. `external_id` was doing two jobs - the provider's payment id AND the
   //    referral code that brought the order in. Those are different facts
   //    with different lifetimes, and a provider that issued a payment id
   //    would have overwritten the attribution. The referral facts move to
   //    their own columns; `external_id` keeps its history untouched.
-  addColumnIfMissing(database, 'orders', 'referral_code TEXT');
-  addColumnIfMissing(database, 'orders', 'provider TEXT');
-  addColumnIfMissing(database, 'orders', 'provider_payment_id TEXT');
-  addColumnIfMissing(database, 'orders', 'provider_session_id TEXT');
-  addColumnIfMissing(database, 'orders', 'provider_event_id TEXT');
+  addColumnIfMissing(database, 'orders', 'referral_code', 'referral_code TEXT');
+  addColumnIfMissing(database, 'orders', 'provider', 'provider TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_payment_id', 'provider_payment_id TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_session_id', 'provider_session_id TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_event_id', 'provider_event_id TEXT');
   // 3. The discount a learner was actually charged was not stored on the
   //    order, so the first-purchase rate was recorded at ORDER CREATION - an
   //    abandoned order spent the one-time rate. The order now carries what
