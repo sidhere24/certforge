@@ -176,6 +176,35 @@ export function parseCookies(header = '') {
   return out;
 }
 
+// The raw request body, as bytes, for callers that must verify a signature
+// over exactly what the provider sent (a Stripe or Razorpay webhook). The
+// body cannot be parsed and re-serialised first: the signature covers the
+// original bytes, and re-encoding them invalidates it. Stored on
+// `req._rawBody` as well as returned, so a handler reached through the
+// webhook bypass in server.js can find it either way.
+export function readRawBody(req, limitBytes = 1_000_000) {
+  return new Promise((resolve, reject) => {
+    if (req._rawBody !== undefined) { resolve(req._rawBody); return; }
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limitBytes) {
+        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const buf = Buffer.concat(chunks);
+      req._rawBody = buf;
+      resolve(buf);
+    });
+    req.on('error', (err) => reject(Object.assign(new Error('Could not read request body'), { status: 400, cause: err })));
+  });
+}
+
 export function parseBody(req, limitBytes = 1_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];

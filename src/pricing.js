@@ -321,7 +321,15 @@ export function createOrder({
       referralCode, Math.max(0, Math.round(discountMinor)), Math.max(0, Math.round(discountPercent)),
     );
     const orderId = Number(info.lastInsertRowid);
-    for (const creditId of reserveCreditIds) reserveReferralCredit(creditId, orderId);
+    for (const creditId of reserveCreditIds) {
+      // A credit that went away between the quote and this write must not be
+      // silently dropped: the order is priced for a discount nothing backs.
+      // Throwing rolls the whole transaction back, so no half-priced order
+      // is left behind.
+      if (!reserveReferralCredit(creditId, orderId)) {
+        throw new Error(`referral credit ${creditId} could not be reserved`);
+      }
+    }
     return orderId;
   });
 }
@@ -377,18 +385,86 @@ export const REFERRAL_MAX_CONVERSIONS = 500;
 export const REFERRAL_TIER_SPRINT = 10;
 export const REFERRAL_TIER_YEAR = 25;
 
-export function settleOrder(orderId) {
+// Fulfil a paid order, ONCE.
+//
+// This is the single settlement path. The admin grant button, a payment
+// provider's webhook and a refund reversal all call it, and it does the same
+// things in the same order every time.
+//
+// It is idempotent by construction rather than by a check that races: the
+// status test and the writes happen inside one BEGIN IMMEDIATE transaction,
+// so a double-clicked admin button, a webhook delivered twice, and an admin
+// grant racing the provider's own webhook all converge on exactly one
+// entitlement, one recorded discount and one set of referral rewards. What
+// it replaced - setOrderStatus() followed by an unconditional
+// grantEntitlement() in the route - settled an already-paid order as a
+// no-op and then granted a SECOND entitlement anyway on the second click.
+//
+// `event` is the provider's own record, kept for reconciliation:
+//   provider           'admin' | 'stripe' | 'razorpay'
+//   providerPaymentId  the provider's payment id
+//   providerSessionId  the checkout session the payment came from
+//   providerEventId    the webhook event id, so a redelivered event is
+//                      recognisable as the same one
+export function fulfillOrder(orderId, event = {}) {
+  return tx(() => fulfillOrderInTx(orderId, event));
+}
+
+function fulfillOrderInTx(orderId, event = {}) {
   const order = get('SELECT * FROM orders WHERE id = ?', orderId);
   if (!order) return null;
-  if (order.status === 'paid') return { order, referral: null };
+  if (order.status === 'paid') return { order, referral: null, alreadyPaid: true };
 
-  const paid = setOrderStatus(orderId, 'paid');
-  const result = { order: paid, referral: null };
+  setOrderStatusInTx(orderId, 'paid');
+  if (event.provider || event.providerPaymentId || event.providerSessionId || event.providerEventId) {
+    run(
+      `UPDATE orders
+          SET provider = COALESCE(?, provider),
+              provider_payment_id = COALESCE(?, provider_payment_id),
+              provider_session_id = COALESCE(?, provider_session_id),
+              provider_event_id = COALESCE(?, provider_event_id)
+        WHERE id = ?`,
+      event.provider ?? null, event.providerPaymentId ?? null,
+      event.providerSessionId ?? null, event.providerEventId ?? null, orderId,
+    );
+  }
 
-  const ref = String(order.external_id || '');
-  if (!ref.startsWith('ref:')) return result;
+  // What the referral actually cost is spent here, at payment, and not a
+  // moment earlier. An order that was created and never paid RELEASED its
+  // credits; one that is paid spends exactly the credits it reserved, and
+  // cannot spend somebody else's.
+  consumeReservedReferralCredits(orderId);
 
-  const code = ref.slice(4).trim().toUpperCase();
+  // The one-time first-purchase rate, recorded against money that was
+  // actually taken. Recording it at order creation let an abandoned order
+  // spend the learner's one-time discount.
+  if ((order.discount_minor || 0) > 0) {
+    recordDiscountApplication(order.user_id, order.exam_id || order.plan, order.band, order.discount_minor);
+  }
+
+  // The entitlement the learner bought, granted in the SAME transaction that
+  // marked the order paid. Split across two statements - as the admin route
+  // did it - an order could be paid and ungranted, or paid and granted twice.
+  grantEntitlement({
+    userId: order.user_id,
+    orderId: order.id,
+    scope: order.plan === 'all' ? 'all' : order.plan === 'licence' ? 'licence' : 'exam',
+    examId: order.plan === 'all' || order.plan === 'licence' ? null : order.exam_id,
+    source: event.provider || 'manual',
+    externalId: `order:${order.id}`,
+    days: order.plan === 'sprint' ? null : 365,
+  });
+
+  const result = { order: get('SELECT * FROM orders WHERE id = ?', orderId), referral: null, alreadyPaid: false };
+
+  // The referral rewards. `referral_code` is the attribution column since
+  // 2026-10-28; orders written before that carry the code in `external_id`,
+  // which is read as a fallback so an old order still pays out.
+  const legacyRef = String(order.external_id || '');
+  const code = String(order.referral_code
+    || (legacyRef.startsWith('ref:') ? legacyRef.slice(4) : '')).trim().toUpperCase();
+  if (!code) return result;
+
   const codeRow = get('SELECT * FROM referral_codes WHERE code = ?', code);
   if (!codeRow) return result;
   // A code past its conversion ceiling is not a referral any more.
@@ -418,8 +494,9 @@ export function settleOrder(orderId) {
 
   // The tiers, counted from paid orders only.
   const paidReferrals = get(
-    "SELECT COUNT(*) n FROM orders WHERE status = 'paid' AND external_id = ?",
-    `ref:${code}`,
+    `SELECT COUNT(*) n FROM orders
+      WHERE status = 'paid' AND (referral_code = ? OR external_id = ?)`,
+    code, `ref:${code}`,
   ).n;
   if (paidReferrals === REFERRAL_TIER_SPRINT) {
     // A free Sprint Pack is for one exam, so the entitlement has to name it.
@@ -456,9 +533,28 @@ export function settleOrder(orderId) {
   return result;
 }
 
+// Kept as the settlement primitive: same behaviour, same return shape.
+export function settleOrder(orderId, event = {}) {
+  const result = fulfillOrder(orderId, event);
+  return result ? { order: result.order, referral: result.referral } : null;
+}
+
 // ---- entitlements ----------------------------------------------------------
 
+// Give a learner what they paid for.
+//
+// Idempotent for a given order: the same order cannot grant the same learner
+// twice. That guard is what makes a double-clicked admin button and a
+// twice-delivered webhook safe even if some future caller skips
+// fulfillOrder(), which already guarantees it inside the transaction.
 export function grantEntitlement({ userId, scope, examId = null, orderId = null, source = 'manual', externalId = null, days = 365 }) {
+  if (orderId != null) {
+    const existing = get(
+      'SELECT id FROM entitlements WHERE order_id = ? AND user_id = ? LIMIT 1',
+      orderId, userId,
+    );
+    if (existing) return Number(existing.id);
+  }
   const ends = days ? new Date(Date.now() + days * 86400000).toISOString().slice(0, 19).replace('T', ' ') : null;
   const info = run(
     `INSERT INTO entitlements(user_id, order_id, scope, exam_id, source, external_id, starts_at, ends_at, created_at)

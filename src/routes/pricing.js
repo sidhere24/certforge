@@ -10,10 +10,7 @@
 
 import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit } from '../db.js';
-import {
-  consumeReferralCredit, getReferralCode, recordDiscountApplication, referralPercent,
-  unspentReferralCredits,
-} from '../queries.js';
+import { getReferralCode, referralPercent, unspentReferralCredits } from '../queries.js';
 import {
   BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements,
   listOrders, priceFor,
@@ -383,17 +380,22 @@ export function registerPricingRoutes(router) {
     // The cap matters: without it, a referrer with twenty-five paid
     // referrals could apply every credit they had earned to one order and
     // take the whole thing off, on top of the free year the tier gives them.
+    //
+    // The credits are RESERVED, not spent. Spending them here destroyed the
+    // learner's money the moment they opened a checkout and closed it again:
+    // the reservation holds the credits for this order, they are spent only
+    // if the order is paid, and cancelling the order hands them back.
     const credits = unspentReferralCredits(user.id, 'discount');
     const creditCeiling = Math.round(amount * 0.5);
+    const reservedCreditIds = [];
     for (const credit of credits) {
       if (creditApplied >= creditCeiling) break;
       if (credit.exam_id && examId && credit.exam_id !== examId) continue;
       const value = Math.min(credit.minor, amount - creditApplied, creditCeiling - creditApplied);
       if (value <= 0) continue;
-      if (consumeReferralCredit(credit.id)) {
-        amount -= value;
-        creditApplied += value;
-      }
+      reservedCreditIds.push(credit.id);
+      amount -= value;
+      creditApplied += value;
     }
 
     if (refInfo) {
@@ -407,13 +409,31 @@ export function registerPricingRoutes(router) {
       const baseMinor = amount;
       discountMinor = Math.min(Math.round((baseMinor * pct) / 100), Math.round(baseMinor * 0.30));
       amount = baseMinor - discountMinor;
-      recordDiscountApplication(user.id, key, band, discountMinor);
+      // The rate is NOT recorded here. It is recorded when the order is
+      // PAID, inside the settlement transaction, against money actually
+      // taken - so an order that is created and abandoned does not spend the
+      // learner's one-time first-purchase rate. The order stores what was
+      // quoted so the settlement knows what was charged.
     }
 
-    const orderId = createOrder({
-      userId: user.id, plan, examId, band, amountMinor: amount, currency,
-      source: 'manual', externalId: refInfo ? `ref:${refInfo.code}` : null,
-    });
+    // One transaction: the order and the credits it holds. If a reservation
+    // fails, no order exists at a price no credit backs.
+    let orderId;
+    try {
+      orderId = createOrder({
+        userId: user.id, plan, examId, band, amountMinor: amount, currency,
+        source: 'manual',
+        referralCode: refInfo ? refInfo.code : null,
+        discountMinor, discountPercent: percent,
+        reserveCreditIds,
+      });
+    } catch (err) {
+      logAudit({
+        actorId: user.id, actorEmail: user.email, action: 'pricing.order_rejected',
+        target: `plan:${plan}`, meta: { plan, examId, band, error: String(err?.message || err) },
+      });
+      return redirect(res, '/pricing');
+    }
     logAudit({
       actorId: user.id, actorEmail: user.email, action: 'pricing.order_created',
       target: `order:${orderId}`,

@@ -2,7 +2,7 @@
 
 import { approveUser, requireAdmin, setPassword, setUserStatus } from '../auth.js';
 import { all, get, logAudit, recentAudit, run } from '../db.js';
-import { grantEntitlement, PLANS, setOrderStatus, settleOrder } from '../pricing.js';
+import { fulfillOrder, PLANS } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
@@ -666,30 +666,31 @@ export function registerAdminRoutes(router) {
     if (!user) return;
     const order = get('SELECT * FROM orders WHERE id = ?', Number(params.id));
     if (!order) return redirect(res, '/admin/orders');
-    // Settling the order is what pays for it, and it is what triggers
-    // everything a referral promises - the friend's extra mock, the
-    // referrer's credit, the tiers. The order cannot be settled twice.
-    const settled = settleOrder(order.id);
-    grantEntitlement({
-      userId: order.user_id,
-      orderId: order.id,
-      scope: order.plan === 'all' ? 'all' : 'exam',
-      examId: order.plan === 'all' ? null : order.exam_id,
-      source: 'manual',
-      externalId: `order:${order.id}`,
-      days: order.plan === 'all' ? 365 : null,
-    });
+    // One call, one transaction. It marks the order paid, spends the
+    // referral credits the order was holding, records the first-purchase
+    // rate, grants the entitlement and pays out everything a referral
+    // promises - the friend's extra mock, the referrer's credit, the tiers.
+    //
+    // Clicking Grant twice does not do it twice: the second call sees a paid
+    // order inside the same transaction and stops. What this replaced called
+    // settleOrder() and then grantEntitlement() unconditionally, so the
+    // second click minted a second entitlement for the same order.
+    const result = fulfillOrder(order.id, { provider: 'admin' });
     logAudit({
       actorId: user.id,
       actorEmail: user.email,
-      action: 'admin.order_granted',
+      action: result?.alreadyPaid ? 'admin.order_grant_ignored' : 'admin.order_granted',
       target: `order:${order.id}`,
       meta: {
         userId: order.user_id, plan: order.plan, examId: order.exam_id,
-        referral: settled?.referral?.code || null,
+        referral: result?.referral?.code || null,
+        alreadyPaid: Boolean(result?.alreadyPaid),
       },
     });
-    redirect(res, `/admin/orders?ok=${encodeURIComponent('Order granted.')}`);
+    const message = result?.alreadyPaid
+      ? 'That order was already paid. Nothing was granted again.'
+      : 'Order granted.';
+    redirect(res, `/admin/orders?ok=${encodeURIComponent(message)}`);
   });
 
   // ---- settings --------------------------------------------------------------

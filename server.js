@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { closeDb, getDb, isSeeded, pruneExpired } from './src/db.js';
 import { Router } from './src/router.js';
-import { parseBody, safeNext, sendHtml, serveStatic } from './src/util.js';
+import { parseBody, readRawBody, safeNext, sendHtml, serveStatic } from './src/util.js';
 import { emptyState, layout } from './src/views.js';
 import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
 import { ensureCsrf, verifyCsrf } from './src/csrf.js';
@@ -180,17 +180,37 @@ const server = http.createServer(async (req, res) => {
 
     let body = {};
     if (req.method === 'POST') {
-      try {
-        body = await parseBody(req);
-      } catch (err) {
-        res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
-        return;
-      }
-      // Every state-changing request must carry a valid CSRF token.
-      if (!verifyCsrf(req, body)) {
-        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
-          .end('Invalid or missing CSRF token. Reload the page and try again.');
-        return;
+      if (WEBHOOK_PATHS.has(url.pathname)) {
+        // A payment provider's webhook cannot carry a CSRF token: it is not
+        // a browser, it has never seen our session cookie, and it never
+        // will. What it does carry is an HMAC signature over the raw bytes,
+        // which the handler verifies before it touches an order - and the
+        // signature has to be computed over exactly what the provider sent,
+        // so the body is read raw rather than parsed and re-serialised.
+        //
+        // The bypass is by EXACT path match. No prefix, no query string, no
+        // trailing slash: there is no way for another route to reach it by
+        // crafting a URL, and a form POST to /pricing/order still has to
+        // carry a token.
+        try {
+          req._rawBody = await readRawBody(req);
+        } catch (err) {
+          res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
+          return;
+        }
+      } else {
+        try {
+          body = await parseBody(req);
+        } catch (err) {
+          res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
+          return;
+        }
+        // Every state-changing request must carry a valid CSRF token.
+        if (!verifyCsrf(req, body)) {
+          res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+            .end('Invalid or missing CSRF token. Reload the page and try again.');
+          return;
+        }
       }
     }
 
