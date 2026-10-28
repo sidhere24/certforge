@@ -276,7 +276,8 @@ export function registerPricingRoutes(router) {
       <div class="notice">Card payment is not switched on yet. An order is recorded and an administrator
         confirms it by hand, usually the same day. Nothing is charged automatically, and everything free stays open.</div>
 
-      <section class="panel plan-compare">
+      <details class="panel plan-compare" id="planCompare" open>
+        <summary>Compare the plans</summary>
         <h2>What the plans actually add</h2>
         <p class="muted small">The free column is not a trial. It is the study product at free depth.</p>
         <table>
@@ -294,7 +295,7 @@ export function registerPricingRoutes(router) {
             <tr><td>Price</td><td><strong>Free</strong></td><td>${escapeHtml(formatPrice('sprint', band))} / one exam</td><td>${escapeHtml(formatPrice('all', band))} / year</td></tr>
           </tbody>
         </table>
-      </section>
+      </details>
 
       <details class="panel region-switch">
         <summary>Have a referral code?</summary>

@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupSwipeGestures();
   setupInstallPrompt();
   setupStickyLandingCta();
+  setupPlanCompare();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -133,6 +134,15 @@ function setupStickyLandingCta() {
     bar.hidden = e.isIntersecting;
   }, { root: null, threshold: 0 });
   io.observe(hero);
+}
+
+// ---- pricing: collapse the plan comparison on a phone ----
+// It stacks into ~1,500px of labelled cards on a narrow screen, so it starts
+// collapsed and the learner opens it when they want to compare.
+function setupPlanCompare() {
+  const el = document.getElementById('planCompare');
+  if (!el) return;
+  if (window.matchMedia('(max-width: 640px)').matches) el.removeAttribute('open');
 }
 
 // ---- flashcards: flip + spaced-repetition grading ----
