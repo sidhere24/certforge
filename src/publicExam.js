@@ -24,6 +24,7 @@ import { passMark } from './readiness.js';
 import { get } from './db.js';
 import { courseSourceCoverage, listCaseStudies } from './queries.js';
 import { contractFor } from './contracts.js';
+import { honestLine } from './components.js';
 
 // The 1-5 scale the content pipeline uses for question difficulty.
 const DIFFICULTY_LABELS = {
@@ -198,9 +199,7 @@ export function publicAccessNote() {
   return `<section class="panel" id="access">
     <h2>Free to study</h2>
     <p>Every lesson, lab, question and explanation in this course is free. Create an account to work through the full question bank, keep your progress and see which exam domains you are weakest in.</p>
-    <p class="muted small">CertForge practice questions are original, unofficial study materials written to the
-      published syllabus; they are not endorsed by, affiliated with, or approved by the certification body, and no
-      question is an actual exam question or a prediction of the live exam.</p>
+    ${honestLine()}
   </section>`;
 }
 

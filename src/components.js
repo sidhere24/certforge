@@ -5,6 +5,14 @@ import { escapeHtml } from './util.js';
 import { FEEDBACK_REASONS } from './feedback.js';
 import { correctOptions } from './scoring.js';
 
+// The honest line, verbatim, on every page where a learner answers practice
+// questions. This wording is fixed: it appears in the expansion plan as the
+// sentence the site promises to show, so it is written once here and rendered
+// wherever practice happens instead of being retyped (and drift) per page.
+export function honestLine() {
+  return `<p class="muted small">CertForge practice questions are original, unofficial study materials written to the published syllabus; they are not endorsed by, affiliated with, or approved by the relevant examining body, and no question is an actual exam question or a prediction of the live exam.</p>`;
+}
+
 
 // The report form. A learner reports a question, a lesson, an exam or the
 // site, picks a reason, and writes a sentence.

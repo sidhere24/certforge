@@ -17,7 +17,7 @@ import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { hasEntitlement, entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { pageMeta } from './seo.js';
 import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion } from '../views.js';
-import { singleQuizForm, quizStickyHeader } from '../components.js';
+import { singleQuizForm, quizStickyHeader, honestLine } from '../components.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
 const SIZES = [10, 20, 40];
@@ -208,6 +208,7 @@ export function registerPracticeRoutes(router) {
         hidden: `<input type="hidden" name="session" value="${session.id}">`,
         submitLabel: 'Submit answers',
       })}
+      ${honestLine()}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
@@ -326,6 +327,7 @@ export function registerPracticeRoutes(router) {
           </li>`;
         }).join('\n')}
       </ol>
+      ${honestLine()}
       <div class="quiz-actions">
         <a class="btn btn-primary" href="/practice/${encodeURIComponent(attempt.exam_id)}">Practise again</a>
         <a class="btn btn-ghost" href="/practice">All exams</a>

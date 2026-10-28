@@ -9,7 +9,7 @@ import {
 import { entitledForExam } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion } from '../views.js';
-import { flagButton, quizPalette, quizStickyHeader } from '../components.js';
+import { flagButton, quizPalette, quizStickyHeader, honestLine } from '../components.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
 export function registerQuizRoutes(router) {
@@ -130,6 +130,7 @@ export function registerQuizRoutes(router) {
           <button class="btn btn-primary" type="submit">Submit answers</button>
         </div>`}
       </form>
+      ${honestLine()}
       ${singleMode ? `<div class="panel quiz-review" id="quizReview" hidden>
         <h2>Before you submit</h2>
         <p class="muted" id="quizReviewText"></p>
@@ -330,6 +331,7 @@ function renderReview(res, { user, lesson, questions, attemptId }) {
         </li>`;
       }).join('\n')}
     </ol>
+    ${honestLine()}
     <div class="quiz-actions">
       <a class="btn btn-primary" href="/lessons/${lesson.id}/quiz">Retake</a>
       <a class="btn btn-ghost" href="/lessons/${lesson.id}">Back to lesson</a>

@@ -31,7 +31,7 @@ import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
-import { singleQuizForm, quizStickyHeader } from '../components.js';
+import { singleQuizForm, quizStickyHeader, honestLine } from '../components.js';
 import { pageMeta } from './seo.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { feedbackForm } from '../components.js';
