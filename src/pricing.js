@@ -26,8 +26,11 @@
 // broken button. When Stripe or Razorpay is configured, the webhook does the
 // same thing the grant button does, and the code below is what both call.
 
-import { all, get, run } from './db.js';
-import { grantReferralCredit, recordReferralCodeUse } from './queries.js';
+import { all, get, run, tx } from './db.js';
+import {
+  consumeReservedReferralCredits, grantReferralCredit, recordDiscountApplication,
+  recordReferralCodeUse, releaseReferralCreditsForOrder, reserveReferralCredit,
+} from './queries.js';
 
 // The price bands. The country list is a data table with a review date,
 // because the World Bank re-groups countries and a country that graduates out
@@ -294,13 +297,33 @@ export function bandCPrice(userId, examId, listMinor) {
 
 // ---- orders ----------------------------------------------------------------
 
-export function createOrder({ userId, plan, examId = null, band = 'A', amountMinor, currency, source = 'manual', externalId = null }) {
-  const info = run(
-    `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id, created_at)
-     VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?, datetime('now'))`,
-    userId, plan, examId, band, amountMinor, currency, source, externalId,
-  );
-  return Number(info.lastInsertRowid);
+// An order and the referral credits it holds are written in one transaction.
+// Two separate writes would leave a hole in either direction: a credit
+// reserved by an order that never got written is stuck for ever, and an order
+// written without its reservations charges a price nothing backs.
+//
+// `referralCode` is the attribution column, not `external_id` - `external_id`
+// belongs to the payment provider. `discountMinor` / `discount_percent` are
+// what the learner was actually quoted, stored on the order because the
+// first-purchase rate is only recorded when this order is PAID, and the
+// settlement has to remember what was charged.
+export function createOrder({
+  userId, plan, examId = null, band = 'A', amountMinor, currency, source = 'manual',
+  externalId = null, referralCode = null, discountMinor = 0, discountPercent = 0,
+  reserveCreditIds = [],
+}) {
+  return tx(() => {
+    const info = run(
+      `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id,
+                          referral_code, discount_minor, discount_percent, created_at)
+       VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, datetime('now'))`,
+      userId, plan, examId, band, amountMinor, currency, source, externalId,
+      referralCode, Math.max(0, Math.round(discountMinor)), Math.max(0, Math.round(discountPercent)),
+    );
+    const orderId = Number(info.lastInsertRowid);
+    for (const creditId of reserveCreditIds) reserveReferralCredit(creditId, orderId);
+    return orderId;
+  });
 }
 
 export function listOrders(userId) {
@@ -312,11 +335,21 @@ export function pendingOrders() {
 }
 
 export function setOrderStatus(id, status, externalId = null) {
+  return tx(() => setOrderStatusInTx(id, status, externalId));
+}
+
+function setOrderStatusInTx(id, status, externalId = null) {
   run(
     "UPDATE orders SET status = ?, external_id = COALESCE(?, external_id), paid_at = CASE WHEN ? = 'paid' THEN datetime('now') ELSE paid_at END WHERE id = ?",
     status, externalId, status, id,
   );
-  return get('SELECT * FROM orders WHERE id = ?', id);
+  const order = get('SELECT * FROM orders WHERE id = ?', id);
+  // A credit this order was holding belongs to the learner again the moment
+  // the order stops being payable. Without this, cancelling an order left the
+  // credit reserved for ever: neither spent nor spendable, which is the one
+  // outcome worse than spending it too early.
+  if (order && status !== 'paid' && status !== 'pending') releaseReferralCreditsForOrder(id);
+  return order;
 }
 
 // ---- settling an order ------------------------------------------------------

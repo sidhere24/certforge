@@ -635,6 +635,39 @@ function migrate(database) {
   addColumnIfMissing(database, 'users', 'password_changed_at', 'password_changed_at TEXT');
   addColumnIfMissing(database, 'users', 'failed_logins', 'failed_logins INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'users', 'locked_until', 'locked_until TEXT');
+  // PAYMENTS, 2026-10-28. Three defects fixed in one migration, all of them
+  // about an order being able to lie about money.
+  //
+  // 1. A referral credit was CONSUMED when the order was created, so an order
+  //    that was never paid destroyed money the learner had already earned.
+  //    `reserved_order_id` holds the credit for the order that asked for it:
+  //    it is still unspent, it cannot be spent twice, and cancelling the
+  //    order hands it straight back.
+  addColumnIfMissing(database, 'referral_credits', 'reserved_order_id INTEGER');
+  database.exec('CREATE INDEX IF NOT EXISTS idx_referral_credits_reserved ON referral_credits(reserved_order_id, consumed_at);');
+  // 2. `external_id` was doing two jobs - the provider's payment id AND the
+  //    referral code that brought the order in. Those are different facts
+  //    with different lifetimes, and a provider that issued a payment id
+  //    would have overwritten the attribution. The referral facts move to
+  //    their own columns; `external_id` keeps its history untouched.
+  addColumnIfMissing(database, 'orders', 'referral_code TEXT');
+  addColumnIfMissing(database, 'orders', 'provider TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_payment_id TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_session_id TEXT');
+  addColumnIfMissing(database, 'orders', 'provider_event_id TEXT');
+  // 3. The discount a learner was actually charged was not stored on the
+  //    order, so the first-purchase rate was recorded at ORDER CREATION - an
+  //    abandoned order spent the one-time rate. The order now carries what
+  //    was charged, and the rate is recorded when the order is paid.
+  addColumnIfMissing(database, 'orders', 'discount_minor', 'discount_minor INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(database, 'orders', 'discount_percent', 'discount_percent INTEGER NOT NULL DEFAULT 0');
+  // Backfill the attribution column from the history that is already in
+  // `external_id`. Existing rows keep the old value as history; only the new
+  // column is filled, and only where the old value unambiguously is a code.
+  database.exec(
+    `UPDATE orders SET referral_code = substr(external_id, 5)
+      WHERE referral_code IS NULL AND external_id LIKE 'ref:%' AND length(external_id) > 4;`,
+  );
 
   // Housekeeping: drop spent rows so the tables cannot grow without bound.
   database.exec("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL;");

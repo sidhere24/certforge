@@ -1817,9 +1817,6 @@ export function getReferralInfo(userId) {
 // row plus the arithmetic, so a checkout page can print the breakdown the way
 // the Band C engine prints its own.
 //
-// "First purchase" currently means the learner's first discount row across all
-// exams, because no payments table exists yet. When one lands, this should key
-// off *completed* purchases instead of quoted discounts.
 // The referral percentage this learner would get, without writing anything.
 //
 // 20% on a Sprint Pack and 15% on anything else for the first purchase, and
@@ -1827,20 +1824,36 @@ export function getReferralInfo(userId) {
 // "I am sitting in three weeks" - and 20% puts it under the $25 line. The
 // deeper plan is a considered purchase, and a big discount on it only trains
 // people to wait for a code.
+//
+// "First purchase" is counted from PAID orders that carried a discount, which
+// is the thing the rate is actually protecting: an order that was created and
+// abandoned never spent anything, so it must not spend the learner's one-time
+// rate either. Orders written before 2026-10-28 recorded the discount at
+// creation and were never settled, so the older `discount_applications` rows
+// are read as a fallback - a learner who already used the rate keeps having
+// used it.
 export function referralPercent(userId, examId, plan = null) {
-  const prior = get(
+  const paid = get(
+    "SELECT COUNT(*) AS n FROM orders WHERE user_id = ? AND status = 'paid' AND discount_minor > 0",
+    userId,
+  );
+  const legacy = get(
     'SELECT COUNT(*) AS n FROM discount_applications WHERE user_id = ?',
     userId,
   );
-  const isFirstPurchase = !prior || prior.n === 0;
+  const isFirstPurchase = !(paid?.n > 0) && !(legacy?.n > 0);
   if (!isFirstPurchase) return { percent: REPEAT_PURCHASE_PCT, isFirstPurchase };
   const first = plan === 'sprint' ? SPRINT_FIRST_PURCHASE_PCT : FIRST_PURCHASE_PCT;
   return { percent: first, isFirstPurchase };
 }
 
-// Record a referral discount that was not computed from the band list price
-// (the All-Access plan). The row is what tells the next purchase that the
-// first-purchase rate has already been used.
+// Record a referral discount that the learner actually PAID for. It is
+// called from the settlement transaction, not from order creation: an order
+// that was created and abandoned must not spend the learner's one-time rate,
+// which is exactly what recording it at creation did.
+//
+// The row is what tells the next purchase that the first-purchase rate has
+// already been used.
 export function recordDiscountApplication(userId, examId, band, discountMinor) {
   run(
     `INSERT INTO discount_applications(user_id, exam_id, discount_minor, band, reason, applied_at)
@@ -1910,26 +1923,78 @@ export function listReferralCredits(userId) {
 }
 
 export function unspentReferralCredits(userId, kind = null) {
+  // Reserved credits are not unspent - they are already promised to the order
+  // that asked for them. Leaving them in this list let a second checkout take
+  // the same credit while the first order was still waiting to be paid.
   if (kind) {
     return all(
-      'SELECT * FROM referral_credits WHERE user_id = ? AND kind = ? AND consumed_at IS NULL ORDER BY id',
+      `SELECT * FROM referral_credits
+        WHERE user_id = ? AND kind = ? AND consumed_at IS NULL AND reserved_order_id IS NULL
+        ORDER BY id`,
       userId, kind,
     );
   }
   return all(
-    'SELECT * FROM referral_credits WHERE user_id = ? AND consumed_at IS NULL ORDER BY id',
+    `SELECT * FROM referral_credits
+      WHERE user_id = ? AND consumed_at IS NULL AND reserved_order_id IS NULL
+      ORDER BY id`,
     userId,
   );
 }
 
 // Consumed once. The WHERE clause carries the check, so two checkouts racing
-// for the same credit cannot both take it.
-export function consumeReferralCredit(id) {
+// for the same credit cannot both take it. `orderId` is the order that is
+// spending it: a credit reserved by another order is not spendable here.
+export function consumeReferralCredit(id, orderId = null) {
+  const info = orderId == null
+    ? run(
+      "UPDATE referral_credits SET consumed_at = datetime('now') WHERE id = ? AND consumed_at IS NULL",
+      id,
+    )
+    : run(
+      `UPDATE referral_credits SET consumed_at = datetime('now')
+        WHERE id = ? AND consumed_at IS NULL AND (reserved_order_id IS NULL OR reserved_order_id = ?)`,
+      id, orderId,
+    );
+  return Number(info.changes || 0) > 0;
+}
+
+// Held for the order that asked for it, not spent. The credit is still the
+// learner's: an order that is never paid releases it (see
+// releaseReferralCreditsForOrder) instead of destroying money they had
+// already earned. The reservation is what stops a second checkout taking the
+// same credit while this order waits to be paid.
+export function reserveReferralCredit(id, orderId) {
   const info = run(
-    "UPDATE referral_credits SET consumed_at = datetime('now') WHERE id = ? AND consumed_at IS NULL",
-    id,
+    `UPDATE referral_credits SET reserved_order_id = ?
+      WHERE id = ? AND consumed_at IS NULL AND reserved_order_id IS NULL`,
+    orderId, id,
   );
   return Number(info.changes || 0) > 0;
+}
+
+// The order is cancelled, failed or refunded: what it was holding goes back
+// on the shelf. Only reserved-and-unspent credits move - a credit the order
+// already consumed at settlement stays consumed.
+export function releaseReferralCreditsForOrder(orderId) {
+  const info = run(
+    `UPDATE referral_credits SET reserved_order_id = NULL
+      WHERE reserved_order_id = ? AND consumed_at IS NULL`,
+    orderId,
+  );
+  return Number(info.changes || 0);
+}
+
+// What a PAID order actually spends. Called inside the settlement
+// transaction, so a credit can only ever be consumed once, by the one order
+// that reserved it.
+export function consumeReservedReferralCredits(orderId) {
+  const info = run(
+    `UPDATE referral_credits SET consumed_at = datetime('now')
+      WHERE reserved_order_id = ? AND consumed_at IS NULL`,
+    orderId,
+  );
+  return Number(info.changes || 0);
 }
 
 // Un-consumed. A drawn mock is a promise reserved; the promise is delivered
@@ -1957,8 +2022,13 @@ export function referralSummary(userId) {
     ? get(
       // The referrer's own orders never count: a learner using their own
       // code is not a referral, and must not earn themselves a tier.
-      "SELECT COUNT(*) n, COALESCE(SUM(amount_minor), 0) total FROM orders WHERE status = 'paid' AND external_id = ? AND user_id != ?",
-      `ref:${code.code}`, userId,
+      //
+      // `referral_code` is the attribution column since 2026-10-28. Orders
+      // written before that still carry the code in `external_id`, so both
+      // are read; the migration backfills the new column where it can.
+      `SELECT COUNT(*) n, COALESCE(SUM(amount_minor), 0) total FROM orders
+        WHERE status = 'paid' AND user_id != ? AND (referral_code = ? OR external_id = ?)`,
+      userId, code.code, `ref:${code.code}`,
     )
     : { n: 0, total: 0 };
   const credits = listReferralCredits(userId);
