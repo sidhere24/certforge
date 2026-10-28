@@ -577,6 +577,7 @@ function migrate(database) {
   // bill it a second time by throwing the attempt away.
   addColumnIfMissing(database, 'practice_sessions', 'paid_credit_id', 'paid_credit_id INTEGER');
   addColumnIfMissing(database, 'exams', 'exam_url', 'exam_url TEXT');
+  addColumnIfMissing(database, 'courses', 'workload_hours', 'workload_hours REAL');
   // The sliding idle timeout. Sessions die after three hours of inactivity
   // even though the cookie lives two weeks - the cookie is what the browser
   // remembers, the check is what keeps a shared or stolen tab from being a

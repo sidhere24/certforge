@@ -751,3 +751,91 @@ All changes are committed on `main` and pushed to `origin/main` (remote `https:/
 - `9626737` Auto-save 2026-10-28 18:12 — pricing disclosure (pricing.js, styles.css, app.js)
 - `782782e` Auto-save 2026-10-28 18:17 — video collapse (learn.js, styles.css, app.js)
 - `e69b12d` Auto-save 2026-10-28 18:22 — cleanup of temp test files
+
+---
+
+## QW-7: Admin bulk course import — 2026-10-29
+
+**Trigger:** the user asked to proceed with complex UI/UX tasks. After Question of the Day, the remaining complex task was admin bulk course import.
+
+### What changed
+
+**`src/routes/admin.js`** — Routes + UI:
+- Added `getDb` to imports from `../db.js`.
+- `GET /admin/import` — Import form with a textarea for pasting course JSON, plus a JSON format reference example. Linked from the admin dashboard next to Orders.
+- `POST /admin/import/preview` — Parses and validates the JSON via `validateImportJson()`, verifies the referenced exam exists, shows a preview table with course/module/lesson/question counts, and renders a confirm form.
+- `POST /admin/import/confirm` — Imports the course inside a SQLite transaction (BEGIN/COMMIT/ROLLBACK): creates the course, modules, lessons, tasks, and questions. Writes an audit log entry on success or failure. On failure, rolls back all changes.
+- Added import link to the admin dashboard sidebar panel.
+
+**`src/db.js`** — Migration:
+- Added `addColumnIfMissing(database, 'courses', 'workload_hours', 'workload_hours REAL')` so existing databases gain the column used by course imports.
+
+**New helper function** (in admin.js):
+- `validateImportJson(json)` — Validates the import JSON structure: course object with title, modules array with at least one module, each module with title and lessons array, each lesson with title and questions array, each question with prompt, at least 2 options, and a valid correct_index. Returns `{ ok: true }` or `{ ok: false, error: 'message' }`.
+
+### JSON format
+
+```json
+{
+  "course": {
+    "title": "SC-300: Identity and Access Administrator",
+    "slug": "sc-300-identity",
+    "summary": "One-line description",
+    "description": "Full description",
+    "exam_id": "SC-300",
+    "published": true,
+    "workload_hours": 40
+  },
+  "modules": [
+    {
+      "title": "Domain 1: Implement identity",
+      "summary": "Module summary",
+      "lessons": [
+        {
+          "title": "Entra Tenant",
+          "overview": "Lesson overview",
+          "content": "Lesson body",
+          "video_url": "https://youtube.com/watch?v=abc",
+          "doc_url": "https://learn.microsoft.com/",
+          "doc_label": "Microsoft docs",
+          "est_minutes": 60,
+          "tasks": ["Understand tenants", "Configure RBAC"],
+          "questions": [
+            {
+              "prompt": "What is a tenant?",
+              "options": ["A directory", "A VM", "A subnet", "A region"],
+              "correct_index": 0,
+              "explanation": "A tenant is a directory.",
+              "difficulty": 2,
+              "option_reasons": ["Correct.", "Wrong.", "Wrong.", "Wrong."]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Rollback
+- Remove `GET /admin/import`, `POST /admin/import/preview`, `POST /admin/import/confirm` from `admin.js`.
+- Remove `validateImportJson()` function from `admin.js`.
+- Remove the import link from the admin dashboard panel.
+- Remove `addColumnIfMissing(database, 'courses', 'workload_hours', ...)` from `db.js`.
+- Drop any imported courses manually (they use `source = 'import'` on questions, making them identifiable).
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `node -c src/db.js` | ✅ |
+| `node -c src/routes/admin.js` | ✅ |
+| `node tools/smoke.mjs` | **120 passed, 0 failed** |
+| Bulk import end-to-end (preview, confirm, DB verification, cleanup) | **22 passed, 0 failed** (custom test) |
+| Server starts cleanly on http://127.0.0.1:3000 | ✅ |
+
+### Git record
+
+All changes are committed on `main` and pushed to `origin/main` (remote `https://github.com/sidhere24/certforge.git`):
+- QW-6 and QW-7 changes are in auto-save commits after `e69b12d`
+

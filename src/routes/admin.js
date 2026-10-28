@@ -855,6 +855,12 @@ export function registerAdminRoutes(router) {
       return redirect(res, '/admin/import?ok=' + encodeURIComponent('Dry run complete. Confirm below to write.'));
     }
 
+    const counts = {
+      modules: json.modules.length,
+      lessons: json.modules.reduce((a, m) => a + (m.lessons.length || 0), 0),
+      questions: json.modules.reduce((a, m) => a + (m.lessons || []).reduce((b, l) => b + (l.questions.length || 0), 0), 0),
+    };
+
     const db = getDb();
     try {
       db.exec('BEGIN TRANSACTION');
