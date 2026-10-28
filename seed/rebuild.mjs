@@ -7,13 +7,23 @@
 //   case studies and the trap flashcards. Three later steps were run by hand
 //   when the content was written and never wired in:
 //
-//     tools/insert-case-studies.mjs   8 case studies from seed/raw/case-studies.json
-//     tools/build-exam-domains.mjs    source keys + 704 domains across 131 exams
-//     tools/build-flashcards.mjs      the Recall deck, ~13,250 cards
+//     tools/insert-case-studies.mjs    18 case studies from seed/raw/case-studies.json
+//     tools/build-exam-domains.mjs     source keys + 722 domains across 135 exams
+//     tools/build-flashcards.mjs       the Recall deck, ~13,250 cards
 //
 //   A rebuild that skipped them produced 10 case studies instead of 18, 16
 //   domains instead of 704 and 16 flashcards instead of 13,250, while looking
 //   successful. This command is the rebuild.
+//
+//   A fourth step was added on 2026-10-28 for the same reason:
+//
+//     tools/apply-exam-logistics.mjs   item_types / exam_url / scenario_share
+//                                      from EXAM_CONTRACTS.json
+//
+//   Those three facts exist only in the blueprint of record, not in the
+//   catalogue, so a rebuild reset them to NULL and the pages that show them
+//   went quiet. `check-rebuild` compares exam id sets only, so the loss was
+//   invisible to the gate.
 //
 // SAFETY
 //   A force rebuild replaces content. If the target database already holds
@@ -60,6 +70,7 @@ const steps = [
   ['tools/insert-case-studies.mjs', []],
   ['tools/build-exam-domains.mjs', []],
   ['tools/build-flashcards.mjs', []],
+  ['tools/apply-exam-logistics.mjs', []],
 ];
 
 console.log(`Rebuilding ${TARGET} from seed/\n`);

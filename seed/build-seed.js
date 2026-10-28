@@ -199,13 +199,20 @@ export function seedDatabase({ force = false } = {}) {
     let examPosition = 0;
     CATALOG.forEach((e) => {
       if (e.registered === false) return;
+      // `passing_scale` is inserted because the catalogue carries it (84
+      // entries) and a rebuild that dropped it silently reset the scale the
+      // pass mark is reported on. `item_types`, `exam_url` and
+      // `scenario_share` are NOT in the catalogue: they come from the
+      // blueprint of record and are applied by
+      // tools/apply-exam-logistics.mjs, which seed/rebuild.mjs runs as a
+      // step after this import. Nothing here may guess any of them.
       run(
-        `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position, status, retires_on, successor, vendor, item_count, duration_minutes)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO exams(id, short_code, name, level, workload_hours, passing_score, description, badge_class, position, status, retires_on, successor, vendor, item_count, duration_minutes, passing_scale)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         e.id, e.shortCode || e.code || e.id, e.name || e.code || e.id, e.level || null,
         e.workloadHours ?? null, e.passingScore ?? null, e.description || '', e.badgeClass || null, examPosition++,
         e.status || 'current', e.retiresOn || null, e.successor || null, e.vendor || 'Other',
-        e.itemCount ?? null, e.durationMinutes ?? null,
+        e.itemCount ?? null, e.durationMinutes ?? null, e.passingScale ?? null,
       );
     });
     const examIds = new Set(CATALOG.filter((e) => e.registered !== false).map((e) => e.id));

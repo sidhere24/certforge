@@ -193,6 +193,37 @@ console.log(`\nexam registry: live ${liveIds.size}, rebuild ${tempIds.size}`
 if (extraExams.length) console.log(`  live-only: ${extraExams.join(', ')}`);
 if (missingExams.length) console.log(`  rebuild-only: ${missingExams.join(', ')}`);
 
+// The exam FACTS, not just the exam ids. Before 2026-10-28 this compared id
+// sets only, so a rebuild that dropped `item_types`, `exam_url` or
+// `scenario_share` - facts that live only in EXAM_CONTRACTS.json, not in the
+// catalogue - passed the gate while the pages that show them went quiet.
+//
+// A fact present live and NULL after the rebuild is a real loss and fails.
+// A fact present in both but different is reported without failing, because
+// a product decision can legitimately change a value the rebuild cannot know
+// about yet; the operator re-syncs the catalogue when that happens.
+const LOGISTICS = ['item_count', 'duration_minutes', 'passing_scale', 'item_types', 'exam_url', 'scenario_share'];
+const has = (v) => v !== null && v !== undefined && v !== '' && v !== '[]';
+const liveFacts = new Map(live.prepare(`SELECT id, ${LOGISTICS.join(', ')} FROM exams`).all().map((r) => [r.id, r]));
+const tempFacts = new Map(temp.prepare(`SELECT id, ${LOGISTICS.join(', ')} FROM exams`).all().map((r) => [r.id, r]));
+const lost = [];
+const drifted = [];
+for (const [id, row] of liveFacts) {
+  const rebuilt = tempFacts.get(id);
+  if (!rebuilt) continue;
+  for (const f of LOGISTICS) {
+    if (!has(row[f])) continue;
+    if (!has(rebuilt[f])) lost.push(`${id}.${f}`);
+    else if (String(row[f]) !== String(rebuilt[f])) drifted.push(`${id}.${f}`);
+  }
+}
+console.log(`\nexam logistics: ${lost.length} fact(s) a rebuild would lose, ${drifted.length} that differ`);
+for (const l of lost.slice(0, 10)) console.log(`  LOST  ${l}`);
+if (lost.length > 10) console.log(`  … and ${lost.length - 10} more`);
+for (const d of drifted.slice(0, 5)) console.log(`  differs (not failing)  ${d}`);
+if (drifted.length > 5) console.log(`  … and ${drifted.length - 5} more`);
+if (lost.length) failures.push('exam logistics lost by the rebuild');
+
 live.close();
 temp.close();
 if (!KEEP) {
