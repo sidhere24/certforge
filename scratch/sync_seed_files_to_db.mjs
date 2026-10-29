@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-const db = new DatabaseSync('data/lms.db');
-
 export function syncCourseFile(filePath) {
+  const db = new DatabaseSync('data/lms.db');
   const courseData = JSON.parse(fs.readFileSync(filePath, 'utf8'));
   const courseRow = db.prepare('SELECT id FROM courses WHERE slug = ?').get(courseData.slug);
   if (!courseRow) {
     console.log(`[WARN] Course ${courseData.slug} not found in DB!`);
+    db.close();
     return;
   }
   const courseId = courseRow.id;
@@ -46,7 +46,7 @@ export function syncCourseFile(filePath) {
         INSERT INTO lessons(module_id, title, overview, content, doc_url, doc_label, est_minutes, position)
         VALUES(?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        moduleId, less.title, less.overview, less.content, less.doc_url, less.doc_label, less.est_minutes || 30, lessPos
+        moduleId, less.title || '', less.overview || '', less.content || '', less.doc_url || '', less.doc_label || '', less.est_minutes || 30, lessPos
       );
       const lessonId = Number(lessRes.lastInsertRowid);
 
@@ -84,10 +84,5 @@ export function syncCourseFile(filePath) {
     }
   }
   console.log(`[OK] Successfully synchronized ${courseData.slug} to data/lms.db!`);
+  db.close();
 }
-
-syncCourseFile('seed/courses/dp-600.json');
-syncCourseFile('seed/courses/gh-300.json');
-syncCourseFile('seed/courses/gh-900.json');
-
-db.close();
