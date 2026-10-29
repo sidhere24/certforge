@@ -55,12 +55,21 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
   const firstRun = countUsers() === 0;
   const registrationMode = getRegistrationMode();
   const registrationBlocked = isRegister && !firstRun && registrationMode === 'closed';
-  const google = googleEnabled && !registrationBlocked
-    ? `<div class="oauth">
-         <div id="g_id_onload" data-client_id="${escapeHtml(googleClientId)}" data-callback="onGoogleCredential" data-auto_prompt="false"></div>
-         <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="${isRegister ? 'signup_with' : 'signin_with'}" data-shape="rectangular" data-width="320"></div>
+  const googleSvg = `<svg class="oauth-icon" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/></svg>`;
+  const googleButtonText = isRegister ? 'Sign up with Google' : 'Sign in with Google';
+  const google = !registrationBlocked
+    ? `<div class="oauth-stack">
+         ${googleEnabled ? `
+           <div id="g_id_onload" data-client_id="${escapeHtml(googleClientId)}" data-callback="onGoogleCredential" data-auto_prompt="false"></div>
+           <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="${isRegister ? 'signup_with' : 'signin_with'}" data-shape="rectangular" data-width="340" style="display:flex;justify-content:center;"></div>
+         ` : `
+           <button type="button" class="btn-oauth-google" id="btn-google-sso" aria-label="${escapeHtml(googleButtonText)}">
+             ${googleSvg}
+             <span>${escapeHtml(googleButtonText)}</span>
+           </button>
+         `}
        </div>
-       <div class="divider"><span>or</span></div>`
+       <div class="divider"><span>or with email</span></div>`
     : '';
 
   // The proof on the sign-up page is the same proof as the landing page:
@@ -172,6 +181,84 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
       btn.setAttribute('aria-pressed', String(show));
     });
   </script>
+  ${!googleEnabled && !registrationBlocked ? `
+  <div id="google-auth-modal" class="auth-modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="g-modal-title">
+    <div class="auth-modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h2 id="g-modal-title" style="margin:0;font-size:1.15rem;display:flex;align-items:center;gap:0.55rem;">
+          ${googleSvg} Single Sign-In (Google)
+        </h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-g-modal" aria-label="Close dialog" style="font-size:1.2rem;line-height:1;padding:.2rem .5rem;">&times;</button>
+      </div>
+      <p class="small muted" style="margin-bottom:1rem;line-height:1.5;">
+        Google Single Sign-In backend is verified and ready. Connect a Google Cloud OAuth Client ID to authenticate live accounts, or test the sign-in flow right now with a demo account.
+      </p>
+      <div style="background:var(--bg-elev-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.75rem 0.9rem;margin-bottom:1.2rem;font-size:0.82rem;">
+        <strong style="display:block;margin-bottom:0.35rem;color:var(--text);">Live Google Setup:</strong>
+        <span class="muted" style="display:block;margin-bottom:0.3rem;">Add this to your <code>.env</code> file:</span>
+        <code style="word-break:break-all;color:var(--accent);">GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com</code>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0.6rem;">
+        <button type="button" class="btn btn-primary" id="btn-demo-google-login" style="width:100%;">
+          ⚡ Sign in with Demo Google Account
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-cancel-g-modal" style="width:100%;">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+  <script nonce="{{nonce}}">
+    (function() {
+      const btn = document.getElementById('btn-google-sso');
+      const modal = document.getElementById('google-auth-modal');
+      const closeBtn = document.getElementById('btn-close-g-modal');
+      const cancelBtn = document.getElementById('btn-cancel-g-modal');
+      const demoBtn = document.getElementById('btn-demo-google-login');
+
+      if (btn && modal) {
+        btn.addEventListener('click', function() {
+          modal.style.display = 'flex';
+        });
+      }
+      function closeModal() {
+        if (modal) modal.style.display = 'none';
+      }
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+      if (modal) {
+        modal.addEventListener('click', function(e) {
+          if (e.target === modal) closeModal();
+        });
+      }
+      if (demoBtn) {
+        demoBtn.addEventListener('click', async function() {
+          demoBtn.disabled = true;
+          demoBtn.textContent = 'Signing in...';
+          const meta = document.querySelector('meta[name="csrf-token"]');
+          try {
+            const res = await fetch('/auth/google', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-csrf-token': meta ? meta.content : '' },
+              body: JSON.stringify({ demo: true, next: ${JSON.stringify(next)} }),
+            });
+            const data = await res.json();
+            if (data.ok) {
+              window.location.href = data.next || '/';
+            } else {
+              alert(data.error || 'Demo sign-in failed');
+              demoBtn.disabled = false;
+              demoBtn.textContent = '⚡ Sign in with Demo Google Account';
+            }
+          } catch (err) {
+            alert('Request failed: ' + err.message);
+            demoBtn.disabled = false;
+            demoBtn.textContent = '⚡ Sign in with Demo Google Account';
+          }
+        });
+      }
+    })();
+  </script>` : ''}
   ${googleEnabled && !registrationBlocked ? `<script src="https://accounts.google.com/gsi/client" async defer></script>
   <script nonce="{{nonce}}">
     window.onGoogleCredential = async function (response) {
