@@ -1,6 +1,10 @@
 // CertForge LMS — HTTP entry point.
 // Zero npm dependencies: node:http + node:sqlite + node:crypto.
 
+if (typeof process.loadEnvFile === 'function') {
+  try { process.loadEnvFile(); } catch { /* .env is optional */ }
+}
+
 import http from 'node:http';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -52,7 +56,7 @@ const STARTED_AT = new Date().toISOString();
 // handler before anything else happens. Matched EXACTLY - a prefix, a query
 // string or a trailing slash does not match, so no other route can reach the
 // bypass by crafting a URL.
-const WEBHOOK_PATHS = new Set(['/webhooks/stripe', '/webhooks/razorpay']);
+const WEBHOOK_PATHS = new Set(['/webhooks/stripe', '/webhooks/razorpay', '/webhooks/paypal']);
 
 const router = new Router();
 registerSeoRoutes(router);
@@ -268,6 +272,11 @@ server.listen(PORT, HOST, () => {
   }
   if (!process.env.GOOGLE_CLIENT_ID) {
     console.log('  Google Sign-In: disabled (set GOOGLE_CLIENT_ID to enable)');
+  }
+  if (!process.env.PAYPAL_CLIENT_ID) {
+    console.log('  PayPal: disabled (set PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to enable)');
+  } else {
+    console.log(`  PayPal: enabled (${process.env.PAYPAL_MODE === 'live' ? 'live' : 'sandbox'} mode)`);
   }
   if (mailTransport === 'file') {
     console.log(`  Email: no provider configured - password-reset / confirmation links go to data/outbox/`

@@ -27,6 +27,7 @@ import crypto from 'node:crypto';
 import { fulfillOrder } from '../pricing.js';
 import { get, logAudit } from '../db.js';
 import { readRawBody } from '../util.js';
+import { verifyPayPalWebhook } from '../paypal.js';
 
 // Stripe signs as "<timestamp>.<signature>" in Stripe-Signature and allows a
 // tolerance window; Razorpay signs the body alone. Both are HMAC-SHA256 with
@@ -65,6 +66,12 @@ function orderIdFromEvent(provider, payload, providerPaymentId) {
     orderId = payload?.data?.object?.metadata?.order_id ?? null;
   } else if (provider === 'razorpay') {
     orderId = payload?.payload?.payment?.entity?.notes?.order_id ?? null;
+  } else if (provider === 'paypal') {
+    const custom = payload?.resource?.custom_id
+      || payload?.resource?.purchase_units?.[0]?.custom_id
+      || payload?.resource?.invoice_id
+      || null;
+    if (custom) orderId = Number(custom);
   }
   if (orderId == null && providerPaymentId) {
     const row = get('SELECT id FROM orders WHERE provider_payment_id = ? ORDER BY id DESC LIMIT 1', providerPaymentId);
@@ -161,4 +168,72 @@ export function registerWebhookRoutes(router) {
 
   router.post('/webhooks/stripe', handle('stripe'));
   router.post('/webhooks/razorpay', handle('razorpay'));
+
+  router.post('/webhooks/paypal', async (req, res) => {
+    let raw;
+    try {
+      raw = await readRawBody(req);
+    } catch (err) {
+      res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
+      return;
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(raw.toString('utf8'));
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('Invalid JSON body.');
+      return;
+    }
+
+    if (process.env.PAYPAL_WEBHOOK_ID) {
+      const { verified } = await verifyPayPalWebhook(req, raw).catch(() => ({ verified: false }));
+      if (!verified) {
+        logAudit({ action: 'webhook.signature_rejected', target: 'paypal', meta: { ip: req.socket?.remoteAddress || null } });
+        res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('PayPal signature verification failed.');
+        return;
+      }
+    }
+
+    const eventId = payload?.id;
+    const resource = payload?.resource;
+    const paymentId = resource?.id || null;
+    const orderId = orderIdFromEvent('paypal', payload, paymentId);
+
+    if (eventId && get('SELECT id FROM orders WHERE provider_event_id = ? LIMIT 1', eventId)) {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ received: true, acted: false, reason: 'already_seen' }));
+      return;
+    }
+
+    if (!orderId) {
+      logAudit({ action: 'webhook.unmatched', target: 'paypal', meta: { eventId: eventId || null, paymentId } });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ received: true, acted: false, reason: 'no_matching_order' }));
+      return;
+    }
+
+    const eventType = payload?.event_type;
+    if (eventType === 'PAYMENT.CAPTURE.COMPLETED' || eventType === 'CHECKOUT.ORDER.APPROVED') {
+      const result = fulfillOrder(orderId, {
+        provider: 'paypal',
+        providerPaymentId: paymentId || null,
+        providerEventId: eventId || null,
+      });
+
+      if (!result) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ received: true, acted: false, reason: 'no_matching_order', orderId }));
+        return;
+      }
+
+      logAudit({
+        actorEmail: 'webhook', action: result.alreadyPaid ? 'webhook.settle_ignored' : 'webhook.order_paid',
+        target: `order:${orderId}`, meta: { provider: 'paypal', eventId: eventId || null, referral: result.referral?.code || null },
+      });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        received: true, acted: !result.alreadyPaid, orderId,
+      }));
+      return;
+    }
+
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ received: true, acted: false, eventType }));
+  });
 }

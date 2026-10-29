@@ -9,12 +9,15 @@
 // grant function the admin button calls.
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logAudit } from '../db.js';
+import { get, logAudit, run } from '../db.js';
 import { getReferralCode, referralPercent, unspentReferralCredits } from '../queries.js';
 import {
-  BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, hasEntitlement, listEntitlements,
+  BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, fulfillOrder, hasEntitlement, listEntitlements,
   listOrders, priceFor,
 } from '../pricing.js';
+import {
+  capturePayPalOrder, createPayPalOrder, isPayPalEnabled, normalizePayPalAmount, paypalClientId,
+} from '../paypal.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { emptyState, layout, pageHeader } from '../views.js';
 import { baseUrl, pageMeta } from './seo.js';
@@ -477,7 +480,7 @@ export function registerPricingRoutes(router) {
     redirect(res, `/pricing/orders?placed=${orderId}`);
   });
 
-  // ---- the learner's orders ------------------------------------------------
+  // ---- the learner's orders & PayPal instant checkout -----------------------
   router.get('/pricing/orders', (req, res) => {
     const user = requireUser(req, res);
     if (!user) return;
@@ -485,6 +488,77 @@ export function registerPricingRoutes(router) {
     const orders = listOrders(user.id);
     const entitlements = listEntitlements(user.id);
     const placed = url.searchParams.get('placed');
+    const paid = url.searchParams.get('paid');
+
+    const pendingOrder = placed
+      ? orders.find((o) => o.id === Number(placed) && o.status === 'pending')
+      : orders.find((o) => o.status === 'pending');
+
+    const paidOrder = paid ? orders.find((o) => o.id === Number(paid)) : null;
+
+    let checkoutBlock = '';
+    if (pendingOrder) {
+      const pAmount = (pendingOrder.amount_minor / 100).toFixed(2);
+      const pSymbol = pendingOrder.currency === 'INR' ? '₹' : '$';
+      const ppPricing = normalizePayPalAmount(pendingOrder.amount_minor, pendingOrder.currency);
+
+      if (isPayPalEnabled) {
+        checkoutBlock = `
+          <section class="panel checkout-card" style="border: 2px solid var(--accent); background: var(--bg-elev);">
+            <h2>Complete your order: ${escapeHtml(PLANS[pendingOrder.plan]?.name || pendingOrder.plan)}</h2>
+            <p class="muted">Order #${pendingOrder.id} · <strong>${pSymbol}${pAmount} ${escapeHtml(pendingOrder.currency)}</strong>
+              ${ppPricing.converted ? ` (PayPal charge: <strong>$${escapeHtml(ppPricing.value)} USD</strong>)` : ''}
+            </p>
+            <p class="small">Pay securely with PayPal or Credit/Debit Card to unlock your access immediately.</p>
+            <div id="paypal-button-container" style="max-width:320px;margin:1rem 0;"></div>
+            <script src="https://www.paypal.com/sdk/js?client-id=${escapeHtml(paypalClientId)}&currency=${escapeHtml(ppPricing.currency)}"></script>
+            <script nonce="{{nonce}}">
+              if (window.paypal) {
+                paypal.Buttons({
+                  createOrder: async function() {
+                    const csrfEl = document.querySelector('meta[name="csrf-token"]');
+                    const res = await fetch('/api/paypal/create-order', {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json', 'x-csrf-token': csrfEl ? csrfEl.content : '' },
+                      body: JSON.stringify({ orderId: ${pendingOrder.id} }),
+                    });
+                    const data = await res.json();
+                    if (!data.ok) throw new Error(data.error || 'Could not start PayPal payment');
+                    return data.paypalOrderId;
+                  },
+                  onApprove: async function(data) {
+                    const csrfEl = document.querySelector('meta[name="csrf-token"]');
+                    const res = await fetch('/api/paypal/capture-order', {
+                      method: 'POST',
+                      headers: { 'content-type': 'application/json', 'x-csrf-token': csrfEl ? csrfEl.content : '' },
+                      body: JSON.stringify({ orderId: ${pendingOrder.id}, paypalOrderId: data.orderID }),
+                    });
+                    const json = await res.json();
+                    if (json.ok) {
+                      window.location.href = '/pricing/orders?paid=${pendingOrder.id}';
+                    } else {
+                      alert(json.error || 'Payment capture failed. Please check your account.');
+                    }
+                  },
+                }).render('#paypal-button-container');
+              }
+            </script>
+          </section>`;
+      } else {
+        checkoutBlock = `
+          <div class="notice" role="note">
+            <strong>PayPal Instant Checkout is ready.</strong>
+            To enable one-click PayPal payments, set <code>PAYPAL_CLIENT_ID</code> and <code>PAYPAL_CLIENT_SECRET</code> in your <code>.env</code> file.
+            In the meantime, an administrator can instantly confirm your order in the <a href="/admin">Admin Console</a>.
+          </div>`;
+      }
+    }
+
+    const paidBlock = paidOrder ? `
+      <div class="flash flash-ok" style="margin-bottom:1.5rem;">
+        <strong>Payment confirmed!</strong> Your order #${paidOrder.id} (${escapeHtml(PLANS[paidOrder.plan]?.name || paidOrder.plan)}) is fully paid and unlocked.
+        ${paidOrder.exam_id ? `<a class="btn btn-primary btn-sm" style="margin-left:1rem;" href="/mock/${encodeURIComponent(paidOrder.exam_id)}">Start Timed Mock</a>` : `<a class="btn btn-primary btn-sm" style="margin-left:1rem;" href="/readiness">Go to Readiness Hub</a>`}
+      </div>` : '';
 
     const rows = orders.map((o) => {
       const amount = (o.amount_minor / 100).toFixed(2);
@@ -501,9 +575,8 @@ export function registerPricingRoutes(router) {
     const content = `
       <div class="breadcrumb"><a href="/pricing">← Pricing</a></div>
       ${pageHeader('Your orders', 'What you have asked for, and what is unlocked.')}
-      ${placed ? `<div class="notice" role="note">
-        <strong>Your request is recorded.</strong> Card payment is not switched on yet, so an administrator confirms each order by hand - usually the same day. Everything you can do without it stays free and stays open, and the order appears on this page.
-      </div>` : ''}
+      ${paidBlock}
+      ${checkoutBlock}
       ${orders.length ? `<section class="panel"><table class="table compact">
         <thead><tr><th>When</th><th>Plan</th><th>Price</th><th>Status</th></tr></thead>
         <tbody>${rows}</tbody></table></section>`
@@ -521,5 +594,68 @@ export function registerPricingRoutes(router) {
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Take a free mock</a></p>`;
 
     sendHtml(res, layout({ title: 'Your orders', user, active: 'pricing', content }));
+  });
+
+  // ---- PayPal Order & Capture APIs ------------------------------------------
+  router.post('/api/paypal/create-order', async (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const orderId = Number(body?.orderId);
+    const order = get('SELECT * FROM orders WHERE id = ? AND user_id = ?', orderId, user.id);
+    if (!order) {
+      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Order not found' }));
+      return;
+    }
+    if (order.status !== 'pending') {
+      res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Order is already settled' }));
+      return;
+    }
+    try {
+      const created = await createPayPalOrder(order);
+      run('UPDATE orders SET provider = "paypal", provider_session_id = ? WHERE id = ?', created.paypalOrderId, order.id);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        ok: true,
+        paypalOrderId: created.paypalOrderId,
+      }));
+    } catch (err) {
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'paypal.create_failed', target: `order:${orderId}`, meta: { error: err.message } });
+      res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: err.message }));
+    }
+  });
+
+  router.post('/api/paypal/capture-order', async (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const orderId = Number(body?.orderId);
+    const paypalOrderId = String(body?.paypalOrderId || '').trim();
+    const order = get('SELECT * FROM orders WHERE id = ? AND user_id = ?', orderId, user.id);
+    if (!order) {
+      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: 'Order not found' }));
+      return;
+    }
+    if (order.status === 'paid') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, alreadyPaid: true }));
+      return;
+    }
+    try {
+      const captureResult = await capturePayPalOrder(paypalOrderId);
+      if (captureResult.status === 'COMPLETED') {
+        fulfillOrder(order.id, {
+          provider: 'paypal',
+          providerPaymentId: captureResult.captureId || null,
+          providerSessionId: paypalOrderId || null,
+        });
+        logAudit({
+          actorId: user.id, actorEmail: user.email, action: 'paypal.order_captured',
+          target: `order:${order.id}`, meta: { captureId: captureResult.captureId },
+        });
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, unlocked: true }));
+      } else {
+        res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: `Payment not completed (status: ${captureResult.status})` }));
+      }
+    } catch (err) {
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'paypal.capture_failed', target: `order:${orderId}`, meta: { error: err.message } });
+      res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, error: err.message }));
+    }
   });
 }
