@@ -839,3 +839,62 @@ All changes are committed on `main` and pushed to `origin/main` (remote `https:/
 All changes are committed on `main` and pushed to `origin/main` (remote `https://github.com/sidhere24/certforge.git`):
 - QW-6 and QW-7 changes are in auto-save commits after `e69b12d`
 
+---
+
+## System Audit & Stability Overhaul — 2026-10-29
+
+**Trigger:** Full codebase security, reliability, performance, and architecture audit.  
+**Scope:** Remediation of 4 P0 runtime blockers, 4 P1 security & integrity vulnerabilities, 3 P2 performance bottlenecks, and P3 quality/hygiene improvements across the LMS engine.
+
+### Summary of Changes
+
+| Severity | Area | Issue Description | Files Modified |
+|---|---|---|---|
+| **P0** | Dashboard / QOD | `ReferenceError: today is not defined` crashed the server when continuing or repeating a streak | `src/queries.js` |
+| **P0** | Exam Simulator | Checkbox inputs had unconditional `required`, blocking form submission on multi-select questions | `src/routes/exam.js` |
+| **P0** | Admin Console | Bulk import confirmation form retained `dry_run=1`, discarding course JSON without saving | `src/routes/admin.js` |
+| **P0** | Auth / Onboarding | Initial administrator sign-up in `approval` mode was created as `pending`, causing total lockout | `src/routes/auth.js` |
+| **P1** | Security / Redirects | `safeNext()` permitted `/\\evil.com` due to browser backslash normalization (Open Redirect) | `src/util.js` |
+| **P1** | Security / Grading | QOD correct answer index leaked in DOM `data-correct`; client sent `correct=1/0` without server validation | `src/routes/dashboard.js`, `public/app.js` |
+| **P1** | Security / Entitlements | `hasEntitlement()` declared `scope` but never evaluated it | `src/pricing.js` |
+| **P1** | Security / Webhooks | Stripe webhook only checked first `v1=` signature, breaking during secret rotations | `src/routes/webhooks.js` |
+| **P2** | Performance / DB | `recordQuestionsSeen()` executed up to 40 unbatched autocommit writes, causing 40 disk fsyncs | `src/queries.js` |
+| **P2** | Performance / Cache | `Vary: Accept-Encoding` header was missing on uncompressed responses, risking proxy cache poison | `src/util.js`, `server.js` |
+| **P2** | Consistency / Practice | Practice mock toggle (`?mock=1`) bypassed readiness scoring and quota; now redirects to `/mock/:exam` | `src/routes/practice.js` |
+| **P3** | UX / Flash Messages | `term-check` flash message embedded raw `<strong>` tags which were double-escaped by `flashBlock()` | `src/routes/learn.js` |
+| **P3** | Algorithm / Randomness | Retake quiz question shuffling used biased `sort(() => rand() - 0.5)`; upgraded to Fisher-Yates | `src/routes/quiz.js` |
+| **P3** | Git Hygiene | Added root scratch scripts (`*.py`, `tmp_*`, `val_*.txt`, `*.log`, `datetime`) to `.gitignore` | `.gitignore` |
+
+### Detailed Fixes
+
+1. **`src/queries.js`:**
+   - In `qodAnswer()`: Replaced undefined identifier `today` with function argument `day` on streak update condition.
+   - In `recordQuestionsSeen()`: Wrapped multi-row question update loop in atomic `tx(() => { ... })` transaction, reducing disk sync latency from $O(N)$ fsyncs to 1.
+2. **`src/routes/exam.js`:**
+   - In `studyForm()`: Updated checkbox and radio inputs to `${q.multi ? '' : 'required'}`, restoring ability to submit multi-select questions.
+3. **`src/routes/admin.js`:**
+   - In `POST /admin/import/preview`: Fixed confirmation form to submit `dry_run = "0"`.
+   - In `POST /admin/import/confirm`: Replaced manual `BEGIN TRANSACTION` with project-standard `tx(() => { ... })` wrapper to ensure `BEGIN IMMEDIATE` concurrency locks.
+4. **`src/routes/auth.js`:**
+   - In `POST /register`: Updated status evaluation: `const status = (empty && firstRun) ? 'active' : (registrationMode === 'open' ? 'active' : 'pending');`, guaranteeing first-run admin is immediately active.
+5. **`src/util.js` & `server.js`:**
+   - In `safeNext()`: Added checks rejecting backslashes (`\`) and control characters (`[\r\n\0]`), neutralizing open redirect attacks.
+   - In `sendHtml()` and static asset server: Unconditionally emit `Vary: Accept-Encoding` on all compressible responses.
+6. **`src/routes/dashboard.js` & `public/app.js`:**
+   - Removed `data-correct` attribute from the QOD form.
+   - Updated client to submit selected option index (`body.set('option', selected.value)`).
+   - In `POST /qod/answer`: Implemented server-side grading against SQLite `questions.correct_index`, restricted `day` to server's current date.
+7. **`src/pricing.js`:**
+   - In `hasEntitlement()`: Added explicit matching for `scope === 'licence'` and `scope === 'all'`, correctly respecting the parameter.
+8. **`src/routes/webhooks.js`:**
+   - In `verifyStripe()`: Filtered and tested all `v1=` signatures with `timingSafeEqualHex`, supporting secret rotation.
+9. **`src/routes/practice.js`:**
+   - Redirected `/practice/:exam?mock=1` directly to `/mock/:exam` so all timed mocks pass through the readiness engine with pass marks and certificates.
+10. **`src/routes/learn.js`:**
+    - Stripped HTML tags from `term-check` flash notification URL parameter.
+11. **`src/routes/quiz.js`:**
+    - Implemented in-place Fisher-Yates shuffle with PRNG seed for retake quizzes.
+12. **`.gitignore`:**
+    - Added ignore rules for Python scripts, temporary test scripts, and validation dumps.
+
+
