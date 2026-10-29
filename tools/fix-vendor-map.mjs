@@ -45,9 +45,10 @@ console.log(`catalog: ${fixed} exam(s) given their vendor`);
 const manifest = {
   generated: new Date().toISOString(),
   order: [
-    'Microsoft', 'AWS', 'Google Cloud', 'Cisco', 'CompTIA', 'ISC2', 'ISACA',
-    'PMI', 'Okta', 'Oracle', 'SAP', 'Salesforce', 'ServiceNow', 'PeopleCert',
-    'Red Hat', 'Kubernetes', 'HashiCorp', 'Snowflake', 'Databricks', 'Other',
+    'Microsoft', 'IITs', 'Cisco', 'Google Cloud', 'CompTIA', 'AWS', 'ISC2',
+    'Salesforce', 'PeopleCert', 'SailPoint', 'Oracle', 'SAP', 'Kubernetes',
+    'ISACA', 'Red Hat', 'Okta', 'PMI', 'National Testing Agency', 'ServiceNow',
+    'HashiCorp', 'Snowflake', 'Databricks', 'Other',
   ],
   vendors: [],
   examVendor: Object.fromEntries(cat.map((e) => [e.id, e.vendor || 'Other'])),
