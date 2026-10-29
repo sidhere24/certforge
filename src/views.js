@@ -162,7 +162,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
        </div>`;
 
   const sidebar = user ? `
-  <aside class="sidebar" role="navigation" aria-label="Primary">
+  <aside class="sidebar" aria-label="Primary sidebar">
     <div class="sidebar-brand">
       <a class="brand" href="/">
         <span class="brand-mark">${icon('cap', 17)}</span>

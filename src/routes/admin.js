@@ -46,10 +46,10 @@ export function registerAdminRoutes(router) {
         <td>${badge(u.role, u.role === 'admin' ? 'exam' : 'neutral')} ${statusBadge(u.status)}</td>
         <td class="muted small">${escapeHtml(u.last_seen_at || 'never')}</td>
         <td class="admin-actions">
-          <form method="post" action="/admin/users/${u.id}/role" class="inline">
+          ${!isSelf ? `<form method="post" action="/admin/users/${u.id}/role" class="inline">
             <input type="hidden" name="role" value="${u.role === 'admin' ? 'learner' : 'admin'}">
             <button class="btn btn-ghost btn-sm" type="submit">Make ${u.role === 'admin' ? 'learner' : 'admin'}</button>
-          </form>
+          </form>` : '<span class="badge badge-neutral">Current account</span>'}
           ${!isSelf && u.status === 'active' ? `<form method="post" action="/admin/users/${u.id}/status" class="inline">
             <input type="hidden" name="status" value="suspended">
             <button class="btn btn-ghost btn-sm" type="submit">Suspend</button>

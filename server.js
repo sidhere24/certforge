@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { closeDb, getDb, isSeeded, pruneExpired } from './src/db.js';
 import { Router } from './src/router.js';
-import { parseBody, readRawBody, safeNext, sendHtml, serveStatic } from './src/util.js';
+import { escapeHtml, parseBody, readRawBody, safeNext, sendHtml, serveStatic } from './src/util.js';
 import { emptyState, layout } from './src/views.js';
 import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
 import { ensureCsrf, verifyCsrf } from './src/csrf.js';
@@ -140,8 +140,15 @@ const server = http.createServer(async (req, res) => {
         'cache-control': 'public, max-age=31536000, immutable',
         etag,
         'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'cross-origin-resource-policy': 'same-origin',
       });
       return res.end(body);
+    }
+
+    if (url.pathname === '/manifest.json') {
+      res.writeHead(301, { location: '/assets/manifest.json' }).end();
+      return;
     }
 
     if (url.pathname === '/favicon.ico') {
@@ -185,7 +192,7 @@ const server = http.createServer(async (req, res) => {
     const matched = router.match(req.method, url.pathname);
     if (!matched) return notFound(req, res);
     if (matched.methodNotAllowed) {
-      res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, POST' }).end('Method not allowed');
+      res.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', allow: 'GET, POST' }).end('Method not allowed');
       return;
     }
 
@@ -233,7 +240,7 @@ const server = http.createServer(async (req, res) => {
     sendHtml(res, layout({
       title: 'Server error',
       user,
-      content: `<div class="empty"><h3>Something went wrong</h3><p class="muted">${String(err.message).replace(/</g, '&lt;')}</p></div>`,
+      content: `<div class="empty"><h3>Something went wrong</h3><p class="muted">${escapeHtml(err.message)}</p></div>`,
     }), 500);
   }
 });
