@@ -186,10 +186,11 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
             <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, isFlagged)}</legend>
             <div class="options">
               ${q.options.map((opt, oi) => `
-                <label class="option">
+                <label class="option" data-opt-idx="${oi}">
                   <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} ${chosen.includes(oi) ? 'checked' : ''} aria-label="Option ${String.fromCharCode(65 + oi)}">
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
-                  <span>${escapeHtml(opt)}</span>
+                  <span class="option-text">${escapeHtml(opt)}</span>
+                  <button type="button" class="opt-strike-btn" title="Eliminate option (Strikethrough)" aria-label="Eliminate option ${String.fromCharCode(65 + oi)}">✕</button>
                 </label>`).join('\n')}
             </div>
           </fieldset>`;
@@ -233,7 +234,7 @@ export function quizStickyHeader(questionCount, timedMinutes = 0, initialSeconds
     ? Math.round(initialSeconds)
     : Math.round((Number(timedMinutes) || 0) * 60);
   const timerHtml = timedMinutes > 0
-    ? `<span class="quiz-timer" id="quizTimer" data-minutes="${timedMinutes}" data-seconds="${secs}">${formatClock(secs)}</span>`
+    ? `<button type="button" class="quiz-timer" id="quizTimer" data-minutes="${timedMinutes}" data-seconds="${secs}" title="Click to toggle Zen Mode (hide/show clock)" aria-label="Timer: ${formatClock(secs)}. Click to toggle Zen Mode.">${formatClock(secs)}</button>`
     : '';
   return `<div class="quiz-sticky-header" id="quizStickyHeader">
     ${timerHtml}

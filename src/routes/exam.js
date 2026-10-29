@@ -411,10 +411,11 @@ export function registerExamRoutes(router) {
             ${q.multi ? `<p class="muted small">Select ${q.correctIndices.length}.</p>` : ''}
             <div class="options">
               ${q.options.map((opt, oi) => `
-                <label class="option">
+                <label class="option" data-opt-idx="${oi}">
                   <input type="${type}" name="${name}" value="${oi}" ${q.multi ? '' : 'required'}>
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
-                  <span>${escapeHtml(opt)}</span>
+                  <span class="option-text">${escapeHtml(opt)}</span>
+                  <button type="button" class="opt-strike-btn" title="Eliminate option (Strikethrough)" aria-label="Eliminate option ${String.fromCharCode(65 + oi)}">✕</button>
                 </label>`).join('\n')}
             </div>
           </fieldset>`;

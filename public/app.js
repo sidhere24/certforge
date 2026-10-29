@@ -83,6 +83,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupStickyLandingCta();
   setupPlanCompare();
   setupQOD();
+  setupOptionStrikethrough();
+  setupMistakeReflection();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -1039,7 +1041,7 @@ function navigateQuestion(dir) {
   }
 }
 
-// ---- FIX 1: Quiz timer ----
+// ---- FIX 1: Quiz timer (with Zen Mode click-to-hide) ----
 function setupQuizTimer() {
   const timer = document.getElementById('quizTimer');
   if (!timer) return;
@@ -1049,12 +1051,41 @@ function setupQuizTimer() {
   // A resumed mock continues from the seconds the server says are left, not
   // from the top of the hour - the clock did not stop while they were away.
   let remaining = Math.max(0, Math.round(Number(timer.dataset.seconds) || minutes * 60));
+  let zenMode = localStorage.getItem('certforge_zen_clock') === '1';
+
+  const updateDisplay = (rem) => {
+    const m = String(Math.floor(rem / 60)).padStart(2, '0');
+    const s = String(rem % 60).padStart(2, '0');
+    if (zenMode && rem > 300) {
+      timer.textContent = '⏱ Zen Mode';
+      timer.classList.add('is-zen');
+      timer.setAttribute('title', 'Clock hidden to reduce test anxiety. Click to reveal time.');
+    } else {
+      timer.textContent = `${m}:${s}`;
+      timer.classList.remove('is-zen');
+      timer.setAttribute('title', 'Click to toggle Zen Mode (hide clock)');
+      if (rem < 300) {
+        timer.classList.add('is-warning');
+      }
+    }
+  };
+
+  timer.addEventListener('click', (e) => {
+    e.preventDefault();
+    zenMode = !zenMode;
+    localStorage.setItem('certforge_zen_clock', zenMode ? '1' : '0');
+    updateDisplay(remaining);
+  });
+
+  updateDisplay(remaining);
+
   const interval = setInterval(() => {
     remaining--;
     if (remaining <= 0) {
       clearInterval(interval);
       timer.textContent = '00:00';
       timer.classList.add('is-warning');
+      timer.classList.remove('is-zen');
       // The time is up: submit what the learner has. A mock exam that does
       // not end on time teaches the wrong lesson about exam-day timing.
       const form = document.getElementById('quizForm');
@@ -1078,11 +1109,82 @@ function setupQuizTimer() {
       }
       return;
     }
-    const m = String(Math.floor(remaining / 60)).padStart(2, '0');
-    const s = String(remaining % 60).padStart(2, '0');
-    timer.textContent = `${m}:${s}`;
-    if (remaining < 300) timer.classList.add('is-warning');
+    updateDisplay(remaining);
   }, 1000);
+}
+
+// Distractor Elimination Tool: Cross out options you know are wrong
+function setupOptionStrikethrough() {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.opt-strike-btn');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const optLabel = btn.closest('.option');
+    if (!optLabel) return;
+    const isEliminated = optLabel.classList.toggle('is-eliminated');
+    btn.setAttribute('aria-pressed', isEliminated ? 'true' : 'false');
+    btn.setAttribute('title', isEliminated ? 'Restore option' : 'Eliminate option (Strikethrough)');
+    if (isEliminated) {
+      const input = optLabel.querySelector('input[type="radio"], input[type="checkbox"]');
+      if (input && input.checked) {
+        input.checked = false;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  });
+
+  // Pearson VUE test center convention: right-click on an option label toggles strikethrough
+  document.addEventListener('contextmenu', (e) => {
+    const optLabel = e.target.closest('.option');
+    if (!optLabel || !optLabel.closest('#quizForm, .exam-form')) return;
+    if (e.target.matches('input, button')) return;
+    e.preventDefault();
+    const isEliminated = optLabel.classList.toggle('is-eliminated');
+    const strikeBtn = optLabel.querySelector('.opt-strike-btn');
+    if (strikeBtn) {
+      strikeBtn.setAttribute('aria-pressed', isEliminated ? 'true' : 'false');
+      strikeBtn.setAttribute('title', isEliminated ? 'Restore option' : 'Eliminate option (Strikethrough)');
+    }
+    if (isEliminated) {
+      const input = optLabel.querySelector('input[type="radio"], input[type="checkbox"]');
+      if (input && input.checked) {
+        input.checked = false;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  });
+}
+
+// Metacognitive Mistake Reflection: Tag reasons for missed questions
+function setupMistakeReflection() {
+  const blocks = document.querySelectorAll('.mistake-reflection');
+  if (!blocks.length) return;
+
+  blocks.forEach((block) => {
+    const qId = block.dataset.questionId;
+    if (!qId) return;
+    const saved = localStorage.getItem(`certforge_reflect_${qId}`);
+    if (saved) {
+      const activeBtn = block.querySelector(`.pill-btn[data-reason="${saved}"]`);
+      if (activeBtn) activeBtn.classList.add('is-active');
+    }
+
+    block.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill-btn');
+      if (!btn) return;
+      const reason = btn.dataset.reason;
+      const alreadyActive = btn.classList.contains('is-active');
+      block.querySelectorAll('.pill-btn').forEach((b) => b.classList.remove('is-active'));
+      if (!alreadyActive) {
+        btn.classList.add('is-active');
+        localStorage.setItem(`certforge_reflect_${qId}`, reason);
+        toast('Reflection saved. Identifying error patterns builds exam resilience.');
+      } else {
+        localStorage.removeItem(`certforge_reflect_${qId}`);
+      }
+    });
+  });
 }
 
 // ---- FIX 2: Onboarding ----

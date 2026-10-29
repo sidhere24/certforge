@@ -9,7 +9,7 @@ import {
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
 import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
 import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
-import { cardCategory, parseKeyTerms } from '../terms.js';
+import { cardCategory, parseCommonMistakes, parseKeyTerms } from '../terms.js';
 import { examIsBookable } from '../booking.js';
 import { feedbackForm } from '../components.js';
 
@@ -165,8 +165,9 @@ export function registerLearnRoutes(router) {
               <form method="post" action="/lessons/${lesson.id}/term-check" class="term-rating">
                 <input type="hidden" name="term" value="${escapeHtml(t.term)}">
                 <input type="hidden" name="next" value="/lessons/${lesson.id}">
-                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="0">I did not know it</button>
-                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="3">I knew it</button>
+                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="0" title="Never met this concept before">❓ New to me</button>
+                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="1" title="Vaguely familiar or partial guess">🌓 Fuzzy guess</button>
+                <button class="btn btn-ghost btn-small" type="submit" name="grade" value="3" title="Confidently knew definition">🎯 Spot on</button>
               </form>
             </div>
           </details>`).join('\n')}
@@ -266,6 +267,33 @@ export function registerLearnRoutes(router) {
         <a class="btn btn-primary" href="/lessons/${lesson.id}/quiz">${attempt && attempt.attempts ? 'Retake the check' : `Start the ${questions.length}-question check`}</a>
       </section>` : '';
 
+    // Trap Buster: Refutational learning. Confront common misconceptions and distractors
+    // before the candidate attempts the knowledge check.
+    const commonMistakes = parseCommonMistakes(lesson.content);
+    const trapBuster = commonMistakes.length ? `
+      <section class="panel trap-buster" id="traps">
+        <div class="trap-header">
+          <span class="trap-badge">Trap Buster</span>
+          <h2>Common exam traps & misconceptions</h2>
+        </div>
+        <p class="muted small">Certification questions are engineered to catch candidates who confuse these concepts. Confront the misconception before you check yourself:</p>
+        <div class="trap-cards">
+          ${commonMistakes.slice(0, 3).map((m, idx) => `
+            <details class="trap-card">
+              <summary>
+                <span class="trap-icon" aria-hidden="true">⚠️</span>
+                <span><strong>Trap ${idx + 1}:</strong> ${escapeHtml(m.term)}</span>
+              </summary>
+              <div class="trap-body">
+                <div class="trap-reality">
+                  <span class="reality-label">The Reality:</span>
+                  <p>${escapeHtml(m.definition)}</p>
+                </div>
+              </div>
+            </details>`).join('\n')}
+        </div>
+      </section>` : '';
+
     // FIX 7: Related questions from the same course
     const related = relatedQuestions(lesson.course_id, lesson.id, 3);
     const relatedHtml = related.length ? relatedQuestionsHtml(related) : '';
@@ -335,6 +363,7 @@ export function registerLearnRoutes(router) {
           ${warmup}
           ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
           ${lesson.content ? `<section class="prose" id="content">${rendered.html}</section>` : ''}
+          ${trapBuster}
           ${quizPanel}
           ${taskList}
           ${notesPanel}
@@ -442,17 +471,17 @@ export function registerLearnRoutes(router) {
     const lesson = getLesson(lessonId);
     if (!lesson) return redirect(res, '/catalog');
     const term = String(body.term || '').trim();
-    const grade = Number(body.grade) === 3 ? 3 : 0;
+    const rawGrade = Number(body.grade);
+    const grade = [0, 1, 3].includes(rawGrade) ? rawGrade : (rawGrade >= 2 ? 3 : 0);
     const card = findFlashcard(lesson.exam_id, cardCategory(lesson.module_title, lesson.title), term);
     if (card) {
       const result = reviewFlashcard(user.id, card.id, grade);
-      // Rating a term is not studying for ten minutes. It was logging ten
-      // minutes of activity for every click, which inflated the streak and the
-      // daily goal.
       logActivity(user.id, 1);
       const msg = grade === 3
-        ? `Noted: you knew "${term}". It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
-        : `Noted: "${term}" was new to you. It will come back in Recall shortly.`;
+        ? `Noted: Spot on! "${term}" scheduled for maintenance recall in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : '3 days'}.`
+        : grade === 1
+          ? `Noted: Fuzzy on "${term}". It will come back in Recall tomorrow to solidify your memory.`
+          : `Noted: "${term}" is new to you. It is queued in Recall for immediate practice.`;
       return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
     }
 
@@ -466,8 +495,10 @@ export function registerLearnRoutes(router) {
         const result = reviewFlashcard(user.id, id, grade);
         logActivity(user.id, 1);
         const msg = grade === 3
-          ? `Noted: you knew "${term}". It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
-          : `Noted: "${term}" was new to you. It will come back in Recall shortly.`;
+          ? `Noted: Spot on! "${term}" scheduled for maintenance recall in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : '3 days'}.`
+          : grade === 1
+            ? `Noted: Fuzzy on "${term}". It will come back in Recall tomorrow to solidify your memory.`
+            : `Noted: "${term}" is new to you. It is queued in Recall for immediate practice.`;
         return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
       }
     }

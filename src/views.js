@@ -371,7 +371,20 @@ export function reviewOptions(answer) {
     ? `<div class="explanation"><strong>Why:</strong> ${escapeHtml(summary)}</div>`
     : '';
 
-  return `${correctBlock}${trapBlock}${fallback}`;
+  const isWrong = !right.every((r) => picked.includes(r)) || picked.length !== right.length;
+  const reflectionBlock = isWrong && answer.id
+    ? `<div class="mistake-reflection" data-question-id="${escapeHtml(String(answer.id))}">
+         <span class="reflection-label">Metacognitive diagnostic · Why was this missed?</span>
+         <div class="reflection-pills">
+           <button type="button" class="pill-btn" data-reason="misread">🔍 Misread scenario</button>
+           <button type="button" class="pill-btn" data-reason="knowledge">📖 Fact / knowledge gap</button>
+           <button type="button" class="pill-btn" data-reason="trap">🪤 Fell for vendor trap</button>
+           <button type="button" class="pill-btn" data-reason="rushed">⏱ Rushed on time</button>
+         </div>
+       </div>`
+    : '';
+
+  return `${correctBlock}${trapBlock}${fallback}${reflectionBlock}`;
 }
 
 const STATUS_KINDS = { active: 'ok', pending: 'warn', suspended: 'bad' };

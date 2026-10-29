@@ -406,6 +406,12 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       )}
       ${resumeNote}
       ${quizStickyHeader(questions.length, minutes, remainSeconds)}
+      <div class="somatic-grounding-prompt" id="groundingPrompt">
+        <span class="grounding-icon" aria-hidden="true">🌿</span>
+        <div class="grounding-text">
+          <strong>Pre-exam focus:</strong> Take one steady breath. You can click the timer to toggle <em>Zen Mode</em> (hide clock) at any time. Click <strong>✕</strong> on any option to eliminate it from consideration.
+        </div>
+      </div>
       <div class="notice" style="margin:1rem 0">
         <strong>How this mock works.</strong> The questions are drawn in the shape of the real exam, you get ${MINUTES_PER_QUESTION} minutes a question, and the clock does not stop for a break.
         ${elapsed > 0 ? 'Your progress now saves as you answer - a refresh, a dead battery or a phone call will not throw the attempt away.' : 'Your progress saves as you answer, so a refresh or an app switch costs you nothing.'}
