@@ -26,17 +26,17 @@
             {
               "prompt": "A data engineering team must ingest streaming IoT JSON files, run Python transformations to build a curated dimensional model, and allow business analysts to query the finished tables using standard T-SQL without duplicating data. Which Microsoft Fabric architecture best satisfies these requirements?",
               "options": [
-                "Ingest into an Azure SQL Database and mirror to Power BI",
                 "Ingest into a Fabric Lakehouse, transform with Spark notebooks, and query via the SQL Analytics Endpoint",
-                "Ingest directly into a Fabric Data Warehouse using T-SQL INSERT statements",
-                "Ingest into Azure Blob Storage and build a DirectQuery model"
+                "Ingest into an Azure SQL Database and mirror tables to Power BI using transactional replication",
+                "Ingest directly into a Fabric Data Warehouse using distributed T-SQL INSERT and COPY statements",
+                "Ingest into Azure Blob Storage and build a DirectQuery semantic model over external JSON blobs"
               ],
-              "correct": 1,
+              "correct": 0,
               "difficulty": 3,
               "explanation": "A Fabric Lakehouse accepts unstructured and streaming files in the Files section, allows Python/Spark transformations to create Delta tables in the Tables section, and automatically provides a read-only SQL Analytics Endpoint for T-SQL analysts without data duplication.",
               "optionReasons": [
-                "Wrong: Azure SQL Database requires managing a separate PaaS database service and data movement.",
                 "Correct: A Lakehouse supports file ingestion, Spark transformations, and auto-generates a read-only SQL endpoint for T-SQL reporting.",
+                "Wrong: Azure SQL Database requires managing a separate PaaS database service and data movement.",
                 "Wrong: Fabric Data Warehouse requires structured tabular input and does not natively host raw JSON files or Python Spark execution.",
                 "Wrong: DirectQuery over Blob Storage does not provide an integrated Spark transformation environment or unified OneLake management."
               ],
@@ -114,18 +114,18 @@
               "prompt": "An analytics team needs to promote a Direct Lake semantic model from a Test workspace to a Production workspace using a Fabric deployment pipeline. The model in Test connects to `lh_test`, but in Production it must automatically point to `lh_prod`. How should the engineer configure the pipeline?",
               "options": [
                 "Manually modify the semantic model M parameters in the Production workspace after deployment",
-                "Create a deployment rule for data sources on the Production stage of the deployment pipeline",
+                "Clone the workspace and re-run all ingestion notebooks",
                 "Hardcode conditional logic inside the DAX measures using an IF statement",
-                "Clone the workspace and re-run all ingestion notebooks"
+                "Create a deployment rule for data sources on the Production stage of the deployment pipeline"
               ],
-              "correct": 1,
+              "correct": 3,
               "difficulty": 2,
               "explanation": "Deployment rules defined on the target pipeline stage automatically substitute parameters or data source connection strings during promotion, eliminating manual edits in production.",
               "optionReasons": [
                 "Wrong: Manual edits in production bypass ALM and cause schema drift.",
-                "Correct: Deployment rules on the pipeline stage automatically switch data sources from Test to Production.",
+                "Wrong: Cloning the workspace breaks pipeline tracking and duplicates environments.",
                 "Wrong: DAX measures calculate aggregations and cannot change underlying database connection parameters.",
-                "Wrong: Cloning the workspace breaks pipeline tracking and duplicates environments."
+                "Correct: Deployment rules on the pipeline stage automatically switch data sources from Test to Production."
               ],
               "source": "Microsoft Learn: Fabric deployment rules"
             }
@@ -187,17 +187,17 @@
             {
               "prompt": "A Power BI Direct Lake semantic model experiences slow visual rendering after streaming IoT data writes thousands of 20 KB Parquet files to a Lakehouse table every hour. What maintenance task should the data engineer run to restore sub-second report performance?",
               "options": [
-                "Run an OPTIMIZE command on the Delta table to compact small files into large V-Ordered Parquet files",
                 "Re-create the table as a CSV file in the Files section",
+                "Run an OPTIMIZE command on the Delta table to compact small files into large V-Ordered Parquet files",
                 "Execute VACUUM with a retention period of 0 hours",
                 "Switch the semantic model from Direct Lake to DirectQuery mode"
               ],
-              "correct": 0,
+              "correct": 1,
               "difficulty": 2,
               "explanation": "The issue is the small file problem. Running the OPTIMIZE command consolidates thousands of tiny files into large (500MB-1GB) V-Ordered Parquet files, allowing the VertiPaq engine in Direct Lake mode to page data directly into memory efficiently.",
               "optionReasons": [
-                "Correct: Compacting small files with OPTIMIZE restores optimal read performance for Direct Lake.",
                 "Wrong: CSV files do not support Delta transaction logs or Direct Lake mode.",
+                "Correct: Compacting small files with OPTIMIZE restores optimal read performance for Direct Lake.",
                 "Wrong: VACUUM deletes unreferenced files but does not compact existing active files.",
                 "Wrong: DirectQuery mode is much slower than Direct Lake and will still struggle over uncompacted small files."
               ],
@@ -227,18 +227,18 @@
             {
               "prompt": "An analytics engineer designs a Power BI semantic model using Direct Lake mode on Microsoft Fabric. Report users report that queries on a particular visual are suddenly taking 15 seconds instead of 300 milliseconds. Reviewing the performance logs in DAX Studio reveals that the query executed as DirectQuery. What is the most likely cause of this fallback?",
               "options": [
-                "The memory required to load the queried columns exceeded the Fabric capacity's Direct Lake memory guardrail",
-                "The semantic model was configured with an incremental refresh policy",
                 "The Lakehouse Delta table was optimized using V-Order",
+                "The semantic model was configured with an incremental refresh policy",
+                "The memory required to load the queried columns exceeded the Fabric capacity's Direct Lake memory guardrail",
                 "The users have Read permissions instead of Build permissions"
               ],
-              "correct": 0,
+              "correct": 2,
               "difficulty": 3,
               "explanation": "Direct Lake models automatically fall back to DirectQuery mode when a query attempts to load columns that exceed the allocated capacity's Direct Lake memory limit.",
               "optionReasons": [
-                "Correct: Exceeding capacity memory guardrails triggers automatic fallback to DirectQuery.",
-                "Wrong: Incremental refresh is an Import mode feature and is not configured on standard Direct Lake models.",
                 "Wrong: V-Order optimization accelerates Direct Lake reads and does not cause fallback.",
+                "Wrong: Incremental refresh is an Import mode feature and is not configured on standard Direct Lake models.",
+                "Correct: Exceeding capacity memory guardrails triggers automatic fallback to DirectQuery.",
                 "Wrong: User permissions govern report access, not storage engine fallback behavior."
               ],
               "source": "Microsoft Learn: Direct Lake fallback"
@@ -262,18 +262,18 @@
               "prompt": "A semantic model has a `fact_sales` table containing `order_date_key` and `ship_date_key`, both referencing the `dim_date` dimension. The business requires reports showing sales by Order Date as the default, but a specific visual must display sales by Ship Date. What is the recommended modeling approach?",
               "options": [
                 "Create two active relationships between `fact_sales` and `dim_date`",
-                "Create an active relationship on `order_date_key` and an inactive relationship on `ship_date_key`, then use `USERELATIONSHIP` in a measure",
+                "Set the relationship cross-filter direction to Both",
                 "Duplicate the entire `fact_sales` table for shipping analysis",
-                "Set the relationship cross-filter direction to Both"
+                "Create an active relationship on `order_date_key` and an inactive relationship on `ship_date_key`, then use `USERELATIONSHIP` in a measure"
               ],
-              "correct": 1,
+              "correct": 3,
               "difficulty": 2,
               "explanation": "Power BI allows only one active relationship between two tables. Role-playing dimensions should use an inactive relationship activated on-demand inside specific DAX measures using the `USERELATIONSHIP` function.",
               "optionReasons": [
                 "Wrong: Power BI does not allow multiple active relationships between the same two tables.",
-                "Correct: Keeping an inactive relationship and activating it via `USERELATIONSHIP` is the standard role-playing dimension pattern.",
+                "Wrong: Setting cross-filter direction to Both does not activate a second relationship between the same columns.",
                 "Wrong: Duplicating the fact table doubles storage and memory consumption unnecessarily.",
-                "Wrong: Setting cross-filter direction to Both does not activate a second relationship between the same columns."
+                "Correct: Keeping an inactive relationship and activating it via `USERELATIONSHIP` is the standard role-playing dimension pattern."
               ],
               "source": "Microsoft Learn: Role-playing dimensions in DAX"
             }
@@ -335,17 +335,17 @@
             {
               "prompt": "An engineer needs to write a T-SQL query that combines real-time sensor metrics stored in `lh_iot` with reference equipment metadata stored in a separate `wh_inventory` warehouse in the same workspace. How should the engineer execute this query?",
               "options": [
-                "Connect to the SQL analytics endpoint of `lh_iot` and use three-part naming to join `wh_inventory.dbo.equipment`",
                 "Export both tables to CSV files in Azure Blob Storage and run a PowerShell script",
+                "Connect to the SQL analytics endpoint of `lh_iot` and use three-part naming to join `wh_inventory.dbo.equipment`",
                 "Use a Data Factory copy pipeline to merge the tables into a single database",
                 "Cross-database queries between Lakehouses and Warehouses are not supported in Microsoft Fabric"
               ],
-              "correct": 0,
+              "correct": 1,
               "difficulty": 2,
               "explanation": "Microsoft Fabric natively supports cross-item T-SQL queries within the same workspace using standard three-part naming (`item_name.schema_name.table_name`) from any SQL analytics endpoint or Warehouse.",
               "optionReasons": [
-                "Correct: Three-part naming allows seamless cross-lakehouse and warehouse queries without data movement.",
                 "Wrong: Exporting to CSV and using PowerShell introduces unnecessary latency and complexity.",
+                "Correct: Three-part naming allows seamless cross-lakehouse and warehouse queries without data movement.",
                 "Wrong: Copy pipelines duplicate data and introduce scheduled batch latency.",
                 "Wrong: Cross-item querying is a core feature of the Fabric distributed T-SQL engine."
               ],
@@ -369,18 +369,18 @@
             {
               "prompt": "An engineer discovers that a morning ETL notebook accidentally deleted 5,000 active customer rows from a Lakehouse table at 09:30 AM. The table has not been vacuumed and is at version 15. What is the fastest way to recover the deleted rows without restoring backups from storage?",
               "options": [
-                "Execute the command: `RESTORE TABLE dim_customer TO VERSION AS OF 14` in a Spark notebook",
-                "Re-run the ingestion pipeline from the raw source files",
                 "Open a support ticket with Microsoft Azure to restore the OneLake snapshot",
+                "Re-run the ingestion pipeline from the raw source files",
+                "Execute the command: `RESTORE TABLE dim_customer TO VERSION AS OF 14` in a Spark notebook",
                 "Download the Parquet files and use Excel to recover the missing rows"
               ],
-              "correct": 0,
+              "correct": 2,
               "difficulty": 2,
               "explanation": "Delta Lake Time Travel allows rolling a table back to any prior commit instantly using the `RESTORE TABLE` command, provided the historical files have not been purged by `VACUUM`.",
               "optionReasons": [
-                "Correct: `RESTORE TABLE ... TO VERSION AS OF 14` instantly rolls back the table to the state prior to the accidental deletion.",
-                "Wrong: Re-running ingestion from raw sources takes substantial compute time and risks duplicate records.",
                 "Wrong: OneLake does not require support tickets to restore individual Delta table versions.",
+                "Wrong: Re-running ingestion from raw sources takes substantial compute time and risks duplicate records.",
+                "Correct: `RESTORE TABLE ... TO VERSION AS OF 14` instantly rolls back the table to the state prior to the accidental deletion.",
                 "Wrong: Parquet files are binary columnar files and cannot be restored manually in Excel."
               ],
               "source": "Microsoft Learn: Delta Lake restore"

@@ -707,3 +707,899 @@ You can then select **Execute command**, **Revise command**, or **Copy to clipbo
 console.log('Writing gh-300.json...');
 fs.writeFileSync('seed/courses/gh-300.json', JSON.stringify(gh300, null, 2), 'utf8');
 console.log('Wrote seed/courses/gh-300.json successfully.');
+
+const gh900 = {
+  exam: "GH-900",
+  slug: "gh-900-github-foundations",
+  source: "authored",
+  title: "GH-900: GitHub Foundations",
+  summary: "Validate foundational knowledge of Git version control, collaboration workflows, GitHub Codespaces, GitHub Copilot, and GitHub Actions CI/CD.",
+  description: "Comprehensive preparation for Microsoft GH-900. Covers distributed version control fundamentals, branching strategies, pull requests, CODEOWNERS, GitHub Projects, Codespaces, GitHub Copilot, GitHub Actions workflows, runners, and repository security and governance.",
+  modules: [
+    {
+      title: "Introduction to Git and Version Control (25-30%)",
+      summary: "Distributed version control concepts, repository states, commit object model, branching, and merge conflict resolution.",
+      lessons: [
+        {
+          title: "Git Architecture, Object Model, and Local Workflow",
+          overview: "Master the three trees of Git (Working Directory, Staging Area, HEAD), the commit graph, and essential commands.",
+          content: `## What this is
+Git is a distributed version control system (DVCS) created by Linus Torvalds. Unlike centralized version control systems (like SVN or TFS), where a central server holds repository history, Git gives every collaborator a full, self-contained clone of the entire repository history.
+
+Understanding Git requires visualizing its three local zones and object model: Blobs (file contents), Trees (directories), Commits (snapshots with metadata), and Annotated Tags.
+
+## What you will be able to do
+- Differentiate between the Working Directory, the Staging Area (Index), and the Git Repository (HEAD)
+- Execute local version control operations using \`git init\`, \`git add\`, \`git commit\`, and \`git status\`
+- Inspect commit histories and file diffs using \`git log\` and \`git diff\`
+- Undo unstaged and staged changes safely without losing work
+
+## The key ideas
+**The Three Local Zones:**
+1. **Working Directory:** The physical sandbox on your filesystem where you edit files.
+2. **Staging Area (Index):** The intermediate queue where you curate changes before committing. Use \`git add\` to stage.
+3. **Repository (.git directory):** The permanent database containing all commits, branch pointers, and history. Use \`git commit\` to store a snapshot.
+
+**The Git Object Store:**
+- **Blob:** Stores file content compressed using zlib. It contains no file names or permissions—only data.
+- **Tree:** Represents a directory structure. It points to blobs and child trees, associating file names and permissions.
+- **Commit:** A snapshot containing a top-level tree pointer, parent commit hash(es), author, committer, timestamp, and commit message.
+
+## Key terms
+- **DVCS (Distributed Version Control System)** - A system where all clients mirror the complete repository history.
+- **Index / Staging Area** - The staging buffer where changes are prepared before creating a commit.
+- **HEAD** - A pointer to the currently checked-out branch or commit in your working directory.
+- **SHA Hash** - A 40-character hexadecimal cryptographic hash (SHA-1) uniquely identifying each Git object.
+
+## In practice
+**Standard local commit flow:**
+\`\`\`bash
+# 1. Initialize a new local repo
+git init
+
+# 2. Stage modified files
+git add src/index.js
+
+# 3. Create a snapshot commit
+git commit -m "feat: initialize express application router"
+
+# 4. View commit history
+git log --oneline --graph
+\`\`\`
+
+## Common mistakes
+- **Confusing Git with GitHub.** Git is the open-source CLI software; GitHub is the cloud platform that hosts Git repos and provides collaboration tools.
+- **Committing sensitive credentials.** Never commit \`.env\` files or private keys. Always configure \`.gitignore\` before the initial commit.
+- **Running \`git add .\` blindly.** Always run \`git status\` or \`git diff\` first to avoid accidentally staging unwanted build artifacts.
+
+## Where to read more
+- GitHub Docs: Set up Git
+- Microsoft Learn: Introduction to version control with Git`,
+          doc_url: "https://docs.github.com/en/get-started/getting-started-with-git",
+          doc_label: "GitHub Docs: Getting Started with Git",
+          est_minutes: 30,
+          tasks: [
+            "Initialize a git repository locally and inspect the contents of .git directory.",
+            "Stage specific file hunks using git add -p.",
+            "Inspect commit history using git log --oneline --graph."
+          ],
+          questions: [
+            {
+              prompt: "A developer modifies four files on their local workstation. They want to include only two of those files in the next repository snapshot while continuing to work on the other two. Which Git area and command should they use to prepare this snapshot?",
+              options: [
+                "Move the two files into the stash using `git stash`",
+                "Stage the two files into the Index using `git add <file1> <file2>`",
+                "Commit all files directly using `git commit -a`",
+                "Push the files to the remote server using `git push origin main`"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "The Staging Area (Index) allows developers to selectively assemble changes before committing. Using `git add` stages only the specified files.",
+              optionReasons: [
+                "`git stash` temporarily shelves uncommitted changes rather than preparing them for a commit.",
+                "Correct: `git add` moves specific changes from the working directory to the staging area.",
+                "`git commit -a` stages and commits all tracked modified files, not a selective subset.",
+                "`git push` uploads local commits to a remote repository; it does not prepare local commits."
+              ],
+              source: "Microsoft Learn: Git Basics and Local Workflow"
+            },
+            {
+              prompt: "Which core characteristic distinguishes a Distributed Version Control System (DVCS) like Git from a Centralized Version Control System (CVCS) like Subversion?",
+              options: [
+                "In a DVCS, developers cannot commit code while offline",
+                "A DVCS stores file diffs instead of complete commit snapshots",
+                "Every developer clone contains the complete historical repository database locally",
+                "Centralized systems do not require authentication"
+              ],
+              correct: 2,
+              difficulty: 1,
+              explanation: "In a DVCS, cloning a repository downloads the entire revision history onto the local machine, allowing complete offline operations and full redundancy.",
+              optionReasons: [
+                "In a DVCS, developers can commit, branch, and view logs completely offline.",
+                "Git stores full snapshots (trees and blobs), not delta diffs.",
+                "Correct: Every local clone possesses the full project history and object store.",
+                "Centralized systems usually require strict user authentication."
+              ],
+              source: "GitHub Docs: Version Control Concepts"
+            }
+          ]
+        },
+        {
+          title: "Branching, Merging, and Conflict Resolution",
+          overview: "Understand Git branching mechanics, fast-forward vs 3-way merges, rebasing, and resolving merge conflicts safely.",
+          content: `## What this is
+Branching is lightweight in Git: a branch is simply a movable pointer to a commit. Creating a branch takes milliseconds and consumes negligible disk space. Teams use branching strategies (such as GitHub Flow or GitFlow) to isolate feature development, bug fixes, and experiments from production code.
+
+When merging branches, Git uses either **Fast-Forward** merges or **Three-Way (Merge Commit)** merges. When two branches modify the same lines of a file, Git halts and requests human **Merge Conflict Resolution**.
+
+## What you will be able to do
+- Create, switch, and delete branches using \`git branch\` and \`git switch\`
+- Explain the difference between a Fast-Forward merge and a Three-Way Merge
+- Compare \`git merge\` with \`git rebase\` and apply best practices for public vs local branches
+- Identify conflict markers (\`<<<<<<<\`, \`=======\`, \`>>>>>>>\`) and resolve merge conflicts
+
+## The key ideas
+**Fast-Forward Merge:** If the target branch has no new commits since the feature branch diverged, Git simply moves the target pointer forward to the feature branch's latest commit. No merge commit is created.
+
+**Three-Way Merge:** If both the target branch and feature branch have progressed with new commits, Git identifies the **common ancestor**, the feature tip, and the target tip, creating a new merge commit with two parents.
+
+**Merge Conflicts:** Occur when changes on two branches overlap on the same line or when one branch modifies a file that the other branch deleted. Git places markers:
+\`\`\`text
+<<<<<<< HEAD (Current change on active branch)
+const timeout = 5000;
+=======
+const timeout = 10000;
+>>>>>>> feature-network-resilience (Incoming change)
+\`\`\`
+
+**Rebase vs Merge:**
+- \`git merge\`: Preserves exact history and chronology; creates merge commits.
+- \`git rebase\`: Replays commits on top of another base branch, creating a clean linear history. **Golden rule of rebasing:** Never rebase public shared branches!
+
+## Key terms
+- **Branch** - A lightweight, movable pointer to a commit hash.
+- **Fast-Forward** - Moving a branch pointer forward when no diverging commits exist.
+- **Merge Conflict** - State when Git cannot automatically reconcile concurrent changes to the same file lines.
+- **Rebase** - Re-applying a sequence of commits from one branch onto a new tip commit.
+
+## Common mistakes
+- **Rebasing commits that have already been pushed to a shared remote.** Rebasing rewrites commit hashes, which forces collaborators to reconcile divergent branches.
+- **Deleting conflict markers without resolving logic.** Developers must choose or combine the code, delete the conflict markers, and re-test.
+- **Working directly on the \`main\` branch.** Always develop features in isolated topic branches and integrate via pull requests.
+
+## Where to read more
+- GitHub Docs: About Git branches
+- GitHub Docs: Resolving a merge conflict using the command line`,
+          doc_url: "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-using-the-command-line",
+          doc_label: "GitHub Docs: Resolving Merge Conflicts",
+          est_minutes: 35,
+          tasks: [
+            "Create a new feature branch and switch to it using git switch -c.",
+            "Simulate a merge conflict between two branches and inspect conflict markers.",
+            "Resolve the conflict, stage the file, and finalize the merge commit."
+          ],
+          questions: [
+            {
+              prompt: "A developer attempts to merge `feature-login` into `main`. Git outputs: `CONFLICT (content): Merge conflict in auth.js. Automatic merge failed; fix conflicts and then commit the result.` What action must the developer take to complete the merge?",
+              options: [
+                "Run `git push --force` to overwrite the remote branch",
+                "Open `auth.js`, resolve the conflicting lines between conflict markers, run `git add auth.js`, and execute `git commit`",
+                "Delete the `auth.js` file and re-run `git init`",
+                "Switch to `main` and execute `git branch -D feature-login`"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "When a merge conflict occurs, the developer must inspect the conflicted file, edit the code to keep the desired logic, remove the conflict markers, stage the resolved file (`git add`), and finalize the merge with `git commit`.",
+              optionReasons: [
+                "Force pushing does not resolve local merge conflicts and can damage remote history.",
+                "Correct: Resolving conflicts requires editing the code, staging the file, and committing.",
+                "Deleting the source file destroys code and does not fix the merge conflict.",
+                "Deleting the feature branch discards all work on that branch."
+              ],
+              source: "GitHub Docs: Resolving a merge conflict"
+            },
+            {
+              prompt: "Under which condition will Git perform a Fast-Forward merge when merging branch `feature` into branch `main`?",
+              options: [
+                "Branch `main` has advanced with new commits since `feature` was branched",
+                "No new commits have been made on branch `main` since branch `feature` was branched",
+                "The developer specifies the `--no-ff` flag during merge",
+                "The repository has more than 5 contributors"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "A fast-forward merge occurs when the destination branch has not diverged from the feature branch; Git simply advances the branch pointer forward.",
+              optionReasons: [
+                "If `main` has advanced, branches have diverged, necessitating a 3-way merge commit.",
+                "Correct: When no commits exist on `main` after the branching point, Git performs a fast-forward.",
+                "`--no-ff` explicitly disables fast-forward merges, forcing a merge commit.",
+                "Contributor count has no effect on Git merge algorithms."
+              ],
+              source: "Microsoft Learn: Branching and Merging in Git"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      title: "GitHub Repositories, Collaboration, and Code Reviews (25-30%)",
+      summary: "Repository visibility, forks vs clones, issues, discussions, pull request life cycle, approvals, and CODEOWNERS governance.",
+      lessons: [
+        {
+          title: "Pull Requests, Code Reviews, and CODEOWNERS",
+          overview: "Implement collaborative code reviews using Pull Requests, required status checks, approvals, and CODEOWNERS rules.",
+          content: `## What this is
+Pull Requests (PRs) are the central mechanism for code review and collaboration on GitHub. A pull request lets developers propose changes, discuss modifications, view visual diffs, and ensure automated continuous integration tests pass before changes merge into a protected branch.
+
+The **CODEOWNERS** file automates reviewer assignment based on file paths and directory structures, ensuring domain specialists approve changes to sensitive components.
+
+## What you will be able to do
+- Create, manage, and merge Pull Requests following GitHub Flow
+- Request reviews, comment on specific code lines, and leave approval reviews
+- Configure a \`CODEOWNERS\` file to automatically assign required reviewers based on file paths
+- Compare the three merge strategies: Create a merge commit, Squash and merge, and Rebase and merge
+
+## The key ideas
+**Pull Request Merge Strategies:**
+1. **Create a merge commit (\`--no-ff\`):** Preserves all individual commits and creates a merge commit. Ideal for preserving granular history.
+2. **Squash and merge:** Combines all commits from the PR branch into a single clean commit on the target branch. Keeps the target branch history tidy.
+3. **Rebase and merge:** Replays commits from the PR branch onto the target branch individually without a merge commit. Creates a strict linear history.
+
+**CODEOWNERS Architecture:**
+A file placed in \`.github/CODEOWNERS\`, the root directory, or \`docs/\`.
+\`\`\`text
+# Global owner for everything
+* @core-team
+
+# Security team owns authentication and crypto
+/src/security/ @sec-ops @ciso-team
+
+# DevOps owns infrastructure pipelines
+.github/workflows/ @devops-engineers
+\`\`\`
+When paired with branch protection rules ("Require review from Code Owners"), PRs touching these paths cannot be merged until an owner approves.
+
+## Key terms
+- **Pull Request (PR)** - A GitHub workflow object proposing the merge of one branch into another.
+- **CODEOWNERS** - A configuration file that defines individuals or teams responsible for code in a repository.
+- **Squash and Merge** - Condensing multiple branch commits into a single commit upon merging.
+- **Draft Pull Request** - A PR marked as work-in-progress that cannot be merged until marked ready for review.
+
+## Common mistakes
+- **Creating a CODEOWNERS file with invalid user handles.** If a username or team slug is misspelled, GitHub will silently ignore the rule or display a warning.
+- **Using Squash and Merge when individual commit attribution is legally required.** Squash combines authors into the PR author, though co-authors can be preserved in the commit description.
+- **Neglecting to set Branch Protection.** Having CODEOWNERS without enabling "Require review from Code Owners" in branch protection allows developers to merge without code owner approval.
+
+## Where to read more
+- GitHub Docs: About pull requests
+- GitHub Docs: About code owners`,
+          doc_url: "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners",
+          doc_label: "GitHub Docs: About Code Owners",
+          est_minutes: 30,
+          tasks: [
+            "Create a CODEOWNERS file defining ownership for the .github/workflows directory.",
+            "Open a Draft Pull Request and observe how merging is blocked until marked ready.",
+            "Compare commit histories resulting from a Squash and Merge vs a standard Merge Commit."
+          ],
+          questions: [
+            {
+              prompt: "An enterprise requires that any changes to payment gateway integration files under `/services/payments/` must be reviewed and approved by the `@fintech-leads` team. Which configuration file should the team add to their repository?",
+              options: [
+                ".github/dependabot.yml",
+                ".github/CODEOWNERS",
+                ".github/workflows/payments.yml",
+                ".github/SECURITY.md"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "The `CODEOWNERS` file specifies which teams or individuals own specific paths in a repository and automatically requests their review on pull requests touching those files.",
+              optionReasons: [
+                "`dependabot.yml` configures automated vulnerability scanning for dependencies.",
+                "Correct: `CODEOWNERS` maps file paths to designated reviewers and teams.",
+                "Workflow files define CI/CD automation, not reviewer ownership assignments.",
+                "`SECURITY.md` provides instructions for reporting security vulnerabilities."
+              ],
+              source: "GitHub Docs: About code owners"
+            },
+            {
+              prompt: "A project maintainer wants to keep the `main` branch commit history clean and concise, avoiding noisy 'typo fix' and 'wip' commits created by contributors during feature development. Which pull request merge strategy should the maintainer enforce?",
+              options: [
+                "Rebase and fast-forward",
+                "Squash and merge",
+                "Create a merge commit",
+                "Cherry-pick and revert"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "Squash and merge condenses all commits from the pull request feature branch into a single commit on the destination branch, keeping the main branch history clean.",
+              optionReasons: [
+                "Rebase and merge keeps every intermediate commit, preserving work-in-progress commits in history.",
+                "Correct: Squash and merge consolidates all PR commits into one unified commit.",
+                "Creating a merge commit retains all individual branch commits plus an extra merge commit.",
+                "Cherry-pick and revert is an error recovery technique, not a standard PR merge strategy."
+              ],
+              source: "Microsoft Learn: Pull Request Merge Strategies"
+            }
+          ]
+        },
+        {
+          title: "GitHub Issues, Discussions, and GitHub Projects",
+          overview: "Organize work using GitHub Issues, task lists, Markdown formatting, GitHub Discussions, and cross-repository GitHub Projects boards.",
+          content: `## What this is
+GitHub provides built-in project management tools that link planning directly to code execution. 
+- **GitHub Issues:** Track bugs, enhancements, and tasks. Issues support labels, milestones, assignees, and task checklists.
+- **GitHub Discussions:** A collaborative forum for open-ended community questions, announcements, and architectural brainstorming outside the issue backlog.
+- **GitHub Projects:** An interactive spreadsheet and Kanban board system that aggregates issues and pull requests across multiple repositories with custom fields, automated workflows, and roadmap views.
+
+## What you will be able to do
+- Create structured GitHub Issues using YAML Issue Templates
+- Organize issues using labels, assignees, and release milestones
+- Track feature delivery using GitHub Projects boards, views (Table, Board, Roadmap), and workflows
+- Convert collaborative community ideas in GitHub Discussions into trackable Issues
+
+## The key ideas
+**Issue Templates:** Stored in \`.github/ISSUE_TEMPLATE/\`. They ensure bug reports include reproduction steps, environment details, and expected behavior.
+
+**Automatic Issue Closing:** When a PR merges, including keywords like \`Fixes #123\`, \`Closes #123\`, or \`Resolves #123\` in the PR description automatically closes the corresponding issue.
+
+**GitHub Projects Views:**
+- **Table view:** High-density spreadsheet for triage and filtering.
+- **Board view:** Kanban style organized by status columns.
+- **Roadmap view:** Timeline Gantt-chart style based on iteration and date fields.
+
+## Key terms
+- **Issue** - A trackable item of work, bug report, or feature request.
+- **Issue Template** - Markdown or YAML form standardizing issue creation.
+- **Closing Keywords** - Commit/PR words (fixes, closes) that automatically resolve linked issues upon merging.
+- **GitHub Projects** - Custom workspace tool aggregating issues and PRs across repos.
+
+## Common mistakes
+- **Using Issues for open-ended design debates.** Use GitHub Discussions for discussions and Q&A; reserve Issues for actionable work items.
+- **Forgetting closing keywords in PRs.** Manually closing linked issues leads to stale issues remaining open after fixes are deployed.
+
+## Where to read more
+- GitHub Docs: About GitHub Projects
+- GitHub Docs: Linking a pull request to an issue`,
+          doc_url: "https://docs.github.com/en/issues/tracking-your-work-with-issues/linking-a-pull-request-to-an-issue",
+          doc_label: "GitHub Docs: Linking PRs to Issues",
+          est_minutes: 25,
+          tasks: [
+            "Create an issue template using Markdown frontmatter in .github/ISSUE_TEMPLATE.",
+            "Create a GitHub Project and add a Kanban board view with custom priority fields.",
+            "Reference an issue from a PR using 'Closes #XX' and verify automatic closure."
+          ],
+          questions: [
+            {
+              prompt: "A developer merges a pull request with the description text: `This PR completes the checkout redesign. Fixes #84.` What happens to issue #84 when the pull request is merged into the default branch?",
+              options: [
+                "Issue #84 remains open until manually closed by a repository administrator",
+                "Issue #84 is automatically closed by GitHub",
+                "Issue #84 is permanently deleted from the repository",
+                "Issue #84 is converted into a GitHub Discussion"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "GitHub recognizes closing keywords (such as `Fixes #XX`, `Closes #XX`, or `Resolves #XX`). When the PR merges into the default branch, the linked issue is automatically closed.",
+              optionReasons: [
+                "The closing keyword automates closure; manual intervention is not required.",
+                "Correct: Using `Fixes #XX` closes the issue upon merging into the default branch.",
+                "GitHub never deletes issues when linked PRs merge; it marks them closed.",
+                "Issues are not converted to Discussions upon PR merge."
+              ],
+              source: "GitHub Docs: Linking a pull request to an issue"
+            },
+            {
+              prompt: "An open-source maintainer wants community members to ask general questions, propose new ideas, and participate in polls without cluttering the actionable bug tracker. Which GitHub feature should the maintainer enable?",
+              options: [
+                "GitHub Codespaces",
+                "GitHub Discussions",
+                "GitHub Packages",
+                "GitHub Actions"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "GitHub Discussions is a dedicated collaborative forum for questions, ideas, and open-ended conversations that keeps the issue tracker focused on actionable tasks and bugs.",
+              optionReasons: [
+                "Codespaces is a cloud development container environment.",
+                "Correct: GitHub Discussions provides community forums and Q&A without polluting issues.",
+                "Packages is a package registry for software artifacts.",
+                "Actions provides automated CI/CD workflows."
+              ],
+              source: "GitHub Docs: About GitHub Discussions"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      title: "GitHub Actions and Automation (20-25%)",
+      summary: "GitHub Actions workflow syntax, triggers, jobs, matrix builds, GitHub-hosted vs self-hosted runners, and secret management.",
+      lessons: [
+        {
+          title: "GitHub Actions Architecture, Workflows, and Triggers",
+          overview: "Understand the core components of GitHub Actions: workflows, events, jobs, steps, actions, and runner environments.",
+          content: `## What this is
+GitHub Actions is an integrated continuous integration and continuous delivery (CI/CD) and automation platform. Workflows are declared as YAML files stored in the \`.github/workflows/\` directory of the repository.
+
+Every workflow is event-driven: when a specified event occurs (such as a \`push\`, a \`pull_request\`, or a scheduled cron timer), GitHub triggers the workflow.
+
+## What you will be able to do
+- Structure workflow files using standard GitHub Actions YAML syntax
+- Configure workflow triggers including \`push\`, \`pull_request\`, \`workflow_dispatch\`, and \`schedule\`
+- Define multi-job workflows with dependency relationships using the \`needs\` keyword
+- Use marketplace actions (e.g., \`actions/checkout\`, \`actions/setup-node\`) with pinned versions
+
+## The key ideas
+**Core Workflow Hierarchy:**
+1. **Workflow:** Configured in \`.github/workflows/*.yml\`.
+2. **Events (Triggers):** The \`on:\` clause specifying when the workflow runs (e.g., \`on: [push, pull_request]\`, or manual \`workflow_dispatch\`).
+3. **Jobs:** A collection of steps that execute on the same runner. Jobs run in **parallel** by default. Use \`needs:\` to run them sequentially.
+4. **Steps:** Sequential tasks within a job. Can execute shell commands (\`run:\`) or pre-packaged reusable actions (\`uses:\`).
+5. **Runners:** Virtual machines or containers executing the jobs (e.g., \`runs-on: ubuntu-latest\`).
+
+**Sample Workflow:**
+\`\`\`yaml
+name: Node.js CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies and test
+        run: |
+          npm ci
+          npm test
+\`\`\`
+
+## Key terms
+- **Workflow** - Automated procedure configured in a YAML file.
+- **Event** - Specific activity (e.g., push, release, issue opened) that triggers a workflow.
+- **Job** - Set of steps executed on the same runner environment.
+- **\`workflow_dispatch\`** - Trigger that enables manual execution of a workflow from the GitHub UI or API.
+
+## Common mistakes
+- **Forgetting the checkout step.** Without \`actions/checkout\`, the runner starts with an empty workspace and cannot find repository files.
+- **Assuming jobs run sequentially by default.** Jobs run in parallel unless linked with \`needs: [job_name]\`.
+- **Using unpinned actions.** Always pin actions to major versions (e.g., \`@v4\`) or full commit SHAs for security and stability.
+
+## Where to read more
+- GitHub Docs: Understanding GitHub Actions
+- GitHub Docs: Events that trigger workflows`,
+          doc_url: "https://docs.github.com/en/actions/learn-github-actions/understanding-github-actions",
+          doc_label: "GitHub Docs: Understanding GitHub Actions",
+          est_minutes: 35,
+          tasks: [
+            "Create a workflow file in .github/workflows/ci.yml with actions/checkout and a test step.",
+            "Add workflow_dispatch to allow manual triggering of the workflow from the Actions tab.",
+            "Configure two jobs where the deploy job depends on the test job using 'needs'."
+          ],
+          questions: [
+            {
+              prompt: "A developer configures a workflow with two jobs: `build` and `deploy`. By default, how does GitHub Actions execute these two jobs when the workflow is triggered?",
+              options: [
+                "Sequentially: `deploy` will run only after `build` succeeds",
+                "In parallel: both jobs execute concurrently on separate runners",
+                "The workflow halts until a manual approval prompt is accepted",
+                "Only the first job in the YAML file runs; the second is ignored"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "In GitHub Actions, all jobs within a workflow run in parallel by default. To make `deploy` wait for `build`, the developer must add `needs: build` to the deploy job.",
+              optionReasons: [
+                "Jobs do not run sequentially by default; sequential order requires explicit `needs` declarations.",
+                "Correct: GitHub Actions executes jobs concurrently in parallel by default.",
+                "Manual approval gates only occur when explicitly configured via Environments.",
+                "All defined jobs in the workflow are scheduled, not just the first."
+              ],
+              source: "GitHub Docs: Managing job execution in GitHub Actions"
+            },
+            {
+              prompt: "An operations engineer needs the ability to trigger a production maintenance workflow on demand from the GitHub web user interface, passing an optional environment name parameter. Which trigger event must be declared in the `on:` section?",
+              options: [
+                "schedule: - cron: '0 0 * * *'",
+                "workflow_dispatch",
+                "repository_dispatch",
+                "pull_request: types: [closed]"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "`workflow_dispatch` enables manual triggering of workflows from the GitHub Actions web interface, REST API, or GitHub CLI, supporting custom input parameters.",
+              optionReasons: [
+                "`schedule` triggers workflows automatically on a timed cron cadence.",
+                "Correct: `workflow_dispatch` provides manual triggering with custom inputs from the UI.",
+                "`repository_dispatch` is triggered via external HTTP POST webhook requests.",
+                "`pull_request: [closed]` triggers automatically when PRs are closed or merged."
+              ],
+              source: "GitHub Docs: Events that trigger workflows"
+            }
+          ]
+        },
+        {
+          title: "Runners, Matrix Builds, and Secret Management",
+          overview: "Scale workflows using matrix strategies, configure GitHub-hosted vs self-hosted runners, and secure sensitive credentials using GitHub Secrets.",
+          content: `## What this is
+Enterprise CI/CD requires testing applications across multiple operating systems and runtime versions simultaneously, hosting runners in private enterprise clouds, and securely injecting API credentials without exposing them in logs or source files.
+
+GitHub Actions provides **Matrix Strategies** for multi-dimensional testing, **Encrypted Secrets and Variables** for credential governance, and **Self-Hosted Runners** for on-premises infrastructure access.
+
+## What you will be able to do
+- Configure a matrix build to test across multiple Node/Python versions and OS distributions
+- Store and reference encrypted secrets using the \`\${{ secrets.SECRET_NAME }}\` syntax
+- Differentiate between GitHub-hosted runners and self-hosted runners
+- Protect secrets from accidental disclosure in workflow logs (automatic secret masking)
+
+## The key ideas
+**Matrix Strategy:** Allows a single job definition to spawn multiple job runs across variable combinations:
+\`\`\`yaml
+jobs:
+  test:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node-version: [18, 20, 22]
+\`\`\`
+This single configuration generates 9 parallel jobs (3 OS × 3 Node versions).
+
+**Secret Security:**
+- Secrets are encrypted using Libsodium sealed boxes before being stored.
+- Values are masked with \`***\` in all console logs.
+- Secrets are scoped at three levels: **Repository**, **Environment**, or **Organization**.
+
+**Runners Comparison:**
+- **GitHub-hosted runners:** Managed VMs (Ubuntu, Windows, macOS) spun up cleanly for each job run. GitHub manages patches and security.
+- **Self-hosted runners:** Customer-managed VMs or Kubernetes pods. Provide customized hardware, GPU access, and access to internal VPC networks, but require customer maintenance.
+
+## Key terms
+- **Matrix Build** - Generating multiple job variations from variable arrays.
+- **GitHub-Hosted Runner** - Ephemeral, clean cloud VM managed by GitHub.
+- **Self-Hosted Runner** - Machine configured and managed by the user to execute workflow jobs.
+- **Encrypted Secrets** - Key-value credentials protected by Libsodium encryption.
+
+## Common mistakes
+- **Printing secrets directly to stdout or base64 decoding them into logs.** While exact secret values are masked, transformed secrets might bypass masking.
+- **Using self-hosted runners on public repositories.** Malicious pull requests can execute arbitrary code on self-hosted runners and potentially access the internal network.
+- **Hardcoding credentials in repository variables.** Variables are plaintext; secrets are encrypted. Use secrets for credentials and variables for non-sensitive configs.
+
+## Where to read more
+- GitHub Docs: Using secrets in GitHub Actions
+- GitHub Docs: Using a matrix for your jobs`,
+          doc_url: "https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions",
+          doc_label: "GitHub Docs: Using Secrets in GitHub Actions",
+          est_minutes: 30,
+          tasks: [
+            "Create a GitHub Secret named NPM_TOKEN and reference it in a step environment variable.",
+            "Configure a matrix strategy testing Node.js versions 18, 20, and 22.",
+            "Review security recommendations for self-hosted runners on public repositories."
+          ],
+          questions: [
+            {
+              prompt: "A DevOps team wants to test a Python package across Python versions 3.10, 3.11, and 3.12 on both Ubuntu and Windows without writing six separate job definitions in YAML. Which GitHub Actions feature achieves this?",
+              options: [
+                "Composite actions",
+                "A matrix strategy (`strategy: matrix:`)",
+                "Reusable workflows",
+                "Environment deployment protection rules"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "A matrix strategy defines arrays of variables (e.g., Python versions and operating systems), and GitHub Actions automatically creates a distinct job for every combination of those variables.",
+              optionReasons: [
+                "Composite actions combine multiple workflow steps into one action, but do not fan out multi-version test combinations.",
+                "Correct: Matrix strategies spawn parallel jobs for every variable permutation.",
+                "Reusable workflows allow sharing jobs across files, but do not automatically generate variable matrices.",
+                "Environment rules govern manual approvals and timers for deployments."
+              ],
+              source: "GitHub Docs: Using a matrix for your jobs"
+            },
+            {
+              prompt: "Why does GitHub strongly recommend against using self-hosted runners on public repositories?",
+              options: [
+                "Self-hosted runners cannot run Docker containers",
+                "Anyone who forks the repository can submit a pull request that runs untrusted code on the self-hosted machine and internal network",
+                "Self-hosted runners cost 10 times more than GitHub-hosted runners",
+                "Self-hosted runners only support Windows Server operating systems"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "On public repositories, any contributor can submit a PR that triggers workflows. Untrusted code could compromise the self-hosted machine, persist malware, or probe the private internal corporate network.",
+              optionReasons: [
+                "Self-hosted runners can execute Docker containers without issue.",
+                "Correct: Security risk of untrusted fork PRs executing arbitrary shell commands on internal private infrastructure.",
+                "Self-hosted runners incur no GitHub minute charges; the user provides their own compute.",
+                "Self-hosted runners support Linux, macOS, Windows, and ARM architectures."
+              ],
+              source: "GitHub Docs: About self-hosted runners"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      title: "Security, Compliance, and Administration (15-20%)",
+      summary: "Branch protection rules, repository rulesets, secret scanning, Dependabot alerts, and GitHub Codespaces cloud development.",
+      lessons: [
+        {
+          title: "Branch Protection Rules and Repository Rulesets",
+          overview: "Enforce code quality and compliance gates using Branch Protection Rules and modern GitHub Repository Rulesets.",
+          content: `## What this is
+Branch protection rules and repository rulesets safeguard critical branches (like \`main\` or \`production\`) from unauthorized or destructive actions. They prevent direct pushes, enforce linear commit history, mandate peer code reviews, require status checks (CI tests) to pass before merging, and enforce cryptographically signed commits.
+
+## What you will be able to do
+- Configure branch protection rules to prevent direct commits to \`main\`
+- Enforce pull request approvals and Code Owner reviews before merging
+- Require continuous integration status checks to pass before pull requests can be merged
+- Implement modern Repository Rulesets with bypass permissions and evaluation mode
+
+## The key ideas
+**Key Protection Controls:**
+- **Require a pull request before merging:** Prevents direct \`git push\` to the protected branch.
+- **Require approvals:** Sets minimum number of approving reviews (e.g., 1 or 2).
+- **Dismiss stale pull request approvals when new commits are pushed:** Forces re-review if changes are pushed after approval.
+- **Require status checks to pass before merging:** Ensures CI pipelines succeed before merge.
+- **Require signed commits:** Enforces GPG/SSH/S/MIME cryptographic signing to verify author identity.
+- **Do not allow bypassing the above settings:** Enforces rules even on repository administrators.
+
+**Rulesets vs Classic Protection:**
+Rulesets offer hierarchical inheritance (enterprise -> organization -> repository), evaluation mode (test rules without blocking developers), and target matching by branch pattern or tags.
+
+## Key terms
+- **Branch Protection Rule** - Policy enforcing merge requirements on targeted branches.
+- **Ruleset** - Modern, flexible governance model controlling branches and tags across multiple repositories.
+- **Status Check** - CI/CD pipeline result that must report success before a PR can merge.
+- **Evaluation Mode** - Ruleset state that monitors compliance without blocking developer actions.
+
+## Common mistakes
+- **Allowing administrators to bypass protection rules.** Bypassing safeguards leads to untested commits breaking production.
+- **Failing to require branch up-to-date checks.** If a PR branch is tested against old code, merging it could introduce regressions. Enable "Require branches to be up to date before merging".
+
+## Where to read more
+- GitHub Docs: About protected branches
+- GitHub Docs: About rulesets`,
+          doc_url: "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches",
+          doc_label: "GitHub Docs: Protected Branches",
+          est_minutes: 30,
+          tasks: [
+            "Configure a branch protection rule on main requiring at least one review approval.",
+            "Enable 'Require status checks to pass before merging' and select your CI test job.",
+            "Create a Repository Ruleset in evaluation mode to test new naming conventions."
+          ],
+          questions: [
+            {
+              prompt: "A security policy requires that no developer—not even a repository administrator—can directly push commits to the `main` branch, and that all pull requests must receive at least two peer approvals before merging. How should this be implemented?",
+              options: [
+                "Ask developers nicely in the README not to push to main",
+                "Configure a Branch Protection Rule or Ruleset on `main`, set required approvals to 2, and ensure 'Do not allow bypassing the above settings' is enabled",
+                "Delete the `main` branch from the remote repository",
+                "Set the repository visibility to Private"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "Branch protection rules with 2 required approvals and 'Do not allow bypassing' disabled for administrators strictly enforces peer review and prevents direct pushes for everyone.",
+              optionReasons: [
+                "Informal README guidelines cannot technically prevent accidental or malicious pushes.",
+                "Correct: Branch protection rules provide cryptographic and server-side enforcement of review policies.",
+                "Deleting the main branch destroys the project default branch.",
+                "Setting repo visibility to Private restricts external viewers, but does not enforce internal review gates."
+              ],
+              source: "GitHub Docs: About protected branches"
+            },
+            {
+              prompt: "What is the primary benefit of testing a new GitHub Repository Ruleset in 'Evaluation Mode' prior to enforcing it?",
+              options: [
+                "It immediately deletes non-compliant branches",
+                "It monitors and records rule violations in insights without blocking developers from pushing code",
+                "It automatically signs all Git commits with an enterprise GPG key",
+                "It reduces GitHub Actions compute bill by 50%"
+              ],
+              correct: 1,
+              difficulty: 2,
+              explanation: "Evaluation mode allows administrators to test rulesets against developer workflows and view compliance metrics in repository insights without disrupting developer productivity.",
+              optionReasons: [
+                "Evaluation mode is non-destructive and never deletes branches.",
+                "Correct: It observes actions and records policy breaches without blocking developer execution.",
+                "Evaluation mode does not generate or sign commits.",
+                "Ruleset evaluation mode has no direct impact on GitHub Actions billing rates."
+              ],
+              source: "GitHub Docs: About rulesets"
+            }
+          ]
+        },
+        {
+          title: "Dependabot, Secret Scanning, and Cloud Development with Codespaces",
+          overview: "Secure dependencies using Dependabot, prevent token leakage with Secret Scanning and Push Protection, and develop in the cloud with Codespaces.",
+          content: `## What this is
+Modern software security requires continuous vulnerability detection across open-source dependencies and prevention of hardcoded secrets. 
+- **Dependabot:** Scans your dependency manifests (e.g., \`package.json\`, \`pom.xml\`, \`requirements.txt\`) and opens automated PRs to patch vulnerable packages.
+- **Secret Scanning & Push Protection:** Scans commits for exposed tokens, private keys, and API secrets. With **Push Protection**, GitHub blocks developers from pushing commits that contain high-confidence secrets before they ever reach the repository.
+- **GitHub Codespaces:** A cloud-hosted developer environment configured via \`.devcontainer/devcontainer.json\` providing a complete pre-configured VS Code environment in the browser or desktop.
+
+## What you will be able to do
+- Configure \`dependabot.yml\` to automate security and version update pull requests
+- Enable Secret Scanning and Push Protection to prevent credential leaks
+- Configure a cloud development environment using \`.devcontainer/devcontainer.json\`
+- Connect to GitHub Codespaces using the browser or local VS Code
+
+## The key ideas
+**Secret Scanning vs Push Protection:**
+- **Secret Scanning:** Runs post-push. If a secret is committed, GitHub alerts the repository admin and notifies the partner service provider (e.g., AWS, Azure, Slack) to revoke the token.
+- **Push Protection:** Runs pre-receive on \`git push\`. If a known secret pattern is detected, the push is **rejected**, preventing the secret from entering the repository history.
+
+**Codespaces Architecture:**
+Configured in \`.devcontainer/devcontainer.json\`:
+- Defines Docker base image.
+- Specifies VS Code extensions to pre-install.
+- Configures port forwarding and post-create lifecycle scripts (e.g., \`npm install\`).
+
+## Key terms
+- **Dependabot** - Bot that automates dependency updates and vulnerability patching.
+- **Secret Scanning** - Security feature detecting leaked tokens and keys.
+- **Push Protection** - Pre-receive gate that blocks commits containing detected secrets.
+- **Codespaces** - Cloud-hosted Docker-based development environment.
+
+## Common mistakes
+- **Ignoring Dependabot PRs.** Security vulnerabilities in dependencies should be prioritized and merged quickly.
+- **Bypassing Push Protection without rotating secrets.** If a secret was committed, it must be revoked immediately, even if push protection was bypassed with a justification.
+- **Neglecting \`devcontainer.json\` caching.** Use Codespaces prebuilds to ensure containers start in seconds rather than minutes.
+
+## Where to read more
+- GitHub Docs: About Dependabot security updates
+- GitHub Docs: About secret scanning and push protection
+- GitHub Docs: GitHub Codespaces overview`,
+          doc_url: "https://docs.github.com/en/code-security/secret-scanning/about-secret-scanning",
+          doc_label: "GitHub Docs: About Secret Scanning",
+          est_minutes: 30,
+          tasks: [
+            "Enable Secret Scanning and Push Protection in repository security settings.",
+            "Attempt to push a dummy token and observe how Push Protection blocks the push.",
+            "Create a devcontainer.json configuration file and launch a GitHub Codespace."
+          ],
+          questions: [
+            {
+              prompt: "A developer accidentally includes a live cloud provider API token in a configuration file and executes `git push`. The repository has GitHub Secret Scanning with Push Protection enabled. What will occur?",
+              options: [
+                "The push is rejected immediately at the server, preventing the commit from entering the repository history",
+                "The commit is pushed, and an email notification is sent 24 hours later",
+                "The developer's GitHub account is permanently suspended",
+                "The commit is accepted, but the API token string is replaced with whitespace"
+              ],
+              correct: 0,
+              difficulty: 1,
+              explanation: "Push Protection intercepts commits before they are accepted by the server. If a recognized secret is detected, the push is blocked, keeping the secret out of git history.",
+              optionReasons: [
+                "Correct: Push Protection acts as a pre-receive gate that blocks the push entirely.",
+                "Standard post-push secret scanning alerts after the fact, but Push Protection blocks the push immediately.",
+                "GitHub blocks the commit with an explanatory error and bypass prompt; it does not ban accounts.",
+                "Git commits are immutable snapshots; GitHub cannot modify file contents inside a commit during push."
+              ],
+              source: "GitHub Docs: About secret scanning and push protection"
+            },
+            {
+              prompt: "A team wants all new engineers to onboard in minutes with an identical, containerized development environment that includes specific compilers, database CLI tools, and VS Code extensions. Which configuration should they commit to their repository?",
+              options: [
+                "A bash script named install.sh in the root folder",
+                "A `.devcontainer/devcontainer.json` configuration file defining the container image and extensions for GitHub Codespaces",
+                "A desktop screenshot of the lead developer's IDE settings",
+                "A word document in the docs/ folder"
+              ],
+              correct: 1,
+              difficulty: 1,
+              explanation: "GitHub Codespaces uses the open Development Containers standard configured in `.devcontainer/devcontainer.json` to define reproducible cloud development environments.",
+              optionReasons: [
+                "Local bash scripts depend on host OS dependencies and do not configure cloud IDE extensions.",
+                "Correct: `.devcontainer/devcontainer.json` standardizes the environment, tools, and extensions.",
+                "Screenshots cannot automate machine configuration.",
+                "Word documents require manual setup and frequently become outdated."
+              ],
+              source: "GitHub Docs: GitHub Codespaces overview"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+console.log('Writing gh-900.json...');
+fs.writeFileSync('seed/courses/gh-900.json', JSON.stringify(gh900, null, 2), 'utf8');
+console.log('Wrote seed/courses/gh-900.json successfully.');
+
+// Now sync both courses into data/lms.db
+const db = new DatabaseSync('data/lms.db');
+
+for (const courseData of [gh300, gh900]) {
+  const courseRow = db.prepare('SELECT id FROM courses WHERE slug = ?').get(courseData.slug);
+  if (!courseRow) {
+    console.log(`[WARN] Course ${courseData.slug} not found in DB!`);
+    continue;
+  }
+  const courseId = courseRow.id;
+
+  // Delete existing modules, lessons, tasks, questions for this course
+  const existingMods = db.prepare('SELECT id FROM modules WHERE course_id = ?').all(courseId);
+  for (const m of existingMods) {
+    const existingLessons = db.prepare('SELECT id FROM lessons WHERE module_id = ?').all(m.id);
+    for (const l of existingLessons) {
+      db.prepare('DELETE FROM questions WHERE lesson_id = ?').run(l.id);
+      db.prepare('DELETE FROM lesson_tasks WHERE lesson_id = ?').run(l.id);
+    }
+    db.prepare('DELETE FROM lessons WHERE module_id = ?').run(m.id);
+  }
+  db.prepare('DELETE FROM modules WHERE course_id = ?').run(courseId);
+
+  // Update course title, summary, description
+  db.prepare(`
+    UPDATE courses SET title = ?, summary = ?, description = ? WHERE id = ?
+  `).run(courseData.title, courseData.summary, courseData.description, courseId);
+
+  // Re-insert modules, lessons, tasks, questions
+  let modPos = 0;
+  for (const mod of courseData.modules) {
+    modPos++;
+    const modRes = db.prepare(`
+      INSERT INTO modules(course_id, title, summary, position)
+      VALUES(?, ?, ?, ?)
+    `).run(courseId, mod.title, mod.summary || '', modPos);
+    const moduleId = Number(modRes.lastInsertRowid);
+
+    let lessPos = 0;
+    for (const less of mod.lessons) {
+      lessPos++;
+      const lessRes = db.prepare(`
+        INSERT INTO lessons(module_id, title, overview, content, doc_url, doc_label, est_minutes, position)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        moduleId, less.title, less.overview, less.content, less.doc_url, less.doc_label, less.est_minutes || 30, lessPos
+      );
+      const lessonId = Number(lessRes.lastInsertRowid);
+
+      // Tasks
+      if (Array.isArray(less.tasks)) {
+        let tPos = 0;
+        for (const t of less.tasks) {
+          tPos++;
+          db.prepare('INSERT INTO lesson_tasks(lesson_id, position, text) VALUES(?, ?, ?)').run(lessonId, tPos, t);
+        }
+      }
+
+      // Questions
+      if (Array.isArray(less.questions)) {
+        let qPos = 0;
+        for (const q of less.questions) {
+          qPos++;
+          db.prepare(`
+            INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            lessonId,
+            qPos,
+            q.prompt,
+            JSON.stringify(q.options),
+            q.correct,
+            JSON.stringify(q.correctIndices || []),
+            q.difficulty || 2,
+            q.explanation || '',
+            JSON.stringify(q.optionReasons || []),
+            q.source || 'GitHub Docs'
+          );
+        }
+      }
+    }
+  }
+  console.log(`[OK] Successfully synchronized ${courseData.slug} (Course ID: ${courseId}) to data/lms.db!`);
+}
+
+db.close();
