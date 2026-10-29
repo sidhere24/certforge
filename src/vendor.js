@@ -23,9 +23,10 @@ const DOT = {
 
 const ORDER = manifest.order?.length ? manifest.order : [
   'Microsoft', 'IITs', 'Cisco', 'Google Cloud', 'CompTIA', 'AWS', 'ISC2',
-  'Salesforce', 'PeopleCert', 'SailPoint', 'Oracle', 'SAP', 'Kubernetes',
-  'ISACA', 'Red Hat', 'Okta', 'PMI', 'National Testing Agency', 'ServiceNow',
-  'HashiCorp', 'Snowflake', 'Databricks', 'Other',
+  'College Board', 'Salesforce', 'PeopleCert', 'SailPoint', 'Oracle', 'SAP',
+  'Kubernetes', 'ISACA', 'AICPA', 'National Testing Agency', 'Red Hat', 'Okta',
+  'PMI', 'NCSBN', 'UPSC', 'ETS', 'GitHub', 'ServiceNow', 'HashiCorp',
+  'Snowflake', 'Databricks', 'Other',
 ];
 
 export const VENDOR_ORDER = ORDER;
