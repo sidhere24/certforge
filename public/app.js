@@ -162,6 +162,7 @@ function setupQOD() {
     const body = new URLSearchParams();
     body.set('day', form.querySelector('input[name="day"]').value);
     body.set('question_id', form.querySelector('input[name="question_id"]').value);
+    body.set('option', selected.value);
     body.set('correct', selected.value === form.dataset.correct ? '1' : '0');
     // The correct index is carried on the form when rendered answered; for the
     // initial state we compare against the rendered correct option.

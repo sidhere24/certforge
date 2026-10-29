@@ -306,7 +306,8 @@ export function sendHtml(res, html, status = 200) {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
     'content-length': payload.length,
-    ...(wantsGzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}),
+    ...(wantsGzip ? { 'content-encoding': 'gzip' } : {}),
+    vary: 'accept-encoding',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'x-frame-options': 'DENY',

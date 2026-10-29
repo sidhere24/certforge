@@ -135,7 +135,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, {
         'content-type': file.type,
         'content-length': body.length,
-        ...(wantsGzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}),
+        ...(wantsGzip ? { 'content-encoding': 'gzip' } : {}),
+        vary: 'accept-encoding',
         'cache-control': 'public, max-age=31536000, immutable',
         etag,
         'x-content-type-options': 'nosniff',

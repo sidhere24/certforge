@@ -574,7 +574,9 @@ export function hasEntitlement(userId, scope, examId = null) {
     userId,
   );
   return rows.some((r) => {
+    if (scope === 'licence') return r.scope === 'licence';
     if (r.scope === 'all' || r.scope === 'licence') return true;
+    if (scope === 'all') return false;
     if (r.scope !== 'exam') return false;
     return !examId || r.exam_id === examId;
   });

@@ -74,7 +74,7 @@ function qodPanel(q, streak, result = null) {
     answerHtml = `<div class="qod-answer is-ok">You already answered this today.</div>`;
   } else {
     answerHtml = `
-      <form class="qod-form" id="qodForm" data-correct="${correctIdx}">
+      <form class="qod-form" id="qodForm">
         ${options.map((o, i) => `
           <label class="qod-option">
             <input type="radio" name="option" value="${i}"> ${escapeHtml(key(i))}. ${escapeHtml(o)}
@@ -237,9 +237,17 @@ export function registerDashboardRoutes(router) {
   router.post('/qod/answer', (req, res, { body }) => {
     const user = currentUser(req);
     if (!user) return redirect(res, '/login');
-    const day = String(body.day || new Date().toISOString().slice(0, 10));
+    const today = new Date().toISOString().slice(0, 10);
+    const day = today;
     const questionId = Number(body.question_id || 0);
-    const correct = body.correct === '1' || body.correct === 'true';
+    const selectedOption = Number(body.option);
+
+    // Look up the question from the database to grade it authoritatively server-side
+    const qRow = questionId ? get('SELECT id, correct_index FROM questions WHERE id = ?', questionId) : null;
+    if (!qRow) return redirect(res, '/');
+
+    // Server-side grading: compare selected option to the question's correct_index
+    const correct = Number.isInteger(selectedOption) && selectedOption === qRow.correct_index;
     const result = qodAnswer(user.id, day, questionId, correct);
     if (!result.ok) return redirect(res, '/');
     const q = qodQuestionForDay(user.id, day);

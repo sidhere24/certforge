@@ -84,7 +84,13 @@ export function registerQuizRoutes(router) {
       let h = 2166136261;
       for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
       const rand = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h |= 0; return ((h >>> 0) % 100000) / 100000; };
-      const shuffled = [...questions].sort(() => rand() - 0.5);
+      const shuffled = [...questions];
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(rand() * (i + 1));
+        const temp = shuffled[i];
+        shuffled[i] = shuffled[j];
+        shuffled[j] = temp;
+      }
       const take = Math.max(10, Math.round(questions.length * 0.7));
       quizQuestions = shuffled.slice(0, Math.min(take, questions.length));
       isRetake = true;

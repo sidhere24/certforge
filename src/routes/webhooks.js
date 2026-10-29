@@ -41,13 +41,13 @@ function timingSafeEqualHex(a, b) {
 function verifyStripe(raw, header, secret) {
   const parts = String(header || '').split(',').map((s) => s.trim());
   const timestamp = parts.find((p) => p.startsWith('t='))?.slice(2);
-  const signature = parts.find((p) => p.startsWith('v1='))?.slice(3);
-  if (!timestamp || !signature) return false;
+  const signatures = parts.filter((p) => p.startsWith('v1=')).map((p) => p.slice(3));
+  if (!timestamp || !signatures.length) return false;
   // Five minutes: the window Stripe itself recommends. An old replayed
   // event is rejected even if its signature is valid.
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${raw.toString('utf8')}`).digest('hex');
-  return timingSafeEqualHex(expected, signature);
+  const expected = crypto.createHmac('sha256', secret).update(Buffer.from(`${timestamp}.`)).update(raw).digest('hex');
+  return signatures.some((sig) => timingSafeEqualHex(expected, sig));
 }
 
 function verifyRazorpay(raw, header, secret) {

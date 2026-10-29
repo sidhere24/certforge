@@ -451,8 +451,8 @@ export function registerLearnRoutes(router) {
       // daily goal.
       logActivity(user.id, 1);
       const msg = grade === 3
-        ? `Noted: you knew <strong>${escapeHtml(term)}</strong>. It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
-        : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
+        ? `Noted: you knew "${term}". It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
+        : `Noted: "${term}" was new to you. It will come back in Recall shortly.`;
       return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
     }
 
@@ -466,8 +466,8 @@ export function registerLearnRoutes(router) {
         const result = reviewFlashcard(user.id, id, grade);
         logActivity(user.id, 1);
         const msg = grade === 3
-          ? `Noted: you knew <strong>${escapeHtml(term)}</strong>. It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
-          : `Noted: <strong>${escapeHtml(term)}</strong> was new to you. It will come back in Recall shortly.`;
+          ? `Noted: you knew "${term}". It will come back in ${result.dueAt ? new Date(result.dueAt).toLocaleDateString() : 'a day'}.`
+          : `Noted: "${term}" was new to you. It will come back in Recall shortly.`;
         return redirect(res, `/lessons/${lessonId}?ok=${encodeURIComponent(msg)}`);
       }
     }

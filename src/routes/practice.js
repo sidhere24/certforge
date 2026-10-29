@@ -126,16 +126,15 @@ export function registerPracticeRoutes(router) {
     }
 
     const url = new URL(req.url, 'http://localhost');
+    // A mock exam is handled by the readiness engine (/mock/:exam), which enforces
+    // blueprint weighting, pass marks, and readiness verdicts. Redirect there cleanly.
+    if (url.searchParams.get('mock') === '1') {
+      return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
+    }
+
     const size = sizeFrom(url.searchParams.get('size'));
-    // Two scopes: a mock draws the full bank - the mock is a rehearsal of the
-    // real exam and is metered separately (one free attempt per 30 days).
-    // A practice draw from the free tier reaches only the free share of the
-    // bank; the Sprint Pack, All-Access or a self-hosted licence reaches all
-    // of it.
-    const isMock = url.searchParams.get('mock') === '1';
     const entitled = entitledForExam(user.id, exam.id);
-    const fullBank = entitled || isMock;
-    const freeIds = fullBank ? null : new Set(examFreeIds(exam.id));
+    const freeIds = entitled ? null : new Set(examFreeIds(exam.id));
 
     let session = openPracticeSession(user.id, exam.id);
 
@@ -165,38 +164,29 @@ export function registerPracticeRoutes(router) {
     const record = practiceRecord(user.id, exam.id);
     const recent = recentPracticeAttempts(user.id, exam.id, 3);
 
-    // A mock exam: the same draw, but on the clock. The vendors allow about
-    // 1.2 to 1.5 minutes per question; 1.5 is the honest number to practise
-    // against, because it leaves the learner no time to rush and then learn
-    // that rushing is what cost them the mark.
-    const timedMinutes = isMock ? Math.max(10, Math.min(180, Math.round(questions.length * 1.5))) : 0;
-
     // The size chips can only offer what the draw may reach: the free tier
     // tops out inside its own slice of the bank.
-    const reachCap = fullBank ? exam.pool : Math.max(1, freeIds.size);
+    const reachCap = entitled ? exam.pool : Math.max(1, freeIds.size);
     const sizeLinks = SIZES.filter((s) => s <= reachCap).map((s) => (
       s === questions.length
         ? `<span class="chip is-active">${s}</span>`
-        : `<a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${s}&new=1${isMock ? '&mock=1' : ''}">${s}</a>`
+        : `<a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${s}&new=1">${s}</a>`
     )).join(' ');
 
     const content = `
       <div class="breadcrumb"><a href="/practice">← Practice</a></div>
       ${pageHeader(
-        isMock ? `${escapeHtml(exam.short_code || exam.id)} mock exam` : `${escapeHtml(exam.short_code || exam.id)} practice`,
-        isMock
-          ? `${questions.length} questions · ${timedMinutes} minutes on the clock · one question at a time · the time is up means the time is up.`
-          : fullBank
-            ? `${questions.length} questions drawn from ${exam.pool} · balanced easy / medium / hard and weighted to the exam's own domains · questions already seen are held back.`
-            : `${questions.length} questions from the free ${escapeHtml(String(freeIds.size))} of this exam's ${exam.pool} · The Sprint Pack reaches the whole bank and unlimited like this.`,
+        `${escapeHtml(exam.short_code || exam.id)} practice`,
+        entitled
+          ? `${questions.length} questions drawn from ${exam.pool} · balanced easy / medium / hard and weighted to the exam's own domains · questions already seen are held back.`
+          : `${questions.length} questions from the free ${escapeHtml(String(freeIds.size))} of this exam's ${exam.pool} · The Sprint Pack reaches the whole bank and unlimited timed mocks.`,
       )}
-      ${isMock ? quizStickyHeader(questions.length, timedMinutes) : ''}
       <div class="panel-row" style="margin-bottom:1rem">
         <div class="chip-row">
           <span class="muted small">Questions:</span> ${sizeLinks}
-          <a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1${isMock ? '&mock=1' : ''}">Draw a different set</a>
-          <a class="chip${isMock ? '' : ' is-active'}" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1">Untimed</a>
-          <a class="chip${isMock ? ' is-active' : ''}" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1&mock=1">Timed mock exam</a>
+          <a class="chip" href="/practice/${encodeURIComponent(exam.id)}?size=${questions.length}&new=1">Draw a different set</a>
+          <span class="chip is-active">Untimed practice</span>
+          <a class="chip" href="/mock/${encodeURIComponent(exam.id)}">Timed mock exam →</a>
         </div>
         <div class="muted small">
           ${record.attempts ? `${record.attempts} run${record.attempts === 1 ? '' : 's'}${record.bestPct == null ? '' : ` · best ${record.bestPct}%`}` : 'first run'}
