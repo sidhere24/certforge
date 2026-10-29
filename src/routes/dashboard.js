@@ -774,7 +774,10 @@ function renderToday(req, res, user) {
       <section class="panel span-6">
         <h2>Daily habits <span class="muted small">· last 7 days</span></h2>
         ${habitMatrixHtml(habits, { interactive: true })}
-        <p class="muted small" style="margin-top:.6rem">Click a cell to check in. Habits feed your streak.</p>
+        <div class="weekly-momentum">
+          <span class="momentum-pill">Weekly rhythm: <strong>${activitySeries(user.id, 7).filter((d) => d.minutes > 0).length} of 7 days</strong> active</span>
+        </div>
+        <p class="muted small" style="margin-top:.4rem">Click a cell to check in. Regular rhythm beats all-or-nothing cramming.</p>
       </section>
 
       ${qodPanel(qod, qodStreakData)}

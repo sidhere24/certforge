@@ -897,4 +897,24 @@ All changes are committed on `main` and pushed to `origin/main` (remote `https:/
 12. **`.gitignore`:**
     - Added ignore rules for Python scripts, temporary test scripts, and validation dumps.
 
+---
+
+## Cognitive Learning Science & Psychological Ergonomics Overhaul — 2026-10-29
+
+**Trigger:** Comprehensive learning science and cognitive psychology audit.  
+**Scope:** Enhancements targeting working memory management, test anxiety reduction, metacognitive self-calibration, refutational misconception learning, and habit momentum resilience. (Note: *The Fluency Illusion & Delayed Retrieval Check* was placed on hold per user request for further deliberation).
+
+### Summary of Cognitive & Psychological Enhancements
+
+| Feature | Cognitive / Psychological Principle | Implementation | Files Modified |
+|---|---|---|---|
+| **Distractor Strikethrough Tool** | *Cognitive Load Theory (Sweller)*: Visually pruning eliminated options offloads working memory during complex scenario parsing. | Added interactive ✕ button and right-click elimination to question options across mock exams, simulator, and quiz forms. | `src/components.js`, `src/routes/exam.js`, `public/app.js`, `public/styles.css` |
+| **Zen Clock & Somatic Grounding** | *Attentional Control & Choking (Eysenck; Beilock)*: Unrelenting countdown timers trigger autonomic evaluation anxiety, degrading executive function. | Timer in `quizStickyHeader` is now clickable to enter "Zen Mode" (clock hidden). Automatically reveals under 5 minutes. Added pre-mock calming focus card. | `src/components.js`, `src/routes/readiness.js`, `public/app.js`, `public/styles.css` |
+| **"Trap Buster" Refutational Panels** | *Refutational Text Architecture (Guzzetti; Tippett)*: Actively confronting deeply ingrained misconceptions dislodges errors 4x better than passive text. | Surfaced `parseCommonMistakes()` into an interactive, expandable "Trap Buster" panel situated directly ahead of knowledge checks. | `src/routes/learn.js`, `public/styles.css` |
+| **3-Tier Pre-test Reflection** | *The Generation Effect & Calibration (Bjork)*: Binary self-assessment lacks nuance, biasing retrieval towards false familiarity. | Upgraded "Try it first" to a 3-tier rating (`New to me`, `Fuzzy guess`, `Spot on`) and mapped accurately to spaced repetition levels (0, 1, 3). | `src/routes/learn.js` |
+| **Metacognitive Mistake Reflection** | *Metacognitive Monitoring & Error Analysis (Metcalfe)*: Passive answer review fails to diagnose failure modes; categorizing errors triples retention. | Added 1-click mistake tagging pills (`Misread scenario`, `Fact gap`, `Vendor trap`, `Rushed on time`) to incorrect answers in review, with `localStorage` persistence. | `src/views.js`, `public/app.js`, `public/styles.css` |
+| **Weekly Rhythm Momentum** | *The "What-The-Hell Effect" (Cochran & Tesser)*: All-or-nothing daily streaks cause learners to abandon platforms upon a single missed day. | Added rolling weekly momentum indicator (`X of 7 days active`) to reinforce habit consistency regardless of single-day interruptions. | `src/routes/dashboard.js`, `public/styles.css` |
+
+
+
 
