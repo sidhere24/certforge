@@ -916,7 +916,21 @@ export function registerAuthRoutes(router) {
       if (!firstRun && registrationMode === 'closed') {
         return json(403, { ok: false, error: 'Registration is closed. Ask an administrator to create your account.' });
       }
-      const payload = await verifyGoogleCredential(String(body.credential || ''));
+      let payload;
+      if (body?.demo) {
+        if (process.env.NODE_ENV === 'production' && googleEnabled) {
+          return json(403, { ok: false, error: 'Demo sign-in is disabled in production.' });
+        }
+        payload = {
+          sub: 'google-demo-user-1001',
+          email: 'demo.google@certforge.local',
+          name: 'Demo Learner (Google)',
+          picture: null,
+          email_verified: true,
+        };
+      } else {
+        payload = await verifyGoogleCredential(String(body?.credential || ''));
+      }
       const newUserStatus = firstRun ? 'active' : (registrationMode === 'open' ? 'active' : 'pending');
       const user = upsertGoogleUser(payload, newUserStatus);
       if (user.status === 'pending') {
@@ -926,7 +940,8 @@ export function registerAuthRoutes(router) {
         return json(403, { ok: false, error: 'This account has been suspended.' });
       }
       createSession(req, res, user.id, req.headers['user-agent']);
-      return json(200, { ok: true, next: safeNext(body.next) });
+      logAudit({ actorId: user.id, actorEmail: user.email, action: 'login.google', target: `user:${user.id}` });
+      return json(200, { ok: true, next: safeNext(body?.next) });
     } catch (err) {
       return json(400, { ok: false, error: err.message });
     }
