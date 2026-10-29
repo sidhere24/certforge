@@ -22,9 +22,9 @@ const DOT = {
 };
 
 const ORDER = manifest.order?.length ? manifest.order : [
-  'Microsoft', 'AWS', 'Google Cloud', 'Cisco', 'CompTIA', 'Oracle', 'SAP',
-  'Salesforce', 'ServiceNow', 'PeopleCert', 'Red Hat', 'Kubernetes',
-  'HashiCorp', 'Snowflake', 'Databricks', 'Other',
+  'Microsoft', 'AWS', 'Google Cloud', 'Cisco', 'CompTIA', 'ISC2', 'ISACA',
+  'PMI', 'Okta', 'Oracle', 'SAP', 'Salesforce', 'ServiceNow', 'PeopleCert',
+  'Red Hat', 'Kubernetes', 'HashiCorp', 'Snowflake', 'Databricks', 'Other',
 ];
 
 export const VENDOR_ORDER = ORDER;
@@ -57,9 +57,13 @@ export function vendorName(course = {}) {
 }
 
 // Keeps the old shape so the row renderer and the dot classes still work.
+// Any vendor without its own dedicated chip in ORDER falls back to the 'other'
+// filter group, guaranteeing that chip counts always sum to the library total.
 export function vendorFamily(course = {}) {
   const vendor = vendorName(course);
-  return { id: DOT[vendor] || 'other', label: vendor, group: vendor.toLowerCase().replace(/[^a-z0-9]+/g, '-') };
+  const isPrimary = ORDER.includes(vendor) && vendor !== 'Other';
+  const group = isPrimary ? vendor.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'other';
+  return { id: DOT[vendor] || 'other', label: vendor, group };
 }
 
 // The chips shown on the catalogue, in the order they should be read.
