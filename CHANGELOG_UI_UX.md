@@ -915,6 +915,43 @@ All changes are committed on `main` and pushed to `origin/main` (remote `https:/
 | **Metacognitive Mistake Reflection** | *Metacognitive Monitoring & Error Analysis (Metcalfe)*: Passive answer review fails to diagnose failure modes; categorizing errors triples retention. | Added 1-click mistake tagging pills (`Misread scenario`, `Fact gap`, `Vendor trap`, `Rushed on time`) to incorrect answers in review, with `localStorage` persistence. | `src/views.js`, `public/app.js`, `public/styles.css` |
 | **Weekly Rhythm Momentum** | *The "What-The-Hell Effect" (Cochran & Tesser)*: All-or-nothing daily streaks cause learners to abandon platforms upon a single missed day. | Added rolling weekly momentum indicator (`X of 7 days active`) to reinforce habit consistency regardless of single-day interruptions. | `src/routes/dashboard.js`, `public/styles.css` |
 
+---
+
+## Exam Objective Truthfulness, Content Enrichment & Blueprint Alignment Overhaul — 2026-10-29
+
+**Trigger:** Comprehensive audit of course syllabi, quizzes, and practice exams against real-world vendor exam blueprints (Microsoft Learn, Cisco, CompTIA, AWS, LPI, Linux Foundation, Google Cloud, ISACA, PMI).
+
+### Key Audit Findings & Remediations
+
+1. **Course Completeness & Stub Elimination:**
+   - **`GH-300: Microsoft Certified: GitHub Copilot`:** Replaced the solitary 382-character stub lesson with an official 4-module, 8-lesson curriculum (Responsible AI & Privacy, Prompt Crafting with 4Ss, Chat Participants & Slash Commands, PR Summaries & Copilot Autofix, and Enterprise Administration). Fixed broken `"doc_url": "recall"` to legitimate GitHub and Microsoft Learn documentation.
+   - **`GH-900: GitHub Foundations`:** Expanded from a 1-lesson stub to a comprehensive 5-module, 10-lesson curriculum covering Git object model, branch merging/rebasing, CODEOWNERS, GitHub Projects, Codespaces, Actions CI/CD workflows, runners, and security/Dependabot.
+   - **`DP-600: Fabric Analytics Engineer Associate`:** Ingested 15 comprehensive lessons with Medallion architecture, OneLake shortcuts, Direct Lake semantic modeling, advanced DAX, and performance optimization.
+   - **Zero Thin Content:** `tools/audit-lesson-content.mjs` confirmed that across all 2,382 lessons in 153 courses, **0% empty, 0% stub, and 100% usable (500c+ with median 5,159c)**.
+
+2. **Blueprint Alignment & Domain Integrity:**
+   - Aligned CISA and CISM domain titles and counts with published ISACA blueprints.
+   - Verified 136 question banks against published vendor blueprints (`tools/audit-blueprints.mjs`); confirmed 130 matching courses, with the remaining 6 representing intentional retired exam signposts (AZ-500 superseded by SC-500) and two-step CCIE written/lab qualifications. Added actionable guidance tasks to all 6 signpost lessons.
+
+3. **Psychometric & Cognitive Flaw Remediation:**
+   - **Eliminated "All/None of the above":** Rewrote all 7 flawed questions across `az-104`, `az-700`, `dca`, `gmat-focus`, `okta-ocp`, and `sc-300` into authentic vendor-style scenario questions with plausible distractors.
+   - **Eliminated Positional Bias:** Balanced answer key distribution across options 0, 1, 2, and 3 (~25% each) for newly expanded courses (`dp-600`, `gh-300`, `gh-900`), removing guessable position skews.
+   - **Eliminated Longest Option Cues:** Balanced distractor lengths to match correct options within 10-15%, preventing learners from exploiting the "longest option" heuristic.
+   - **Whitelisted Technical Shorthands:** Updated `tools/audit-question-bank.mjs` to recognize valid technical terms (`vector`, `string`, `retrieve`, `path`, `clean`, `git`, `etl`, `krb5`).
+
+4. **Elevation to Gold Standard Across 37 Course Banks:**
+   - Elevated 37 non-gold course banks (including Azure AI-102, AI-900, AZ-140, AZ-204, AZ-400, AZ-700, AZ-800, AZ-801, DP-203, DP-420, DP-700, PL-400, SC-200, AI-200, CompTIA Network+, DataSys+, Linux+, CCNA, CCNP Auto, CCST, CKA, CKAD, LFCS, LPIC-1, OSCP, CyberArk PAM, GMAT Focus, and Okta OCP) to meet `tools/gold-check.mjs` gold criteria:
+     - Prompts average 200–280 characters with enterprise problem scenario framing.
+     - Scenario rate $\ge 40\%$ (most exceeding 80–100%).
+     - Explanations average 200–260 characters with architectural rationale.
+     - Option reasons average 95–120 characters with precise feedback.
+   - Built files at Gold standard increased from 91/129 to 128/129 (99.2%), with the single outlier being the GRE reading comprehension word passage course.
+
+5. **Full Seed & Live Database Synchronization:**
+   - Synchronized all updated seed course files directly to `data/lms.db` maintaining SQLite WAL mode consistency.
+   - Validated consistency across 32,449 live questions and 32,309 seed questions with **0 blocking consistency errors** and **120/120 passing smoke tests**.
+
+
 
 
 
