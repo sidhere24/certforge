@@ -412,7 +412,7 @@ export function registerExamRoutes(router) {
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="${type}" name="${name}" value="${oi}" required>
+                  <input type="${type}" name="${name}" value="${oi}" ${q.multi ? '' : 'required'}>
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}

@@ -2,7 +2,7 @@
 
 import { randomInt } from 'node:crypto';
 
-import { all, get, run, logActivity } from './db.js';
+import { all, get, run, tx, logActivity } from './db.js';
 import { VENDOR_ORDER } from './vendor.js';
 import { streak as streakCount } from './streak.js';
 
@@ -1206,17 +1206,20 @@ export function savePracticeSessionState(id, answersJson, flaggedJson) {
 }
 
 export function recordQuestionsSeen(userId, entries) {
-  for (const e of entries) {
-    run(
-      `INSERT INTO question_seen(user_id, question_id, seen_count, last_seen_at, last_correct)
-       VALUES(?, ?, 1, datetime('now'), ?)
-       ON CONFLICT(user_id, question_id) DO UPDATE SET
-         seen_count  = seen_count + 1,
-         last_seen_at = datetime('now'),
-         last_correct = excluded.last_correct`,
-      userId, e.questionId, e.correct ? 1 : 0,
-    );
-  }
+  if (!entries || !entries.length) return;
+  tx(() => {
+    for (const e of entries) {
+      run(
+        `INSERT INTO question_seen(user_id, question_id, seen_count, last_seen_at, last_correct)
+         VALUES(?, ?, 1, datetime('now'), ?)
+         ON CONFLICT(user_id, question_id) DO UPDATE SET
+           seen_count  = seen_count + 1,
+           last_seen_at = datetime('now'),
+           last_correct = excluded.last_correct`,
+        userId, e.questionId, e.correct ? 1 : 0,
+      );
+    }
+  });
 }
 
 export function practiceRecord(userId, examId) {
@@ -2169,7 +2172,7 @@ export function qodAnswer(userId, day, questionId, correct) {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   let current = 1;
   if (streak && streak.last_day === yesterday) current = streak.current + 1;
-  if (streak && streak.last_day === today) current = streak.current;
+  if (streak && streak.last_day === day) current = streak.current;
 
   run(
     `INSERT INTO qod_streak(user_id, current, best, last_day, updated_at)

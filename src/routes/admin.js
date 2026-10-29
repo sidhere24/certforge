@@ -1,7 +1,7 @@
 // Admin console: manage courses, modules, lessons, tasks, questions and users.
 
 import { approveUser, requireAdmin, setPassword, setUserStatus } from '../auth.js';
-import { all, get, getDb, logAudit, recentAudit, run } from '../db.js';
+import { all, get, getDb, logAudit, recentAudit, run, tx } from '../db.js';
 import { fulfillOrder, PLANS } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
@@ -821,11 +821,9 @@ export function registerAdminRoutes(router) {
         </table>
         <form method="post" action="/admin/import/confirm" class="stack">
           <input type="hidden" name="json" value="${escapeHtml(String(body.json))}">
-          <input type="hidden" name="dry_run" value="${dryRun ? '1' : '0'}">
-          ${dryRun
-            ? `<button class="btn btn-primary" type="submit">Confirm import (write to database)</button>`
-            : `<p class="muted small">This will write ${counts.modules} modules, ${counts.lessons} lessons and ${counts.questions} questions.</p>
-               <button class="btn btn-primary" type="submit">Confirm import</button>`}
+          <input type="hidden" name="dry_run" value="0">
+          <p class="muted small">This will write ${counts.modules} modules, ${counts.lessons} lessons and ${counts.questions} questions to the database.</p>
+          <button class="btn btn-primary" type="submit">Confirm import (write to database)</button>
           <a class="btn btn-ghost" href="/admin/import">Start over</a>
         </form>
       </section>`;
@@ -861,68 +859,66 @@ export function registerAdminRoutes(router) {
       questions: json.modules.reduce((a, m) => a + (m.lessons || []).reduce((b, l) => b + (l.questions.length || 0), 0), 0),
     };
 
-    const db = getDb();
     try {
-      db.exec('BEGIN TRANSACTION');
-
-      let slug = json.course.slug || slugify(json.course.title || 'course');
-      if (get('SELECT 1 AS x FROM courses WHERE slug = ?', slug)) slug += '-' + Date.now().toString(36).slice(-4);
-      const courseInfo = run(
-        `INSERT INTO courses(slug, exam_id, title, summary, description, published, workload_hours, created_by, position)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM courses))`,
-        slug, json.course.exam_id || null, String(json.course.title || ''),
-        String(json.course.summary || ''), String(json.course.description || ''),
-        json.course.published ? 1 : 0, json.course.workload_hours || null, user.id,
-      );
-      const courseId = Number(courseInfo.lastInsertRowid);
-
-      let modulePos = 0;
-      for (const m of json.modules || []) {
-        modulePos += 1;
-        const modInfo = run(
-          `INSERT INTO modules(course_id, title, summary, position) VALUES(?, ?, ?, ?)`,
-          courseId, String(m.title || ''), String(m.summary || ''), modulePos,
+      const courseId = tx(() => {
+        let slug = json.course.slug || slugify(json.course.title || 'course');
+        if (get('SELECT 1 AS x FROM courses WHERE slug = ?', slug)) slug += '-' + Date.now().toString(36).slice(-4);
+        const courseInfo = run(
+          `INSERT INTO courses(slug, exam_id, title, summary, description, published, workload_hours, created_by, position)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM courses))`,
+          slug, json.course.exam_id || null, String(json.course.title || ''),
+          String(json.course.summary || ''), String(json.course.description || ''),
+          json.course.published ? 1 : 0, json.course.workload_hours || null, user.id,
         );
-        const moduleId = Number(modInfo.lastInsertRowid);
+        const cid = Number(courseInfo.lastInsertRowid);
 
-        let lessonPos = 0;
-        for (const l of m.lessons || []) {
-          lessonPos += 1;
-          const lessonInfo = run(
-            `INSERT INTO lessons(module_id, title, overview, content, video_url, doc_url, doc_label, est_minutes, position)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            moduleId, String(l.title || ''), String(l.overview || ''), String(l.content || ''),
-            String(l.video_url || '') || null, String(l.doc_url || '') || null, String(l.doc_label || '') || null,
-            l.est_minutes ? Number(l.est_minutes) : null, lessonPos,
+        let modulePos = 0;
+        for (const m of json.modules || []) {
+          modulePos += 1;
+          const modInfo = run(
+            `INSERT INTO modules(course_id, title, summary, position) VALUES(?, ?, ?, ?)`,
+            cid, String(m.title || ''), String(m.summary || ''), modulePos,
           );
-          const lessonId = Number(lessonInfo.lastInsertRowid);
+          const moduleId = Number(modInfo.lastInsertRowid);
 
-          let taskPos = 0;
-          for (const t of l.tasks || []) {
-            taskPos += 1;
-            run(
-              `INSERT INTO lesson_tasks(lesson_id, text, position) VALUES(?, ?, ?)`,
-              lessonId, String(t || ''), taskPos,
+          let lessonPos = 0;
+          for (const l of m.lessons || []) {
+            lessonPos += 1;
+            const lessonInfo = run(
+              `INSERT INTO lessons(module_id, title, overview, content, video_url, doc_url, doc_label, est_minutes, position)
+               VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              moduleId, String(l.title || ''), String(l.overview || ''), String(l.content || ''),
+              String(l.video_url || '') || null, String(l.doc_url || '') || null, String(l.doc_label || '') || null,
+              l.est_minutes ? Number(l.est_minutes) : null, lessonPos,
             );
-          }
+            const lessonId = Number(lessonInfo.lastInsertRowid);
 
-          let qPos = 0;
-          for (const q of l.questions || []) {
-            qPos += 1;
-            const options = Array.isArray(q.options) ? q.options : [];
-            const correct = Math.min(Math.max(0, Number(q.correct_index) || 0), options.length > 0 ? options.length - 1 : 0);
-            run(
-              `INSERT INTO questions(lesson_id, prompt, options, correct_index, explanation, difficulty, option_reasons, position, source)
-               VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'import')`,
-              lessonId, String(q.prompt || ''), JSON.stringify(options), correct,
-              String(q.explanation || ''), Number(q.difficulty) || 3,
-              JSON.stringify(Array.isArray(q.option_reasons) ? q.option_reasons : []), qPos,
-            );
+            let taskPos = 0;
+            for (const t of l.tasks || []) {
+              taskPos += 1;
+              run(
+                `INSERT INTO lesson_tasks(lesson_id, text, position) VALUES(?, ?, ?)`,
+                lessonId, String(t || ''), taskPos,
+              );
+            }
+
+            let qPos = 0;
+            for (const q of l.questions || []) {
+              qPos += 1;
+              const options = Array.isArray(q.options) ? q.options : [];
+              const correct = Math.min(Math.max(0, Number(q.correct_index) || 0), options.length > 0 ? options.length - 1 : 0);
+              run(
+                `INSERT INTO questions(lesson_id, prompt, options, correct_index, explanation, difficulty, option_reasons, position, source)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'import')`,
+                lessonId, String(q.prompt || ''), JSON.stringify(options), correct,
+                String(q.explanation || ''), Number(q.difficulty) || 3,
+                JSON.stringify(Array.isArray(q.option_reasons) ? q.option_reasons : []), qPos,
+              );
+            }
           }
         }
-      }
-
-      db.exec('COMMIT');
+        return cid;
+      });
 
       logAudit({
         actorId: user.id, actorEmail: user.email, action: 'admin.course_imported',
@@ -931,7 +927,6 @@ export function registerAdminRoutes(router) {
 
       redirect(res, `/admin/courses/${courseId}?ok=${encodeURIComponent(`Course imported: ${counts.modules} modules, ${counts.lessons} lessons, ${counts.questions} questions.`)}`);
     } catch (err) {
-      try { db.exec('ROLLBACK'); } catch { /* best effort */ }
       logAudit({ actorId: user.id, actorEmail: user.email, action: 'admin.course_import_failed', target: 'import', meta: { error: String(err?.message || err) } });
       redirect(res, '/admin/import?err=' + encodeURIComponent('Import failed: ' + String(err?.message || err)));
     }

@@ -1,4 +1,4 @@
-﻿// Authentication routes: register / login / logout / Google Sign-In.
+// Authentication routes: register / login / logout / Google Sign-In.
 //
 // Registration behaviour follows the "registration mode" setting:
 //   open      — new accounts are usable immediately
@@ -510,7 +510,7 @@ export function registerAuthRoutes(router) {
     if (password.length < 8) return fail('Password must be at least 8 characters.');
     if (password.length > 200) return fail('Password must be 200 characters or fewer.');
 
-    const status = empty ? (registrationMode === 'approval' ? 'pending' : 'active')
+    const status = (empty && firstRun) ? 'active'
       : (registrationMode === 'open' ? 'active' : 'pending');
     try {
       const userId = registerUser({ email, name, password, role: firstRun ? 'admin' : 'learner', status });

@@ -411,8 +411,11 @@ export function truncate(text, n = 160) {
 // Only allow same-site relative redirect targets.
 export function safeNext(next, fallback = '/') {
   if (typeof next !== 'string') return fallback;
-  if (!next.startsWith('/') || next.startsWith('//')) return fallback;
-  return next;
+  const trimmed = next.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\') || /[\r\n\0]/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
 }
 
 // Turn a YouTube watch/embed/shorts URL into an embed URL, or null if not YouTube.
