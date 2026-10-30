@@ -372,19 +372,31 @@ export function reviewOptions(answer) {
     : '';
 
   const isWrong = !right.every((r) => picked.includes(r)) || picked.length !== right.length;
-  const reflectionBlock = isWrong && answer.id
-    ? `<div class="mistake-reflection" data-question-id="${escapeHtml(String(answer.id))}">
+  const qId = answer.id || answer.questionId;
+  const reflectionBlock = isWrong && qId
+    ? `<div class="mistake-reflection" data-question-id="${escapeHtml(String(qId))}">
          <span class="reflection-label">Metacognitive diagnostic · Why was this missed?</span>
          <div class="reflection-pills">
-           <button type="button" class="pill-btn" data-reason="misread">🔍 Misread scenario</button>
-           <button type="button" class="pill-btn" data-reason="knowledge">📖 Fact / knowledge gap</button>
-           <button type="button" class="pill-btn" data-reason="trap">🪤 Fell for vendor trap</button>
-           <button type="button" class="pill-btn" data-reason="rushed">⏱ Rushed on time</button>
+           <button type="button" class="pill-btn" data-reason="misread" aria-label="Misread scenario">🔍 Misread scenario</button>
+           <button type="button" class="pill-btn" data-reason="gap" aria-label="Knowledge gap">📖 Fact / knowledge gap</button>
+           <button type="button" class="pill-btn" data-reason="trap" aria-label="Fell for vendor trap">🪤 Fell for vendor trap</button>
+           <button type="button" class="pill-btn" data-reason="rushed" aria-label="Rushed on time">⏱ Rushed on time</button>
          </div>
        </div>`
     : '';
 
-  return `${correctBlock}${trapBlock}${fallback}${reflectionBlock}`;
+  const confidenceBlock = !isWrong && qId
+    ? `<div class="confidence-calibration" data-question-id="${escapeHtml(String(qId))}">
+         <span class="confidence-label">Metacognitive calibration · Confidence level?</span>
+         <div class="confidence-pills">
+           <button type="button" class="pill-btn pill-btn-sm" data-confidence="high" aria-label="High confidence">🎯 High confidence</button>
+           <button type="button" class="pill-btn pill-btn-sm" data-confidence="moderate" aria-label="Moderate confidence">⚖️ Moderate</button>
+           <button type="button" class="pill-btn pill-btn-sm" data-confidence="guess" aria-label="Educated guess">🎲 Educated guess</button>
+         </div>
+       </div>`
+    : '';
+
+  return `${correctBlock}${trapBlock}${fallback}${reflectionBlock}${confidenceBlock}`;
 }
 
 const STATUS_KINDS = { active: 'ok', pending: 'warn', suspended: 'bad' };
