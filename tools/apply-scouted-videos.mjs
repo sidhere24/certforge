@@ -180,6 +180,39 @@ try {
   }
   courseFilesToUpdate.add('isc2-cc');
 
+  // 5. Apply ISC2 CCSP videos
+  if (fs.existsSync('scratch/isc2_ccsp_results.json')) {
+    const isc2ccsp = JSON.parse(fs.readFileSync('scratch/isc2_ccsp_results.json', 'utf8'));
+    console.log(`\nProcessing ${isc2ccsp.length} ISC2 CCSP videos...`);
+    for (const item of isc2ccsp) {
+      const vid = item.video;
+      const key = `ISC2-CCSP::${item.title}`;
+
+      videosData.videos[key] = {
+        id: vid.id,
+        title: vid.title,
+        channel: vid.channel,
+        duration: vid.duration,
+        url: vid.url,
+        topic: vid.topic || item.title,
+        vendor: 'ISC2',
+        file: 'isc2-ccsp.json'
+      };
+      jsonUpdates++;
+
+      const row = stmtFindLessonByExam.get('ISC2-CCSP', 'isc2-certified-cloud-security-professional', item.title);
+      if (row) {
+        if (!DRY_RUN) {
+          stmtUpdateLesson.run(vid.url, vid.title, vid.channel, vid.duration, row.id);
+        }
+        dbUpdates++;
+      } else {
+        console.warn(`  [WARN] ISC2-CCSP lesson not found in DB: "${item.title}"`);
+      }
+    }
+    courseFilesToUpdate.add('isc2-ccsp');
+  }
+
   if (!DRY_RUN) {
     db.exec('COMMIT');
     console.log(`\nCommitted ${dbUpdates} DB lesson updates.`);
