@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { scoutVideoForLesson } from './scout_engine.mjs';
 
 const conflictsToFix = [
