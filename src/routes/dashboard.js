@@ -600,6 +600,45 @@ function renderToday(req, res, user) {
   const avgAccuracy = accuracies.length ? Math.round(accuracies.reduce((a, b) => a + b, 0) / accuracies.length) : null;
   const mastered = domains.filter((d) => d.readiness >= 75).length;
   const pace = course ? pacing(user.id, course.id) : null;
+  const weakDomains = course ? weakestDomains(user.id, course.id, 3) : [];
+
+  const srsCounts = all(
+    `SELECT level, COUNT(*) as c FROM flashcard_reviews WHERE user_id = ? GROUP BY level`,
+    user.id,
+  );
+  const srsMap = new Map(srsCounts.map((r) => [r.level, r.c]));
+  const srsStageLabels = [
+    { num: 1, name: 'Immediate', interval: '10 min' },
+    { num: 2, name: 'Short-Term', interval: '1 day' },
+    { num: 3, name: 'Medium-Term', interval: '3 days' },
+    { num: 4, name: 'Consolidation', interval: '7 days' },
+    { num: 5, name: 'Long-Term', interval: '21 days' },
+    { num: 6, name: 'Permanent', interval: '60+ days' },
+  ];
+  const srsWidget = `
+    <section class="panel span-6 srs-stages-widget">
+      <h2>Leitner Spaced Retrieval Stability <span class="muted small">· active recall memory curve</span></h2>
+      <p class="muted small">Key terms progress across 6 retrieval stages from short-term memory to permanent mastery, defeating the Ebbinghaus forgetting curve.</p>
+      <div class="srs-stages-grid">
+        ${srsStageLabels.map((st, i) => `
+          <div class="srs-stage-card">
+            <div class="srs-stage-num">Stage ${st.num}</div>
+            <div class="srs-stage-count">${srsMap.get(i) || 0}</div>
+            <div class="srs-stage-label">${st.name}<br><span class="muted">(${st.interval})</span></div>
+          </div>
+        `).join('')}
+      </div>
+    </section>`;
+
+  const weakDrillPanel = weakDomains.length && course?.exam_id ? `
+    <section class="panel span-6" style="border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 4%,var(--bg-elev));">
+      <h2>Targeted Weak-Domain Interleaved Drill</h2>
+      <p class="muted small">Interleaving practice across your lowest-scoring domains trains cognitive discriminatory retrieval.</p>
+      <p>Target domains: <strong>${weakDomains.map((d) => escapeHtml(d.label)).join(', ')}</strong></p>
+      <div class="quiz-actions" style="margin-top:.6rem;">
+        <a class="btn btn-primary" href="/practice?exam=${encodeURIComponent(course.exam_id)}">Start Interleaved Weakness Drill</a>
+      </div>
+    </section>` : '';
   const steps = course ? nextSession(user.id, course.id, 3) : [];
   const weak = course ? weakestDomains(user.id, course.id, 3) : [];
   const prefs = getPrefs(user.id);
@@ -857,6 +896,45 @@ function renderInsights(req, res, user) {
   const course = primaryCourse(user) || listCourses()[0] || null;
   const domains = course ? domainReadiness(user.id, course.id) : [];
   const pace = course ? pacing(user.id, course.id) : null;
+  const weakDomains = course ? weakestDomains(user.id, course.id, 3) : [];
+
+  const srsCounts = all(
+    `SELECT level, COUNT(*) as c FROM flashcard_reviews WHERE user_id = ? GROUP BY level`,
+    user.id,
+  );
+  const srsMap = new Map(srsCounts.map((r) => [r.level, r.c]));
+  const srsStageLabels = [
+    { num: 1, name: 'Immediate', interval: '10 min' },
+    { num: 2, name: 'Short-Term', interval: '1 day' },
+    { num: 3, name: 'Medium-Term', interval: '3 days' },
+    { num: 4, name: 'Consolidation', interval: '7 days' },
+    { num: 5, name: 'Long-Term', interval: '21 days' },
+    { num: 6, name: 'Permanent', interval: '60+ days' },
+  ];
+  const srsWidget = `
+    <section class="panel span-6 srs-stages-widget">
+      <h2>Leitner Spaced Retrieval Stability <span class="muted small">· active recall memory curve</span></h2>
+      <p class="muted small">Key terms progress across 6 retrieval stages from short-term memory to permanent mastery, defeating the Ebbinghaus forgetting curve.</p>
+      <div class="srs-stages-grid">
+        ${srsStageLabels.map((st, i) => `
+          <div class="srs-stage-card">
+            <div class="srs-stage-num">Stage ${st.num}</div>
+            <div class="srs-stage-count">${srsMap.get(i) || 0}</div>
+            <div class="srs-stage-label">${st.name}<br><span class="muted">(${st.interval})</span></div>
+          </div>
+        `).join('')}
+      </div>
+    </section>`;
+
+  const weakDrillPanel = weakDomains.length && course?.exam_id ? `
+    <section class="panel span-6" style="border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 4%,var(--bg-elev));">
+      <h2>Targeted Weak-Domain Interleaved Drill</h2>
+      <p class="muted small">Interleaving practice across your lowest-scoring domains trains cognitive discriminatory retrieval.</p>
+      <p>Target domains: <strong>${weakDomains.map((d) => escapeHtml(d.label)).join(', ')}</strong></p>
+      <div class="quiz-actions" style="margin-top:.6rem;">
+        <a class="btn btn-primary" href="/practice?exam=${encodeURIComponent(course.exam_id)}">Start Interleaved Weakness Drill</a>
+      </div>
+    </section>` : '';
 
   const pacePanel = pace ? `
     <section class="panel span-6">

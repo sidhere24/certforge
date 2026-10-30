@@ -85,6 +85,9 @@ document.addEventListener('DOMContentLoaded', () => {
   setupQOD();
   setupOptionStrikethrough();
   setupMistakeReflection();
+  setupConfidenceCalibration();
+  setupOfflineBanner();
+  setupCbtShortcutsModal();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -990,40 +993,91 @@ function setupMockAutosave() {
   });
 }
 
-// ---- FIX 1: Quiz keyboard shortcuts ----
+// ARIA Live region announcer for screen readers & WCAG 2.2 accessibility
+function announceAria(message) {
+  const el = document.getElementById('ariaLiveRegion');
+  if (el) {
+    el.textContent = '';
+    setTimeout(() => { el.textContent = message; }, 50);
+  }
+}
+
+// ---- FIX 1: Authentic CBT Quiz keyboard shortcuts ----
 function setupQuizKeyboard() {
-  const form = document.getElementById('quizForm');
+  const form = document.getElementById('quizForm') || document.querySelector('.exam-form');
   if (!form) return;
 
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea, select')) return;
+    const key = e.key.toLowerCase();
 
-    // 1-4: select option
-    if (e.key >= '1' && e.key <= '4') {
+    // 1-5 or A-E: select option
+    let optIdx = -1;
+    if (key >= '1' && key <= '5') optIdx = Number(key) - 1;
+    else if (key >= 'a' && key <= 'e') optIdx = key.charCodeAt(0) - 97;
+
+    if (optIdx >= 0) {
       const currentQ = document.querySelector('.question.is-current') || document.querySelector('.question');
       if (currentQ) {
-        const options = currentQ.querySelectorAll('input[type="radio"]');
-        const idx = Number(e.key) - 1;
-        if (options[idx]) {
-          options[idx].checked = true;
-          options[idx].dispatchEvent(new Event('change', { bubbles: true }));
+        const options = currentQ.querySelectorAll('input[type="radio"], input[type="checkbox"]');
+        if (options[optIdx]) {
+          if (options[optIdx].type === 'checkbox') {
+            options[optIdx].checked = !options[optIdx].checked;
+          } else {
+            options[optIdx].checked = true;
+          }
+          options[optIdx].dispatchEvent(new Event('change', { bubbles: true }));
+          announceAria(`Option ${String.fromCharCode(65 + optIdx)} ${options[optIdx].checked ? 'selected' : 'deselected'}`);
         }
       }
+      return;
     }
 
-    // F: toggle flag
-    if (e.key === 'f' || e.key === 'F') {
+    // F: toggle flag for review
+    if (key === 'f') {
       const currentQ = document.querySelector('.question.is-current') || document.querySelector('.question');
       const flagBtn = currentQ?.querySelector('.flag-btn');
-      if (flagBtn) flagBtn.click();
+      if (flagBtn) {
+        flagBtn.click();
+        const isFlagged = flagBtn.getAttribute('aria-pressed') === 'true';
+        announceAria(isFlagged ? 'Question flagged for review' : 'Question unflagged');
+      }
+      return;
     }
 
-    // Arrow keys: navigate
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+    // X or E: Distractor strike-through on hovered/focused option
+    if (key === 'x') {
+      const opt = document.querySelector('.option:hover, .option:focus-within');
+      if (opt) {
+        const strikeBtn = opt.querySelector('.opt-strike-btn');
+        if (strikeBtn) strikeBtn.click();
+      }
+      return;
+    }
+
+    // Z: Toggle Zen Mode timer
+    if (key === 'z') {
+      const timer = document.getElementById('quizTimer');
+      if (timer) timer.click();
+      return;
+    }
+
+    // ?: Toggle CBT Keyboard Shortcuts cheat sheet
+    if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+      e.preventDefault();
+      const modal = document.getElementById('cbtShortcutsModal');
+      if (modal) {
+        modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+      }
+      return;
+    }
+
+    // Arrow keys or J/K / N/P: navigate
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || key === 'j' || key === 'n') {
       e.preventDefault();
       navigateQuestion(1);
     }
-    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || key === 'k' || key === 'p') {
       e.preventDefault();
       navigateQuestion(-1);
     }
@@ -1038,6 +1092,7 @@ function navigateQuestion(dir) {
     questions[current]?.classList.remove('is-current');
     questions[next].classList.add('is-current');
     questions[next].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    announceAria(`Question ${next + 1} of ${questions.length}`);
   }
 }
 
@@ -1081,6 +1136,8 @@ function setupQuizTimer() {
 
   const interval = setInterval(() => {
     remaining--;
+    if (remaining === 300) announceAria('Notice: 5 minutes remaining on the exam clock.');
+    if (remaining === 60) announceAria('Warning: 1 minute remaining on the exam clock.');
     if (remaining <= 0) {
       clearInterval(interval);
       timer.textContent = '00:00';
@@ -1185,6 +1242,102 @@ function setupMistakeReflection() {
       }
     });
   });
+}
+
+// Metacognitive Confidence Calibration (Confidence-Based Marking / CBM)
+function setupConfidenceCalibration() {
+  const blocks = document.querySelectorAll('.confidence-calibration');
+  if (!blocks.length) return;
+
+  blocks.forEach((block) => {
+    const qId = block.dataset.questionId;
+    if (!qId) return;
+    const saved = localStorage.getItem(`certforge_conf_${qId}`);
+    if (saved) {
+      const activeBtn = block.querySelector(`.pill-btn[data-confidence="${saved}"]`);
+      if (activeBtn) activeBtn.classList.add('is-active');
+    }
+
+    block.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill-btn');
+      if (!btn) return;
+      const conf = btn.dataset.confidence;
+      const alreadyActive = btn.classList.contains('is-active');
+      block.querySelectorAll('.pill-btn').forEach((b) => b.classList.remove('is-active'));
+      if (!alreadyActive) {
+        btn.classList.add('is-active');
+        localStorage.setItem(`certforge_conf_${qId}`, conf);
+        toast('Confidence calibrated. Metacognitive calibration prevents illusion of competence.');
+      } else {
+        localStorage.removeItem(`certforge_conf_${qId}`);
+      }
+    });
+  });
+}
+
+// Real-time Offline Resilience banner
+function setupOfflineBanner() {
+  const updateOnlineStatus = () => {
+    let banner = document.getElementById('offlineBanner');
+    if (!navigator.onLine) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'offlineBanner';
+        banner.className = 'offline-banner';
+        banner.setAttribute('role', 'status');
+        banner.innerHTML = '<span>⚡ Offline mode — CertForge is running from local cache. Your progress is saved locally.</span>';
+        document.body.prepend(banner);
+      }
+      banner.style.display = 'block';
+    } else if (banner) {
+      banner.style.display = 'none';
+    }
+  };
+  window.addEventListener('online', updateOnlineStatus);
+  window.addEventListener('offline', updateOnlineStatus);
+  if (!navigator.onLine) updateOnlineStatus();
+}
+
+// CBT Keyboard Shortcuts cheat sheet dialog
+function setupCbtShortcutsModal() {
+  const form = document.getElementById('quizForm') || document.querySelector('.exam-form');
+  if (!form) return;
+
+  let modal = document.getElementById('cbtShortcutsModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'cbtShortcutsModal';
+    modal.className = 'cbt-modal-overlay';
+    modal.style.display = 'none';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'CBT Keyboard Shortcuts');
+    modal.innerHTML = `
+      <div class="cbt-modal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+          <h2 style="margin:0;font-size:1.15rem;display:flex;align-items:center;gap:.5rem;">⌨️ CBT Shortcuts</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCloseCbtShortcuts" aria-label="Close" style="font-size:1.2rem;line-height:1;padding:.2rem .5rem;">&times;</button>
+        </div>
+        <table class="table compact" style="margin-bottom:1rem;font-size:.85rem;">
+          <tbody>
+            <tr><td><kbd>1</kbd>–<kbd>5</kbd> or <kbd>A</kbd>–<kbd>E</kbd></td><td>Select or toggle option</td></tr>
+            <tr><td><kbd>→</kbd> / <kbd>↓</kbd> or <kbd>J</kbd> / <kbd>N</kbd></td><td>Next question</td></tr>
+            <tr><td><kbd>←</kbd> / <kbd>↑</kbd> or <kbd>K</kbd> / <kbd>P</kbd></td><td>Previous question</td></tr>
+            <tr><td><kbd>F</kbd></td><td>Toggle Flag for review</td></tr>
+            <tr><td><kbd>X</kbd></td><td>Eliminate distractor (strike-through)</td></tr>
+            <tr><td><kbd>Z</kbd></td><td>Toggle Zen Mode (hide/show clock)</td></tr>
+            <tr><td><kbd>?</kbd></td><td>Toggle this shortcut cheat sheet</td></tr>
+          </tbody>
+        </table>
+        <button type="button" class="btn btn-primary btn-block" id="btnDismissCbtShortcuts">Got it</button>
+      </div>`;
+    document.body.appendChild(modal);
+
+    const close = () => { modal.style.display = 'none'; };
+    document.getElementById('btnCloseCbtShortcuts')?.addEventListener('click', close);
+    document.getElementById('btnDismissCbtShortcuts')?.addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+  }
 }
 
 // ---- FIX 2: Onboarding ----

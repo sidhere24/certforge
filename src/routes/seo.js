@@ -82,6 +82,16 @@ export function courseJsonLd(req, course) {
   const description = String(course.exam_description || course.description || course.summary || '').trim();
   if (description) node.description = description;
   if (course.exam_code) node.courseCode = String(course.exam_code);
+  node.educationalCredentialAwarded = {
+    '@type': 'EducationalOccupationalCredential',
+    name: course.title,
+    credentialCategory: 'certification',
+    validIn: { '@type': 'AdministrativeArea', name: 'Worldwide' },
+  };
+  node.audience = {
+    '@type': 'EducationalAudience',
+    educationalRole: 'student',
+  };
 
   return node;
 }

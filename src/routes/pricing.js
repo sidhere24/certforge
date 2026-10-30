@@ -300,6 +300,55 @@ export function registerPricingRoutes(router) {
         </table>
       </details>
 
+      <section class="panel competitor-compare" id="whyCertforge">
+        <h2>Why CertForge vs. Braindumps & Expensive Subscriptions</h2>
+        <p class="muted small">How CertForge protects your professional career, your study hours, and your wallet compared to illicit braindump sites and $50/mo subscription mills.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability / Feature</th>
+                <th>CertForge LMS</th>
+                <th>Braindump Sites (e.g. ExamTopics)</th>
+                <th>Legacy Test Engines (e.g. MeasureUp, Whizlabs)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>100% Ethical & Legal</strong></td>
+                <td><span class="badge badge-ok">✓ 100% Original</span><br><small class="muted">Authored to official blueprints; zero NDA violation or cert revocation risk.</small></td>
+                <td><span class="badge badge-bad">✕ Stolen Exam Keys</span><br><small class="muted">Violates vendor candidate agreement; risks lifetime ban & cert cancellation.</small></td>
+                <td><span class="badge badge-ok">✓ Licensed / Custom</span><br><small class="muted">Permitted, but questions can lag behind vendor syllabus updates.</small></td>
+              </tr>
+              <tr>
+                <td><strong>Deep Option Reasoning</strong></td>
+                <td><span class="badge badge-ok">✓ Every Option Explained</span><br><small class="muted">Explains why A is right and exactly why B, C, and D are traps.</small></td>
+                <td><span class="badge badge-bad">✕ Crowdsourced Arguing</span><br><small class="muted">Conflicting forum debates with unverified, often incorrect answer keys.</small></td>
+                <td><span class="badge badge-neutral">Limited</span><br><small class="muted">Brief references or generic vendor doc links.</small></td>
+              </tr>
+              <tr>
+                <td><strong>Pricing & Model</strong></td>
+                <td><span class="badge badge-ok">✓ Free Core + $29 Sprint</span><br><small class="muted">All lessons free for life. No recurring billing trap.</small></td>
+                <td><span class="badge badge-bad">✕ Ad-Spam or Shady "VIP"</span><br><small class="muted">Forces recurring fees or captchas and redirects.</small></td>
+                <td><span class="badge badge-bad">✕ $40–$60 / month</span><br><small class="muted">Auto-renewing subscriptions and per-test 30-day expiration locks.</small></td>
+              </tr>
+              <tr>
+                <td><strong>Authentic CBT Engine</strong></td>
+                <td><span class="badge badge-ok">✓ Full Simulation</span><br><small class="muted">Strike-through distractor elimination, Zen mode timer, autosave, flagging.</small></td>
+                <td><span class="badge badge-bad">✕ Static Forum Threads</span><br><small class="muted">No realistic exam pacing or computer-based test simulation.</small></td>
+                <td><span class="badge badge-neutral">Clunky Legacy UI</span><br><small class="muted">Outdated desktop wrappers, non-mobile friendly.</small></td>
+              </tr>
+              <tr>
+                <td><strong>Privacy & Tracking</strong></td>
+                <td><span class="badge badge-ok">✓ Zero Third-Party Trackers</span><br><small class="muted">Zero ads, zero telemetry selling, offline-capable PWA.</small></td>
+                <td><span class="badge badge-bad">✕ Ad-Bloated & Trackers</span><br><small class="muted">Aggressive popups, invasive fingerprinting trackers.</small></td>
+                <td><span class="badge badge-neutral">Commercial Trackers</span><br><small class="muted">Heavy marketing pixels and retargeting cookies.</small></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <details class="panel region-switch">
         <summary>Have a referral code?</summary>
         <div class="disclosure-body">${refBlock}</div>

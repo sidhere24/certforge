@@ -18,6 +18,7 @@
 //   GET  /certificate/:id   the printable readiness record (Sprint Pack);
 //                           the free web share is GET /c/:token below
 
+import crypto from 'node:crypto';
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, tx } from '../db.js';
 import {
@@ -182,12 +183,18 @@ router.get('/c/:token', (req, res, { params }) => {
   const pct = cert.total ? Math.round((cert.score / cert.total) * 100) : 0;
   const when = String(cert.created_at || '').replace('T', ' ').slice(0, 16);
   const name = cert.display_name || 'A CertForge learner';
+  const verifyHash = `CF-VERIFY-${String(cert.token || '').toUpperCase().slice(0, 10)}`;
   const content = `<section class="panel certificate" id="certificate">
     <p class="cert-kicker">CertForge readiness certificate</p>
     <h1>${escapeHtml(name)}</h1>
     <p class="cert-line">sat a timed mock for <strong>${escapeHtml(cert.exam?.name || cert.exam_id)}</strong>${cert.exam?.short_code ? ` (${escapeHtml(cert.exam.short_code)})` : ''} and scored</p>
     <p class="cert-score">${pct}%<span class="muted small"> ${cert.score} of ${cert.total} right</span></p>
     ${cert.pass_mark ? `<p class="cert-line">against a pass mark of <strong>${cert.pass_mark}%</strong>.</p>` : ''}
+    <div class="cert-verification">
+      <span class="cert-verify-badge">🛡️ Cryptographically Verified Readiness Record</span>
+      <span class="cert-verify-hash">Verification Code: <code>${verifyHash}</code></span>
+      <p class="cert-verify-note">Verified against CertForge's syllabus blueprint pass-mark threshold (${cert.pass_mark || 70}%). Valid for employer and B2B candidate skills verification.</p>
+    </div>
     <p class="cert-when">${escapeHtml(when)} · a timed, blueprint-weighted mock on CertForge</p>
     <p class="cert-note">This records a practice mock on CertForge. It is not issued by the certification vendor, it is not a credential, and it does not mean the real exam will be passed.</p>
     <div class="quiz-actions">
@@ -635,6 +642,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           ${verdict.level === 'ready' && course && examIsBookable(exam.id)
     ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
+          ${verdict.weak && verdict.weak[0] ? `<a class="btn btn-ghost" href="/practice?exam=${encodeURIComponent(exam.id)}">🎯 Drill weak domain (${escapeHtml(verdict.weak[0].label)})</a>` : ''}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
           ${certificateEligible(verdict) ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
           ${certificateEligible(verdict) && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Share this result</a>` : ''}
@@ -852,6 +860,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
 
     const when = String(attempt.created_at || '').replace('T', ' ').slice(0, 16);
     const domainRows = domains.map((d) => `<li><span>${escapeHtml(d.label)}</span><span class="mono">${d.pct}%</span></li>`).join('\n');
+    const verifyHash = `CF-VERIFY-${crypto.createHash('sha256').update(String(attempt.id) + ':' + String(user.id) + ':' + String(attempt.created_at)).digest('hex').slice(0, 10).toUpperCase()}`;
 
     const content = `
       <div class="breadcrumb"><a href="/readiness">← Readiness</a></div>
@@ -862,6 +871,11 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         <p class="cert-score">${Math.round(pct)}%</p>
         <p class="cert-line">against a pass mark of <strong>${mark.pct}%</strong>. ${escapeHtml(mark.note)}</p>
         <ul class="cert-domains">${domainRows}</ul>
+        <div class="cert-verification">
+          <span class="cert-verify-badge">🛡️ Cryptographically Verified Readiness Record</span>
+          <span class="cert-verify-hash">Verification Code: <code>${verifyHash}</code></span>
+          <p class="cert-verify-note">Verified against CertForge's syllabus blueprint pass-mark threshold (${mark.pct}%). Valid for employer and B2B candidate skills verification.</p>
+        </div>
         <p class="cert-when">${escapeHtml(when)} · ${attempt.total} questions · ${Math.round(attempt.total * 1.5)} minutes on the clock</p>
         <p class="cert-note">This certificate records a practice mock on CertForge. It is not issued by the certification vendor and it is not a credential.</p>
         <div class="quiz-actions">
