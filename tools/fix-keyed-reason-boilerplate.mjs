@@ -38,6 +38,12 @@ const SUFFIXES = [
   'This setting fails the Azure Virtual Desktop standard.',
   'This alternative does not satisfy the specified operational requirement.',
   'This design does not satisfy the specified Azure development requirement.',
+  // Found by the second sweep, after the first nine were stripped: the same
+  // artefact was written with four other sentences in four other banks.
+  'This approach does not meet the specified analytical database requirement.',
+  'This does not fit the requirement.',
+  'This Azure AI capability does not address the required objective.',
+  'This design choice does not fulfill the documented Azure networking specification.',
 ];
 
 const normalise = (s) => String(s || '').trim().replace(/\s+/g, ' ');

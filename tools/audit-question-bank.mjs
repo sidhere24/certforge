@@ -124,6 +124,11 @@ function reasonLabels(q) {
 // paraphrase is normal, so this never edits a key on its own.
 const STOP = new Set(('a an the to of and or in on for with is are was were that this it as be by at from which when you your not no so if can will each other most also than then there these those been being does do use used using into out one two new same only more less such both all any how what why where while after before because about over under between during through per via yet still even much many some every must should would could may might shall need needs make makes made get gets set sets run runs running call calls provide provides provided allows allow helps help means mean based given who first second third last next previous current good bad best better worst large small high low fast slow easy hard simple complex different similar various several few another own etc eg ie vs non pre post mid anti multi semi auto micro meta sub sup trans inter intra ex en de re co un im il ir id ic ig ia iv ix iz').split(/\s+/));
 const tokens = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9+#-]+/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && w.length > 2));
+// "deleted" and "delete", "services" and "service": exact token equality missed
+// those, so an explanation that restated the keyed option in the past tense
+// scored as if it had not mentioned it at all.
+const sameWord = (a, b) => a === b
+  || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
 // Contrast and negation cues. An explanation that names a distractor almost
 // always names it to dismiss it ("rather than treating all data equally",
@@ -148,6 +153,7 @@ function bestExplanationOptions(q, key) {
   if (!expl || !Array.isArray(q.options) || q.options.length < 2) return null;
   const e = tokens(expl);
   if (e.size < 5) return null;
+  const eTokens = [...e];
   // Score only the words that belong to one option. Words every option shares
   // ("the service", "a policy") say nothing about which one the prose is
   // pointing at, and counting them is what made the old check fire on items
@@ -159,7 +165,7 @@ function bestExplanationOptions(q, key) {
     let use = [...perOption[i]].filter((x) => !others.has(x));
     if (!use.length) use = [...perOption[i]];
     if (!use.length) return { i, score: 0, raw: 0, negated: false };
-    const raw = use.filter((x) => e.has(x)).length / use.length;
+    const raw = use.filter((x) => eTokens.some((y) => sameWord(x, y))).length / use.length;
     const negated = negationDiscount(expl, opt);
     return { i, score: negated ? raw * 0.25 : raw, raw, negated };
   });
@@ -173,13 +179,14 @@ function bestExplanationOptions(q, key) {
   // the key is wrong; overlap anywhere else in the prose is not.
   const firstSentence = splitSentences(expl)[0] || '';
   const fe = tokens(firstSentence);
+  const feTokens = [...fe];
   const firstScores = q.options.map((opt, i) => {
     const others = new Set();
     perOption.forEach((t, j) => { if (j !== i) for (const x of t) others.add(x); });
     let use = [...perOption[i]].filter((x) => !others.has(x));
     if (!use.length) use = [...perOption[i]];
     if (!use.length) return { i, score: 0 };
-    return { i, score: use.filter((x) => fe.has(x)).length / use.length };
+    return { i, score: use.filter((x) => feTokens.some((y) => sameWord(x, y))).length / use.length };
   });
   const firstSorted = [...firstScores].sort((a, b) => b.score - a.score);
   const firstTop = firstSorted[0];
@@ -188,7 +195,7 @@ function bestExplanationOptions(q, key) {
   // How much of the keyed option's own rationale the explanation restates.
   const keyReason = String((q.optionReasons || [])[key[0]] || '');
   const kr = tokens(keyReason);
-  const keyEcho = kr.size ? [...kr].filter((x) => e.has(x)).length / kr.size : 0;
+  const keyEcho = kr.size ? [...kr].filter((x) => eTokens.some((y) => sameWord(x, y))).length / kr.size : 0;
 
   return {
     key,
