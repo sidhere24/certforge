@@ -28,23 +28,6 @@ const LIMIT = Number((process.argv.find((a) => a.startsWith('--limit=')) || '').
 
 const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
 
-// Items where the explanation-overlap warning was raised, read by hand, and
-// cleared because the bank's own rationale and explanation both support the
-// key. The scorer reads a dismissed alternative as support for it; these are
-// the cases where that reading is wrong. A clearance is keyed to the exact
-// prompt, key and suggestion, so editing any of the three brings the warning
-// back instead of silencing it.
-const CLEARED_PATH = path.join(ROOT, 'data', 'question-review', 'explanation-overlap-cleared.json');
-const CLEARED = new Map();
-try {
-  for (const e of JSON.parse(fs.readFileSync(CLEARED_PATH, 'utf8'))) {
-    const k = `${e.file}|${String(e.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
-    if (!CLEARED.has(k)) CLEARED.set(k, new Set());
-    CLEARED.get(k).add(`${[...(e.key || [])].sort((a, b) => a - b).join(',')}|${e.suggested}`);
-  }
-} catch { /* no ledger yet */ }
-let clearedHits = 0;
-
 // How many options does the prompt tell the learner to pick? null means the
 // prompt does not say (so the key is the only signal).
 function requestedPicks(prompt) {
