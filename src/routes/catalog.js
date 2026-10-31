@@ -6,7 +6,7 @@ import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll,
   examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, lastPositionedLesson, listCourses, sampleQuestions,
 } from '../queries.js';
-import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
+import { escapeHtml, redirect, safeNext, sendHtml, truncate } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
 import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { publicAccessNote, publicBookingSection, publicExamSections } from '../publicExam.js';
@@ -369,6 +369,24 @@ export function registerCatalogRoutes(router) {
         description: 'Every certification track in the CertForge library, grouped by vendor — Microsoft, AWS, Google Cloud, Cisco, CompTIA, Oracle, SAP, Salesforce, ServiceNow, PeopleCert, Red Hat, Kubernetes, HashiCorp, Snowflake and Databricks.',
       }),
     }));
+  });
+
+  router.get('/api/quick-search', (req, res) => {
+    const courses = listCourses();
+    const data = courses.map((c) => ({
+      code: c.exam_code || '',
+      title: c.title,
+      slug: c.slug,
+      vendor: c.exam_vendor || '',
+      summary: truncate(c.summary || '', 90),
+      modules: c.module_count || 0,
+      lessons: c.lesson_count || 0,
+      questions: c.question_count || 0,
+    }));
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'public, max-age=300',
+    }).end(JSON.stringify(data));
   });
 
   router.post('/courses/:id/enroll', (req, res, { params, body }) => {
