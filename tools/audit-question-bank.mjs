@@ -255,7 +255,7 @@ for (const file of files) {
   let bankQuestions = 0;
   let bankChanged = false;
   const promptsSeen = new Map();
-  const SHORT_OK = /^(yes|no|true|false|none|all|off|on|tcp|udp|icmp|ssh|dns|dhcp|http|https|ftp|smtp|imap|pop3|snmp|ntp|ldap|rdp|sip|ipv4|ipv6|tls|ssl|aes|rsa|sha|md5|ec2|s3|iam|vpc|ecs|eks|rds|cdn|waf|nat|vpn|arp|mac|ip|os|vm|db|ai|ml|api|url|uri|json|xml|csv|sql|pki|ids|ips|xss|csrf|ssrf|dos|ddos|mfa|sso|vector|string|retrieve|path|resv|choice|deny|clean|heavy|sum|count|git|etl|krb5|802\.11a|cpu|--cpus)$/i;
+  const SHORT_OK = /^(yes|no|true|false|none|all|off|on|tcp|udp|icmp|ssh|dns|dhcp|http|https|ftp|smtp|imap|pop3|snmp|ntp|ldap|rdp|sip|ipv4|ipv6|tls|ssl|aes|rsa|sha|md5|ec2|s3|iam|vpc|ecs|eks|rds|cdn|waf|nat|vpn|arp|mac|ip|os|vm|db|ai|ml|api|url|uri|json|xml|csv|sql|pki|ids|ips|xss|csrf|ssrf|dos|ddos|mfa|sso|vector|string|retrieve|path|resv|choice|deny|clean|heavy|heavily|sum|count|git|etl|krb5|802\.11a|cpu|--cpus)$/i;
 
   for (const [mi, m] of (bank.modules || []).entries()) {
     for (const [li, l] of (m.lessons || []).entries()) {

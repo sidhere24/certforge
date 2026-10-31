@@ -1418,3 +1418,100 @@ rationales out of 32,525 questions; the smoke suite passes 120/120.
 
 Rollback: git revert this commit restores the seed banks. The database backup
 taken immediately before the write is backups/lms-pre-publish-2026-10-31T04-49-27.db.
+
+## Two-answer items that never said "two" (31 October 2026)
+
+The audit flagged questions whose key holds two options while the prompt asks
+for one. In the two Okta banks this was a generation fault, not a content
+disagreement: 21 prompts opened with "A candidate evaluates two statements
+about X are examined", and one asked "Which a candidate examines two
+statements about group rule conditions?". The options and the keys were right;
+the question never told the learner to pick two.
+
+tools/fix-okta-pair-prompts.mjs rewrites the prompt only - options, keys,
+rationales and explanations are untouched - and applies the same text to the
+seed bank and the live row:
+
+    A candidate evaluates two statements about X are examined
+      -> Two statements about X are examined
+    Which a candidate examines two statements about X?
+      -> Which two statements about X are correct?
+    any multi-answer item with no select-two hint
+      -> " Select two options."
+
+21 seed prompts, 22 live rows (two had already been reworded in the database
+but not in the seed, so the tool sweeps both Okta courses by rule as well as by
+exact prompt).
+
+Seven further items had the same symptom from a different cause.
+tools/fix-pick-mismatch-items.mjs:
+
+  - five Security-suite prompts now ask for a "combination" or a "pair",
+    because the keyed option is itself the pair ("Soft-Delete AND Purge
+    Protection") and the answer was right;
+  - the GATE estimation item became a genuine two-answer item, key [2,3]: its
+    own explanation names 60,000,000 and 6,000,000 as inside the bound, and
+    only one of them was keyed;
+  - the GATE deadlock prompt no longer claims to ask for four picks when it
+    wants one set.
+
+Audit after: 888 warnings, down from 895, with pick_mismatch_presentational and
+multi_without_prompt_hint at zero.
+
+Rollback: git revert this commit restores the four seed banks; the database
+backup taken immediately before the writes is
+backups/lms-pre-publish-2026-10-31T04-49-27.db.
+
+## AZ-700 answered itself in the wrong place (31 October 2026)
+
+AZ-700 was the worst bank in the library and it failed in a way the earlier
+checks could not see. Its explanation and its per-option rationales were
+written for the right answer, while `correct` pointed somewhere else:
+
+    Q: what must exist before a service endpoint gives a VM access to storage?
+    A. Dedicated delegated subnet   reason: "A delegated subnet is how service
+                                             endpoints are applied."
+    B. Public IP on the vm          <- keyed
+       reason: "A public IP addresses the frontend not the service data path."
+
+A learner who read the material and picked A was marked wrong. 36 of the 150
+items were in that state; the other nine the audit flagged were read and found
+correct or genuinely ambiguous, and were left alone.
+
+The re-key is an explicit list of 36 [module, lesson, question, new key,
+expected option text] entries in tools/fix-az700-keys.mjs, not a similarity
+score. The audit's score also fires on correct keys whose options are
+paraphrased, so re-keying on a score would have broken those. Each entry is
+refused unless the option it points at still carries the expected text, which
+makes the tool safe to re-run.
+
+Re-keying moved 33 of those answers into slot A, which replaced one defect
+with another: the bank became beatable by always picking A. Two more banks had
+the same problem for older reasons (dca 50% in slot B, gre 50% in slot C). All
+three were rebalanced with the existing tools/rebalance-answers.mjs, which
+moves the correct answer to a balanced slot and carries the option text, the
+per-option rationales and any multi-answer set with it:
+
+    az-700 + dca + gre   415 questions
+      before  option 1: 34%  option 2: 31%  option 3: 26%  option 4: 8%
+      after   option 1: 25%  option 2: 25%  option 3: 25%  option 4: 25%
+
+Verified: for all 415 questions the option set, the option-to-rationale pairing
+and the keyed answer TEXT are identical before and after - only the positions
+moved. The new tools/sync-course-options-to-db.mjs pushed the new order into
+the live database (415 rows, 0 refused) and refuses any row whose option set or
+keyed text changed, so it cannot carry a content edit. validate-content: 0
+errors, 0 warnings on the three banks; smoke 120/120. Audit after: 487
+warnings, down from 554, with answer_slot_skew back to zero.
+
+Also in this batch: the boilerplate sweep found four more of the sentences that
+told the learner the correct option was wrong, in four more banks
+(da0-002 359, okta-ocp 350, ai-102 159, az-700 141). The same tool stripped
+them; the live database now reports 0 of 32,525. The truncated-option check no
+longer calls "heavily" a cut-off word because a deliberately misspelled
+distractor ("heavilyly") sits next to it in the GATE adverb item; the
+distractor is explained in its own rationale and is the point of the question.
+
+Rollback: git revert this commit restores the three rebalanced banks. The
+database backup taken immediately before the write is
+backups/lms-pre-publish-2026-10-31T05-04-42.db.
