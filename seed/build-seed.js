@@ -322,6 +322,7 @@ export function seedDatabase({ force = false } = {}) {
 
     // ---- additional hand-authored courses (multi-exam expansion) ----
     COURSE_DEFS.forEach((def, i) => {
+      if (get('SELECT id FROM courses WHERE slug = ?', def.slug)) return;
       importCourse(def, i + 1, def.source || 'authored');
     });
 
