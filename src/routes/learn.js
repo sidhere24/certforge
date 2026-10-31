@@ -130,7 +130,24 @@ export function registerLearnRoutes(router) {
     const video = lesson.video_url ? `
       <div class="video-slot" id="videoSlot">
       <section class="panel video-card${watched ? ' is-watched' : ''}" id="videoCard">
-        <h2>Walkthrough</h2>
+        <div class="video-card-header">
+          <div class="video-card-title-group">
+            <span class="video-badge-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+            </span>
+            <h2 class="video-card-title">Walkthrough</h2>
+            ${lesson.video_duration ? `<span class="video-duration-pill">${Math.round(lesson.video_duration / 60)} min</span>` : ''}
+          </div>
+          <div class="video-card-actions">
+            <button type="button" class="video-theater-btn" id="videoTheaterBtn" title="Toggle theater mode (expand full width)" aria-label="Toggle theater mode">
+              <svg class="theater-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+              <span class="theater-btn-text">Theater</span>
+            </button>
+            <a href="${escapeHtml(lesson.video_url)}" target="_blank" rel="noopener noreferrer" class="video-yt-link" title="Open on YouTube in new tab" aria-label="Watch on YouTube">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            </a>
+          </div>
+        </div>
         <div class="video-thumb" data-video-id="${escapeHtml((lesson.video_id || (lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || ''))}"
              data-embed="${escapeHtml(embed || '')}"
              style="background-image:url('https://i.ytimg.com/vi/${escapeHtml((lesson.video_url.match(/v=([A-Za-z0-9_-]{6,20})/) || [])[1] || '')}/hqdefault.jpg')"
