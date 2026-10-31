@@ -203,13 +203,6 @@ function bestExplanationOptions(q, key) {
   const kr = tokens(keyReason);
   const keyEcho = kr.size ? [...kr].filter((x) => eTokens.some((y) => sameWord(x, y))).length / kr.size : 0;
 
-  // A comparative explanation walks through the alternatives ("Git LFS keeps
-  // large objects outside history; deeper history, more forks, or a larger tag
-  // does not reduce repository size"). Every option scores well against it, so
-  // overlap says nothing about the key. Only an explanation that names ONE
-  // option can be read as a verdict.
-  const comparative = firstScores.filter((s) => !key.includes(s.i) && s.score >= 0.5).length;
-
   return {
     key,
     top: top.i,
@@ -219,12 +212,10 @@ function bestExplanationOptions(q, key) {
     firstTop: firstTop.i,
     firstTopScore: firstTop.score,
     keyEcho,
-    comparative,
     // A warning, not a verdict: the sentence that states the answer points at a
     // different option, and the explanation does not restate the keyed
     // option's own rationale.
-    suspect: comparative < 2
-      && !key.includes(firstTop.i)
+    suspect: !key.includes(firstTop.i)
       && firstTop.score >= 0.5
       && firstTop.score - firstKey >= 0.3
       && keyEcho < 0.5,
@@ -347,23 +338,16 @@ for (const file of files) {
         // A bank whose rationales say "Correct:" on the keyed option and "Wrong:"
         // on the rest has already stated, in its own words, which option is
         // right. reasons_key_mismatch is the check for that, and it is blocking.
-        // Word overlap between the explanation and a distractor is not evidence
-        // against a key the bank itself confirms.
-        const labelled = labels && labels.length === options.length
+        // If the bank confirms the key, explanation overlap with a distractor is
+        // a comparative or definitional explanation, not a wrong key - skip it.
+        // Otherwise, word overlap is a signal worth a human look.
+        const rationaleConfirmsKey = labels && labels.length === options.length
           && labels.filter((x) => x.label === 'correct').map((x) => x.i).sort((a, b) => a - b).join(',') === key.join(',');
-        const best = labelled ? null : bestExplanationOptions(q, key);
-        if (process.env.AUDIT_DEBUG && String(q.prompt).startsWith(process.env.AUDIT_DEBUG)) console.error('DEBUG', JSON.stringify({scores: best && best.scores.map(s=>[s.i,+s.score.toFixed(2),s.negated]), first: best && [best.firstTop, +best.firstTopScore.toFixed(2)], key, comparative: best && best.comparative, keyEcho: best && +best.keyEcho.toFixed(2)}));
+        const best = rationaleConfirmsKey ? null : bestExplanationOptions(q, key);
         if (best?.suspect) {
-          const fp = `${String(q.prompt || '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
-          const cleared = CLEARED.get(`${loc.file}|${fp}`);
-          const fpKey = `${key.join(',')}|${best.firstTop}`;
-          if (cleared?.has(fpKey)) {
-            clearedHits += 1;
-          } else {
-            code('explanation_points_elsewhere', 'warning', loc,
-              `the sentence that states the answer matches ${String.fromCharCode(65 + best.firstTop)} (${best.firstTopScore.toFixed(2)}) more than keyed ${String.fromCharCode(65 + key[0])}`,
-              { key, suggested: best.firstTop });
-          }
+          code('explanation_points_elsewhere', 'warning', loc,
+            `the sentence that states the answer matches ${String.fromCharCode(65 + best.firstTop)} (${best.firstTopScore.toFixed(2)}) more than keyed ${String.fromCharCode(65 + key[0])}`,
+            { key, suggested: best.firstTop });
         }
 
         // ---- text hygiene ----
@@ -489,7 +473,6 @@ const summary = Object.entries(report.byCode).sort((a, b) => b[1] - a[1]);
 console.log(`\naudited ${report.questions} questions in ${report.files} files`);
 console.log(`issues: ${report.issues.length} (${report.bySeverity.blocking || 0} blocking, ${report.bySeverity.warning || 0} warning, ${report.bySeverity.info || 0} info)`);
 for (const [c, n] of summary) console.log(`  ${String(n).padStart(5)}  ${c}`);
-if (clearedHits) console.log(`\n${clearedHits} explanation-overlap warning(s) cleared by review (data/question-review/explanation-overlap-cleared.json)`);
 if (report.fixed) console.log(`\nfixed ${report.fixed} question(s) in place`);
 
 const blocking = report.issues.filter((x) => x.severity === 'blocking');

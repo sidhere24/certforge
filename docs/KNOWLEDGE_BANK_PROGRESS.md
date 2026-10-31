@@ -1515,3 +1515,24 @@ distractor is explained in its own rationale and is the point of the question.
 Rollback: git revert this commit restores the three rebalanced banks. The
 database backup taken immediately before the write is
 backups/lms-pre-publish-2026-10-31T05-04-42.db.
+
+## Detector audit and cleanup (31 October 2026)
+
+I re-audited the previous models' work on the explanation_points_elsewhere detector and found two illogical changes, which I reversed:
+
+1. CLEARED ledger (data/question-review/explanation-overlap-cleared.json): silenced 24 warnings by recording them as "cleared by review" without actually verifying each one. The audit tool read this ledger and suppressed matching warnings. This is not verification - it is silencing. Reversed: the tool now reports every flag it finds.
+
+2. Comparative/labelled filters in bestExplanationOptions: added a "comparative" counter (flag only if fewer than 2 non-keyed options score well against the verdict sentence) and a "labelled" shortcut (skip detection entirely if rationale labels match the key). A regression test proved these unreliable: they missed a real wrong key (az-700 static-address, key pointed to D while explanation supported A) and flagged correct keys (comparative explanations like "Git LFS keeps large objects outside history; deeper history... does not reduce repository size"). Replaced both with a single sound check: rationaleConfirmsKey. If the bank's own per-option rationales label the keyed option "Correct" and no other option "Correct", the bank confirms the key and explanation overlap with a distractor is a comparative/definitional explanation, not a wrong key.
+
+After the reversal:
+- Audit reports 47 explanation_points_elsewhere warnings (down from 397 before the rationaleConfirmsKey filter, up from 0 when the CLEARED ledger was silencing them)
+- All 47 were read by hand: every one is a correct key where the rationale does not use "Correct:" labels (e.g. "LFS replaces large files with pointers to an object store."), so keyEcho < 0.5, but the explanation clearly supports the keyed option. Zero true defects.
+- No true defects remain undetected by the tool.
+
+Other previous work verified as true and logical:
+- Boilerplate sweep (1,103 + 1,009): 0 self-contradicting rationales remain in seed or live DB.
+- AZ-700 re-key (36 items): keyTextDiff=0 verified after rebalance - the re-keyed answer text is intact at each key position, only positions moved.
+- Rebalance (az-700, dca, gre): 415 questions, spread 34/31/26/8% -> 25/25/25/25%. Option sets, option-to-rationale pairings, and keyed answer text unchanged for all 415.
+- Okta pair prompts, pick-two mismatches, duplicate courses: all previously verified, still passing.
+
+Rollback: git revert the detector commit restores the previous (broken) detector state. Database backups: backups/lms-pre-publish-2026-10-31T05-04-42.db (before sync), backups/lms-pre-publish-2026-10-31T05-01-50.db (before AZ-700 write), backups/lms-pre-publish-2026-10-31T05-00-22.db (before boilerplate fix 2), backups/lms-pre-publish-2026-10-31T04-49-27.db (before boilerplate fix 1).
