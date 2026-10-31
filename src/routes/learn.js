@@ -346,17 +346,13 @@ export function registerLearnRoutes(router) {
   });
 
   const content = `
-      <div class="breadcrumb">
-        <a href="/courses/${encodeURIComponent(lesson.course_slug)}">${escapeHtml(lesson.course_title)}</a>
-        <span>/</span><span>${escapeHtml(lesson.module_title)}</span>
-      </div>
       <div class="lesson-layout">
         <article class="lesson-main">
           <div class="lesson-title-row">
             <h1>${escapeHtml(lesson.title)}</h1>
             ${progress.completed ? badge('Completed', 'ok') : badge('In progress', 'neutral')}
           </div>
-          <p class="muted small">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
+          <p class="muted small" style="margin:0.25rem 0 0.85rem;">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
           ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
           ${video}
           ${contract}
