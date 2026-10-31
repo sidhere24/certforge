@@ -146,13 +146,67 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   const design = normalizeDesign(user?.design);
 
   const account = user
-    ? `<div class="nav-account">
-         <a class="nav-account-link" href="/settings" title="Settings">
+    ? `<div class="nav-account" id="userNavAccount">
+         <a class="nav-account-link" href="/settings" title="Settings & Profile Avatar">
            ${avatarHtml(user)}
            <span class="nav-user">${escapeHtml(user.name || user.email)}</span>
          </a>
          <span class="role-pill role-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
+         <button type="button" class="nav-user-dropdown-btn" id="navUserMenuTrigger" aria-label="Open user profile menu" aria-expanded="false" title="Profile Menu">
+           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+         </button>
          <form method="post" action="/logout" class="inline"><button class="btn btn-ghost btn-sm nav-signout" type="submit" aria-label="Sign out">Sign out</button></form>
+         
+         <div class="user-flyout-menu hidden" id="userFlyoutMenu" role="menu" aria-label="Profile quick menu">
+           <div class="flyout-header">
+             <div class="flyout-avatar-wrap">
+               ${avatarHtml(user, { size: 'avatar-lg' })}
+             </div>
+             <div class="flyout-info">
+               <span class="flyout-name">${escapeHtml(user.name || 'Learner')}</span>
+               <span class="flyout-email muted small">${escapeHtml(user.email)}</span>
+               <span class="role-pill role-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
+             </div>
+           </div>
+           <div class="flyout-divider"></div>
+           <div class="flyout-links">
+             <a href="/settings#avatars" class="flyout-item">
+               <span class="flyout-icon">🎨</span>
+               <div class="flyout-text">
+                 <strong>Avatar & Profile Studio</strong>
+                 <small class="muted">Customize your avatar archetype</small>
+               </div>
+             </a>
+             <a href="/settings" class="flyout-item">
+               <span class="flyout-icon">⚙️</span>
+               <div class="flyout-text">
+                 <strong>Workspace Settings</strong>
+                 <small class="muted">Theme, accent & study plan</small>
+               </div>
+             </a>
+             <a href="/referral" class="flyout-item">
+               <span class="flyout-icon">🎁</span>
+               <div class="flyout-text">
+                 <strong>Refer a Colleague</strong>
+                 <small class="muted">Earn mock credits</small>
+               </div>
+             </a>
+             ${user.role === 'admin' ? `
+             <a href="/admin/security" class="flyout-item">
+               <span class="flyout-icon">🛡️</span>
+               <div class="flyout-text">
+                 <strong>Security Log</strong>
+                 <small class="muted">Audit trail & sign-in events</small>
+               </div>
+             </a>` : ''}
+           </div>
+           <div class="flyout-divider"></div>
+           <div class="flyout-footer">
+             <form method="post" action="/logout" style="margin:0;width:100%;">
+               <button class="btn btn-ghost btn-block btn-sm" type="submit">Sign out</button>
+             </form>
+           </div>
+         </div>
        </div>`
     // A visitor who is not signed in has no other way to find the price of
     // anything, so the price is one click away from every page.

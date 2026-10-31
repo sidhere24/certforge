@@ -90,6 +90,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCbtShortcutsModal();
   setupCommandPalette();
   setupOptionSelectionHighlight();
+  setupUserFlyoutMenu();
+  setupAvatarStudioPreview();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -2022,5 +2024,70 @@ function setupOptionSelectionHighlight() {
   document.querySelectorAll('.option input:checked').forEach((input) => {
     const opt = input.closest('.option');
     if (opt) opt.classList.add('is-selected');
+  });
+}
+
+// ---- User Profile Flyout Menu ----
+function setupUserFlyoutMenu() {
+  const trigger = document.getElementById('navUserMenuTrigger');
+  const menu = document.getElementById('userFlyoutMenu');
+  if (!trigger || !menu) return;
+
+  function toggleMenu(show) {
+    const isHidden = menu.classList.contains('hidden');
+    const nextShow = typeof show === 'boolean' ? show : isHidden;
+    menu.classList.toggle('hidden', !nextShow);
+    trigger.setAttribute('aria-expanded', String(nextShow));
+  }
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    toggleMenu();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!menu.classList.contains('hidden') && !menu.contains(e.target) && e.target !== trigger) {
+      toggleMenu(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !menu.classList.contains('hidden')) {
+      toggleMenu(false);
+    }
+  });
+}
+
+// ---- Avatar Studio Live Preview in Settings ----
+function setupAvatarStudioPreview() {
+  const previewContainer = document.getElementById('activeAvatarPreview');
+  const nameBadge = document.getElementById('activeAvatarName');
+  const form = document.getElementById('settingsForm');
+  if (!previewContainer || !form) return;
+
+  form.addEventListener('change', (e) => {
+    if (e.target && e.target.name === 'avatar_id') {
+      const selectedRadio = e.target;
+      const card = selectedRadio.closest('.avatar-option');
+      if (!card) return;
+
+      document.querySelectorAll('.avatar-option').forEach((opt) => {
+        opt.classList.toggle('is-selected', opt === card);
+      });
+
+      const cardPreview = card.querySelector('.avatar');
+      const label = card.querySelector('.avatar-card-label');
+      if (cardPreview) {
+        previewContainer.innerHTML = cardPreview.outerHTML;
+        const bigAvatar = previewContainer.querySelector('.avatar');
+        if (bigAvatar) {
+          bigAvatar.className = 'avatar avatar-xl' + (cardPreview.classList.contains('avatar-illustrated') ? ' avatar-illustrated' : '');
+        }
+      }
+      if (nameBadge && label) {
+        nameBadge.textContent = label.textContent.trim();
+      }
+    }
   });
 }

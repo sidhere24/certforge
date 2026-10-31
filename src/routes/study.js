@@ -114,12 +114,27 @@ export function registerStudyRoutes(router) {
       </div>`;
     }).join('\n');
 
-    const avatarCards = avatars().map((a) => {
-      const preview = avatarHtml({ name: user.name || user.email, avatar_id: a.id }, { size: '' });
-      return `<div class="skin-option${prefs.avatar_id === a.id ? ' is-selected' : ''}">
-        <label><input type="radio" name="avatar_id" value="${escapeHtml(a.id)}" ${prefs.avatar_id === a.id ? 'checked' : ''}> ${preview} ${escapeHtml(a.label)}</label>
+    const roleAvatars = avatars().filter((a) => a.category === 'role');
+    const monogramAvatars = avatars().filter((a) => a.category !== 'role');
+
+    const renderAvatarCard = (a) => {
+      const preview = avatarHtml({ name: user.name || user.email, avatar_id: a.id }, { size: 'avatar-md' });
+      return `<div class="skin-option avatar-option${prefs.avatar_id === a.id ? ' is-selected' : ''}" data-avatar-id="${escapeHtml(a.id)}">
+        <label>
+          <input type="radio" name="avatar_id" value="${escapeHtml(a.id)}" ${prefs.avatar_id === a.id ? 'checked' : ''}>
+          <div class="avatar-card-inner">
+            ${preview}
+            <div class="avatar-card-info">
+              <strong class="avatar-card-label">${escapeHtml(a.label)}</strong>
+              ${a.desc ? `<span class="avatar-card-desc muted small">${escapeHtml(a.desc)}</span>` : ''}
+            </div>
+          </div>
+        </label>
       </div>`;
-    }).join('\n');
+    };
+
+    const roleAvatarCards = roleAvatars.map(renderAvatarCard).join('\n');
+    const monogramAvatarCards = monogramAvatars.map(renderAvatarCard).join('\n');
 
     const referralInfo = getReferralInfo(user.id);
     const refCode = (referralInfo.codes[0] || {}).code || '';
@@ -131,9 +146,9 @@ export function registerStudyRoutes(router) {
       ${pageHeader('Settings', 'Make the workspace yours and set your study target.')}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       <form method="post" action="/settings" class="stack" id="settingsForm">
-        <section class="panel">
-          <h2>Profile</h2>
-          <div class="row">
+        <section class="panel" id="avatars">
+          <h2>Profile & Avatar Studio</h2>
+          <div class="row" style="margin-bottom:1.4rem;">
             <label style="flex:2">Display name
               <input type="text" name="name" value="${escapeHtml(user.name || '')}" maxlength="120" autocomplete="name">
             </label>
@@ -141,8 +156,40 @@ export function registerStudyRoutes(router) {
               <input type="text" value="${escapeHtml(user.email)}" disabled>
             </label>
           </div>
-          <p class="muted small">Avatar${user.avatar_url ? ' (Google photo in use — presets apply if you sign in with a password only)' : ''}</p>
-          <div class="skin-grid">${avatarCards}</div>
+
+          <div class="avatar-active-preview-banner">
+            <div class="avatar-preview-display" id="activeAvatarPreview">
+              ${avatarHtml(user, { size: 'avatar-xl' })}
+            </div>
+            <div class="avatar-preview-meta">
+              <h3 style="margin:0 0 0.2rem;">Active Profile Avatar</h3>
+              <p class="muted small" style="margin:0 0 0.45rem;">Your avatar appears in the topbar, study leaderboard, spaced retrieval decks, and certificate of readiness.</p>
+              <div class="avatar-preview-badges">
+                <span class="role-pill role-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span>
+                <span class="badge badge-accent" id="activeAvatarName">${escapeHtml(avatars().find(a => a.id === prefs.avatar_id)?.label || 'Active Preset')}</span>
+              </div>
+            </div>
+          </div>
+
+          <h3 style="margin-top:1.6rem;display:flex;align-items:center;gap:0.5rem;">
+            <span>🛡️</span> Certification & Tech Role Archetypes
+          </h3>
+          <p class="muted small">High-contrast, razor-sharp SVG vector avatars designed for cloud, security, and developer certifications.</p>
+          <div class="avatar-studio-grid">${roleAvatarCards}</div>
+
+          <h3 style="margin-top:1.6rem;display:flex;align-items:center;gap:0.5rem;">
+            <span>✨</span> Monogram Gradients
+          </h3>
+          <p class="muted small">Clean, modern letter marks rendered with your initials on vivid radial gradients.</p>
+          <div class="avatar-studio-grid">${monogramAvatarCards}</div>
+
+          <div class="custom-avatar-url-block" style="margin-top:1.5rem;padding-top:1.2rem;border-top:1px dashed var(--border);">
+            <h3 style="display:flex;align-items:center;gap:0.5rem;"><span>🌐</span> Custom Avatar Image URL</h3>
+            <p class="muted small">Optional: Use any direct HTTPS image link (e.g. GitHub profile or Gravatar photo). Leave empty to use your selected archetype above.</p>
+            <div class="row">
+              <input type="url" name="avatar_url" placeholder="https://github.com/your-username.png" value="${escapeHtml(user.avatar_url || '')}" style="flex:1;">
+            </div>
+          </div>
         </section>
 
         <section class="panel">
@@ -365,6 +412,17 @@ export function registerStudyRoutes(router) {
 
     const accommodation = body.time_accommodation;
     const validAccommodation = ['none', 'time-and-half', 'double-time', 'untimed'].includes(accommodation) ? accommodation : 'none';
+
+    const nameRaw = String(body.name || '').trim();
+    if (nameRaw && nameRaw.length <= 120 && nameRaw !== user.name) {
+      run('UPDATE users SET name = ? WHERE id = ?', nameRaw, user.id);
+    }
+    const avatarUrlRaw = String(body.avatar_url || '').trim();
+    if (avatarUrlRaw && /^https?:\/\//i.test(avatarUrlRaw)) {
+      run('UPDATE users SET avatar_url = ? WHERE id = ?', avatarUrlRaw, user.id);
+    } else if (body.avatar_url !== undefined && !avatarUrlRaw) {
+      run('UPDATE users SET avatar_url = NULL WHERE id = ?', user.id);
+    }
 
     savePrefs(user.id, {
       theme: themeIds.has(body.theme) ? body.theme : DEFAULT_THEME,
