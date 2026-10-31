@@ -1389,3 +1389,32 @@ bank for an exam nobody can sit is worse than no bank.
 Each of the new vendors also has a booking page, so the panel on an exam
 page sends the learner where that vendor actually takes registrations.
 
+
+## Rationales that told the learner the right answer was wrong (31 October 2026)
+
+A fresh audit of the whole bank found a generation artefact that no earlier
+check had looked for: in nine banks the per-option rationale attached to the
+CORRECT option ended with a sentence rejecting that option.
+
+    Correct: Application groups publish applications to users.
+    This setting fails the Azure Virtual Desktop standard.
+
+1,103 questions were affected - 3.4% of the live bank - and the sentence was
+one of nine fixed strings, one per file. A learner reading the rationale was
+told the scored answer did not satisfy the requirement.
+
+tools/fix-keyed-reason-boilerplate.mjs strips the trailing sentence from the
+keyed option only, and refuses to act if the remaining rationale would be
+empty or under twelve characters. Wrong-option rationales were not touched.
+
+    az-400 201   dp-700 176   ai-200 171   dp-420 159   ai-900 131
+    sc-200 96    az-140 81    ct-linux-plus 52   az-204 36
+
+Verified: a structural diff of all nine files shows 1,103 changed reasons and
+zero changes to any other field; validate-content returns 0 errors and 0
+warnings across the nine banks; the live database was updated row by row with
+the same tool (1,103 rows, 0 refused) and now reports 0 self-contradicting
+rationales out of 32,525 questions; the smoke suite passes 120/120.
+
+Rollback: git revert this commit restores the seed banks. The database backup
+taken immediately before the write is backups/lms-pre-publish-2026-10-31T04-49-27.db.
