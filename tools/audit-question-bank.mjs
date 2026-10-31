@@ -186,11 +186,17 @@ function bestExplanationOptions(q, key) {
     let use = [...perOption[i]].filter((x) => !others.has(x));
     if (!use.length) use = [...perOption[i]];
     if (!use.length) return { i, score: 0 };
-    return { i, score: use.filter((x) => feTokens.some((y) => sameWord(x, y))).length / use.length };
+    const raw = use.filter((x) => feTokens.some((y) => sameWord(x, y))).length / use.length;
+    // The same dismissal rule applies to the verdict sentence: "while capacity
+    // administration, an app, or a deployment stage either over-grants" names a
+    // distractor in order to reject it.
+    return { i, score: negationDiscount(firstSentence, opt) ? raw * 0.25 : raw };
   });
   const firstSorted = [...firstScores].sort((a, b) => b.score - a.score);
   const firstTop = firstSorted[0];
-  const firstKey = firstScores[key[0]]?.score || 0;
+  // A multi-answer item names several keyed options in its explanation, so the
+  // comparison is against the best keyed option, not against key[0].
+  const firstKey = Math.max(...key.map((k) => firstScores[k]?.score || 0));
 
   // How much of the keyed option's own rationale the explanation restates.
   const keyReason = String((q.optionReasons || [])[key[0]] || '');
@@ -209,7 +215,7 @@ function bestExplanationOptions(q, key) {
     // A warning, not a verdict: the sentence that states the answer points at a
     // different option, and the explanation does not restate the keyed
     // option's own rationale.
-    suspect: firstTop.i !== key[0]
+    suspect: !key.includes(firstTop.i)
       && firstTop.score >= 0.5
       && firstTop.score - firstKey >= 0.3
       && keyEcho < 0.5,
