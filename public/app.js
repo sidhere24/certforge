@@ -59,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupWatchSlider();
   setupVideoCard();
   setupVideoDock();
+  setupVideoTheater();
   setupLessonOutline();
   setupVendorIndex();
   setupLazyPanels();
@@ -326,18 +327,28 @@ function setupVideoDock() {
     const r = side.getBoundingClientRect();
     const gap = Math.max(12, Math.round(window.innerWidth - r.right));
     document.documentElement.style.setProperty('--dock-right', `${gap}px`);
-    // The docked video is a little wider than it is tall, and it is allowed to
-    // be bigger than the sidebar - but not so big that it covers the lesson
-    // text. It sits in the sidebar's column and a little over it.
-    const width = Math.max(300, Math.min(360, Math.round(r.width * 1.06)));
+    // The docked video occupies the full width of the sidebar column cleanly
+    const width = Math.round(r.width);
     document.documentElement.style.setProperty('--dock-width', `${width}px`);
     // The sidebar's own panels move down so the pinned video does not cover
     // them.
     const h = Math.round(card.getBoundingClientRect().height);
-    side.style.setProperty('--dock-h', `${h + 14}px`);
+    side.style.setProperty('--dock-h', `${h + 16}px`);
   };
 
   const tick = () => {
+    if (document.querySelector('.lesson-layout')?.classList.contains('is-theater')) {
+      if (docked) {
+        card.classList.remove('is-docked');
+        slot.classList.remove('is-docked');
+        dock.classList.remove('is-active');
+        dock.parentElement?.classList.remove('has-dock');
+        docked = false;
+        document.body.dataset.dockState = 'theater';
+      }
+      return;
+    }
+
     const y = window.scrollY;
     const goingDown = y > lastY + 6;
     const goingUp = y < lastY - 6;
@@ -387,6 +398,36 @@ function setupVideoDock() {
   window.addEventListener('resize', () => { if (docked) pinToSidebar(); });
   setInterval(watch, 500);
   watch();
+}
+
+// ---- video theater mode (cinematic full-width toggle) ----
+function setupVideoTheater() {
+  const theaterBtn = document.getElementById('videoTheaterBtn');
+  const layout = document.querySelector('.lesson-layout');
+  const card = document.getElementById('videoCard');
+  const slot = document.getElementById('videoSlot');
+  if (!theaterBtn || !layout || !card) return;
+
+  theaterBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const isTheater = layout.classList.toggle('is-theater');
+    const label = theaterBtn.querySelector('.theater-btn-text');
+    if (label) label.textContent = isTheater ? 'Dock' : 'Theater';
+    theaterBtn.classList.toggle('is-active', isTheater);
+
+    if (isTheater) {
+      if (card.classList.contains('is-docked')) {
+        card.classList.remove('is-docked');
+        if (slot) slot.classList.remove('is-docked');
+        const dock = document.getElementById('videoDock');
+        if (dock) {
+          dock.classList.remove('is-active');
+          dock.parentElement?.classList.remove('has-dock');
+        }
+      }
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
 }
 
 // Which section is the reader in?
