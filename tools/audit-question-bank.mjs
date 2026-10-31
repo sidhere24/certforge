@@ -125,28 +125,87 @@ function reasonLabels(q) {
 const STOP = new Set(('a an the to of and or in on for with is are was were that this it as be by at from which when you your not no so if can will each other most also than then there these those been being does do use used using into out one two new same only more less such both all any how what why where while after before because about over under between during through per via yet still even much many some every must should would could may might shall need needs make makes made get gets set sets run runs running call calls provide provides provided allows allow helps help means mean based given who first second third last next previous current good bad best better worst large small high low fast slow easy hard simple complex different similar various several few another own etc eg ie vs non pre post mid anti multi semi auto micro meta sub sup trans inter intra ex en de re co un im il ir id ic ig ia iv ix iz').split(/\s+/));
 const tokens = (s) => new Set(String(s || '').toLowerCase().replace(/[^a-z0-9+#-]+/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w) && w.length > 2));
 
+// Contrast and negation cues. An explanation that names a distractor almost
+// always names it to dismiss it ("rather than treating all data equally",
+// "is not limited to ..."), and a bag-of-words score cannot see the dismissal.
+const NEGATION = /\b(rather than|instead of|not|never|cannot|can't|does not|do not|doesn't|don't|isn't|aren't|wasn't|weren't|except|unlike|without|fails?|failed|confuses?|increases?|decreases?|reduces?|limited to|other than|no need|avoid|ignores?|skips?|nor)\b/;
+
+function negationDiscount(explanation, option) {
+  const e = explanation.toLowerCase();
+  const words = [...tokens(option)];
+  if (!words.length) return false;
+  let idx = -1;
+  for (const w of words) {
+    const i = e.indexOf(w);
+    if (i >= 0 && (idx === -1 || i < idx)) idx = i;
+  }
+  if (idx < 0) return false;
+  return NEGATION.test(e.slice(Math.max(0, idx - 90), idx + 60));
+}
+
 function bestExplanationOptions(q, key) {
   const expl = String(q.explanation || '');
   if (!expl || !Array.isArray(q.options) || q.options.length < 2) return null;
   const e = tokens(expl);
   if (e.size < 5) return null;
+  // Score only the words that belong to one option. Words every option shares
+  // ("the service", "a policy") say nothing about which one the prose is
+  // pointing at, and counting them is what made the old check fire on items
+  // whose explanation was correct.
+  const perOption = q.options.map((opt) => tokens(opt));
   const scores = q.options.map((opt, i) => {
-    const t = [...tokens(opt)];
-    if (!t.length) return { i, score: 0 };
-    return { i, score: t.filter((x) => e.has(x)).length / t.length };
+    const others = new Set();
+    perOption.forEach((t, j) => { if (j !== i) for (const x of t) others.add(x); });
+    let use = [...perOption[i]].filter((x) => !others.has(x));
+    if (!use.length) use = [...perOption[i]];
+    if (!use.length) return { i, score: 0, raw: 0, negated: false };
+    const raw = use.filter((x) => e.has(x)).length / use.length;
+    const negated = negationDiscount(expl, opt);
+    return { i, score: negated ? raw * 0.25 : raw, raw, negated };
   });
   const sorted = [...scores].sort((a, b) => b.score - a.score);
   const top = sorted[0];
   const second = sorted[1];
+
+  // The verdict sentence. An explanation almost always opens by stating the
+  // answer, and every distractor that it names later is named to be dismissed.
+  // Only a first sentence that points at a different option is evidence that
+  // the key is wrong; overlap anywhere else in the prose is not.
+  const firstSentence = splitSentences(expl)[0] || '';
+  const fe = tokens(firstSentence);
+  const firstScores = q.options.map((opt, i) => {
+    const others = new Set();
+    perOption.forEach((t, j) => { if (j !== i) for (const x of t) others.add(x); });
+    let use = [...perOption[i]].filter((x) => !others.has(x));
+    if (!use.length) use = [...perOption[i]];
+    if (!use.length) return { i, score: 0 };
+    return { i, score: use.filter((x) => fe.has(x)).length / use.length };
+  });
+  const firstSorted = [...firstScores].sort((a, b) => b.score - a.score);
+  const firstTop = firstSorted[0];
+  const firstKey = firstScores[key[0]]?.score || 0;
+
+  // How much of the keyed option's own rationale the explanation restates.
+  const keyReason = String((q.optionReasons || [])[key[0]] || '');
+  const kr = tokens(keyReason);
+  const keyEcho = kr.size ? [...kr].filter((x) => e.has(x)).length / kr.size : 0;
+
   return {
     key,
     top: top.i,
     topScore: top.score,
     second: second.i,
     secondScore: second.score,
-    // A warning, not a verdict: the explanation names a different option much
-    // more strongly than the keyed one.
-    suspect: top.i !== key[0] && top.score >= 0.6 && top.score - (scores[key[0]]?.score || 0) >= 0.35,
+    firstTop: firstTop.i,
+    firstTopScore: firstTop.score,
+    keyEcho,
+    // A warning, not a verdict: the sentence that states the answer points at a
+    // different option, and the explanation does not restate the keyed
+    // option's own rationale.
+    suspect: firstTop.i !== key[0]
+      && firstTop.score >= 0.5
+      && firstTop.score - firstKey >= 0.3
+      && keyEcho < 0.5,
     scores,
   };
 }
@@ -266,8 +325,8 @@ for (const file of files) {
         const best = bestExplanationOptions(q, key);
         if (best?.suspect) {
           code('explanation_points_elsewhere', 'warning', loc,
-            `explanation matches ${String.fromCharCode(65 + best.top)} (${best.topScore.toFixed(2)}) more than keyed ${String.fromCharCode(65 + key[0])} (${(best.scores[key[0]]?.score || 0).toFixed(2)})`,
-            { key, suggested: best.top });
+            `the sentence that states the answer matches ${String.fromCharCode(65 + best.firstTop)} (${best.firstTopScore.toFixed(2)}) more than keyed ${String.fromCharCode(65 + key[0])}`,
+            { key, suggested: best.firstTop });
         }
 
         // ---- text hygiene ----
