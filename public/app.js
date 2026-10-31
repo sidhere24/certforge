@@ -88,6 +88,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupConfidenceCalibration();
   setupOfflineBanner();
   setupCbtShortcutsModal();
+  setupCommandPalette();
+  setupOptionSelectionHighlight();
 });
 
 // ---- installable app -------------------------------------------------------
@@ -1710,4 +1712,315 @@ function setupSwipeGestures() {
       navigateQuestion(diffX < 0 ? 1 : -1);
     }
   }, { passive: true });
+}
+
+// ---- Safe HTML escaping for dynamic client rendering ----
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ---- Command Palette (Ctrl+K / Cmd+K) ----
+let cmdPaletteSearchIndex = null;
+let cmdPaletteActiveIndex = 0;
+
+function setupCommandPalette() {
+  const triggerBtn = document.getElementById('cmdPaletteBtn');
+
+  function getOrBuildModal() {
+    let modal = document.getElementById('cmdPaletteModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'cmdPaletteModal';
+    modal.className = 'cmd-palette-overlay hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Command palette');
+
+    modal.innerHTML = `
+      <div class="cmd-palette-backdrop"></div>
+      <div class="cmd-palette-card">
+        <div class="cmd-palette-header">
+          <svg class="cmd-palette-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="cmdPaletteInput" class="cmd-palette-input" placeholder="Type a command or search 220+ certification exams..." autocomplete="off" spellcheck="false" aria-label="Search exams and commands">
+          <button type="button" class="cmd-palette-esc" aria-label="Close command palette">ESC</button>
+        </div>
+        <div id="cmdPaletteResults" class="cmd-palette-results" role="listbox"></div>
+        <div class="cmd-palette-footer">
+          <div class="cmd-palette-hints">
+            <span><kbd class="cmd-key">↑</kbd><kbd class="cmd-key">↓</kbd> navigate</span>
+            <span><kbd class="cmd-key">↵</kbd> open</span>
+            <span><kbd class="cmd-key">esc</kbd> close</span>
+          </div>
+          <span class="cmd-palette-badge">CertForge Fast Nav</span>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const input = modal.querySelector('#cmdPaletteInput');
+    const backdrop = modal.querySelector('.cmd-palette-backdrop');
+    const escBtn = modal.querySelector('.cmd-palette-esc');
+
+    backdrop.addEventListener('click', closeCommandPalette);
+    escBtn.addEventListener('click', closeCommandPalette);
+
+    input.addEventListener('input', () => {
+      cmdPaletteActiveIndex = 0;
+      renderCommandPaletteResults(input.value.trim());
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const resultsEl = modal.querySelector('#cmdPaletteResults');
+      const items = resultsEl.querySelectorAll('.cmd-palette-item');
+      if (items.length === 0) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        cmdPaletteActiveIndex = (cmdPaletteActiveIndex + 1) % items.length;
+        updateActiveItem(items);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        cmdPaletteActiveIndex = (cmdPaletteActiveIndex - 1 + items.length) % items.length;
+        updateActiveItem(items);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const active = items[cmdPaletteActiveIndex];
+        if (active) {
+          active.click();
+        }
+      } else if (e.key === 'Escape') {
+        closeCommandPalette();
+      }
+    });
+
+    return modal;
+  }
+
+  function updateActiveItem(items) {
+    items.forEach((it, idx) => {
+      const isSel = idx === cmdPaletteActiveIndex;
+      it.classList.toggle('is-active', isSel);
+      it.setAttribute('aria-selected', String(isSel));
+      if (isSel) it.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  async function loadSearchIndex() {
+    if (cmdPaletteSearchIndex) return cmdPaletteSearchIndex;
+    try {
+      const res = await fetch('/api/quick-search');
+      if (res.ok) {
+        cmdPaletteSearchIndex = await res.json();
+      } else {
+        cmdPaletteSearchIndex = [];
+      }
+    } catch {
+      cmdPaletteSearchIndex = [];
+    }
+    return cmdPaletteSearchIndex;
+  }
+
+  const QUICK_COMMANDS = [
+    { title: 'Today / Learning Dashboard', category: 'Navigation', icon: '⚡', url: '/' },
+    { title: 'Certification Catalog (All Exams)', category: 'Navigation', icon: '📚', url: '/catalog' },
+    { title: 'Vendors (AWS, Microsoft, CompTIA, Cisco)', category: 'Navigation', icon: '🏢', url: '/vendors' },
+    { title: 'Exam Simulator (Timed CBT Mocks)', category: 'Practice', icon: '⏱️', url: '/exam' },
+    { title: 'Active Recall Spaced Flashcards', category: 'Practice', icon: '🧠', url: '/flashcards' },
+    { title: 'Insights & Domain Readiness Score', category: 'Progress', icon: '📊', url: '/progress' },
+    { title: 'Settings & Appearance Preferences', category: 'Account', icon: '⚙️', url: '/settings' },
+    { title: 'Theme: Switch to Studio Dark', category: 'Theme', icon: '🌙', action: () => switchTheme('studio-dark') },
+    { title: 'Theme: Switch to Studio Light', category: 'Theme', icon: '☀️', action: () => switchTheme('studio-light') },
+    { title: 'Theme: Switch to Pro (Enterprise)', category: 'Theme', icon: '💼', action: () => switchTheme('pro') },
+    { title: 'Theme: Switch to Campus (Warm Lilac)', category: 'Theme', icon: '🎓', action: () => switchTheme('campus') },
+    { title: 'Theme: Switch to Arcade (Cyber Dark)', category: 'Theme', icon: '👾', action: () => switchTheme('arcade') },
+    { title: 'Theme: Switch to Zen (Distraction Free)', category: 'Theme', icon: '🌿', action: () => switchTheme('zen') },
+  ];
+
+  function switchTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.cookie = `lms_theme=${theme};path=/;max-age=31536000;SameSite=Lax`;
+    toast(`Theme changed to ${theme}`);
+    closeCommandPalette();
+  }
+
+  function renderCommandPaletteResults(query) {
+    const modal = document.getElementById('cmdPaletteModal');
+    if (!modal) return;
+    const resultsEl = modal.querySelector('#cmdPaletteResults');
+    const q = query.toLowerCase();
+
+    let matchedCommands = [];
+    let matchedCourses = [];
+
+    if (!q) {
+      matchedCommands = QUICK_COMMANDS.slice(0, 7);
+      if (cmdPaletteSearchIndex) {
+        matchedCourses = cmdPaletteSearchIndex.slice(0, 6);
+      }
+    } else {
+      matchedCommands = QUICK_COMMANDS.filter((cmd) =>
+        cmd.title.toLowerCase().includes(q) || cmd.category.toLowerCase().includes(q)
+      );
+      if (cmdPaletteSearchIndex) {
+        matchedCourses = cmdPaletteSearchIndex.filter((c) =>
+          c.code.toLowerCase().includes(q) ||
+          c.title.toLowerCase().includes(q) ||
+          c.vendor.toLowerCase().includes(q)
+        ).slice(0, 10);
+      }
+    }
+
+    resultsEl.innerHTML = '';
+
+    if (matchedCommands.length === 0 && matchedCourses.length === 0) {
+      resultsEl.innerHTML = `
+        <div class="cmd-palette-empty">
+          <p>No matches found for "<strong>${escapeHtml(query)}</strong>"</p>
+          <span class="muted small">Try searching for AZ-900, AWS, CompTIA, or "Theme"</span>
+        </div>
+      `;
+      return;
+    }
+
+    let globalItemIdx = 0;
+
+    if (matchedCommands.length > 0) {
+      const groupHeader = document.createElement('div');
+      groupHeader.className = 'cmd-palette-group-title';
+      groupHeader.textContent = q ? 'Actions & Commands' : 'Quick Actions';
+      resultsEl.appendChild(groupHeader);
+
+      matchedCommands.forEach((cmd) => {
+        const item = document.createElement('div');
+        item.className = 'cmd-palette-item' + (globalItemIdx === cmdPaletteActiveIndex ? ' is-active' : '');
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-idx', String(globalItemIdx));
+        item.setAttribute('aria-selected', String(globalItemIdx === cmdPaletteActiveIndex));
+
+        item.innerHTML = `
+          <div class="cmd-item-icon">${cmd.icon || '⚡'}</div>
+          <div class="cmd-item-body">
+            <span class="cmd-item-title">${escapeHtml(cmd.title)}</span>
+            <span class="cmd-item-cat">${escapeHtml(cmd.category)}</span>
+          </div>
+          <span class="cmd-item-hint">Jump</span>
+        `;
+
+        item.addEventListener('click', () => {
+          if (cmd.action) {
+            cmd.action();
+          } else if (cmd.url) {
+            window.location.href = cmd.url;
+          }
+        });
+
+        resultsEl.appendChild(item);
+        globalItemIdx++;
+      });
+    }
+
+    if (matchedCourses.length > 0) {
+      const groupHeader = document.createElement('div');
+      groupHeader.className = 'cmd-palette-group-title';
+      groupHeader.textContent = q ? 'Matched Certification Exams' : 'Featured Track Exams';
+      resultsEl.appendChild(groupHeader);
+
+      matchedCourses.forEach((course) => {
+        const item = document.createElement('div');
+        item.className = 'cmd-palette-item' + (globalItemIdx === cmdPaletteActiveIndex ? ' is-active' : '');
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-idx', String(globalItemIdx));
+        item.setAttribute('aria-selected', String(globalItemIdx === cmdPaletteActiveIndex));
+
+        item.innerHTML = `
+          <div class="cmd-item-code">${escapeHtml(course.code || 'CERT')}</div>
+          <div class="cmd-item-body">
+            <span class="cmd-item-title">${escapeHtml(course.title)}</span>
+            <span class="cmd-item-cat">${escapeHtml(course.vendor)} · ${course.questions} questions · ${course.lessons} lessons</span>
+          </div>
+          <span class="cmd-item-badge">Study</span>
+        `;
+
+        item.addEventListener('click', () => {
+          window.location.href = `/courses/${course.slug}`;
+        });
+
+        resultsEl.appendChild(item);
+        globalItemIdx++;
+      });
+    }
+  }
+
+  async function openCommandPalette() {
+    const modal = getOrBuildModal();
+    modal.classList.remove('hidden');
+    cmdPaletteActiveIndex = 0;
+    const input = modal.querySelector('#cmdPaletteInput');
+    input.value = '';
+    renderCommandPaletteResults('');
+    input.focus();
+    await loadSearchIndex();
+    renderCommandPaletteResults(input.value.trim());
+  }
+
+  function closeCommandPalette() {
+    const modal = document.getElementById('cmdPaletteModal');
+    if (modal) {
+      modal.classList.add('hidden');
+    }
+  }
+
+  if (triggerBtn) {
+    triggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openCommandPalette();
+    });
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      const modal = document.getElementById('cmdPaletteModal');
+      if (modal && !modal.classList.contains('hidden')) {
+        closeCommandPalette();
+      } else {
+        openCommandPalette();
+      }
+    }
+  });
+}
+
+// ---- Interactive Option Selection Highlight ----
+function setupOptionSelectionHighlight() {
+  document.addEventListener('change', (e) => {
+    const target = e.target;
+    if (target && (target.type === 'radio' || target.type === 'checkbox')) {
+      const container = target.closest('.options') || target.closest('.question') || target.closest('form');
+      if (container) {
+        if (target.type === 'radio') {
+          const name = target.name;
+          const groupRadios = container.querySelectorAll(`input[name="${name}"]`);
+          groupRadios.forEach((r) => {
+            const opt = r.closest('.option');
+            if (opt) opt.classList.toggle('is-selected', r.checked);
+          });
+        } else {
+          const opt = target.closest('.option');
+          if (opt) opt.classList.toggle('is-selected', target.checked);
+        }
+      }
+    }
+  });
+
+  document.querySelectorAll('.option input:checked').forEach((input) => {
+    const opt = input.closest('.option');
+    if (opt) opt.classList.add('is-selected');
+  });
 }

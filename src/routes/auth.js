@@ -137,8 +137,12 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
     </aside>`;
 
   const content = `
-  <div class="auth-shell auth-shell-wide">
+  <div class="auth-shell ${isRegister ? 'auth-shell-wide' : 'auth-shell-center'}">
     <div class="auth-card">
+      <div class="auth-card-brand">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg></span>
+        <span class="brand-text">CertForge <span class="brand-sub">Exam Prep</span></span>
+      </div>
       <h1>${wall
         ? (wallIntent === 'mock' ? 'One free account, and the mock is waiting' : 'One free account — runs the whole site')
         : isRegister ? 'Create your free account' : 'Welcome back'}</h1>
@@ -157,14 +161,21 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
       ${flashBlock(ok, err)}
       ${google}
       ${form}
-      <p class="muted center">
-        ${isRegister
-          ? 'Already registered? <a href="/login">Sign in</a>'
-          : 'New here? <a href="/register">Create a free account</a>'}
-      </p>
-      ${isRegister ? '' : '<p class="muted center small"><a href="/forgot-password">Forgot your password?</a></p>'}
-      ${isRegister ? `<p class="muted center small auth-terms">By creating an account you agree to keep the material
-        for your own study — no dumps, no resale. We store your email, your progress and nothing you did not give us.</p>` : ''}
+      <div class="auth-card-footer">
+        <p class="muted center">
+          ${isRegister
+            ? 'Already registered? <a href="/login" class="auth-link">Sign in</a>'
+            : 'New here? <a href="/register" class="auth-link">Create a free account</a>'}
+        </p>
+        ${isRegister ? '' : '<p class="muted center small"><a href="/forgot-password" class="auth-link-subtle">Forgot your password?</a></p>'}
+        ${isRegister ? `<p class="muted center small auth-terms">By creating an account you agree to keep the material
+          for your own study — no dumps, no resale. We store your email, your progress and nothing you did not give us.</p>` : ''}
+      </div>
+      <div class="auth-trust-pills">
+        <span>🔒 256-bit secure</span>
+        <span>🎯 Blueprint aligned</span>
+        <span>⚡ Instant access</span>
+      </div>
     </div>
     ${isRegister ? valuePanel : ''}
   </div>
