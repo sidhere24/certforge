@@ -59,9 +59,9 @@ export function registerFlashcardRoutes(router) {
     const dueCount = user ? flashcardDueCount(user.id) : 0;
 
     // A drill, not a wall. The due cards come first - they are the ones the
-    // schedule says to see now - and the session is bounded, because a page
-    // with 900 cards on it is a page nobody starts.
-    const SESSION = 20;
+    // schedule says to see now - and the session is bounded to a focused batch (8 cards)
+    // so learners make steady, uninterrupted progress without cognitive overload.
+    const SESSION = 8;
     const withStatus = viewCards.map((c) => {
       const review = reviews.get(c.id);
       const status = dueLabel(review, now);
@@ -125,16 +125,22 @@ export function registerFlashcardRoutes(router) {
       return `<a class="chip${active ? ' is-active' : ''}" href="/flashcards?vendor=${encodeURIComponent(selectedVendor)}&exam=${encodeURIComponent(e.id)}">${escapeHtml(e.short_code || e.id)} <span class="chip-n">${e.cards}</span>${due ? `<span class="chip-due">${due}</span>` : ''}</a>`;
     }).join('');
 
-    const cardsHtml = cards.map(({ card: c, review, status, isMastered }) => `
-      <div class="flashcard${isMastered ? ' is-known' : ''}${status.due ? ' is-due' : ''}" data-card-id="${c.id}">
+    const cardsHtml = cards.map(({ card: c, review, status, isMastered }, i) => {
+      const isLeech = review && review.reps >= 4 && (review.level ?? 0) === 0;
+      return `
+      <div class="flashcard${isMastered ? ' is-known' : ''}${status.due ? ' is-due' : ''}${isLeech ? ' is-leech' : ''}" data-card-id="${c.id}" data-card-index="${i}">
         <button type="button" class="flashcard-face" aria-pressed="false">
-          <span class="flashcard-cat">${escapeHtml(c.category || c.exam_id || 'General')}</span>
+          <div class="flashcard-topbar">
+            <span class="flashcard-cat">${escapeHtml(c.category || c.exam_id || 'General')}</span>
+            <span class="muted small flashcard-session-step">Card ${i + 1} of ${cards.length}</span>
+          </div>
           <span class="flashcard-q">${escapeHtml(c.front)}</span>
           <span class="flashcard-hint">Click to reveal</span>
           <span class="flashcard-a">${escapeHtml(c.back)}</span>
         </button>
         <div class="panel-row" style="margin:.5rem 0 0">
           <span class="fc-status">${escapeHtml(status.text)}${review && review.reps ? ` · seen ${review.reps}×` : ''}</span>
+          ${isLeech ? '<span class="badge badge-bad" title="Missed 4+ times — needs focused review">⚠️ Leech</span>' : ''}
           ${isMastered ? '<span class="fc-status">mastered</span>' : ''}
           ${c.category ? `<a class="fc-status" href="/flashcards?exam=${encodeURIComponent(c.exam_id || '')}">${escapeHtml(String(c.category).split(' > ').pop().slice(0, 40))}</a>` : ''}
         </div>
@@ -144,7 +150,8 @@ export function registerFlashcardRoutes(router) {
           <button class="btn btn-ghost btn-sm grade-btn" data-review="${c.id}" data-grade="2">Good</button>
           <button class="btn btn-ghost btn-sm grade-btn" data-review="${c.id}" data-grade="3">Easy</button>
         </div>
-      </div>`).join('\n');
+      </div>`;
+    }).join('\n');
 
     // The counts are about what is on screen, so they follow the filter.
     const masteredInView = cards.filter((c) => (reviews.get(c.id)?.level ?? -1) >= 2).length;

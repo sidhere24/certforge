@@ -365,40 +365,51 @@ export function registerLearnRoutes(router) {
   const content = `
       <div class="lesson-layout">
         <article class="lesson-main">
-          <div class="lesson-title-row">
-            <h1>${escapeHtml(lesson.title)}</h1>
-            ${progress.completed ? badge('Completed', 'ok') : badge('In progress', 'neutral')}
+          <!-- Tier 1: Outcome & Focus Contract -->
+          <header class="lesson-tier-1">
+            <div class="lesson-title-row">
+              <h1>${escapeHtml(lesson.title)}</h1>
+              ${progress.completed ? badge('Completed', 'ok') : badge('In progress', 'neutral')}
+            </div>
+            <div class="census" style="margin:0.25rem 0 0.85rem;">
+              <span class="census-item">Lesson ${nav.index} of ${nav.total}</span>
+              ${lesson.est_minutes ? `<span class="census-item"> · ~${lesson.est_minutes} min</span>` : ''}
+              ${questions.length ? `<span class="census-item"> · ${questions.length} questions</span>` : ''}
+            </div>
+            ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+            ${contract}
+            ${actionStrip}
+          </header>
+
+          <!-- Tier 2: The Core Learning Flow (Mental model, Reading & Immediate Knowledge Check) -->
+          <div class="lesson-tier-2">
+            ${warmup}
+            ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
+            ${lesson.content ? `<section class="prose" id="content">${rendered.html}</section>` : ''}
+            ${trapBuster}
+            ${quizPanel}
           </div>
-          <p class="muted small" style="margin:0.25rem 0 0.85rem;">Lesson ${nav.index} of ${nav.total}${lesson.est_minutes ? ` · ~${lesson.est_minutes} min` : ''}</p>
-          ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
-          ${video}
-          ${contract}
-          ${warmup}
-          ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
-          ${lesson.content ? `<section class="prose" id="content">${rendered.html}</section>` : ''}
-          ${trapBuster}
-          ${quizPanel}
-          ${taskList}
-          ${notesPanel}
-          ${labHtml}
-          ${interviewPanel}
-          ${library}
-          ${relatedHtml}
-      ${reportForm}
-          <div class="lesson-nav">
-            ${nav.prev ? `<a class="btn btn-ghost" href="/lessons/${nav.prev.id}">← ${escapeHtml(nav.prev.title)}</a>` : '<span></span>'}
-            ${nav.next ? `<a class="btn btn-ghost" href="/lessons/${nav.next.id}">${escapeHtml(nav.next.title)} →</a>` : '<span></span>'}
+
+          <!-- Tier 3: Applied Practice, Media & Disclosures -->
+          <div class="lesson-tier-3">
+            ${video}
+            ${taskList}
+            ${notesPanel}
+            ${labHtml}
+            ${interviewPanel}
+            ${library}
+            ${relatedHtml}
+            ${reportForm}
+            <div class="lesson-nav">
+              ${nav.prev ? `<a class="btn btn-ghost" href="/lessons/${nav.prev.id}">← ${escapeHtml(nav.prev.title)}</a>` : '<span></span>'}
+              ${nav.next ? `<a class="btn btn-ghost" href="/lessons/${nav.next.id}">${escapeHtml(nav.next.title)} →</a>` : '<span></span>'}
+            </div>
+            ${nextPreview}
           </div>
-          ${actionStrip}
-          ${nextPreview}
         </article>
         <aside class="lesson-side is-sticky">
           <div class="video-dock" id="videoDock"></div>
           ${outline}
-          <div class="panel">
-            <h2>Focus block</h2>
-            ${focusTimer(activitySeries(user.id, 1)[0]?.minutes || 0)}
-          </div>
           <div class="panel">
             <h2>Progress</h2>
             <form method="post" action="/lessons/${lesson.id}/complete">

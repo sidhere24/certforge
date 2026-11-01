@@ -68,10 +68,10 @@ export function examStatusNotice(c, successorCourse = null) {
 // written next to it, so the row still reads with no colour vision at all.
 function courseRow(c, prog) {
   const fam = vendorFamily(c);
-  const bits = [`<i class="fam f-${fam.id}" aria-hidden="true"></i>${escapeHtml(fam.label)}`];
-  if (c.lesson_count) bits.push(`${c.lesson_count} lesson${c.lesson_count === 1 ? '' : 's'}`);
-  if (c.question_count) bits.push(`${c.question_count} questions`);
-  if (c.workload_hours) bits.push(`${c.workload_hours}h`);
+  const bits = [`<span class="census-item"><i class="fam f-${fam.id}" aria-hidden="true"></i>${escapeHtml(fam.label)}</span>`];
+  if (c.lesson_count) bits.push(`<span class="census-item">${c.lesson_count} lesson${c.lesson_count === 1 ? '' : 's'}</span>`);
+  if (c.question_count) bits.push(`<span class="census-item">${c.question_count} questions</span>`);
+  if (c.workload_hours) bits.push(`<span class="census-item">~${c.workload_hours}h</span>`);
   const statusMark = examStatusMark(c);
   
   const p = progressState(c, prog);
@@ -79,7 +79,7 @@ function courseRow(c, prog) {
         <span class="ccode">${escapeHtml(c.exam_code || 'Track')}${statusMark}</span>
         <span class="ctext">
           <span class="ctitle">${escapeHtml(c.title)}</span>
-          <span class="csub">${bits.join('<span class="csep">·</span>')}</span>
+          <span class="csub census">${bits.join('<span class="csep">·</span>')}</span>
         </span>
         <span class="cprog${p.cls ? ` ${p.cls}` : ''}">
           <span class="cbar"><i style="width:${p.pct}%"></i></span>
@@ -273,15 +273,37 @@ export function registerCatalogRoutes(router) {
     const successorCourse = course.exam_successor
       ? getCourseByExamId(course.exam_successor)
       : null;
-    const content = `
+    // Role-based layout ordering:
+    // Enrolled & signed-in learners lead with their progress and curriculum first (focus study mode).
+    // Prospective visitors lead with the overview, skills measured, and sample questions first (the hook).
+    const publicSections = publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete });
+    const curriculumBlock = `<div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>`;
+
+    const content = enrolled
+      ? `
+      ${pageHeader(course.title, course.summary)}
+      ${courseCta}
+      ${examStatusNotice(course, successorCourse)}
+      ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
+      ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
+      ${curriculumBlock}
+      ${publicSections}
+      ${publicBookingSection(course, spread, !!user, user?.id)}
+      ${feedbackForm({
+      kind: 'exam',
+      examId: course.exam_id || '',
+      label: 'Report a problem with this exam page',
+      compact: true,
+    })}
+      ${publicAccessNote()}`
+      : `
       ${pageHeader(course.title, course.summary)}
       ${courseCta}
       ${examStatusNotice(course, successorCourse)}
       ${flashBlock(url.searchParams.get('ok'), url.searchParams.get('err'))}
       ${course.description ? `<div class="panel prose"><p>${escapeHtml(course.description)}</p></div>` : ''}
-      ${prog ? `<div class="panel"><div class="panel-row"><span class="muted">Your progress</span><span class="mono">${prog.done}/${prog.total} lessons · ${Math.round(prog.pct)}%</span></div>${progressBar(prog.pct)}</div>` : ''}
-      ${publicExamSections({ course, tree, domains, samples, spread, indexable, signedIn: !!user, notesComplete })}
-      <div id="curriculum" class="curriculum">${modulesHtml || emptyState('No content yet', 'This course has no modules.')}</div>
+      ${publicSections}
+      ${curriculumBlock}
       ${publicBookingSection(course, spread, !!user, user?.id)}
       ${feedbackForm({
       kind: 'exam',
