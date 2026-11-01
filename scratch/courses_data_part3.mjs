@@ -29,171 +29,171 @@ export const part3Courses = {
             source_key: 'CCIE-AUTO-d1s1',
             questions: [
               {
-                prompt: 'A network automation engineer needs to push a complex BGP configuration update to a core IOS-XE router using NETCONF. The engineer must ensure that if management connectivity is lost during the change, the router automatically reverts to the previous configuration within 5 minutes. Which NETCONF capability and operation must be used?',
+                prompt: 'A network engineer needs to push a BGP configuration to an IOS-XE router via NETCONF and ensure the device automatically reverts if connectivity drops within five minutes. Which NETCONF operation should be executed?',
                 options: [
-                  'Use the :candidate capability with a <commit> operation containing a <confirmed/> and <confirm-timeout>300</confirm-timeout> element.',
-                  'Send an <edit-config> target directly to the <running/> datastore followed by a reload in 5 command.',
-                  'Execute a RESTCONF POST request with the Header Prefer: rollback=auto; timeout=300.',
-                  'Use the :startup datastore and issue an SNMP trap requesting a remote device reboot.'
+                  'Issue a candidate commit with confirmed and confirm-timeout set to 300 seconds.',
+                  'Issue an edit-config directly to running followed by a delayed system reboot rpc.',
+                  'Issue an edit-config to candidate followed by an unconfirmed startup save action.',
+                  'Issue a lock operation on running followed by an asynchronous timer reset payload.'
                 ],
                 correct: 0,
-                difficulty: 4,
-                explanation: 'NETCONF RFC 6241 defines the :confirmed-commit capability. Sending a <commit> with <confirmed/> and <confirm-timeout> requires a following confirming commit within the window; otherwise, the device automatically reverts the candidate datastore to the pre-commit configuration.',
+                difficulty: 3,
+                explanation: 'NETCONF RFC 6241 defines the :confirmed-commit capability. A <commit> RPC with <confirmed/> and <confirm-timeout> automatically rolls back the candidate datastore to the previous running state if a confirming commit is not received before the timer expires.',
                 optionReasons: [
-                  'Correct: Confirmed commit is the standardized, atomic mechanism for self-reverting configuration updates over NETCONF.',
-                  'Wrong: Direct edits to the running datastore are immediate and do not support native NETCONF confirmed commit semantics.',
-                  'Wrong: RESTCONF does not specify a standardized confirmed-commit header mechanism equivalent to RFC 6241.',
-                  'Wrong: The startup datastore only takes effect upon reboot and does not provide controlled live rollback.'
+                  'Correct: Confirmed commit (RFC 6241) provides an atomic rollback timer if unconfirmed.',
+                  'Wrong: Direct edits to running take effect immediately without native rollback timers.',
+                  'Wrong: Unconfirmed candidate commits do not automatically revert upon loss of session.',
+                  'Wrong: Datastore locks prevent concurrent edits but do not provide auto-rollback timers.'
                 ],
                 source: 'RFC 6241: Network Configuration Protocol (NETCONF)'
               },
               {
-                prompt: 'When using RESTCONF to update an existing configuration resource on a Cisco Catalyst switch, what is the functional difference between the HTTP PUT and PATCH methods?',
+                prompt: 'When modifying an existing configuration resource on a Cisco Catalyst switch via RESTCONF, what is the key functional difference between the HTTP PUT and PATCH methods?',
                 options: [
-                  'PUT replaces the entire target resource with the supplied payload, whereas PATCH modifies only the specified fields without deleting unspecified properties.',
-                  'PUT creates a new resource and fails if the resource exists, whereas PATCH always forces a device reboot.',
-                  'PUT is encrypted with TLS, while PATCH sends unencrypted plaintext XML.',
-                  'PUT operates only on the operational datastore, while PATCH operates on the running datastore.'
+                  'PUT replaces the targeted resource; PATCH merges modifications into the resource.',
+                  'PUT appends child entries to lists; PATCH creates brand new top-level containers.',
+                  'PUT validates candidate datastores; PATCH copies configurations into startup ram.',
+                  'PUT requires client certificate auth; PATCH accepts token bearer headers without.'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'In RESTCONF (RFC 8040), PUT creates or completely replaces the target data resource with the representation in the request message, while PATCH provides delta/partial modifications of the targeted resource properties.',
+                explanation: 'In RESTCONF (RFC 8040), PUT creates or completely replaces the targeted data resource with the representation in the request payload. PATCH performs a merge or delta update, modifying only the attributes supplied in the request body.',
                 optionReasons: [
-                  'Correct: PUT is an idempotent full-replacement operation, while PATCH performs partial/merge updates.',
-                  'Wrong: POST is used for resource creation; PUT replaces existing target resources.',
-                  'Wrong: Both PUT and PATCH run over the same underlying HTTPS TLS session.',
-                  'Wrong: Operational datastores are read-only (GET); configuration modifications target configuration datastores.'
+                  'Correct: Under RFC 8040, PUT completely replaces the target node, while PATCH applies delta merges.',
+                  'Wrong: POST is used for creating new list entries; PUT replaces existing target resources.',
+                  'Wrong: Neither PUT nor PATCH maps to candidate validation; both target configuration datastores.',
+                  'Wrong: Both HTTP methods use the exact same TLS authentication and authorization policies.'
                 ],
                 source: 'RFC 8040: RESTCONF Protocol'
               },
               {
-                prompt: 'An enterprise is migrating its network monitoring from periodic 5-minute SNMP polling to model-driven telemetry. Which architectural mode allows the network switches to autonomously initiate outbound TCP/TLS connections to a centralized telemetry collector (such as Telegraf or Kafka)?',
+                prompt: 'An enterprise is deploying model-driven telemetry to monitor WAN edge routers. Which architectural pattern allows the edge routers to autonomously initiate outbound TCP/gRPC sessions to centralized collectors?',
                 options: [
-                  'Dial-Out telemetry using gRPC or TCP transport.',
-                  'Dial-In telemetry using SNMPv3 inform requests.',
-                  'NETCONF periodic polling over SSH port 830.',
-                  'RESTCONF periodic polling over HTTPS.'
+                  'Dial-out telemetry over gRPC or TCP transport sockets',
+                  'Dial-in telemetry over periodic SNMPv3 inform queries',
+                  'NETCONF periodic polling over bidirectional SSH links',
+                  'RESTCONF periodic polling over inbound HTTPS requests'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'In Dial-Out telemetry, the network device acts as the client and initiates the connection out to the configured destination collector. This scales significantly better than collectors polling thousands of devices (Dial-In).',
+                explanation: 'In Dial-Out streaming telemetry, the network device initiates the transport session (typically gRPC/TCP) towards the telemetry collector, scaling far better across thousands of devices than centralized polling.',
                 optionReasons: [
-                  'Correct: Dial-Out telemetry enables devices to push continuous telemetry streams directly to collectors without inbound management access.',
-                  'Wrong: SNMPv3 informs are legacy SNMP messages, not model-driven streaming telemetry.',
-                  'Wrong: NETCONF polling is inbound pull-based, not push-based streaming.',
-                  'Wrong: RESTCONF polling requires external collectors to query the device repeatedly.'
+                  'Correct: Dial-out telemetry has the router open outbound streaming connections to collectors.',
+                  'Wrong: Dial-in patterns require collectors to connect in, and SNMP is not model-driven.',
+                  'Wrong: Inbound NETCONF polling places connection overhead on centralized collectors.',
+                  'Wrong: Inbound RESTCONF GET requests represent polling, not streaming telemetry.'
                 ],
-                source: 'Cisco Model-Driven Telemetry White Paper'
+                source: 'RFC 8639: Subscription to YANG Notifications'
               },
               {
-                prompt: 'Which data modeling language is the foundation for NETCONF, RESTCONF, and modern Cisco streaming telemetry schemas?',
+                prompt: 'Which industry-standard data modeling language provides the underlying schema definitions for both NETCONF and RESTCONF datastores on modern Cisco network devices?',
                 options: [
-                  'YANG (Yet Another Next Generation)',
-                  'YAML (YAML Ain\'t Markup Language)',
-                  'JSON Schema v4',
-                  'Protocol Buffers (Protobuf) only'
+                  'YANG data modeling language (RFC 7950)',
+                  'YAML serialization format specification',
+                  'JSON schema validation definitions v4',
+                  'Protocol Buffers interface descriptors'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'YANG (RFC 6020 / RFC 7950) is the data modeling language developed by the IETF to define the data structures, constraints, and semantics used by NETCONF, RESTCONF, and telemetry.',
+                explanation: 'YANG (RFC 7950) is the standard data modeling language developed by the IETF to model configuration and operational state data for NETCONF and RESTCONF.',
                 optionReasons: [
-                  'Correct: YANG is the standard modeling language for network device configuration and state.',
-                  'Wrong: YAML is a data serialization format often used in Ansible playbooks, not the IETF model definition standard.',
-                  'Wrong: JSON Schema validates JSON, but network models are authored in YANG.',
-                  'Wrong: Protobuf is an encoding mechanism used for serialization, while the schema is modeled in YANG.'
+                  'Correct: YANG (RFC 7950) is the schema language for NETCONF and RESTCONF datastores.',
+                  'Wrong: YAML is a human-readable serialization format, not the underlying schema language.',
+                  'Wrong: JSON is an encoding format; YANG is the schema modeling language.',
+                  'Wrong: Protocol Buffers can be an encoding format for gRPC, but YANG defines the network model.'
                 ],
                 source: 'RFC 7950: The YANG 1.1 Data Modeling Language'
               }
             ]
           },
           {
-            title: 'Controller APIs, pyATS and Test-Driven Networking',
+            title: 'Enterprise Controller Automation & Test-Driven Development',
             position: 1,
-            overview: 'Automate network lifecycle management using Cisco Catalyst Center, SD-WAN vManage REST APIs, and automated validation with pyATS.',
-            content: `## What this is\nController-based automation interacts with centralized SDN platforms (Cisco Catalyst Center, formerly DNA Center, and Cisco SD-WAN vManage) via REST APIs. pyATS and Genie allow writing declarative test cases to validate network operational state before and after change execution.`,
-            est_minutes: 25,
+            overview: 'Automate campus and WAN infrastructure using Cisco Catalyst Center, SD-WAN vManage REST APIs, and pyATS test frameworks.',
+            content: `## What this is\nController-based architectures expose comprehensive REST APIs for intent-based networking. Cisco Catalyst Center provides campus automation, while vManage orchestrates SD-WAN policies. pyATS and Genie enable continuous automated testing and post-change state validation.\n\n## What you will be able to do\n- Authenticate to Catalyst Center and vManage REST APIs to retrieve device inventory and health\n- Execute pyATS test suites to parse and validate network operational state before and after changes\n- Automate compliance checks against routing tables, interface counters, and BGP peering sessions\n- Integrate network test assertions into CI/CD pipelines for zero-defect change management`,
+            est_minutes: 35,
             tasks: [
-              'Authenticate to Cisco Catalyst Center and obtain an X-Auth-Token',
-              'Parse Cisco IOS-XE routing tables into Python dictionaries using Genie',
-              'Execute an automated pyATS pre/post change validation script'
+              'Generate an authentication token against Catalyst Center /dna/system/api/v1/auth/token',
+              'Query device inventory from SD-WAN vManage via /dataservice/device',
+              'Execute a pyATS Genie parser to compare BGP neighbor states before and after maintenance'
             ],
             source_key: 'CCIE-AUTO-d1s2',
             questions: [
               {
-                prompt: 'When authenticating to the Cisco Catalyst Center (DNA Center) REST API, what credential exchange is performed to authorize subsequent API calls?',
+                prompt: 'When interacting programmatically with the Cisco Catalyst Center REST API, what is the standard authentication workflow required before making operational API calls?',
                 options: [
-                  'Send HTTP Basic Authentication to /dna/system/api/v1/auth/token and extract the token to pass in the X-Auth-Token header of subsequent calls.',
-                  'Pass the cleartext admin password as a query string parameter on every GET and POST request.',
-                  'Generate an asymmetric SSH RSA key pair and paste the private key into the HTTP Cookie header.',
-                  'Send an OAuth2 authorization code request to the Cisco Webex cloud broker.'
+                  'POST credentials to /dna/system/api/v1/auth/token and supply the token in X-Auth-Token.',
+                  'Include basic auth user and password credentials as parameters in the URI query string.',
+                  'Embed an asymmetric SSH RSA private key inside each HTTP request cookie authorization.',
+                  'Request an OAuth2 authorization ticket from an external cloud identity broker endpoint.'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'Cisco Catalyst Center requires sending username and password in HTTP Basic Auth to the token endpoint. The returned token must be included in the X-Auth-Token header for all subsequent REST API requests.',
+                explanation: 'Cisco Catalyst Center requires clients to authenticate against /dna/system/api/v1/auth/token using HTTP Basic Auth, which returns a session token used in the X-Auth-Token header for subsequent requests.',
                 optionReasons: [
-                  'Correct: Obtaining an X-Auth-Token via HTTP Basic Auth is the standard Catalyst Center authentication pattern.',
-                  'Wrong: Passing credentials in query parameters exposes passwords in web logs and violates basic security standards.',
-                  'Wrong: Catalyst Center does not use SSH keys embedded inside HTTP cookies for REST APIs.',
-                  'Wrong: Catalyst Center on-premises appliances handle local token generation, not Webex cloud brokers.'
+                  'Correct: Catalyst Center returns a temporary token via /auth/token passed in X-Auth-Token.',
+                  'Wrong: Passing basic auth credentials in URL parameters violates REST security best practices.',
+                  'Wrong: SSH private keys are not embedded into HTTP cookie headers for REST API authentication.',
+                  'Wrong: Catalyst Center generates native platform session tokens via its internal auth endpoint.'
                 ],
-                source: 'Cisco Catalyst Center REST API Guide'
+                source: 'Cisco Catalyst Center REST API Documentation'
               },
               {
-                prompt: 'What is the primary role of the Genie component within the Cisco pyATS automated testing framework?',
+                prompt: 'Within the Cisco pyATS and Genie automated testing framework, what is the primary role performed by the Genie parsers?',
                 options: [
-                  'Providing prebuilt parsers that convert unstructured CLI command output (e.g. show ip route) into structured Python dictionaries.',
-                  'Flashing firmware binaries onto physical switches using TFTP boot rom routines.',
-                  'Simulating simulated wireless radio frequency propagation in 3D CAD drawings.',
-                  'Generating synthetic DDoS traffic to test hardware packet buffers.'
+                  'Converting unstructured CLI command output into structured Python dictionaries',
+                  'Flashing bootloader firmware binaries onto physical switches over TFTP sockets',
+                  'Simulating wireless radio frequency signal propagation across campus floorplans',
+                  'Injecting synthetic denial of service packets into hardware interface buffers'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'Genie is the library inside pyATS that contains hundreds of open-source parsers that translate raw CLI text output into normalized, structured Python data structures for automated assertions.',
+                explanation: 'Genie parsers take unstructured ASCII text from CLI commands (e.g. show ip interface brief) and transform it into standardized, key-value Python data structures for automated assertions.',
                 optionReasons: [
-                  'Correct: Genie standardizes CLI output into structured Python dictionaries, enabling test assertions.',
-                  'Wrong: Firmware provisioning is handled by zero-touch provisioning (ZTP) or controller PnP, not Genie.',
-                  'Wrong: Wireless CAD design is done in site survey tools like Ekahau.',
-                  'Wrong: Traffic generation is handled by specialized hardware or test suites like TRex.'
+                  'Correct: Genie parsers normalize raw show-command strings into structured JSON/dict objects.',
+                  'Wrong: Firmware flashing is handled by image management workflows, not Genie parsers.',
+                  'Wrong: RF simulation is performed by site survey tools like Cisco Prime or Cisco DNA Spaces.',
+                  'Wrong: Traffic generation is handled by specialized traffic generators (e.g. TRex), not Genie.'
                 ],
-                source: 'Cisco pyATS and Genie Documentation'
+                source: 'Cisco pyATS / Genie Framework Architecture'
               },
               {
-                prompt: 'In a Cisco SD-WAN vManage REST API integration, which endpoint is queried to retrieve the list of all active edge routers (vEdges/cEdges) and their current reachability status?',
+                prompt: 'In a Cisco SD-WAN automation script using the vManage REST API, which API endpoint retrieves the real-time operational status and inventory of all managed edge devices?',
                 options: [
                   '/dataservice/device',
-                  '/dataservice/system/device/reboot',
-                  '/dataservice/snmp/v3/users',
-                  '/dataservice/firmware/delete'
+                  '/dataservice/system',
+                  '/dataservice/status',
+                  '/dataservice/tunnel'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'The `/dataservice/device` endpoint in Cisco SD-WAN vManage returns inventory data, device status, IP addresses, site IDs, and operational health for all managed WAN edges.',
+                explanation: 'The Cisco vManage endpoint /dataservice/device returns a JSON list of all fabric devices (vSmart, vBond, vManage, and WAN Edges) along with their reachability, system IP, and software version.',
                 optionReasons: [
-                  'Correct: /dataservice/device is the foundational inventory and operational status endpoint in vManage.',
-                  'Wrong: /dataservice/system/device/reboot executes an active reboot command.',
-                  'Wrong: SNMP endpoints manage SNMP configurations, not device reachability state.',
-                  'Wrong: Firmware delete is an administrative storage management endpoint.'
+                  'Correct: /dataservice/device returns inventory and reachability for all SD-WAN nodes.',
+                  'Wrong: /dataservice/system provides vManage host configuration rather than device inventory.',
+                  'Wrong: /dataservice/status is not a valid root inventory endpoint in the vManage schema.',
+                  'Wrong: /dataservice/tunnel provides control and data plane tunnel statistics, not inventory.'
                 ],
-                source: 'Cisco SD-WAN vManage REST API Reference'
+                source: 'Cisco Catalyst SD-WAN vManage REST API Reference'
               },
               {
-                prompt: 'An engineer wants to verify that zero BGP neighbor adjacencies dropped during a software maintenance window. Using pyATS, what is the best practice methodology?',
+                prompt: 'An automation engineer wants to verify that zero routing regressions occurred after a software maintenance update. Which pyATS Genie workflow should be used?',
                 options: [
-                  'Run pyATS Genie learn bgp before the change, run it again after the change, and run pyATS diff to assert zero deviations in peer state.',
-                  'Log into each router manually and run ping 8.8.8.8 continuously for 30 seconds.',
-                  'Capture Wireshark traces on all physical interfaces and save them to a shared network drive.',
-                  'Reboot all core switches simultaneously to clear the BGP table.'
+                  'Run genie learn bgp before and after the change, then compare snapshots using genie diff',
+                  'Ping public DNS loopbacks continuously from every switch console during the maintenance',
+                  'Capture raw packet traces across all transit interfaces and store them on a file share',
+                  'Trigger a synchronized reload on every distribution switch to rebuild routing tables'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'The standard test-driven networking pattern in pyATS is: snapshot state before (`pyats learn bgp`), execute change, snapshot state after, and execute `pyats diff` to verify the state delta matches exact expectations.',
+                explanation: 'The pyATS Genie framework provides genie learn to take a structured operational snapshot (such as bgp, ospf, interface) before and after changes. genie diff then compares the two snapshots and flags discrepancies.',
                 optionReasons: [
-                  'Correct: Automated before/after snapshotting with pyats diff provides objective, programmatic validation of network state.',
-                  'Wrong: Manual pinging provides zero visibility into specific BGP peer states or route counts.',
-                  'Wrong: Packet traces require manual inspection and do not provide automated CI/CD gating.',
-                  'Wrong: Rebooting core switches causes major unplanned network downtime.'
+                  'Correct: genie learn captures operational states and genie diff isolates state deviations.',
+                  'Wrong: Ping tests verify basic reachability but miss subtle routing topology and prefix shifts.',
+                  'Wrong: Raw packet captures generate vast unindexed data without automated state validation.',
+                  'Wrong: Reloading switches causes network outages and does not validate state consistency.'
                 ],
-                source: 'Cisco pyATS Test-Driven Automation Guide'
+                source: 'Cisco pyATS Genie CLI & Library Guide'
               }
             ]
           }
@@ -207,195 +207,195 @@ export const part3Courses = {
     slug: 'ccie-col-ccie-col',
     published: 1,
     source: 'authored',
-    title: 'CCIE Collaboration: Enterprise Voice & Media Infrastructure',
-    summary: 'Expert-level unified communications, SIP call routing, Cisco Unified Border Element (CUBE), QoS, CAC, and Webex hybrid calling.',
-    description: 'An expert-level certification curriculum for enterprise collaboration engineers. Covers SIP signaling protocols, SDP negotiations, CUCM dial plans, CUBE normalization, voice/video Quality of Service, Call Admission Control, and Webex cloud hybrid deployments.',
+    title: 'CCIE Collaboration: Core Collaboration Architecture & Edge Services',
+    summary: 'Expert-level unified communications, SIP signaling, Cisco Unified Border Element (CUBE), QoS, and secure remote collaboration edge.',
+    description: 'An expert-level certification curriculum for collaboration engineers. Covers Cisco Unified Communications Manager (CUCM), Session Initiation Protocol (SIP) trunking and call flows, Cisco Unified Border Element (CUBE) session border controller deployment, QoS policies for media streams, and Cisco Expressway Mobile and Remote Access (MRA).',
     position: 16,
     modules: [
       {
-        title: 'Core Signaling & Border Element Architecture',
-        summary: 'SIP signaling, SDP media negotiation, CUCM dial plan design, and CUBE SBC configuration.',
+        title: 'Cisco Unified Communications & Collaboration Core Architecture',
+        summary: 'SIP call flows, CUBE enterprise session border controllers, and collaboration edge security.',
         position: 0,
         lessons: [
           {
-            title: 'SIP Protocol Analysis, SDP and Cisco Unified Border Element (CUBE)',
+            title: 'Call Control, SIP Signaling, and Cisco Unified Border Element (CUBE)',
             position: 0,
-            overview: 'Analyze SIP message flows, troubleshoot early offer vs delayed offer SDP negotiations, and deploy CUBE session border controllers.',
-            content: `## What this is\nCisco Unified Border Element (CUBE) acts as an enterprise Session Border Controller (SBC) interconnecting Cisco Unified Communications Manager (CUCM) with public SIP trunks and service providers.\n\n## What you will be able to do\n- Trace SIP transaction flows (INVITE, 100 Trying, 180 Ringing, 200 OK, ACK, BYE)\n- Resolve Early Offer and Delayed Offer SDP codec negotiation mismatches\n- Configure SIP profiles on CUBE to manipulate headers and normalize calling numbers\n- Troubleshoot one-way and no-way audio problems caused by NAT and firewall inspection`,
-            est_minutes: 30,
+            overview: 'Analyze SIP transactions, configure CUBE dial-peers, and troubleshoot Early Offer / Delayed Offer SDP negotiations.',
+            content: `## What this is\nEnterprise collaboration depends on robust Session Initiation Protocol (SIP) signaling across core call-processing clusters (CUCM) and session border controllers (CUBE). Session Description Protocol (SDP) negotiates audio and video codecs, IP endpoints, and media port allocations.\n\n## What you will be able to do\n- Trace end-to-end SIP call setup sequences including INVITE, 100 Trying, 180 Ringing, 200 OK, and ACK\n- Configure Cisco Unified Border Element (CUBE) dial-peers, codec preference lists, and voice translation rules\n- Resolve Early Offer and Delayed Offer SDP interoperability issues with SIP service providers\n- Apply voice class sip-profiles to rewrite SIP headers for E.164 normalization`,
+            est_minutes: 35,
             tasks: [
-              'Analyze a Wireshark capture of a SIP call with G.711u and G.729 negotiation',
-              'Configure a CUBE inbound and outbound dial-peer with voice class codec',
-              'Apply a SIP profile on CUBE to add an P-Asserted-Identity (PAI) header'
+              'Capture and analyze a SIP INVITE transaction with Wireshark to inspect SDP attributes',
+              'Configure a CUBE inbound and outbound VoIP dial-peer matching URI patterns',
+              'Implement a SIP profile on CUBE to rewrite the From header to E.164 international format'
             ],
             source_key: 'CCIE-COL-d1s1',
             questions: [
               {
-                prompt: 'A voice engineer observes one-way audio on outbound PSTN calls placed through a Cisco Unified Border Element (CUBE). Inspection of the SIP ladder diagram reveals that the external ITSP requires Early Offer with G.711u, but CUCM is sending an INVITE without an SDP body. Which configuration on CUCM resolves this issue?',
+                prompt: 'A collaboration engineer notices one-way audio on outbound PSTN calls routed through a Cisco Unified Border Element (CUBE). Which SIP profile configuration in CUCM resolves Early Offer SDP negotiation?',
                 options: [
-                  'Check the "Early Offer support for voice and video calls (insert MTP if needed)" checkbox on the SIP Profile applied to the CUBE SIP Trunk in CUCM.',
-                  'Disable all Media Termination Points (MTPs) in the CUCM cluster.',
-                  'Change the SIP Trunk transport protocol from TCP to UDP.',
-                  'Change the audio codec in the Region setting from G.711 to G.722.'
-                ],
-                correct: 0,
-                difficulty: 4,
-                explanation: 'When a SIP provider requires Early Offer, the initial INVITE must contain an SDP body detailing IP and audio codecs. In CUCM, enabling Early Offer Support on the SIP Profile ensures an MTP is dynamically inserted if the calling endpoint cannot negotiate Early Offer natively.',
-                optionReasons: [
-                  'Correct: Enabling Early Offer on the SIP Trunk profile forces CUCM to include SDP in the initial INVITE.',
-                  'Wrong: Disabling MTPs prevents CUCM from allocating transcoding or bridge resources required for Early Offer.',
-                  'Wrong: Transport protocol (TCP/UDP) does not alter the SDP offer timing in SIP.',
-                  'Wrong: Changing codec preferences in Regions does not solve the absence of an SDP offer.'
-                ],
-                source: 'Cisco CUBE Configuration Guide: SIP Early Offer'
-              },
-              {
-                prompt: 'Which SIP response code indicates that the destination endpoint is alerting the user (ringing) during call setup?',
-                options: [
-                  '180 Ringing',
-                  '100 Trying',
-                  '200 OK',
-                  '302 Moved Temporarily'
-                ],
-                correct: 0,
-                difficulty: 1,
-                explanation: 'In SIP (RFC 3261), 180 Ringing is a provisional response indicating that the called user agent has received the INVITE and is actively alerting the recipient.',
-                optionReasons: [
-                  'Correct: 180 Ringing indicates call alerting on the destination phone.',
-                  'Wrong: 100 Trying indicates hop-to-hop transaction processing without alerting.',
-                  'Wrong: 200 OK indicates call answer and session acceptance.',
-                  'Wrong: 302 Moved Temporarily is a redirection response.'
-                ],
-                source: 'RFC 3261: SIP: Session Initiation Protocol'
-              },
-              {
-                prompt: 'A company deploys CUBE to connect to an external SIP carrier. The carrier rejects outbound calls because the calling number in the SIP From header is presented as a 4-digit internal extension (e.g. 5001) instead of an E.164 number. What is the most flexible tool on CUBE to rewrite this header?',
-                options: [
-                  'A SIP profile (voice class sip-profiles) applied to the outbound dial-peer matching and modifying the From header.',
-                  'A static route command in the Cisco IOS XE global configuration.',
-                  'Configuring an Access Control List (ACL) blocking TCP port 5060.',
-                  'Enabling Cisco Discovery Protocol (CDP) on the external interface.'
+                  'Enable Early Offer support with MTP insertion on the SIP trunk profile in CUCM',
+                  'Disable all Media Termination Point allocations across the entire CUCM cluster',
+                  'Change the SIP signaling transport mode from TCP port 5060 to UDP port 5061',
+                  'Change the audio codec in the Region relationship settings from G.711 to G.722'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'SIP profiles (voice class sip-profiles) in Cisco IOS XE allow regex matching and modification of any SIP header, such as transforming 4-digit extensions in the From or Contact headers into full E.164 DID numbers.',
+                explanation: 'Many SIP Service Providers require Early Offer (SDP in the initial INVITE). If CUCM sends Delayed Offer, the provider may drop media. Enabling Early Offer with MTP insertion ensures SDP media parameters are provided in the outbound INVITE.',
                 optionReasons: [
-                  'Correct: SIP profiles provide granular header manipulation on inbound and outbound dial-peers.',
-                  'Wrong: Static IP routes do not inspect or modify SIP application-layer payloads.',
-                  'Wrong: Blocking port 5060 breaks all SIP signaling entirely.',
-                  'Wrong: CDP operates at Layer 2 and has no relation to SIP application headers.'
+                  'Correct: Early Offer with MTP allows CUCM to provide SDP media details in the initial INVITE.',
+                  'Wrong: Disabling MTPs prevents Early Offer conversion when transcoding or DTMF conversion is needed.',
+                  'Wrong: Switching from TCP to UDP changes transport framing but does not solve delayed SDP offers.',
+                  'Wrong: Altering Region codecs changes bandwidth and quality but does not supply the initial SDP.'
                 ],
-                source: 'Cisco IOS XE SIP Profiles Configuration Guide'
+                source: 'Cisco Collaboration Core (CLCOR) / CUBE Configuration Guide'
               },
               {
-                prompt: 'Which component in the Session Description Protocol (SDP) defines the IP address where the remote party must send Real-time Transport Protocol (RTP) audio packets?',
+                prompt: 'Which SIP provisional response status code indicates that the called party terminal is actively ringing?',
                 options: [
-                  'The connection data line: c=IN IP4 <ip-address>',
-                  'The session owner line: o=<username>',
-                  'The media description line: m=audio <port>',
-                  'The timing line: t=0 0'
+                  '180 Ringing alert ',
+                  '100 Trying state  ',
+                  '200 OK completion ',
+                  '302 Moved redirect'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'In SDP (RFC 4566), the `c=` connection data line specifies the network type, address type, and connection IP address where media streams must be directed.',
+                explanation: 'SIP RFC 3261 defines 180 Ringing as the provisional response signaling that the destination endpoint has received the INVITE and is alerting the user.',
                 optionReasons: [
-                  'Correct: The c= line provides the destination IP address for media streams.',
-                  'Wrong: The o= line specifies session owner and version identifiers.',
-                  'Wrong: The m= line specifies the media type (audio/video), port, and transport protocol.',
-                  'Wrong: The t= line defines session start and stop times.'
+                  'Correct: 180 Ringing informs the caller that the destination user agent has initiated alerting.',
+                  'Wrong: 100 Trying is a hop-by-hop message indicating server receipt and processing.',
+                  'Wrong: 200 OK indicates call answer and session establishment.',
+                  'Wrong: 302 Moved Temporarily is a redirection response containing new contact addresses.'
                 ],
-                source: 'RFC 4566: SDP: Session Description Protocol'
+                source: 'RFC 3261: SIP - Session Initiation Protocol'
+              },
+              {
+                prompt: 'An enterprise connects its on-premises CUBE router to an external SIP carrier. The carrier mandates that the Calling Party Number in the From header conform to E.164 (+1XXXXXXXXXX). Which Cisco IOS XE feature performs this modification?',
+                options: [
+                  'A voice class sip-profiles rule applied outbound to the carrier dial-peer',
+                  'A static IP routing entry directed towards the next-hop provider gateway',
+                  'An access control list filtering inbound TCP session traffic on port 5060',
+                  'A voice translation profile rewriting the SDP payload connection address'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'Cisco CUBE utilizes voice class sip-profiles applied outbound on the SIP dial-peer to modify SIP headers (such as From, To, Diversion) using pattern matching and substitution.',
+                optionReasons: [
+                  'Correct: voice class sip-profiles allows regex-based inspection and rewrite of SIP headers.',
+                  'Wrong: Static IP routes route IP packets but cannot inspect or rewrite SIP signaling headers.',
+                  'Wrong: ACLs permit or deny traffic flows and cannot rewrite header contents.',
+                  'Wrong: Translation profiles rewrite ISDN/digit numbers, but sip-profiles are used for SIP headers.'
+                ],
+                source: 'Cisco IOS XE SIP Configuration Guide'
+              },
+              {
+                prompt: 'Within the Session Description Protocol (SDP) body of a SIP call setup, which descriptor line specifies the IP address to which audio packets must be directed?',
+                options: [
+                  'The connection data line: c=IN IP4 address',
+                  'The session owner line: o=username session',
+                  'The media format line: m=audio 16384 rtp  ',
+                  'The timing bounds line: t=0 0 session time'
+                ],
+                correct: 0,
+                difficulty: 2,
+                explanation: 'In RFC 4566 (SDP), c= provides connection data indicating the network type, address family, and destination unicast or multicast IP address for media streams.',
+                optionReasons: [
+                  'Correct: The c= line specifies network type (IN), address type (IP4/IP6), and IP address.',
+                  'Wrong: The o= line identifies the session originator, owner, and session identifiers.',
+                  'Wrong: The m= line specifies media type, transport port, and supported codec formats.',
+                  'Wrong: The t= line specifies the active time start and stop parameters for the session.'
+                ],
+                source: 'RFC 4566: SDP - Session Description Protocol'
               }
             ]
           },
           {
-            title: 'Voice Quality of Service (QoS) and Call Admission Control (CAC)',
+            title: 'Quality of Service (QoS) and Collaboration Edge Security',
             position: 1,
-            overview: 'Implement Low Latency Queuing (LLQ), DSCP marking (EF/AF41), and Location-based Call Admission Control in enterprise collaboration networks.',
-            content: `## What this is\nReal-time voice and video are latency-sensitive and intolerant of jitter and packet loss. Proper QoS marking (Expedited Forwarding - EF) and bandwidth reservation via Low Latency Queuing (LLQ) guarantee voice quality under network congestion.`,
-            est_minutes: 25,
+            overview: 'Design and deploy QoS policies for voice/video and configure Cisco Expressway for secure Mobile and Remote Access (MRA).',
+            content: `## What this is\nReal-time interactive voice and video are uniquely sensitive to latency, jitter, and packet loss. Quality of Service (QoS) mechanisms ensure voice media receives strict priority scheduling. Cisco Expressway (Expressway-C and Expressway-E) enables secure firewall traversal for remote Jabber and Webex App clients.\n\n## What you will be able to do\n- Classify and mark voice media (EF/DSCP 46), video media (AF41/DSCP 34), and call signaling (CS3/DSCP 24)\n- Implement Low Latency Queuing (LLQ) and Class-Based Weighted Fair Queuing (CBWFQ) on WAN routers\n- Deploy Cisco Expressway Mobile and Remote Access (MRA) for secure registration without full VPN tunnels\n- Configure Secure RTP (SRTP) and SIP over TLS for end-to-end media confidentiality and integrity`,
+            est_minutes: 35,
             tasks: [
-              'Configure Modular QoS CLI (MQC) with priority queuing for voice RTP (EF)',
-              'Configure Location-based Call Admission Control (CAC) in CUCM',
-              'Troubleshoot RSVP and Automated Alternate Routing (AAR) failover'
+              'Configure an egress QoS policy map on a Cisco IOS XE router prioritizing DSCP EF voice packets',
+              'Inspect certificate trust chains between Expressway-C and Expressway-E for traversal zones',
+              'Enable SRTP and TLS on CUCM phone security profiles to enforce cryptographic call privacy'
             ],
             source_key: 'CCIE-COL-d1s2',
             questions: [
               {
-                prompt: 'What Differentiated Services Code Point (DSCP) value is the industry standard for real-time voice media (RTP) packets according to Cisco Collaboration QoS recommendations?',
+                prompt: 'According to Cisco Collaboration QoS design recommendations, which Differentiated Services Code Point (DSCP) marking and hop-by-hop queue should be assigned to voice RTP media packets?',
                 options: [
-                  'EF (Expedited Forwarding, decimal 46)',
-                  'CS3 (Class Selector 3, decimal 24)',
-                  'AF41 (Assured Forwarding 41, decimal 34)',
-                  'Best Effort (decimal 0)'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'RFC 3246 and Cisco Enterprise QoS design guidelines designate Expedited Forwarding (EF - DSCP 46 / IP Precedence 5) for real-time voice audio traffic.',
-                optionReasons: [
-                  'Correct: EF (DSCP 46) is the standard marking for latency-sensitive voice RTP media.',
-                  'Wrong: CS3 (DSCP 24) is typically used for call signaling (SIP), not audio media.',
-                  'Wrong: AF41 (DSCP 34) is standard for interactive video streams.',
-                  'Wrong: Best Effort (DSCP 0) receives zero queue priority and drops under congestion.'
-                ],
-                source: 'Cisco Collaboration System QoS SRND'
-              },
-              {
-                prompt: 'What mechanism in Cisco Unified Communications Manager prevents WAN links from becoming oversubscribed with voice calls, preventing voice quality degradation?',
-                options: [
-                  'Location-based Call Admission Control (CAC)',
-                  'Dynamic Host Configuration Protocol (DHCP) option 150',
-                  'Media Resource Group List (MRGL)',
-                  'Cisco Unified Real-Time Monitoring Tool (RTMT)'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'Location-based CAC in CUCM tracks bandwidth usage across configured locations and links. If a new call exceeds available bandwidth, CAC rejects the call or triggers Automated Alternate Routing (AAR) over the PSTN.',
-                optionReasons: [
-                  'Correct: Call Admission Control (CAC) limits simultaneous calls across constrained WAN paths.',
-                  'Wrong: Option 150 supplies TFTP server addresses to IP phones.',
-                  'Wrong: MRGLs control media resource allocation (transcoders, conference bridges).',
-                  'Wrong: RTMT is an administrative monitoring tool, not an in-path admission controller.'
-                ],
-                source: 'CUCM System Configuration Guide: Call Admission Control'
-              },
-              {
-                prompt: 'In Cisco IOS-XE Modular QoS CLI (MQC), which queuing command must be configured under a policy-map class to provide strict low-latency priority service for voice traffic?',
-                options: [
-                  'priority <bandwidth-value>',
-                  'bandwidth percent 20',
-                  'fair-queue',
-                  'random-detect'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'The `priority` command implements Low Latency Queuing (LLQ), giving the matching traffic class strict priority ahead of other queues to minimize latency and jitter.',
-                optionReasons: [
-                  'Correct: The priority command places traffic in the LLQ strict priority queue.',
-                  'Wrong: The bandwidth command provides minimum guaranteed bandwidth without strict latency prioritization.',
-                  'Wrong: fair-queue provides weighted fair distribution, not strict priority.',
-                  'Wrong: random-detect enables WRED, which drops TCP packets to avoid congestion.'
-                ],
-                source: 'Cisco IOS-XE Quality of Service Configuration Guide'
-              },
-              {
-                prompt: 'What occurs when a voice call is placed across a WAN link where Location-based CAC bandwidth is exhausted, and Automated Alternate Routing (AAR) is enabled in CUCM?',
-                options: [
-                  'The call is transparently rerouted through the public switched telephone network (PSTN) using the destination external phone number mask.',
-                  'The call is placed on indefinite hold until bandwidth becomes available.',
-                  'The caller receives a fast-busy tone immediately.',
-                  'The call connects with audio quality throttled to 4 kbps.'
+                  'Marked as EF (DSCP 46) inside a priority queue',
+                  'Marked as AF41 (DSCP 34) inside a fair queue  ',
+                  'Marked as CS3 (DSCP 24) inside default queues ',
+                  'Marked as CS0 (DSCP 0) inside scavenger queues'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'When CAC bandwidth is exhausted and AAR is configured, CUCM dynamically reroutes the call over the PSTN gateway using the called party\'s external number mask, ensuring the user call succeeds.',
+                explanation: 'Cisco QoS design guides specify that interactive voice RTP media must be marked DSCP EF (Expedited Forwarding, 46) and assigned to a Strict Priority / Low Latency Queue (LLQ) to minimize jitter and delay.',
                 optionReasons: [
-                  'Correct: AAR automatically diverts CAC-blocked calls to the PSTN without user intervention.',
-                  'Wrong: CUCM does not queue voice calls on indefinite hold during bandwidth exhaustion.',
-                  'Wrong: A fast-busy tone occurs only if AAR is disabled or misconfigured.',
-                  'Wrong: Audio quality is not dynamically degraded below the configured codec rate.'
+                  'Correct: Voice RTP is marked EF (DSCP 46) and serviced in a low-latency priority queue.',
+                  'Wrong: AF41 is reserved for interactive video media rather than voice payloads.',
+                  'Wrong: CS3 is designated for call signaling traffic (e.g. SIP, H.323), not media.',
+                  'Wrong: CS0/scavenger is best-effort or low-priority background data.'
                 ],
-                source: 'CUCM Automated Alternate Routing Guide'
+                source: 'Cisco Collaboration SRND - QoS Architecture'
+              },
+              {
+                prompt: 'When enabling Cisco Expressway-Core and Expressway-Edge for Mobile and Remote Access (MRA), which security mechanism securely traverses the enterprise firewall without opening inbound ports?',
+                options: [
+                  'Expressway-C establishes an outbound TLS traversal connection to Expressway-E',
+                  'Expressway-E opens direct inbound TCP and UDP ports into internal CUCM nodes',
+                  'External endpoints initiate unencrypted GRE tunnels directly to the firewall',
+                  'The external firewall operates in promiscuous mode to forward SIP broadcasts'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'Cisco Expressway Mobile and Remote Access uses an inside-out traversal model: the internal Expressway-C opens an outbound secure TLS traversal connection to Expressway-E in the DMZ, avoiding inbound open firewall holes.',
+                optionReasons: [
+                  'Correct: The internal Expressway-C initiates the outbound TLS traversal connection to Expressway-E in the DMZ.',
+                  'Wrong: Expressway-E in the DMZ never initiates inbound connections through the internal firewall.',
+                  'Wrong: MRA does not use GRE tunnels; it uses secure TLS/SRTP traversal over the Expressway pair.',
+                  'Wrong: Firewalls do not forward SIP broadcasts and promiscuous mode does not traverse NAT boundaries.'
+                ],
+                source: 'Cisco Expressway Mobile and Remote Access Deployment Guide'
+              },
+              {
+                prompt: 'Which SRTP encryption protocol suite provides end-to-end cryptographic confidentiality and message integrity for real-time voice and video collaboration streams?',
+                options: [
+                  'AES-CM encryption with HMAC-SHA1',
+                  'DES-CBC encryption with MD5 auth',
+                  'RC4-128 stream cipher with CRC32',
+                  'RSA-2048 asymmetric block mode '
+                ],
+                correct: 0,
+                difficulty: 2,
+                explanation: 'Secure Real-time Transport Protocol (SRTP, RFC 3711) uses Advanced Encryption Standard in Counter Mode (AES-CM) for media payload encryption and HMAC-SHA1 for authentication and integrity verification.',
+                optionReasons: [
+                  'Correct: RFC 3711 mandates AES-Counter Mode for packet encryption and HMAC-SHA1 for integrity.',
+                  'Wrong: DES-CBC and MD5 are deprecated legacy algorithms that lack cryptographic strength.',
+                  'Wrong: RC4 is an insecure stream cipher and CRC32 provides error detection, not authentication.',
+                  'Wrong: RSA asymmetric operations are too computationally intensive for packet-by-packet media streams.'
+                ],
+                source: 'RFC 3711: The Secure Real-time Transport Protocol (SRTP)'
+              },
+              {
+                prompt: 'In a CUCM deployment, a network administrator wants to prevent WAN link saturation when remote branch users place video calls over a constrained 2 Mbps MPLS link. Which feature must be configured?',
+                options: [
+                  'Locations-based Call Admission Control (CAC) with configured video bandwidth',
+                  'Increasing the Maximum Transmission Unit (MTU) to 9000 bytes on branch links',
+                  'Disabling RTP header compression on all edge routers connecting to the WAN ',
+                  'Configuring SIP trunks to use uncompressed G.711u codecs for video payloads '
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'CUCM Locations-based Call Admission Control (CAC) assigns bandwidth pools for audio and video between physical locations. When a call exceeds the available bandwidth threshold, CAC rejects or redirects the call (AAR) to protect the WAN link.',
+                optionReasons: [
+                  'Correct: CUCM Locations CAC tracks and limits audio and video bandwidth consumed across WAN links.',
+                  'Wrong: Jumbo frames do not limit call bandwidth and can cause fragmentation over WAN circuits.',
+                  'Wrong: Header compression reduces bandwidth; disabling it would worsen link saturation.',
+                  'Wrong: G.711u is an uncompressed audio codec and does not apply to video bandwidth control.'
+                ],
+                source: 'Cisco Unified Communications Manager System Configuration Guide'
               }
             ]
           }
@@ -409,195 +409,195 @@ export const part3Courses = {
     slug: 'ccie-dc-ccie-dc',
     published: 1,
     source: 'authored',
-    title: 'CCIE Data Center: Modern Fabric Architecture & Storage',
-    summary: 'Expert-level data center fabrics, VXLAN EVPN, Cisco ACI policy models, Nexus 9000 switches, and Fibre Channel / FCoE SANs.',
-    description: 'An expert-level certification curriculum for data center network architects. Covers spine-leaf fabric design, BGP EVPN control planes, VXLAN data planes, Cisco Application Centric Infrastructure (ACI), Tenant policy contracts, and Unified Fabric storage networks.',
+    title: 'CCIE Data Center: Spine-Leaf Architecture, ACI & Storage Networking',
+    summary: 'Expert-level data center switching, Cisco Application Centric Infrastructure (ACI), VXLAN EVPN fabrics, SAN Fibre Channel, and computing infrastructure.',
+    description: 'An expert-level certification curriculum for data center architects and engineers. Covers Cisco ACI policy objects, contracts, Multi-Pod/Multi-Site fabrics, NX-OS VXLAN EVPN overlays, Fibre Channel and FCoE SAN infrastructure on Cisco MDS switches, and Cisco UCS compute management.',
     position: 17,
     modules: [
       {
-        title: 'Data Center Fabric Architecture & VXLAN EVPN',
-        summary: 'Spine-leaf topologies, BGP EVPN control planes, and VXLAN encapsulation.',
+        title: 'Cisco Data Center Infrastructure & Fabric Architecture',
+        summary: 'Cisco ACI fabric policy model, Nexus VXLAN EVPN overlays, and Storage Area Networking.',
         position: 0,
         lessons: [
           {
-            title: 'Nexus 9000 VXLAN EVPN Fabric Design and Forwarding',
+            title: 'Cisco ACI Fabric Architecture, Endpoint Groups, and Contracts',
             position: 0,
-            overview: 'Design and operate two-tier spine-leaf data center fabrics using MP-BGP EVPN and VXLAN encapsulation.',
-            content: `## What this is\nVXLAN EVPN (RFC 7348 / RFC 8365) creates scalable Layer 2 and Layer 3 overlays over an arbitrary Layer 3 routed underlay (IP fabric). MP-BGP EVPN provides the control-plane protocol, eliminating flood-and-learn data-plane behavior.\n\n## Key concepts\n**VTEP (VXLAN Tunnel Endpoint):** Encapsulates Ethernet frames into UDP packets (port 4789).\n**BGP EVPN Route Types:**\n- Type 2: MAC/IP advertisement route.\n- Type 3: Inclusive Multicast Ethernet Tag route (for BUM traffic).\n- Type 5: IP prefix route (for routed subnets).`,
-            est_minutes: 30,
+            overview: 'Design and configure Cisco ACI tenants, VRFs, bridge domains, endpoint groups (EPGs), and contract filters.',
+            content: `## What this is\nCisco Application Centric Infrastructure (ACI) is an industry-leading software-defined networking solution for data centers. The APIC controller manages a two-tier spine-and-leaf fabric based on an automated VXLAN overlay, decoupling application network policies from physical forwarding topology.\n\n## What you will be able to do\n- Construct tenant logical hierarchies: Tenant > VRF (Context) > Bridge Domain > Application Profile > EPG\n- Define contracts, subjects, and filters to govern communication between Application EPGs and external L3Outs\n- Configure Micro-segmentation and Endpoint Security Groups (ESGs) for fine-grained policy enforcement\n- Interconnect multiple data center pods using ACI Multi-Pod and ACI Multi-Site architectures`,
+            est_minutes: 35,
             tasks: [
-              'Configure an Anycast Gateway across leaf switches using SVI and distributed Anycast MAC',
-              'Inspect BGP EVPN Route Type 2 and Type 5 advertisements on Nexus 9000',
-              'Troubleshoot BUM traffic handling using ingress replication'
+              'Create a Bridge Domain with hardware proxy forwarding and map an Application EPG in the APIC GUI/REST API',
+              'Define a contract with HTTP and HTTPS filters and bind it as provider on a Web EPG and consumer on an App EPG',
+              'Inspect endpoint learning and COOP database synchronization across spine switches using CLI diagnostic tools'
             ],
             source_key: 'CCIE-DC-d1s1',
             questions: [
               {
-                prompt: 'In a Cisco Nexus 9000 VXLAN EVPN fabric, what is the role of an MP-BGP EVPN Route Type 2 advertisement?',
+                prompt: 'In a Cisco Application Centric Infrastructure (ACI) fabric, what is the default communication behavior between two End Point Groups (EPGs) within the same Virtual Routing and Forwarding (VRF) instance when no contract exists?',
                 options: [
-                  'Advertising host MAC and IP address reachability learned by a leaf switch (VTEP).',
-                  'Advertising external IP prefixes (default routes or summarized subnets).',
-                  'Discovering other VTEPs for Broadcast, Unknown Unicast, and Multicast (BUM) ingress replication.',
-                  'Negotiating underlying physical link speeds and duplex settings.'
+                  'All traffic between the two distinct EPGs is dropped by the leaf switches',
+                  'All traffic is forwarded unimpeded under the default open fabric routing ',
+                  'Broadcast traffic is permitted while all unicast packets are intercepted ',
+                  'Traffic is diverted to an external spine proxy appliance for inspection  '
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'In BGP EVPN (RFC 7432), Route Type 2 is the MAC/IP advertisement route. When a VTEP learns a host MAC and IP address, it advertises it to all peer VTEPs via a Type 2 route.',
+                explanation: 'Cisco ACI employs a zero-trust whitelist security model. By default, endpoints within different EPGs cannot communicate unless an explicit contract containing filters is bound between them.',
                 optionReasons: [
-                  'Correct: Route Type 2 advertises host MAC and optional IP bindings for Layer 2/3 forwarding.',
-                  'Wrong: Route Type 5 is the IP Prefix Route used for routed subnets and external routes.',
-                  'Wrong: Route Type 3 (Inclusive Multicast Ethernet Tag route) handles BUM traffic replication.',
-                  'Wrong: BGP EVPN does not negotiate physical link Layer 1 properties.'
-                ],
-                source: 'RFC 7432: BGP MPLS-Based Ethernet VPN'
-              },
-              {
-                prompt: 'What technology allows virtual machines in a VXLAN EVPN fabric to use the same default gateway IP and MAC address regardless of which leaf switch they are connected to, enabling seamless vMotion?',
-                options: [
-                  'Distributed Anycast Gateway',
-                  'Hot Standby Router Protocol (HSRP) classic',
-                  'Virtual Router Redundancy Protocol (VRRP) with single master',
-                  'Spanning Tree Protocol (STP) Root Bridge priority'
-                ],
-                correct: 0,
-                difficulty: 3,
-                explanation: 'A Distributed Anycast Gateway configures the exact same virtual IP address and Anycast MAC address on the SVIs of every leaf switch (VTEP) in the fabric, allowing VMs to migrate across racks without changing gateways.',
-                optionReasons: [
-                  'Correct: Distributed Anycast Gateways provide localized, active-active Layer 3 routing at every leaf.',
-                  'Wrong: Traditional HSRP operates in active/standby and concentrates traffic to one physical switch.',
-                  'Wrong: Single-master VRRP does not distribute active routing across all leaf switches.',
-                  'Wrong: STP is disabled or blocked in the routed underlay of modern spine-leaf fabrics.'
-                ],
-                source: 'Cisco Nexus 9000 VXLAN EVPN Anycast Gateway Guide'
-              },
-              {
-                prompt: 'Which standard UDP destination port is used by VXLAN packet encapsulation according to IANA and RFC 7348?',
-                options: [
-                  'UDP port 4789',
-                  'UDP port 4500',
-                  'TCP port 8080',
-                  'UDP port 5060'
-                ],
-                correct: 0,
-                difficulty: 1,
-                explanation: 'RFC 7348 standardized UDP port 4789 as the destination port for VXLAN encapsulated packets.',
-                optionReasons: [
-                  'Correct: Port 4789 is the IANA-assigned UDP port for VXLAN.',
-                  'Wrong: UDP port 4500 is used for NAT-Traversal in IPsec.',
-                  'Wrong: TCP port 8080 is an alternative HTTP port.',
-                  'Wrong: UDP port 5060 is used for SIP signaling.'
-                ],
-                source: 'RFC 7348: VXLAN'
-              },
-              {
-                prompt: 'In a spine-leaf underlay network, what is the best practice routing design between leaf and spine switches?',
-                options: [
-                  'Point-to-point Layer 3 routed links running eBGP or OSPF/IS-IS with Equal-Cost Multi-Path (ECMP).',
-                  'Layer 2 switched trunks running 802.1D Spanning Tree Protocol.',
-                  'A single 100 Gbps token ring passing through all leaf switches.',
-                  'Static routing with one default route pointing to a single spine switch.'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'Modern spine-leaf underlays use Layer 3 point-to-point routed links with an IGP (or eBGP) and ECMP across all available spine links to maximize non-blocking bandwidth and rapid convergence.',
-                optionReasons: [
-                  'Correct: Layer 3 routed underlays with ECMP eliminate Spanning Tree loops and utilize all links.',
-                  'Wrong: Layer 2 switched trunks suffer from STP link blocking and slow convergence.',
-                  'Wrong: Token ring is an obsolete legacy technology not used in modern data centers.',
-                  'Wrong: Static routing to one spine creates a single point of failure and bottleneck.'
-                ],
-                source: 'Cisco Data Center Spine-and-Leaf Architecture Design'
-              }
-            ]
-          },
-          {
-            title: 'Cisco ACI Policy Model and Storage Networking',
-            position: 1,
-            overview: 'Configure Cisco Application Centric Infrastructure (ACI) policy objects, Tenant contracts, and Fibre Channel SAN fabrics.',
-            content: `## What this is\nCisco ACI is an application-guided SDN fabric managed by the Application Policy Infrastructure Controller (APIC). Networking and security policies are defined through a declarative object model consisting of Tenants, VRFs, Bridge Domains (BDs), and Endpoint Groups (EPGs).`,
-            est_minutes: 25,
-            tasks: [
-              'Build a Cisco ACI Tenant with VRF, Bridge Domain and two EPGs',
-              'Create a Contract with Filters to permit web-to-database communication',
-              'Inspect Fibre Channel VSANs and zoning configuration on MDS 9000'
-            ],
-            source_key: 'CCIE-DC-d1s2',
-            questions: [
-              {
-                prompt: 'In Cisco ACI, what object defines communication rules (filters and actions) between two Endpoint Groups (EPGs)?',
-                options: [
-                  'A Contract',
-                  'An Access Control List (ACL)',
-                  'A Spanning Tree Instance',
-                  'A Route Map'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'In Cisco ACI, communication between EPGs is denied by default (whitelist model). A Contract containing Subjects and Filters must be provided by one EPG and consumed by another to permit communication.',
-                optionReasons: [
-                  'Correct: Contracts govern all inter-EPG communication in the ACI policy model.',
-                  'Wrong: Traditional ACLs are rendered automatically by the APIC based on Contract definitions.',
-                  'Wrong: Spanning Tree instances do not define security communication policies in ACI.',
-                  'Wrong: Route Maps are used for routing protocol redistribution, not ACI policy contracts.'
-                ],
-                source: 'Cisco ACI Policy Model Guide'
-              },
-              {
-                prompt: 'In a Fibre Channel SAN fabric, what feature partitions a physical SAN fabric into multiple logical fabrics, analogous to VLANs in Ethernet?',
-                options: [
-                  'VSAN (Virtual Storage Area Network)',
-                  'LUN Masking',
-                  'Fibre Channel Zone Set',
-                  'FIP Snooping'
-                ],
-                correct: 0,
-                difficulty: 2,
-                explanation: 'A VSAN (Virtual SAN) isolates physical Fibre Channel fabrics into separate logical fabrics with independent fabric services, zone servers, and domain IDs, identical to VLANs in Ethernet.',
-                optionReasons: [
-                  'Correct: VSANs provide fabric-level logical isolation in Cisco MDS and Nexus SAN switches.',
-                  'Wrong: LUN Masking is an authorization control on storage arrays restricting LUN access to specific host WWNs.',
-                  'Wrong: Zone sets group zones within a VSAN, but do not create independent logical fabrics.',
-                  'Wrong: FIP Snooping is an Ethernet switch feature for FCoE security.'
-                ],
-                source: 'Cisco MDS 9000 Series Fabric Configuration Guide'
-              },
-              {
-                prompt: 'What is the function of a Bridge Domain (BD) in the Cisco ACI object hierarchy?',
-                options: [
-                  'A Layer 2 forwarding construct within a VRF that defines broadcast boundaries and can contain one or more subnets.',
-                  'A physical cable connecting two spine switches.',
-                  'An external BGP neighbor relationship configured on a border leaf.',
-                  'A user account role granting read-only access to the APIC GUI.'
-                ],
-                correct: 0,
-                difficulty: 3,
-                explanation: 'In ACI, a Bridge Domain (BD) represents a Layer 2 forwarding domain within a VRF. One or more IP subnets (gateways) can be configured on the Bridge Domain, and multiple EPGs can be bound to a single BD.',
-                optionReasons: [
-                  'Correct: A Bridge Domain defines Layer 2 broadcast containment and holds subnet IP addresses.',
-                  'Wrong: Bridge domains are logical policy constructs, not physical cables.',
-                  'Wrong: External routing relationships are defined under L3Out objects.',
-                  'Wrong: User permissions are configured under AAA and Security Management.'
+                  'Correct: ACI implements a zero-trust model; inter-EPG traffic is dropped without a contract.',
+                  'Wrong: ACI does not default to open routing unless VRF unenforced mode is explicitly enabled.',
+                  'Wrong: Both unicast and broadcast/multicast traffic between distinct EPGs are blocked.',
+                  'Wrong: Inter-EPG drops occur directly at the ingress leaf switch without spine proxy redirection.'
                 ],
                 source: 'Cisco ACI Architecture Guide'
               },
               {
-                prompt: 'When connecting Cisco UCS Fabric Interconnects to an upstream Cisco ACI or Nexus network, which mode is recommended to avoid Spanning Tree topology issues?',
+                prompt: 'When configuring contracts in Cisco ACI, which scope setting allows a contract to be consumed and provided by EPGs located across different tenants within the same ACI fabric?',
                 options: [
-                  'End-Host Mode (EHM)',
-                  'Switch Mode',
-                  'Bridge Mode',
-                  'Hub Mode'
+                  'The global scope setting',
+                  'The tenant scope setting',
+                  'The context/VRF setting ',
+                  'The application setting '
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'UCS Fabric Interconnects should be operated in End-Host Mode (EHM). In EHM, the Fabric Interconnect appears to upstream switches as a server with multiple network cards, keeping Spanning Tree off the fabric links and utilizing all uplinks.',
+                explanation: 'ACI contracts have four scopes: Application Profile, VRF (Context), Tenant, and Global. To share a service between tenants (e.g. from a shared services tenant to a user tenant), the contract scope must be Global.',
                 optionReasons: [
-                  'Correct: End-Host Mode prevents STP loops and enables active-active pinning across uplinks.',
-                  'Wrong: Switch Mode causes the FI to participate in STP, risking blocked ports and network instability.',
-                  'Wrong: Bridge Mode is not a standard UCS operating mode.',
-                  'Wrong: Hub Mode is not a supported UCS architecture.'
+                  'Correct: Setting contract scope to global allows inter-tenant sharing across the fabric.',
+                  'Wrong: Tenant scope restricts contract usage to EPGs within that specific tenant.',
+                  'Wrong: Context/VRF scope restricts contract visibility to EPGs within the same VRF.',
+                  'Wrong: Application profile scope restricts usage to the single Application Profile.'
                 ],
-                source: 'Cisco UCS Network Connectivity Best Practices'
+                source: 'Cisco APIC Policy Configuration Guide'
+              },
+              {
+                prompt: 'Which Cisco Nexus 9000 hardware architecture ASIC provides hardware-accelerated telemetry, low latency, and line-rate VXLAN EVPN routing in modern Cisco ACI spines and leaves?',
+                options: [
+                  'Cloud Scale ASIC',
+                  'Titus ASIC chip ',
+                  'Sugarbowl engine',
+                  'Tahoe processor '
+                ],
+                correct: 0,
+                difficulty: 2,
+                explanation: 'Cisco Cloud Scale ASICs (used in Nexus 9300-EX/FX/FX2/FX3/GX) provide high-performance line-rate VXLAN, streaming telemetry, flow tables, and sub-microsecond latency.',
+                optionReasons: [
+                  'Correct: Cisco Cloud Scale ASICs power the Nexus 9000 EX/FX/FX2/FX3/GX families.',
+                  'Wrong: Titus was a legacy forwarding ASIC from older Nexus 7000/5000 generations.',
+                  'Wrong: Sugarbowl was an earlier custom ASIC generation preceding Cloud Scale.',
+                  'Wrong: Tahoe was the initial first-generation ACI leaf ASIC (Nexus 9300-X).'
+                ],
+                source: 'Cisco Nexus 9000 Cloud Scale Technology Architecture'
+              },
+              {
+                prompt: 'In a Cisco ACI Multi-Pod deployment, what protocol is used across the Inter-Pod Network (IPN) to establish underlay reachability between pods?',
+                options: [
+                  'OSPF routing with PIM-Bidir multicast for broadcast and unknown unicast BUM',
+                  'Static routes with GRE point-to-point tunnels configured on spine interfaces',
+                  'Exterior Border Gateway Protocol running over unencrypted public internet IPs',
+                  'Spanning Tree Protocol with Rapid Convergence running over dark fiber strands'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'ACI Multi-Pod requires the Inter-Pod Network (IPN) to run OSPF for underlay IP routing, PIM-Bidirectional for multi-destination traffic, and maintain MTU >= 9150 bytes to accommodate VXLAN encapsulation.',
+                optionReasons: [
+                  'Correct: IPN underlays require OSPF for unicast reachability and PIM-Bidir for multi-destination BUM traffic.',
+                  'Wrong: Static GRE tunnels do not scale across pods and do not support ACI control-plane requirements.',
+                  'Wrong: Multi-Pod IPN is an internal high-speed fabric interconnect, not public internet BGP.',
+                  'Wrong: ACI spine nodes operate strictly at Layer 3; STP is disabled across the fabric.'
+                ],
+                source: 'Cisco ACI Multi-Pod Architecture White Paper'
+              }
+            ]
+          },
+          {
+            title: 'Storage Area Networking, Fibre Channel, and VXLAN EVPN Fabric',
+            position: 1,
+            overview: 'Configure MDS Fibre Channel fabrics, zoning, VSANs, and VXLAN EVPN distributed anycast routing on Cisco Nexus switches.',
+            content: `## What this is\nModern data centers combine high-performance Storage Area Networks (Fibre Channel, NVMe-oF) with programmable IP fabrics. Cisco MDS switches provide storage isolation via VSANs and smart zoning. Cisco Nexus switches run BGP EVPN with VXLAN encapsulation to provide distributed anycast Layer 2/Layer 3 overlays.\n\n## What you will be able to do\n- Configure VSANs, device aliases, and Hard Zoning / Smart Zoning on Cisco MDS 9000 series SAN switches\n- Analyze FLOGI, PLOGI, and Name Server registration processes across Fibre Channel fabrics\n- Deploy BGP EVPN control plane with VXLAN data plane encapsulation across Nexus spine-leaf switches\n- Implement distributed anycast gateway routing to enable seamless virtual machine mobility`,
+            est_minutes: 35,
+            tasks: [
+              'Create a VSAN on a Cisco MDS switch, allocate FC interfaces, and verify FLOGI database entries',
+              'Build an active zone set with Smart Zoning to restrict target-to-initiator Fibre Channel communication',
+              'Configure a distributed anycast gateway on Nexus 9000 switches and verify host EVPN Type-2 route advertisement'
+            ],
+            source_key: 'CCIE-DC-d1s2',
+            questions: [
+              {
+                prompt: 'In a Fibre Channel Storage Area Network (SAN), which well-known Fibre Channel address and service is responsible for device login and assigning 24-bit FCIDs to N_Ports?',
+                options: [
+                  'Fabric Login Server (FFFFFEh)',
+                  'Name Server catalog (FFFFFCh)',
+                  'Broadcast identifier (FFFFFFh)',
+                  'Management server   (FFFFFAh)'
+                ],
+                correct: 0,
+                difficulty: 2,
+                explanation: 'During FLOGI (Fabric Login), an end node communicates with the Fabric Login Server at well-known address 0xFFFFFE to negotiate buffer-to-buffer credits and obtain its 24-bit Fibre Channel ID (FCID).',
+                optionReasons: [
+                  'Correct: FLOGI connects to FFFFFEh to negotiate parameters and receive a 24-bit FCID.',
+                  'Wrong: The Name Server (FFFFFCh) handles PLOGI/registration of device attributes.',
+                  'Wrong: FFFFFFh is the broadcast address used for fabric-wide multicast/broadcast.',
+                  'Wrong: FFFFFAh is the Management Server used for out-of-band fabric management.'
+                ],
+                source: 'Cisco MDS 9000 Series Fabric Configuration Guide'
+              },
+              {
+                prompt: 'What is the primary operational purpose of configuring Virtual SANs (VSANs) on Cisco MDS 9000 switches and Nexus storage fabrics?',
+                options: [
+                  'Creating isolated fabric topologies with independent zones and fabric names',
+                  'Encrypting Fibre Channel frames at wire speed using symmetric AES-256 keys',
+                  'Aggregating multiple physical 32 Gbps Fibre Channel ports into PortChannels',
+                  'Translating Fibre Channel frames into standard TCP/IP packets over the WAN'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'VSANs (Virtual SANs) provide fabric-level hardware isolation on Cisco MDS switches. Each VSAN maintains its own fabric services (Name Server, Zone Server, Domain Manager), preventing failures in one VSAN from impacting another.',
+                optionReasons: [
+                  'Correct: VSANs isolate fabric services, zones, and topologies onto independent logical partitions.',
+                  'Wrong: Wire-speed encryption is performed by Cisco TrustSec or dedicated SAN encryption blades.',
+                  'Wrong: Port bundling is handled by SAN PortChannels, not VSAN logical segmentation.',
+                  'Wrong: Translating FC to IP is the function of FCIP (RFC 3821), not VSAN segmentation.'
+                ],
+                source: 'Cisco MDS 9000 Family CLI Configuration Guide - VSANs'
+              },
+              {
+                prompt: 'In a BGP EVPN VXLAN data center fabric, which BGP EVPN Route Type is responsible for advertising MAC and IP address bindings to enable distributed routing at leaf switches?',
+                options: [
+                  'EVPN Route Type 2: MAC/IP Advertisement Route with associated host VNI',
+                  'EVPN Route Type 3: Inclusive Multicast Ethernet Tag Route for BUM flood',
+                  'EVPN Route Type 4: Ethernet Segment Route used for dual-homing election',
+                  'EVPN Route Type 5: IP Prefix Route used exclusively for subnet prefixes'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'RFC 7432 defines EVPN Route Type 2 as the MAC/IP Advertisement route. It distributes host MAC addresses and host IP addresses along with Layer 2 and Layer 3 VNIs, enabling distributed anycast routing.',
+                optionReasons: [
+                  'Correct: Route Type 2 advertises MAC addresses and optional host IP addresses for symmetric routing.',
+                  'Wrong: Route Type 3 handles ingress replication and BUM traffic flood lists.',
+                  'Wrong: Route Type 4 is used for designated forwarder election in multi-homed Ethernet Segments.',
+                  'Wrong: Route Type 5 advertises IP prefixes and external subnets, not individual MAC/IP bindings.'
+                ],
+                source: 'RFC 7432: BGP MPLS-Based Ethernet VPN'
+              },
+              {
+                prompt: 'When deploying distributed anycast gateway across leaf nodes in a VXLAN EVPN fabric, how is the default gateway configured across all leaves for a given tenant subnet?',
+                options: [
+                  'Using identical virtual IP and virtual MAC addresses on every edge leaf ',
+                  'Using HSRP with distinct router priorities configured per leaf pair pods',
+                  'Configuring VRRP with preemption enabled on the spine switches exclusively',
+                  'Deploying a centralized active-standby firewall pair acting as default gw'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'Distributed Anycast Gateway configures the exact same IP address and virtual MAC address on the SVI interface across all leaf switches, allowing any leaf to route traffic locally for connected endpoints without tromboning.',
+                optionReasons: [
+                  'Correct: Distributed Anycast Gateway shares the same IP and MAC across all leaf switches.',
+                  'Wrong: HSRP is an active/standby protocol and does not provide active-active distributed anycast.',
+                  'Wrong: VXLAN EVPN terminates overlays at the leaf layer; spines are pure Layer 3 transit.',
+                  'Wrong: Centralized gateways create traffic hair-pinning and negate distributed overlay benefits.'
+                ],
+                source: 'Cisco Nexus 9000 Series VXLAN Configuration Guide'
               }
             ]
           }
@@ -611,195 +611,195 @@ export const part3Courses = {
     slug: 'ccie-sec-ccie-sec',
     published: 1,
     source: 'authored',
-    title: 'CCIE Security: Perimeter Defense & Identity Architecture',
-    summary: 'Expert-level enterprise security, Cisco Secure Firewall (FTD/FMC), Cisco Identity Services Engine (ISE), 802.1X, TrustSec, and threat defense.',
-    description: 'An expert-level certification curriculum for enterprise network security engineers. Covers next-generation firewall architectures with Cisco Secure Firewall (FTD), enterprise identity with Cisco ISE (802.1X, profiling, posture), TrustSec Security Group Tags (SGTs), and network threat analytics.',
+    title: 'CCIE Security: Perimeter Defense, Identity & Secure Connectivity',
+    summary: 'Expert-level network security, Cisco Secure Firewall (FTD), Identity Services Engine (ISE), 802.1X, TrustSec, and site-to-site / remote-access VPN architectures.',
+    description: 'An expert-level certification curriculum for network security engineers and security architects. Covers Cisco Secure Firewall Threat Defense (FTD), Cisco ISE policy sets, 802.1X and MAB network admission control, Cisco TrustSec Security Group Tagging (SGT), and robust IPsec / SSL VPN topologies.',
     position: 18,
     modules: [
       {
-        title: 'Perimeter Defense & Next-Generation Firewall',
-        summary: 'Cisco Secure Firewall Threat Defense (FTD), FMC policy architectures, and VPN security.',
+        title: 'Cisco Enterprise Security & Identity Services Engine Architecture',
+        summary: 'Perimeter firewall protection, IKEv2 VPN tunnels, and 802.1X/TrustSec identity enforcement.',
         position: 0,
         lessons: [
           {
-            title: 'Cisco Secure Firewall FTD Snort 3 Engine and Policy Flow',
+            title: 'Cisco Secure Firewall (FTD) and Site-to-Site Encrypted VPN Architectures',
             position: 0,
-            overview: 'Analyze packet processing order of operations in Cisco Secure Firewall (FTD) and configure Snort 3 deep packet inspection.',
-            content: `## What this is\nCisco Secure Firewall Threat Defense (FTD) unifies stateful firewall filtering with the Snort 3 next-generation intrusion prevention engine (NGIPS), Application Visibility and Control (AVC), and SSL/TLS decryption.\n\n## Key concepts\n**FTD Packet Processing Order:**\n1. Ingress interface check\n2. DAQ (Data Acquisition) & Pre-filter policy\n3. Routing lookup\n4. Connection lookup / Stateful inspection\n5. Access Control Policy (ACP)\n6. Snort 3 inspection (IPS, File/Malware, AVC)`,
-            est_minutes: 30,
+            overview: 'Configure Cisco Secure Firewall (FTD) access control policies, Snort 3 inspection engines, and route-based IKEv2 IPsec VPN tunnels.',
+            content: `## What this is\nNext-Generation Firewalls (FTD) inspect traffic across Layers 3 through 7, applying stateful filtering, application visibility, and deep Snort 3 intrusion prevention. Site-to-site VPNs secure enterprise communications across untrusted public networks using modern cryptographic algorithms.\n\n## What you will be able to do\n- Deploy Cisco Secure Firewall Threat Defense managed centrally via Firewall Management Center (FMC)\n- Author Access Control Policies incorporating Security Intelligence feeds, URL filtering, and Snort 3 IPS rules\n- Configure route-based IKEv2 IPsec VPNs using Virtual Tunnel Interfaces (VTIs) on Cisco IOS XE and FTD\n- Troubleshoot cryptographic phase negotiation, ESP encapsulation, and NAT-Traversal (UDP 4500)`,
+            est_minutes: 35,
             tasks: [
-              'Examine packet-tracer on Cisco FTD to evaluate access control policy matching',
-              'Configure a Snort 3 IPS rule with inline drop action in FMC',
-              'Configure an SSL Decryption Policy for outbound HTTPS traffic'
+              'Build an FMC Access Control Rule inspecting encrypted HTTPS traffic using TLS Server Identity Discovery',
+              'Configure an IKEv2 site-to-site VTI tunnel between an IOS XE router and an FTD firewall',
+              'Validate cryptographic SA establishment and verify packet encryption counters using CLI commands'
             ],
             source_key: 'CCIE-SEC-d1s1',
             questions: [
               {
-                prompt: 'In Cisco Secure Firewall Threat Defense (FTD), which policy is evaluated earliest in the packet processing flow to allow fast-path bypassing of resource-intensive Snort inspection for trusted high-bandwidth backups?',
+                prompt: 'In a Cisco Secure Firewall Threat Defense (FTD) deployment, which management platform provides centralized multi-device policy management, event analysis, and health monitoring?',
                 options: [
-                  'Pre-Filter Policy',
-                  'Access Control Policy',
-                  'Identity Policy',
-                  'Intrusion Policy'
-                ],
-                correct: 0,
-                difficulty: 3,
-                explanation: 'The Pre-Filter Policy is processed at the outer Layer 3/Layer 4 level before the connection is handed over to the Snort 3 inspection engine. A fast-path rule in the Pre-Filter policy bypasses deeper inspection entirely.',
-                optionReasons: [
-                  'Correct: Pre-Filter fast-path rules bypass deep packet inspection to optimize hardware performance.',
-                  'Wrong: Access Control Policies are evaluated after pre-filtering and involve Snort inspection.',
-                  'Wrong: Identity policies associate users with IP addresses during deep inspection.',
-                  'Wrong: Intrusion policies are evaluated inside the Snort engine.'
-                ],
-                source: 'Cisco Secure Firewall Threat Defense Order of Operations'
-              },
-              {
-                prompt: 'When deploying SSL/TLS decryption on Cisco Secure Firewall to inspect encrypted HTTPS traffic for malware, which certificate must be deployed onto all client endpoints to prevent untrusted certificate browser warnings?',
-                options: [
-                  'The internal Certificate Authority (CA) root or intermediate certificate that was imported into FMC as the Resign Authority.',
-                  'The public SSL certificate of every website visited on the internet.',
-                  'A self-signed certificate generated on each individual client workstation.',
-                  'The Cisco FMC administrative web interface server certificate.'
-                ],
-                correct: 0,
-                difficulty: 3,
-                explanation: 'When performing forward-proxy TLS inspection, FTD intercepts client TLS handshakes and re-signs external certificates on the fly using its Resign CA. Endpoints must trust this CA certificate in their local trust store.',
-                optionReasons: [
-                  'Correct: Clients must trust the Resign Authority CA in their trusted root store to validate re-signed connections.',
-                  'Wrong: Client endpoints cannot store private keys of every internet website.',
-                  'Wrong: Workstation self-signed certs do not validate firewall-intercepted TLS sessions.',
-                  'Wrong: The FMC management GUI cert is unrelated to data plane TLS decryption.'
-                ],
-                source: 'Cisco Secure Firewall SSL Decryption Best Practices'
-              },
-              {
-                prompt: 'Which CLI command on a Cisco Secure Firewall (FTD) appliance simulates packet traversal through all firewall engines and policies without sending real network traffic?',
-                options: [
-                  'packet-tracer',
-                  'ping -s 1500',
-                  'show capture',
-                  'system support firewall-engine-debug'
+                  'Cisco Firewall Management Center (FMC)  ',
+                  'Cisco Adaptive Security Device Manager  ',
+                  'Cisco Catalyst Center Automation Engine ',
+                  'Cisco Prime Infrastructure Server Node  '
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'The `packet-tracer` command simulates a packet entering an interface and details each phase of processing (pre-filter, route, NAT, access-list, Snort, drop/allow) with root-cause explanations.',
+                explanation: 'Cisco Secure Firewall Management Center (FMC) is the centralized administrative platform for Cisco Secure Firewall (FTD) devices, managing access control, intrusion rules, VPNs, and event logs.',
                 optionReasons: [
-                  'Correct: packet-tracer is the definitive troubleshooting tool for policy simulation on Cisco firewalls.',
-                  'Wrong: ping tests live basic ICMP reachability.',
-                  'Wrong: show capture displays raw packets captured in a live buffer.',
-                  'Wrong: firewall-engine-debug displays live internal process tracing.'
+                  'Correct: Cisco FMC provides centralized policy orchestration and event monitoring for FTD.',
+                  'Wrong: ASDM is the legacy management utility for traditional Cisco ASA firewalls.',
+                  'Wrong: Catalyst Center manages enterprise campus switching, routing, and wireless networks.',
+                  'Wrong: Prime Infrastructure is a legacy network management platform, not an FTD manager.'
                 ],
-                source: 'Cisco FTD packet-tracer Command Reference'
+                source: 'Cisco Secure Firewall Management Center Configuration Guide'
               },
               {
-                prompt: 'An administrator needs to implement an IPsec Site-to-Site VPN with high availability between two dual-homed data centers using Cisco FTD. What is the recommended routing protocol to achieve dynamic failover across redundant tunnels?',
+                prompt: 'When configuring IKEv2 site-to-site IPsec VPNs on Cisco IOS XE routers, which configuration construct binds the IKEv2 profile, IPsec transform set, and PFS group to a tunnel interface?',
                 options: [
-                  'BGP over Route-Based VTI (Virtual Tunnel Interfaces)',
-                  'Policy-Based Crypto Map VPN with RIPv1',
-                  'Static host routes pointing to the loopback address of the ISP router',
-                  'EGP (Exterior Gateway Protocol) over GRE'
+                  'An IPsec profile applied to the Tunnel Virtual Interface',
+                  'A legacy crypto map bound to the egress public interface',
+                  'A route-map referencing an extended access-list filter  ',
+                  'A control-plane policing policy applied to transit ports'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'Route-Based VPNs with Virtual Tunnel Interfaces (VTIs) running BGP allow dynamic route learning, ECMP, and rapid failover without the complex ACLs required by legacy policy-based crypto maps.',
+                explanation: 'In Route-Based IPsec VPNs using Virtual Tunnel Interfaces (VTI), an ipsec profile defines the IKEv2 profile and transform set, which is then attached to interface TunnelX via tunnel protection ipsec profile.',
                 optionReasons: [
-                  'Correct: Route-Based VTI with BGP is the modern enterprise standard for dynamic, resilient IPsec VPNs.',
-                  'Wrong: Policy-based crypto maps lack virtual interfaces and cannot dynamically run modern routing protocols.',
-                  'Wrong: Static routes do not provide dynamic peer failure detection without IP SLA.',
-                  'Wrong: EGP was deprecated decades ago and replaced by BGP.'
+                  'Correct: Modern VTI VPNs bind IKEv2 profiles and transform sets into an ipsec profile on the tunnel.',
+                  'Wrong: Legacy crypto maps are interface-based and do not use virtual tunnel interfaces.',
+                  'Wrong: Route-maps steer traffic or redistribute routes; they do not negotiate IPsec SA parameters.',
+                  'Wrong: Control-plane policing protects device CPUs from packet floods, not VPN encapsulation.'
                 ],
-                source: 'Cisco FTD Route-Based VPN with BGP Guide'
+                source: 'Cisco IOS XE Security Configuration Guide: Secure Connectivity'
+              },
+              {
+                prompt: 'Which IPsec encapsulation protocol provides both payload encryption (confidentiality) and data origin authentication (integrity) for tunneled network packets?',
+                options: [
+                  'Encapsulating Security Payload (ESP IP 50)',
+                  'Authentication Header protocol (AH IP 51) ',
+                  'Generic Routing Encapsulation  (GRE IP 47)',
+                  'Layer Two Tunneling Protocol   (L2TP UDP) '
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'RFC 4303 defines ESP (Encapsulating Security Payload, IP protocol 50), which provides data confidentiality (encryption), origin authentication, data integrity, and anti-replay services for IPsec packets.',
+                optionReasons: [
+                  'Correct: ESP (IP protocol 50) provides encryption, origin authentication, and anti-replay.',
+                  'Wrong: AH (IP protocol 51) provides data integrity and authentication, but zero payload encryption.',
+                  'Wrong: GRE provides packet encapsulation without any native cryptographic encryption.',
+                  'Wrong: L2TP provides multiprotocol tunneling but relies on IPsec for encryption.'
+                ],
+                source: 'RFC 4303: IP Encapsulating Security Payload (ESP)'
+              },
+              {
+                prompt: 'In a dynamic multipoint VPN (DMVPN) Phase 3 deployment, which routing and resolution protocol resolves remote spoke public IP addresses to allow direct spoke-to-spoke tunnels?',
+                options: [
+                  'Next Hop Resolution Protocol (NHRP) with dynamic redirect and shortcut msgs',
+                  'Address Resolution Protocol (ARP) broadcast across the underlying internet',
+                  'Border Gateway Protocol (BGP) with route reflector communities on all hubs',
+                  'Open Shortest Path First (OSPF) database exchanges over virtual link peers'
+                ],
+                correct: 0,
+                difficulty: 3,
+                explanation: 'DMVPN Phase 3 relies on NHRP (RFC 2332). When traffic traverses the hub, the hub sends an NHRP Redirect to the source spoke, which queries the hub via NHRP Resolution and initiates a direct spoke-to-spoke tunnel.',
+                optionReasons: [
+                  'Correct: NHRP Phase 3 uses nhrp redirect on the hub and nhrp shortcut on spokes to trigger direct tunnels.',
+                  'Wrong: ARP operates strictly within Layer 2 broadcast domains, not across the public Internet.',
+                  'Wrong: BGP propagates overlay routing prefixes, but NHRP is required to resolve NBMA tunnel endpoints.',
+                  'Wrong: OSPF is an IGP and does not resolve public NBMA addresses for dynamic tunnel creation.'
+                ],
+                source: 'Cisco Dynamic Multipoint VPN Configuration Guide'
               }
             ]
           },
           {
-            title: 'Cisco ISE 802.1X, Profiling, Posture and TrustSec Architecture',
+            title: 'Identity-Based Access Control with Cisco ISE and TrustSec',
             position: 1,
-            overview: 'Deploy Zero-Trust network access using Cisco Identity Services Engine (ISE), 802.1X RADIUS authentication, and Security Group Tags (SGTs).',
-            content: `## What this is\nCisco Identity Services Engine (ISE) is the central policy server for Zero Trust Network Access (ZTNA). It authenticates users and devices (802.1X / MAB), postures endpoints for compliance, and segments traffic using Cisco TrustSec Security Group Tags (SGTs).`,
-            est_minutes: 25,
+            overview: 'Implement 802.1X authentication, MAC Authentication Bypass (MAB), and Cisco TrustSec Security Group Tagging (SGT).',
+            content: `## What this is\nZero Trust network architecture requires authenticating every user and endpoint before granting access. Cisco Identity Services Engine (ISE) is a carrier-grade policy engine evaluating context (identity, device posture, location) to deliver dynamic authorization policies and Security Group Tags (SGTs).\n\n## What you will be able to do\n- Author ISE Policy Sets incorporating Authentication rules (EAP-TLS, PEAP) and Authorization rules\n- Configure 802.1X supplicants and MAC Authentication Bypass (MAB) for non-802.1X IoT devices\n- Implement Cisco TrustSec role-based segmentation using Security Group Tagging (SGT)\n- Propagate SGT-to-IP bindings across non-TrustSec network backbones using SXP (SGT Exchange Protocol)`,
+            est_minutes: 35,
             tasks: [
-              'Configure 802.1X EAP-TLS authentication for corporate domain workstations in ISE',
-              'Configure MAC Authentication Bypass (MAB) with profiling for printers and IoT',
-              'Define a Security Group Tag (SGT) and enforce policy on an egress switch matrix'
+              'Build an ISE Authorization Policy that maps compliant corporate laptops to an Employee SGT',
+              'Configure an IOS XE switch port with multi-auth mode and MAB fallback for IP cameras',
+              'Establish an SXP peering connection between Cisco ISE and a core distribution switch'
             ],
             source_key: 'CCIE-SEC-d1s2',
             questions: [
               {
-                prompt: 'Which 802.1X Extensible Authentication Protocol (EAP) method is considered the most secure because it requires mutual certificate validation on both the client (supplicant) and the authentication server (ISE)?',
+                prompt: 'Which 802.1X Extensible Authentication Protocol (EAP) method is considered the most secure because it requires mutual certificate validation on both the client and the RADIUS server?',
                 options: [
-                  'EAP-TLS',
-                  'EAP-MD5',
-                  'PEAP-MSCHAPv2',
-                  'LEAP'
+                  'EAP-TLS (Transport Layer Security EAP)    ',
+                  'EAP-MD5 (Message Digest 5 challenge EAP)  ',
+                  'PEAP-MSCHAPv2 (Protected EAP password auth)',
+                  'LEAP (Lightweight Extensible Auth Protocol)'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'EAP-TLS (RFC 5216) uses PKI certificates on both the client and the authentication server, eliminating password-based vulnerabilities like dictionary attacks.',
+                explanation: 'EAP-TLS (RFC 5216) uses mutual TLS authentication where both the authenticator (ISE) and the supplicant (endpoint) present and validate digital X.509 certificates, eliminating password vulnerabilities.',
                 optionReasons: [
-                  'Correct: EAP-TLS provides mutual cryptographic authentication using certificates.',
-                  'Wrong: EAP-MD5 is deprecated, insecure, and only provides one-way authentication without encryption.',
-                  'Wrong: PEAP-MSCHAPv2 validates server certificates but relies on passwords for the client, vulnerable to relay attacks.',
-                  'Wrong: Cisco LEAP is legacy and susceptible to offline dictionary attacks.'
+                  'Correct: EAP-TLS (RFC 5216) requires mutual public-key X.509 certificates on client and server.',
+                  'Wrong: EAP-MD5 provides one-way password hashing without mutual auth or key generation.',
+                  'Wrong: PEAP-MSCHAPv2 validates the server certificate, but authenticates clients via MSCHAPv2 passwords.',
+                  'Wrong: LEAP is an obsolete Cisco proprietary protocol vulnerable to offline dictionary attacks.'
                 ],
                 source: 'RFC 5216: The EAP-TLS Authentication Protocol'
               },
               {
-                prompt: 'In Cisco TrustSec, how does Security Group Tagging (SGT) fundamentally simplify network segmentation compared to traditional IP-based Access Control Lists?',
+                prompt: 'In Cisco TrustSec, how does Security Group Tagging (SGT) fundamentally simplify network segmentation compared to traditional IP-based access control lists?',
                 options: [
-                  'SGTs assign a 16-bit numeric tag representing role/identity directly into the Ethernet frame header (CMD), allowing egress switches to enforce policies without maintaining dynamic IP lists.',
-                  'SGTs require that every switch port be manually configured with an encrypted SSL tunnel to the client.',
-                  'SGTs replace TCP and UDP with a proprietary Cisco transport layer.',
-                  'SGTs automatically disable all wireless connections when an endpoint connects to an Ethernet jack.'
+                  'SGT embeds a 16-bit identity tag in frames, decoupling policy from IP subnets',
+                  'SGT requires configuring encrypted SSL tunnels on every physical switch port ',
+                  'SGT replaces standard TCP and UDP headers with proprietary Cisco transport id',
+                  'SGT enforces continuous deep packet inspection at centralized security blades'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'TrustSec tags traffic with a Security Group Tag (SGT) at ingress. Egress switches enforce access using a Security Group ACL (SGACL) based on source SGT and destination SGT, completely independent of IP addressing topology.',
+                explanation: 'Cisco TrustSec tags packets with a 16-bit Security Group Tag (SGT) representing the endpoint identity. Security Group ACLs (SGACLs) are enforced at egress switches based on source and destination SGTs, independent of IP addresses.',
                 optionReasons: [
-                  'Correct: SGTs decouple security policy from IP addresses and network topologies.',
-                  'Wrong: SGTs do not require individual switch-to-client SSL tunnels.',
-                  'Wrong: SGTs run in standard Ethernet frames and do not replace TCP/UDP.',
-                  'Wrong: SGTs are security tags, not physical media-switching controllers.'
+                  'Correct: SGTs tag frames with role identity (CMD tag), allowing enforcement based on role rather than IP.',
+                  'Wrong: SGT operates in hardware via Cisco Meta Data (CMD) frames without per-port SSL tunnels.',
+                  'Wrong: SGT does not replace transport layer protocols; it inserts a tag into Layer 2/3 headers.',
+                  'Wrong: TrustSec enables distributed wire-speed enforcement at egress switches without central inspection.'
                 ],
-                source: 'Cisco TrustSec Architecture Guide'
+                source: 'Cisco TrustSec Design & Implementation Guide'
               },
               {
-                prompt: 'When non-802.1X devices (such as IP cameras, badge readers, and printers) connect to an authenticated enterprise switch port, which fallback authentication mechanism should be configured?',
+                prompt: 'When headless devices without 802.1X supplicants (such as IP security cameras and badge printers) connect to a campus switch, which ISE authentication mechanism should be configured?',
                 options: [
-                  'MAC Authentication Bypass (MAB)',
-                  'WebAuth with captive portal prompts for human credentials',
-                  'Kerberos ticket forwarding over HTTP',
-                  'Anonymous guest VLAN access without logging'
+                  'MAC Authentication Bypass (MAB) protocol  ',
+                  'WebAuth captive portal interactive prompts',
+                  'Kerberos ticket authentication over HTTP  ',
+                  'Guest VLAN placement with no audit logging'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'MAC Authentication Bypass (MAB) uses the endpoint\'s physical MAC address as both username and password in a RADIUS Access-Request to ISE when 802.1X times out.',
+                explanation: 'MAC Authentication Bypass (MAB) allows network switches to authenticate non-802.1X capable endpoints by using their hardware MAC address as the credential in a RADIUS Access-Request to Cisco ISE.',
                 optionReasons: [
-                  'Correct: MAB allows non-supplicant IoT devices to be authenticated and profiled based on MAC and telemetry.',
-                  'Wrong: Headless IoT devices cannot interact with a WebAuth browser portal.',
-                  'Wrong: Headless printers do not run Kerberos ticket-granting agents.',
-                  'Wrong: Anonymous access without authentication violates enterprise compliance.'
+                  'Correct: MAB uses the client MAC address as the username/password in a RADIUS access request.',
+                  'Wrong: Headless devices have no web browser to interact with WebAuth captive portals.',
+                  'Wrong: Kerberos tickets require interactive OS logon credentials not present on headless hardware.',
+                  'Wrong: Unrestricted guest placement bypasses authentication and creates security vulnerabilities.'
                 ],
-                source: 'Cisco ISE Network Access Control Guide'
+                source: 'Cisco Identity Services Engine Administrator Guide'
               },
               {
-                prompt: 'Which protocol is used by Cisco Identity Services Engine (ISE) to propagate SGT-to-IP address bindings to firewalls and switches across networks that do not support inline hardware SGT tagging?',
+                prompt: 'Which protocol is used by Cisco Identity Services Engine (ISE) to propagate Security Group Tag (SGT) to IP address mappings to network switches that do not support inline SGT tagging?',
                 options: [
-                  'SXP (Security Group Tag Exchange Protocol)',
-                  'SNMPv2c',
-                  'RIPv2',
-                  'CDP (Cisco Discovery Protocol)'
+                  'SXP (Security Group Tag Exchange Protocol)  ',
+                  'SNMPv3 (Simple Network Management Protocol) ',
+                  'BGP-LU (Border Gateway Labeled Unicast mode)',
+                  'CDP (Cisco Discovery Protocol neighbor data)'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'SXP (Security Group Tag Exchange Protocol, RFC 8301) runs over TCP port 64999 to transport IP-to-SGT mappings between ISE, routers, switches, and firewalls across non-TrustSec clouds.',
+                explanation: 'SXP (Security Group Tag Exchange Protocol, RFC 8302) is a TCP-based protocol used to communicate IP-to-SGT bindings between Cisco ISE and network switches across network segments that do not support inline hardware tagging.',
                 optionReasons: [
-                  'Correct: SXP shares IP-to-SGT bindings over TCP connections across legacy network segments.',
-                  'Wrong: SNMPv2c is a legacy network management protocol with no SGT distribution function.',
-                  'Wrong: RIPv2 is an old distance-vector routing protocol.',
-                  'Wrong: CDP operates only between directly connected Layer 2 neighbors.'
+                  'Correct: SXP transmits IP-to-SGT bindings over TCP port 64999 across non-TrustSec hops.',
+                  'Wrong: SNMPv3 is used for device monitoring and configuration, not real-time SGT distribution.',
+                  'Wrong: BGP-LU distributes MPLS transport labels, not Cisco TrustSec IP-SGT binding tables.',
+                  'Wrong: CDP discovers adjacent Cisco hardware at Layer 2 and does not carry security group maps.'
                 ],
-                source: 'RFC 8301: Security Group Tag Exchange Protocol (SXP)'
+                source: 'RFC 8302: SXP - The Security Group Tag Exchange Protocol'
               }
             ]
           }
@@ -813,195 +813,195 @@ export const part3Courses = {
     slug: 'ccie-sp-ccie-sp',
     published: 1,
     source: 'authored',
-    title: 'CCIE Service Provider: Next-Gen Core & Segment Routing',
-    summary: 'Expert-level service provider architectures, Segment Routing (SR-MPLS / SRv6), BGP EVPN, L3VPN/L2VPN, and PCE-based traffic engineering.',
-    description: 'An expert-level certification curriculum for service provider network architects. Covers core routing convergence, Segment Routing (SR-MPLS and SRv6), BGP EVPN services, Layer 3 VPNs, EVPN-VPWS, Path Computation Element (PCE) traffic steering, and carrier QoS.',
-    position: 20,
+    title: 'CCIE Service Provider: Segment Routing & Advanced SP Core',
+    summary: 'Expert-level carrier-grade service provider core networking, Segment Routing (SR-MPLS / SRv6), TI-LFA Fast Reroute, and BGP EVPN core transport.',
+    description: 'An expert-level certification curriculum for service provider network architects and core engineers. Covers Segment Routing (SR-MPLS & SRv6), Topology-Independent Loop-Free Alternate (TI-LFA) fast reroute, Path Computation Element Communication Protocol (PCEP), advanced MP-BGP, and EVPN core services.',
+    position: 19,
     modules: [
       {
-        title: 'Core Routing & Segment Routing Architecture',
-        summary: 'Segment Routing (SR-MPLS, SRv6), Prefix/Adjacency SIDs, and MP-BGP core convergence.',
+        title: 'Service Provider Core Routing & Segment Routing Architecture',
+        summary: 'Segment Routing data plane, TI-LFA Fast Reroute, and BGP EVPN carrier transport.',
         position: 0,
         lessons: [
           {
-            title: 'Segment Routing Architecture: SR-MPLS and SRv6',
+            title: 'Segment Routing Architecture (SR-MPLS & SRv6)',
             position: 0,
-            overview: 'Design modern source-routed service provider backbones using Segment Routing MPLS and IPv6 Segment Routing (SRv6).',
-            content: `## What this is\nSegment Routing (RFC 8402) is a source-routing paradigm that eliminates LDP and RSVP-TE signaling protocols. The ingress router encodes the forwarding path into a packet header as an ordered list of segments (SIDs).\n\n## Key concepts\n**SR-MPLS:** Segments are represented by standard 20-bit MPLS labels.\n**SRv6:** Segments are represented by 128-bit IPv6 addresses encoded in the Segment Routing Header (SRH).\n**Segment Types:**\n- Prefix-SID: Globally unique identifier for an IGP node.\n- Adjacency-SID: Locally significant identifier for a specific physical link.`,
-            est_minutes: 30,
+            overview: 'Deploy Segment Routing over MPLS and IPv6 data planes, Prefix-SIDs, Adjacency-SIDs, and TI-LFA protection.',
+            content: `## What this is\nSegment Routing (SR) revolutionizes service provider architectures by eliminating midpoint state signaling protocols like LDP and RSVP-TE. Source nodes steer packets along explicit paths using ordered lists of instructions (segments), distributed natively via IGP extensions (IS-IS or OSPF).\n\n## What you will be able to do\n- Configure Segment Routing Global Blocks (SRGB) and allocate Prefix-SIDs and Adjacency-SIDs\n- Implement Topology-Independent Loop-Free Alternate (TI-LFA) guaranteeing sub-50ms link and node protection\n- Deploy SRv6 (Segment Routing over IPv6) using 128-bit SIDs within the Segment Routing Header (SRH)\n- Steer customer traffic onto SR-TE policies using BGP Color Extended Communities and Binding SIDs (BSIDs)`,
+            est_minutes: 35,
             tasks: [
-              'Configure Segment Routing on Cisco IOS-XR using IS-IS extensions',
-              'Inspect Prefix-SIDs and Adjacency-SIDs in the MPLS forwarding table (FIB)',
-              'Configure Topology Independent Loop-Free Alternate (TI-LFA) fast reroute (<50ms)'
+              'Configure IS-IS Segment Routing extensions with Prefix-SIDs on Cisco IOS XR routers',
+              'Enable TI-LFA on core transit interfaces and verify pre-computed backup paths in the FIB',
+              'Inspect SRv6 encapsulation and Segment Routing Extension Headers in Wireshark packet captures'
             ],
             source_key: 'CCIE-SP-d1s1',
             questions: [
               {
-                prompt: 'What is the primary architectural advantage of Segment Routing (SR-MPLS) over traditional RSVP-TE for traffic engineering in a service provider core?',
+                prompt: 'What is the primary architectural advantage of Segment Routing (SR-MPLS) over traditional RSVP-TE in a service provider core backbone?',
                 options: [
-                  'Segment Routing eliminates the need for midpoint routers to maintain per-flow state, storing the entire path in the packet header at the ingress node.',
-                  'Segment Routing encrypts all payload traffic with quantum-safe algorithms by default.',
-                  'Segment Routing removes the requirement for an underlying Interior Gateway Protocol (IGP).',
-                  'Segment Routing requires that all customer premises equipment (CPE) run BGP EVPN.'
+                  'SR eliminates midpoint signaling state by encoding source-routed paths in tags',
+                  'SR requires RSVP signaling refreshes on every intermediate core transit router',
+                  'SR removes the requirement for an underlying Interior Gateway Protocol routing',
+                  'SR mandates that all customer edge routers run Border Gateway Protocol natively'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'RSVP-TE requires every transit router along the path to maintain soft-state signaling reservations, causing massive scaling bottlenecks. Segment Routing encodes the path into the packet header at ingress, keeping the core stateless.',
+                explanation: 'Segment Routing (SR-MPLS) is a source-routing paradigm. Ingress routers insert a segment list (MPLS label stack) into packet headers. Transit core routers forward packets based on the top label without maintaining per-path RSVP-TE state, dramatically improving scalability.',
                 optionReasons: [
-                  'Correct: Segment Routing is source-routed and stateless in the core, dramatically improving scalability.',
-                  'Wrong: SR-MPLS uses standard MPLS label encapsulation and does not provide native encryption.',
-                  'Wrong: Segment Routing relies directly on IS-IS or OSPF extensions to distribute SIDs.',
-                  'Wrong: Customer CPEs do not participate in core Segment Routing forwarding decisions.'
+                  'Correct: Segment Routing encodes the explicit path into packet headers, removing per-flow state on transit nodes.',
+                  'Wrong: Eliminating RSVP signaling state is the exact benefit of Segment Routing.',
+                  'Wrong: Segment Routing relies directly on link-state IGPs (IS-IS or OSPF) with SR extensions.',
+                  'Wrong: Segment Routing operates within the service provider core; customer edges do not need SR.'
                 ],
                 source: 'RFC 8402: Segment Routing Architecture'
               },
               {
-                prompt: 'In Segment Routing, what is the difference between a Prefix-SID and an Adjacency-SID?',
+                prompt: 'In Segment Routing (SR-MPLS), what is the key difference between a Prefix-SID and an Adjacency-SID?',
                 options: [
-                  'A Prefix-SID is globally unique across the entire SR domain and represents a node loopback, whereas an Adjacency-SID is locally significant and represents a specific physical link.',
-                  'A Prefix-SID is used only for multicast, whereas an Adjacency-SID is used only for IPv4 unicast.',
-                  'A Prefix-SID is negotiated over HTTP, whereas an Adjacency-SID is distributed via DNS.',
-                  'A Prefix-SID requires LDP, whereas an Adjacency-SID requires RSVP.'
+                  'A Prefix-SID is globally unique in the domain; an Adjacency-SID is locally scoped',
+                  'A Prefix-SID is negotiated over HTTP APIs; an Adjacency-SID is queried via DNS ns',
+                  'A Prefix-SID is dedicated to multicast; an Adjacency-SID is used for IPv4 unicast',
+                  'A Prefix-SID requires LDP signaling; an Adjacency-SID relies on RSVP-TE bandwidth'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'A Prefix-SID is globally unique within the Segment Routing Global Block (SRGB) and instructs nodes to forward via the shortest path to that prefix. An Adjacency-SID is locally allocated by a router to identify a specific egress adjacency.',
+                explanation: 'In SR-MPLS, a Prefix-SID is assigned to a prefix (such as a router loopback) and is globally unique across the Segment Routing Global Block (SRGB). An Adjacency-SID represents a specific link adjacency and is locally significant to the advertising node.',
                 optionReasons: [
-                  'Correct: Prefix-SIDs are global shortest-path node identifiers; Adjacency-SIDs are local link identifiers.',
-                  'Wrong: Both SID types support standard unicast forwarding.',
-                  'Wrong: SIDs are distributed natively via IGP extensions (IS-IS/OSPF), not HTTP or DNS.',
-                  'Wrong: Segment Routing completely replaces LDP and RSVP.'
+                  'Correct: Prefix-SIDs represent global node prefixes (SRGB); Adjacency-SIDs are locally assigned to specific links.',
+                  'Wrong: Both SIDs are distributed natively via IGP extensions (IS-IS or OSPF), not HTTP or DNS.',
+                  'Wrong: Both Prefix-SIDs and Adjacency-SIDs forward unicast and multicast data plane traffic.',
+                  'Wrong: Segment Routing replaces both LDP and RSVP-TE; neither protocol is required for SIDs.'
                 ],
-                source: 'Cisco IOS-XR Segment Routing Configuration Guide'
+                source: 'RFC 8402: Segment Routing Architecture'
               },
               {
-                prompt: 'Which Fast Reroute (FRR) technology in Segment Routing guarantees 100% path protection coverage with sub-50ms failover time in any network topology without manual tuning?',
+                prompt: 'Which Fast Reroute (FRR) mechanism in Segment Routing provides sub-50ms failover with 100% path coverage for any network topology without manual tuning?',
                 options: [
-                  'Topology Independent Loop-Free Alternate (TI-LFA)',
-                  'Classic LFA (RFC 5286)',
-                  'Remote LFA (rLFA)',
-                  'Spanning Tree UplinkFast'
+                  'Topology-Independent Loop-Free Alternate (TI-LFA)',
+                  'Classic Loop-Free Alternate (RFC 5286 standard) ',
+                  'Remote Loop-Free Alternate (rLFA dynamic tunnels)',
+                  'Spanning Tree Rapid Convergence Protocol (RSTP) '
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'TI-LFA calculates post-convergence backup paths along the expected shortest path after link failure. Using Segment Routing, it can enforce non-shortest path traversal to guarantee 100% protection in any topology within 50ms.',
+                explanation: 'Topology-Independent Loop-Free Alternate (TI-LFA) leverages Segment Routing source routing to pre-calculate the exact post-convergence path and enforce it via a short segment list, guaranteeing 100% link and node protection within sub-50 milliseconds.',
                 optionReasons: [
-                  'Correct: TI-LFA provides 100% FRR coverage in all topologies by utilizing SR path segments.',
-                  'Wrong: Classic LFA fails in many symmetric topologies where no neighbor provides a loop-free path.',
-                  'Wrong: Remote LFA improves coverage over classic LFA but still cannot guarantee 100% coverage.',
-                  'Wrong: UplinkFast is a legacy Layer 2 Spanning Tree feature, not an MPLS/IP routing technology.'
+                  'Correct: TI-LFA calculates post-convergence backup paths using SR segment lists, guaranteeing 100% coverage.',
+                  'Wrong: Classic LFA (RFC 5286) fails to provide backup paths in many common topologies (typical 50-70% coverage).',
+                  'Wrong: Remote LFA improves on classic LFA via targeted LDP, but still does not achieve 100% topology coverage.',
+                  'Wrong: Spanning Tree is a Layer 2 loop-prevention protocol, not a service provider IP/MPLS FRR mechanism.'
                 ],
-                source: 'Cisco TI-LFA Implementation & Architecture Guide'
+                source: 'RFC 8402 / draft-ietf-rtgwg-segment-routing-ti-lfa'
               },
               {
-                prompt: 'In SRv6 (Segment Routing over IPv6), how are segment identifiers (SIDs) encoded and transported across the network?',
+                prompt: 'In SRv6 (Segment Routing over IPv6), how are segment identifiers (SIDs) encoded in data plane packets?',
                 options: [
-                  'As 128-bit IPv6 addresses in the Routing Extension Header known as the Segment Routing Header (SRH).',
-                  'As 20-bit MPLS labels prepended to the Ethernet payload.',
-                  'Inside HTTP cookies exchanged during initial TLS negotiation.',
-                  'In the Type of Service (ToS) byte of the standard IPv4 header.'
+                  'As 128-bit IPv6 addresses in a Segment Routing Header (SRH) list',
+                  'As 20-bit MPLS labels prepended directly to the Ethernet payload',
+                  'As HTTP cookie headers transmitted inside encrypted TLS packets',
+                  'As Type of Service DSCP bits located inside legacy IPv4 headers'
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'SRv6 (RFC 8754) uses standard 128-bit IPv6 addresses to represent SIDs. Multiple SIDs are stacked inside the IPv6 Segment Routing Header (SRH, Routing Type 4).',
+                explanation: 'In SRv6 (RFC 8754), segment identifiers are formatted as standard 128-bit IPv6 addresses. Multiple SIDs forming a segment list are carried within the IPv6 Routing Extension Header designated as the Segment Routing Header (SRH).',
                 optionReasons: [
-                  'Correct: SRv6 encodes SIDs as IPv6 addresses within the IPv6 Segment Routing Header.',
-                  'Wrong: 20-bit labels are used in SR-MPLS, not SRv6.',
-                  'Wrong: HTTP cookies are application-layer web constructs, not network-layer routing headers.',
-                  'Wrong: The IPv4 ToS byte carries QoS/DiffServ information, not 128-bit segment identifiers.'
+                  'Correct: SRv6 instantiates SIDs as native 128-bit IPv6 addresses within the Segment Routing Header (SRH).',
+                  'Wrong: 20-bit labels are used in SR-MPLS; SRv6 uses standard IPv6 addresses.',
+                  'Wrong: HTTP cookies are application-layer tokens and play no role in network routing headers.',
+                  'Wrong: DSCP markings define QoS scheduling priorities, not routing path identifiers.'
                 ],
                 source: 'RFC 8754: IPv6 Segment Routing Header (SRH)'
               }
             ]
           },
           {
-            title: 'Carrier Ethernet, EVPN Services and Path Computation Element (PCE)',
+            title: 'BGP EVPN and Service Provider Core Transport',
             position: 1,
-            overview: 'Deliver BGP EVPN carrier services (L3VPN, EVPN-VPWS) and compute dynamic SLA-aware paths using a centralized Path Computation Element (PCE).',
-            content: `## What this is\nBGP EVPN standardizes carrier Ethernet and IP VPN services across multi-vendor service provider networks. Path Computation Element (PCE / Cisco SR-PCE) calculates constrained traffic-engineering paths based on bandwidth, latency, and optical SRLG constraints.`,
-            est_minutes: 25,
+            overview: 'Implement BGP EVPN for Layer 2/Layer 3 VPN services, EVPN-VPWS, and PCEP path computation engines.',
+            content: `## What this is\nMultiprotocol BGP EVPN is the unified control-plane framework across service provider cores and data centers. In service provider backbones, EVPN replaces legacy targeted LDP for pseudowire services (EVPN-VPWS) and provides carrier-grade multi-homing with all-active load balancing.\n\n## What you will be able to do\n- Configure MP-BGP address-family l2vpn evpn peering on Cisco IOS XR routers\n- Deploy EVPN-VPWS for point-to-point pseudowire services with Ethernet Segment Identifier (ESI) multi-homing\n- Integrate Path Computation Elements (PCE) using PCEP (RFC 5440) for centralized SR-TE path optimization\n- Enforce disjoint paths using Shared Risk Link Groups (SRLGs) to protect against fiber conduit cuts`,
+            est_minutes: 35,
             tasks: [
-              'Configure BGP EVPN for Layer 3 VPN services on Cisco IOS-XR',
-              'Configure a Path Computation Client (PCC) pointing to a centralized Cisco SR-PCE',
-              'Verify SR policy binding SIDs and latency-constrained path steering'
+              'Configure an EVPN-VPWS service with AC-to-PW binding on a Cisco IOS XR router',
+              'Inspect BGP EVPN Type-1 Auto-Discovery and Type-4 Ethernet Segment route advertisements',
+              'Configure a PCEP connection from an IOS XR PCC to a Cisco Crosswork PCE controller'
             ],
             source_key: 'CCIE-SP-d1s2',
             questions: [
               {
-                prompt: 'What protocol is used between a Path Computation Client (PCC, such as an edge router) and a Path Computation Element (PCE) to report network state and request constrained traffic-engineered paths?',
+                prompt: 'What protocol is utilized between a Path Computation Client (PCC, such as an ingress router) and an external Path Computation Element (PCE) controller to request traffic engineered paths?',
                 options: [
                   'PCEP (Path Computation Element Communication Protocol)',
-                  'RADIUS',
-                  'TFTP',
-                  'NetFlow v5'
+                  'RADIUS (Remote Authentication Dial-In User Service)  ',
+                  'TFTP (Trivial File Transfer Protocol software sync)  ',
+                  'NetFlow (Network Flow Analysis export stream format) '
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'PCEP (RFC 5440) is the standardized TCP-based protocol (port 4189) used for communication between routers acting as PCCs and centralized controllers acting as PCEs.',
+                explanation: 'The Path Computation Element Communication Protocol (PCEP, RFC 5440) allows Path Computation Clients (PCCs) to report TE tunnel state and request path computations from a centralized Path Computation Element (PCE).',
                 optionReasons: [
-                  'Correct: PCEP allows routers to request and receive optimized paths from a centralized PCE.',
-                  'Wrong: RADIUS handles AAA user authentication, not traffic engineering.',
-                  'Wrong: TFTP is an unauthenticated file transfer protocol.',
-                  'Wrong: NetFlow v5 reports traffic volume statistics for accounting.'
+                  'Correct: PCEP (RFC 5440) is the dedicated protocol for communication between PCCs and PCE controllers.',
+                  'Wrong: RADIUS is an AAA security protocol used for network access authentication.',
+                  'Wrong: TFTP is an unauthenticated UDP protocol used for transferring configuration and image files.',
+                  'Wrong: NetFlow is an operational telemetry protocol for exporting flow statistics, not path calculation.'
                 ],
                 source: 'RFC 5440: Path Computation Element Communication Protocol (PCEP)'
               },
               {
-                prompt: 'In BGP EVPN, what is the advantage of EVPN-VPWS (Virtual Private Wire Service) over legacy Point-to-Point Pseudowires (Martini draft / RFC 4447)?',
+                prompt: 'In BGP EVPN point-to-point services, what is the primary operational advantage of EVPN-VPWS (Virtual Private Wire Service) compared to legacy targeted LDP VPWS?',
                 options: [
-                  'EVPN-VPWS leverages MP-BGP for single-protocol control-plane signaling and supports active-active multi-homing to customer edges.',
-                  'EVPN-VPWS requires static manual configuration of every intermediate transit router.',
-                  'EVPN-VPWS eliminates the need for customer IP addressing.',
-                  'EVPN-VPWS forces all customer traffic through an unencrypted public web portal.'
+                  'EVPN-VPWS uses BGP for unified signaling and natively supports active-active',
+                  'EVPN-VPWS requires manual full-mesh targeted LDP sessions among all PE nodes',
+                  'EVPN-VPWS completely eliminates the need for customer Layer 2 encapsulation',
+                  'EVPN-VPWS routes all customer frames across unencrypted public web proxies  '
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'EVPN-VPWS replaces targeted LDP signaling with standard MP-BGP and natively supports all-active multi-homing with per-flow load balancing across dual-homed customer connections.',
+                explanation: 'EVPN-VPWS (RFC 8214) provides point-to-point Layer 2 services over an EVPN control plane. It eliminates targeted LDP signaling, supports active-active multi-homing using Ethernet Segments (ESI), and consolidates signaling onto MP-BGP.',
                 optionReasons: [
-                  'Correct: EVPN-VPWS provides standardized BGP signaling and active-active multi-homing.',
-                  'Wrong: EVPN-VPWS eliminates manual transit configuration through BGP route propagation.',
-                  'Wrong: Customer IP addressing is unaffected by Layer 2 pseudowire transport.',
-                  'Wrong: EVPN-VPWS is an encrypted or private core transport service, not a public web portal.'
+                  'Correct: EVPN-VPWS (RFC 8214) replaces targeted LDP with BGP and supports all-active multi-homing.',
+                  'Wrong: Eliminating targeted LDP peerings in favor of BGP is the exact purpose of EVPN-VPWS.',
+                  'Wrong: EVPN-VPWS carries customer Ethernet or VLAN frames across the provider MPLS/SR core.',
+                  'Wrong: EVPN-VPWS is a private service provider transport service, not a public proxy service.'
                 ],
                 source: 'RFC 8214: Virtual Private Wire Service Support in BGP EVPN'
               },
               {
-                prompt: 'What is a Shared Risk Link Group (SRLG) in optical and service provider traffic engineering?',
+                prompt: 'What is the definition and operational purpose of a Shared Risk Link Group (SRLG) in service provider core network design?',
                 options: [
-                  'A designation indicating that a set of physical links share common optical fiber infrastructure or conduit and could fail simultaneously.',
-                  'A group of network engineers who share on-call pager duty.',
-                  'A software license agreement shared among multiple cloud providers.',
-                  'A BGP community that drops packets during business hours.'
+                  'A group of links sharing common physical fiber conduits or risk of failure',
+                  'A cluster of service provider engineers sharing on-call shift rotation log',
+                  'A software subscription license agreement shared between carrier cloud dcs',
+                  'A BGP routing community that deprioritizes transit routes in daytime hours'
                 ],
                 correct: 0,
                 difficulty: 2,
-                explanation: 'In optical and network routing, an SRLG identifies links that share a common physical vulnerability (e.g. sharing the same underground conduit or bridge crossing). Path computation algorithms avoid routing backup paths over links sharing the same SRLG.',
+                explanation: 'A Shared Risk Link Group (SRLG) assigns a common identifier to multiple optical or IP links that share a common physical resource (such as a fiber cable or conduit). Constrained path algorithms (CSPF) use SRLGs to ensure backup paths do not traverse the same failure point.',
                 optionReasons: [
-                  'Correct: SRLGs prevent primary and backup paths from traversing the same physical fiber path.',
-                  'Wrong: SRLGs are network topology attributes, not staff scheduling groups.',
-                  'Wrong: SRLGs are unrelated to software licensing.',
-                  'Wrong: SRLGs do not arbitrarily drop traffic based on time of day.'
+                  'Correct: SRLGs identify links that share physical fate (e.g. same duct or trench) to avoid routing backup paths through them.',
+                  'Wrong: SRLG is a physical network constraint model, not human resource staff scheduling.',
+                  'Wrong: SRLG is unrelated to software licensing or carrier billing structures.',
+                  'Wrong: SRLGs do not throttle or drop traffic; they inform path calculation algorithms.'
                 ],
-                source: 'RFC 4202: Generalized Multi-Protocol Label Switching (GMPLS) Routing'
+                source: 'RFC 4202: Generalized Multi-Protocol Label Switching (GMPLS) Architecture'
               },
               {
-                prompt: 'How does an ingress router steer customer traffic into a specific Segment Routing Traffic Engineering (SR-TE) policy on Cisco IOS-XR?',
+                prompt: 'How does an ingress Provider Edge (PE) router steer customer traffic into an explicit Segment Routing Traffic Engineering (SR-TE) policy?',
                 options: [
-                  'By matching a BGP Color Extended Community on customer routes or using automated steering via Binding SIDs (BSID).',
-                  'By modifying the customer Ethernet source MAC address in hardware.',
-                  'By transmitting ICMP Redirect packets to the customer workstation.',
-                  'By restarting the BGP process on all core routers.'
+                  'By matching a BGP Color Extended Community or redirecting to a Binding SID',
+                  'By rewriting the customer source MAC address in hardware switching queues',
+                  'By sending ICMP redirect messages to the originating customer workstation ',
+                  'By restarting the Border Gateway Protocol process across all core routers  '
                 ],
                 correct: 0,
                 difficulty: 3,
-                explanation: 'Traffic is steered into SR-TE policies dynamically by matching BGP color communities attached to service prefixes (Color-Based Steering) or by steering into a statically assigned Binding SID (BSID).',
+                explanation: 'Traffic is steered onto an SR-TE policy using several mechanisms: matching a BGP Color Extended Community advertised with the customer prefix, routing directly to the policy\'s Binding SID (BSID), or using policy routing (PBR).',
                 optionReasons: [
-                  'Correct: BGP Color extended communities and Binding SIDs are the primary methods for automated SR policy steering.',
-                  'Wrong: Modifying customer source MAC addresses does not steer traffic into core MPLS policies.',
-                  'Wrong: ICMP redirects are local host routing hints, not service provider core steering tools.',
-                  'Wrong: BGP process restarts cause major network outages, not policy steering.'
+                  'Correct: Ingress PEs steer traffic onto SR policies via BGP Color Extended Communities, next-hops, or Binding SIDs.',
+                  'Wrong: Source MAC rewrite does not steer traffic into Segment Routing policy tunnels.',
+                  'Wrong: ICMP redirects are used by hosts on shared subnets, not for steering traffic into SR-TE policies.',
+                  'Wrong: Restarting routing processes causes network outages and does not steer traffic.'
                 ],
-                source: 'Cisco IOS-XR Segment Routing Traffic Engineering Guide'
+                source: 'RFC 9256: Segment Routing Policy Architecture'
               }
             ]
           }
