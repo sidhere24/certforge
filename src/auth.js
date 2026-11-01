@@ -58,8 +58,10 @@ function normalizePassword(password) {
   return String(password ?? '').slice(0, MAX_PASSWORD_LENGTH);
 }
 
+import { isValidEmailFormat } from './emailValidation.js';
+
 export function isValidEmail(email) {
-  return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && email.length <= 254;
+  return isValidEmailFormat(email);
 }
 
 // ---- sessions ------------------------------------------------------------------

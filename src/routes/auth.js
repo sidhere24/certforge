@@ -24,6 +24,7 @@ import { onboardingProgress, onboardingSteps, honestLine } from '../components.j
 import * as queries from '../queries.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { flashBlock, layout, pageHeader, assetVersion } from '../views.js';
+import { validateEmailLegitimacy } from '../emailValidation.js';
 
 const MAX_NAME = 120;
 
@@ -580,7 +581,7 @@ export function registerAuthRoutes(router) {
     sendHtml(res, authForm({ mode: 'register', next: safeNext(url.searchParams.get('next')), err: url.searchParams.get('err'), ref: referralFromCookie(req) }));
   });
 
-  router.post('/register', (req, res, { body }) => {
+  router.post('/register', async (req, res, { body }) => {
     const ip = clientIp(req);
     const limit = rateLimit(`register:${ip}`, { limit: LIMITS.register, windowMs: LIMITS.registerWindowMs });
     if (!limit.allowed) {
@@ -604,7 +605,8 @@ export function registerAuthRoutes(router) {
     if (!empty && registrationMode === 'closed') {
       return fail('Registration is closed. Ask an administrator to create your account.', 403);
     }
-    if (!isValidEmail(email)) return fail('Please enter a valid email address.');
+    const emailCheck = await validateEmailLegitimacy(email);
+    if (!emailCheck.ok) return fail(emailCheck.error);
     if (password.length < 8) return fail('Password must be at least 8 characters.');
     if (password.length > 200) return fail('Password must be 200 characters or fewer.');
 
