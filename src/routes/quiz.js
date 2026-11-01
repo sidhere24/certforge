@@ -101,7 +101,7 @@ export function registerQuizRoutes(router) {
       <h1>${escapeHtml(lesson.title)} — knowledge check</h1>
       <p class="muted">${questions.length} questions${attempt && attempt.attempts ? ` · ${attempt.attempts} previous attempt${attempt.attempts === 1 ? '' : 's'}, best ${attempt.best}/${attempt.total || questions.length}` : ''}${lockedCount ? ` · ${lockedCount} more of this lesson unlock with the <a href="/pricing?exam=${encodeURIComponent(lesson.exam_id)}&plan=sprint">Sprint Pack</a>` : ''}</p>
       ${isRetake ? `<p class="muted small">This is a fresh mix: ${quizQuestions.length} of the ${questions.length} questions, in a new order. A retake is meant to test what you know, not what you remember.</p>` : ''}
-      ${quizStickyHeader(quizQuestions.length)}
+      ${quizStickyHeader(quizQuestions.length, Math.max(5, Math.round(quizQuestions.length * 1.5)))}
       ${quizPalette(quizQuestions, flagged)}
       <form method="post" action="/lessons/${lesson.id}/quiz" class="quiz-form" id="quizForm" data-mode="${singleMode ? 'single' : 'all'}">
         <input type="hidden" name="qids" value="${quizQuestions.map((q) => q.id).join(',')}">

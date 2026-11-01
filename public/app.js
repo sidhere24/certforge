@@ -759,7 +759,10 @@ function setupQuizPalette() {
 
   const show = (i) => {
     current = Math.max(0, Math.min(cards.length - 1, i));
-    cards.forEach((c, n) => { c.classList.toggle('is-current', n === current); });
+    cards.forEach((c, n) => {
+      c.classList.toggle('is-current', n === current);
+      c.hidden = n !== current;
+    });
     cells.forEach((c, n) => c.classList.toggle('is-current', n === current));
     const pos = document.getElementById('qPosition');
     if (pos) pos.textContent = `Question ${current + 1} of ${cards.length}`;
@@ -767,11 +770,11 @@ function setupQuizPalette() {
     const next = document.getElementById('qNext');
     if (prev) prev.disabled = current === 0;
     if (next) next.textContent = current === cards.length - 1 ? 'Review answers' : 'Next →';
-    updateQuizProgress();
+    updateQuizProgress(current);
     if (stage) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const answeredCount = () => form.querySelectorAll('.question input[type="radio"]:checked').length;
+  const answeredCount = () => form.querySelectorAll('.question input[type="radio"]:checked, .question input[type="checkbox"]:checked').length;
 
   if (single && stage) {
     cards.forEach((c) => c.classList.add('is-staged'));
@@ -799,7 +802,7 @@ function setupQuizPalette() {
             // A NodeList has no .map(). This threw a TypeError, so the
             // review screen never opened and no quiz could be finished.
             rp.innerHTML = Array.from(cards).map((c, n) => {
-              const done = !!c.querySelector('input[type="radio"]:checked');
+              const done = !!c.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked');
               return `<button type="button" class="palette-cell ${done ? 'is-answered' : 'is-unanswered'}" data-jump="${n}">${n + 1}</button>`;
             }).join('');
             rp.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
@@ -854,16 +857,17 @@ function setupQuizPalette() {
 
   // Update palette when options are selected
   form.addEventListener('change', (e) => {
-    if (e.target.type !== 'radio') return;
+    if (e.target.type !== 'radio' && e.target.type !== 'checkbox') return;
     const fieldset = e.target.closest('.question');
     if (!fieldset) return;
     const qIndex = Number(fieldset.dataset.questionIndex);
     const cell = cells[qIndex];
+    const isDone = !!fieldset.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked');
     if (cell) {
-      cell.classList.remove('is-unanswered');
-      cell.classList.add('is-answered');
+      cell.classList.toggle('is-answered', isDone);
+      cell.classList.toggle('is-unanswered', !isDone);
     }
-    updateQuizProgress();
+    updateQuizProgress(single ? current : undefined);
   });
 
   // Click palette cell: in single mode it opens that question, otherwise it
@@ -889,21 +893,29 @@ function setupQuizPalette() {
   if (cells.length && !single) cells[0].classList.add('is-current');
 }
 
-function updateQuizProgress() {
+function updateQuizProgress(explicitCurrent) {
   const progressText = document.getElementById('quizProgressText');
   const form = document.getElementById('quizForm');
   if (!progressText || !form) return;
   const questions = form.querySelectorAll('.question');
   let answered = 0;
-  let current = 0;
-  questions.forEach((q, i) => {
-    if (q.querySelector('input[type="radio"]:checked')) answered++;
-    // The question the learner is actually looking at, not the number of
-    // answers: the old code counted answers and so read "Question 21 of 20"
-    // once everything was ticked.
-    const rect = q.getBoundingClientRect();
-    if (rect.bottom > 140 && rect.top < window.innerHeight - 40) current = i;
+  questions.forEach((q) => {
+    if (q.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')) answered++;
   });
+  let current = 0;
+  if (explicitCurrent !== undefined) {
+    current = explicitCurrent;
+  } else if (form.dataset.mode === 'single') {
+    const active = form.querySelector('.question.is-current');
+    if (active && active.dataset.questionIndex) {
+      current = Number(active.dataset.questionIndex);
+    }
+  } else {
+    questions.forEach((q, i) => {
+      const rect = q.getBoundingClientRect();
+      if (rect.bottom > 140 && rect.top < window.innerHeight - 40) current = i;
+    });
+  }
   const left = questions.length - answered;
   progressText.textContent = `Question ${current + 1} of ${questions.length} · ${answered} answered${left ? ` · ${left} to go` : ''}`;
 }
