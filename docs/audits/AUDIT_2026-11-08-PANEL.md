@@ -404,3 +404,31 @@ green.
 **Deliberately not done:** E1 (`aria-invalid` wiring on server forms — a backend/forms
 project, not CSS); marketing layout rewrites (beyond a UX pass's remit). The video
 placement decision remains open.
+
+---
+
+## 14. Coverage probe + original gap-fill batch 1 (2026-11-08, round 5)
+
+**Legality boundary:** no dumps, no leaked items, no live-exam recall. Items are
+original scenario questions authored from published vendor documentation (each carries
+its doc source), blueprint weights, and the lesson key terms.
+
+**Probe** (`docs/audits/COVERAGE_PROBE.json`): all 213 published exams mapped against
+their on-disk `exam_domains` blueprint. 128 exams have a blueprint; 85 have none
+(flagged, not guessed). Total gap depth 1,223 → 1,201 after batch 1.
+
+**Enabler fixed first:** the blueprint→lesson bridge (seed `source_key` backfill) had
+never run on the live DB. Ran it standalone: 601 lessons keyed, 9,108 question topics
+derived — additive only, smoke 120/120 after.
+
+**Batch 1 — Okta-OCP** (largest single gap): 32 original items across the four
+thinnest lessons — d2s2 Provisioning 18→26, d2s3 Group assignment 18→26,
+d6s2 Reports 8→16, d6s3 Support/Status/Community 17→25. Seed file + live DB both
+updated via `tools/apply-batch.mjs`; answer positions rebalanced (bank now 25/25/25/25)
+and key-synced back to the DB; validator clean (0 errors, 0 warnings), smoke 120/120.
+
+**Remaining:** ~1,200 gap depth, led by GCP-PCDE (58), GCP-PCS (57), DA0-002 (48),
+MS-721 (46), MB-230 (44). Workflow per batch: read lesson content → author items in
+`seed/batches/` → `node tools/apply-batch.mjs <file> <slug>` → rebalance → key sync
+→ validate → smoke. Okta's rebalanced file needed an exception-free DB sync since
+permutations don't survive a reseed by prompt match alone — minor.
