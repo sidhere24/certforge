@@ -312,3 +312,619 @@ export const BATCH = {
       "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/create-manage-knowledge-articles"
     }
   ],
+  "MB-230-d1s3": [
+    {
+      "prompt": "A customer service representative uses a multisession experience and starts a chat with the customer through the embedded Teams chat. The chat does not start. What should the administrator verify first?",
+      "options": [
+        "That the multisession user has the Productivity tools user role, which grants the same chat rights as other representatives.",
+        "That the customer has a Dynamics 365 license.",
+        "That the Teams channel uses a private chat policy.",
+        "That the knowledge article origin allowlist is configured."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Multisession users need the same rights as the Productivity tools user role to use the embedded Teams chat, so that role is the first thing to verify.",
+      "optionReasons": [
+        "Correct: Multisession users need the same rights as the Productivity tools user role for the chat.",
+        "Wrong: The customer's license does not govern the representative's chat rights.",
+        "Wrong: A private chat policy is not the chat enablement prerequisite described.",
+        "Wrong: The origin allowlist covers rich media embeds, not chat rights."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An administrator reviews who is granted the privilege to disconnect a Teams chat from a Dynamics 365 record. Which security roles receive it by default?",
+      "options": [
+        "System administrator and customer service manager only.",
+        "Customer service representative and omnichannel agent.",
+        "System admin, CSR manager, customer service representative, OC admin, OC supervisor, and OC agent.",
+        "Only the record owner can ever disconnect a chat."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "By default the disconnect privilege is granted to System admin, CSR manager, Customer Service Representative, OC admin, OC supervisor, and OC agent.",
+      "optionReasons": [
+        "Wrong: Customer service managers alone would not cover the agent-level case transfers.",
+        "Wrong: Representatives and agents are not the default grantees for the disconnect privilege.",
+        "Correct: The disconnect privilege is granted to the system admin, CSR manager, CSR, and OC roles by default.",
+        "Wrong: The record owner is one grantee, but not the only one."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An administrator wants to show a connected Teams chat as an activity on the case timeline. Where must this preview feature be enabled?",
+      "options": [
+        "Support experience > Collaboration > Teams chat settings > Manage.",
+        "Only a global administrator can enable the Sync Teams chats with records preview toggle.",
+        "Customer Service Hub > Service terms > Collaboration settings.",
+        "Copilot Service admin center > Productivity tools > Chat settings."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "The Sync Teams chats with records preview feature is enabled by a global administrator through the Collaboration settings.",
+      "optionReasons": [
+        "Wrong: The Collaboration area under Support experience manages chat settings, not the sync preview toggle.",
+        "Correct: Only a global administrator can enable the Sync Teams chats with records preview.",
+        "Wrong: Service terms collaboration settings are not the sync preview surface.",
+        "Wrong: The Copilot Service admin center chat settings are not the sync preview surface."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An administrator enables field-update notifications for cases and may select up to five attributes. Which attributes are preconfigured for the case entity?",
+      "options": [
+        "Priority, Status, Status Reason, Case Title, and Customer.",
+        "Subject, Queue, Owner, SLA, and Resolution.",
+        "Created On, Closed On, Owner, SLA, and Resolution.",
+        "Priority, Status, and Status Reason, the attributes Microsoft preconfigures for case notifications."
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "For the case entity, Priority, Status, and Status Reason are preconfigured attributes for the field-update notifications.",
+      "optionReasons": [
+        "Wrong: Case Title and Customer are not among the preconfigured notification attributes.",
+        "Wrong: Subject, Queue, Owner, SLA, and Resolution are not the preconfigured set.",
+        "Wrong: Created On and Closed On are not the preconfigured notification attributes.",
+        "Correct: Priority, Status, and Status Reason are the preconfigured attributes for case notifications."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "A customer service representative wants to disconnect a Teams chat from a case because the conversation moved to another team. Which user-level right allows this?",
+      "options": [
+        "The record owner can disconnect chats, per the disconnect privilege.",
+        "Any customer service representative can disconnect any chat from the productivity pane.",
+        "The customer can disconnect using the survey link.",
+        "The AI suggested contacts feature disconnects chats automatically."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "The disconnect privilege lets the record owner disconnect chats, and it is granted to specific security roles by default.",
+      "optionReasons": [
+        "Correct: The record owner can disconnect chats through the disconnect privilege.",
+        "Wrong: Representatives cannot disconnect chats they do not own through this privilege.",
+        "Wrong: Customers use surveys, not the disconnect privilege.",
+        "Wrong: AI suggested contacts rank participants; they do not disconnect chats."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An administrator wants to turn on Microsoft Teams chats for all current and future Dynamics 365 customer engagement apps. Which scope should be selected?",
+      "options": [
+        "Turn on for all current Dynamics 365 apps.",
+        "Turn on for selected Dynamics 365 apps.",
+        "Turn on for all Dynamics 365 apps, including apps added later.",
+        "Turn on for Copilot Service workspace only."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "The all-apps scope turns on Teams chats for all Dynamics 365 apps, including apps added later.",
+      "optionReasons": [
+        "Wrong: The current-apps scope does not cover apps added later.",
+        "Wrong: The selected-apps scope requires manual selection for each app.",
+        "Correct: The all-apps scope covers current and future Dynamics 365 apps.",
+        "Wrong: The Copilot Service workspace scope is only one of the apps covered by all-apps."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An embedded Teams chat suggests colleagues who can help resolve the active case. Which permission does the chat integration use to read team and channel names?",
+      "options": [
+        "Presence.Read.All.",
+        "Directory.Read.All, for team and channel names.",
+        "User.ReadBasic.All for the suggested contacts themselves.",
+        "Chat.ReadWrite.All for chat history."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "The embedded chat uses Directory.Read.All to read team and channel names for suggested participants.",
+      "optionReasons": [
+        "Wrong: Presence.Read.All covers user presence, not directory data.",
+        "Correct: Directory.Read.All is the permission used to read team and channel names.",
+        "Wrong: User.ReadBasic.All covers user photos and basic properties, not directory searches.",
+        "Wrong: Chat.ReadWrite.All covers chat content, not directory lookups."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    },
+    {
+      "prompt": "An administrator enables AI-based suggested contacts for cases. How does the model rank the suggested colleagues?",
+      "options": [
+        "By tenure in the organisation.",
+        "By average resolution time alone.",
+        "By the number of similar cases resolved and recency of those resolutions.",
+        "By a blend of similar-case volume, similarity, recency, and average resolution time."
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "The AI model ranks contacts by similar-case volume, similarity, recency, and average resolution time.",
+      "optionReasons": [
+        "Wrong: Tenure is not a ranking input.",
+        "Wrong: Average resolution time alone is not the full ranking blend.",
+        "Wrong: Similar-case volume alone is not the full ranking blend.",
+        "Correct: The ranking uses the blend of similar-case volume, similarity, recency, and average resolution time."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/configure-teams-chat"
+    }
+  ],
+  "MB-230-d1s5": [
+    {
+      "prompt": "An administrator tries to save an SLA item that repeats the same applicable-when conditions and KPI already used by another item in the same SLA. What should the administrator expect?",
+      "options": [
+        "The save is blocked because an SLA cannot contain two items with the same applicable-when conditions and the same KPI.",
+        "The second item overwrites the first item.",
+        "The duplicate item is saved and runs in parallel with the first.",
+        "The duplicate item inherits the first item's actions only."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "An SLA cannot define multiple items with the same applicable-when criteria and the same KPI; the duplicate configuration is rejected.",
+      "optionReasons": [
+        "Correct: Duplicate applicable-when and KPI combinations are not allowed within one SLA.",
+        "Wrong: The platform does not silently overwrite an existing item.",
+        "Wrong: Duplicate items are not permitted to run in parallel.",
+        "Wrong: Duplicate items are rejected rather than merged."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "A consultant customises an SLA's warning and failure durations. Which inputs drive the custom calculation, and how does a paused interval affect the final failure time?",
+      "options": [
+        "Warning and failure durations are entered as plain clock hours with no calendar involvement.",
+        "Custom calculation runs via a workflow using the SLA owner's local time.",
+        "Custom calculation uses the calendar and duration values, and paused elapsed time is added to the final failure time.",
+        "Custom calculation ignores applicable-from and applies the failure duration from case creation only."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Custom time calculation uses the applicable-from, calendar, and duration values, and paused elapsed time is added to the final failure time.",
+      "optionReasons": [
+        "Wrong: Calendars are involved in SLA timing calculations.",
+        "Wrong: Custom SLA time calculation is not performed through a workflow.",
+        "Correct: Custom calculation uses the calendar and duration values, with paused time added to the final failure time.",
+        "Wrong: Applicable-from is a required input to the calculation."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "An administrator defines success criteria for an SLA KPI that measures case resolution time. When the resolution target is met, what should the success criteria drive?",
+      "options": [
+        "The KPI status becomes Noncompliant.",
+        "The KPI status becomes Succeeded and the SLA item is marked as successful.",
+        "The KPI status becomes Nearing NonCompliance.",
+        "The KPI status becomes In Progress until the case closes."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Meeting the SLA KPI success criteria sets the KPI status to Succeeded.",
+      "optionReasons": [
+        "Wrong: Meeting the target does not produce a Noncompliant status.",
+        "Correct: The success criteria set the KPI status to Succeeded when the target is met.",
+        "Wrong: Nearing NonCompliance applies before the failure threshold, not on success.",
+        "Wrong: The KPI stays In Progress until closure regardless of success criteria."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "An administrator needs to define success criteria for an SLA KPI on a case. Where should the success criteria be configured?",
+      "options": [
+        "On the SLA item alongside the applicable-when conditions and the KPI.",
+        "As a business rule on the Case table.",
+        "Only through the SLA timer control on the form.",
+        "On the case record through a custom field updated by the agent."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "Success criteria for an SLA KPI are configured on the case record through a custom field that the agent updates.",
+      "optionReasons": [
+        "Wrong: Success criteria are not configured on the SLA item itself.",
+        "Wrong: Business rules are not the mechanism for SLA success criteria.",
+        "Wrong: The SLA timer control displays status; it does not define success criteria.",
+        "Correct: Success criteria are handled through a custom field on the case record."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "An agent has consumed the SLA warning duration for a case but the failure duration has not yet elapsed. What KPI status is displayed?",
+      "options": [
+        "Noncompliant, because the warning issued already indicates failure.",
+        "Succeeded, because meeting the warning duration shows progress.",
+        "Nearing NonCompliance, because the warning threshold was reached before the failure threshold.",
+        "In Progress, because the SLA has not failed yet."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "When the warning duration is reached but the failure duration is not, the KPI status is Nearing NonCompliance.",
+      "optionReasons": [
+        "Wrong: Noncompliant applies when the failure threshold is exceeded, not on warning alone.",
+        "Wrong: The warning duration does not constitute success.",
+        "Correct: Reaching the warning threshold without yet exceeding the failure threshold yields Nearing NonCompliance.",
+        "Wrong: The SLA has not failed, but the status at warning level is Nearing NonCompliance."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "When an SLA item is first applied to a case and its timer starts, what is the initial status of the SLA KPI instance?",
+      "options": [
+        "In Progress.",
+        "Nearing NonCompliance.",
+        "Noncompliant.",
+        "Succeeded."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "A newly applied SLA KPI starts in the In Progress status.",
+      "optionReasons": [
+        "Correct: The SLA KPI instance starts in the In Progress status.",
+        "Wrong: Nearing NonCompliance applies when the warning threshold is approached.",
+        "Wrong: The KPI is not yet Noncompliant at creation.",
+        "Wrong: Success means the resolution target was met, which has not happened yet."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "An administrator adds the SLA timer control to a case form after the SLA is configured and applicable. What does the SLA timer display?",
+      "options": [
+        "The SLA name and the warning duration as plain text.",
+        "The remaining elapsed time only, without status.",
+        "The number of open activities on the case.",
+        "The remaining SLA time and KPI status, or the message \"No Applicable SLA\" when the record has none."
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "The SLA timer control displays the remaining SLA time and KPI status, and shows \"No Applicable SLA\" when the record has no applicable SLA.",
+      "optionReasons": [
+        "Wrong: The timer shows status and time, not just name and duration as static text.",
+        "Wrong: The timer includes status, not elapsed time alone.",
+        "Wrong: Open activities are not what the timer displays.",
+        "Correct: The timer shows remaining SLA time and KPI status, or \"No Applicable SLA\" when none apply."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    },
+    {
+      "prompt": "An SLA failure duration elapses on a case before the issue is resolved. What KPI status does the SLA record assign?",
+      "options": [
+        "Nearing NonCompliance, because the warning threshold is advisory.",
+        "Noncompliant, because the failure duration was exceeded.",
+        "Succeeded, because the warning duration was met first.",
+        "In Progress, because the SLA remains active until closure."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "When the failure duration is exceeded, the KPI status is Noncompliant.",
+      "optionReasons": [
+        "Wrong: Nearing NonCompliance applies before the failure threshold.",
+        "Correct: Exceeding the failure duration sets the KPI status to Noncompliant.",
+        "Wrong: Meeting the warning duration does not produce success.",
+        "Wrong: The SLA remains active, but the status becomes Noncompliant once the failure threshold is exceeded."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/create-enhanced-sla"
+    }
+  ],
+  "MB-230-d2s2": [
+    {
+      "prompt": "A script author renames a step's visible text and wants existing branching conditions to keep working. How should the conditions reference the step?",
+      "options": [
+        "By the step's visible wording, because it is human-readable.",
+        "By the author who created the step.",
+        "By the step's unique slug.",
+        "By the step's position in the script."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Conditions and macro steps reference a script step by its stable slug, so renaming visible wording does not break references.",
+      "optionReasons": [
+        "Wrong: Wording-based references break when the visible text changes.",
+        "Wrong: Author names are not stable step identifiers.",
+        "Correct: The slug is the stable identifier that conditions and macro steps reference.",
+        "Wrong: Position in the script is not a stable reference."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "An administrator wants to author a new agent script while a representative runs existing scripts. Which role is required to author the script?",
+      "options": [
+        "The Productivity tools administrator or System Administrator designs scripts and macros.",
+        "The representative who will run the script designs it.",
+        "The customer who will answer script questions designs it.",
+        "The AI model designs it."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "The Productivity tools administrator or System Administrator is the design prerequisite for scripts and macros; representatives only need the role and permissions to run them.",
+      "optionReasons": [
+        "Correct: Design of scripts and macros requires the Productivity tools administrator or System Administrator.",
+        "Wrong: Representatives run scripts; they do not design them.",
+        "Wrong: Customers do not author support scripts.",
+        "Wrong: Scripts are authored by administrators, not by the AI model."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "A maker wants a macro to publish a routing ruleset when a case is resolved. What should the maker do?",
+      "options": [
+        "Add the \"Publish routing ruleset\" action from the documented macro action set.",
+        "Add the \"Publish knowledge article\" action from the action set.",
+        "Add the \"Translate conversation\" action to the macro.",
+        "Keep the macro within the documented action set and handle the extra step in a separate process such as a Power Automate flow."
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "Publishing routing rulesets is not part of the documented macro automation action set, so it should be handled through a separate process.",
+      "optionReasons": [
+        "Wrong: Publishing routing rulesets is not a documented macro action.",
+        "Wrong: Publishing knowledge articles is not the requested action.",
+        "Wrong: Translating conversations is not the requested action.",
+        "Correct: The macro should stay within the documented action set, and the publishing step belongs elsewhere."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "A macro already opens a new case form through an automation action. Can another macro reuse that same action?",
+      "options": [
+        "No, each macro must re-specify every action it uses.",
+        "Yes, automation actions can be used any number of times across different macros.",
+        "Yes, but only once per session per macro.",
+        "No, reuse requires a custom macro."
+      ],
+      "correct": 1,
+      "difficulty": 3,
+      "explanation": "Productivity automation actions can be used any number of times across different macros; there is no per-macro or per-session reuse cap.",
+      "optionReasons": [
+        "Wrong: Reuse across macros is supported.",
+        "Correct: Automation actions can be reused across different macros.",
+        "Wrong: Reuse is not limited to once per session.",
+        "Wrong: Reuse does not require a custom macro."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "A macro creates a record through the \"Open a new form to create a record\" action. What do the Entity logical name and Entity form ID parameters control?",
+      "options": [
+        "The Entity logical name is the form ID and the Entity form ID is the table logical name.",
+        "The Entity logical name is the table's logical name and the Entity form ID is the form to use, so mixing the two causes errors.",
+        "The Entity logical name is the table logical name and the Entity form ID is the identifier of the form to open; mixing the two is a classic error.",
+        "The Entity logical name selects the view and the Entity form ID selects the record type."
+      ],
+      "correct": 2,
+      "difficulty": 3,
+      "explanation": "The Entity logical name is the table logical name and the Entity form ID identifies the form to use; mixing the two is a classic error.",
+      "optionReasons": [
+        "Wrong: The logical name is a table logical name, not a form ID.",
+        "Wrong: The logical name and form ID are not swapped in normal use.",
+        "Correct: The logical name is the table and the form ID identifies the form; swapping them is the error.",
+        "Wrong: A view name and record type are not what these parameters mean."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "A support macro performs case actions and must only apply when the session context matches the intended queue. How is that context supplied?",
+      "options": [
+        "Through context parameters specific to the session.",
+        "Through the representative's display name.",
+        "Through the case's priority field.",
+        "Through the AI suggested contacts toggle."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Macros run on context parameters that are specific to the session, which lets them be scoped to the intended queue or scenario.",
+      "optionReasons": [
+        "Correct: Context parameters specific to the session supply the macro context.",
+        "Wrong: Display names are not session context.",
+        "Wrong: Priority is not the macro context mechanism.",
+        "Wrong: The AI suggested contacts toggle is unrelated to macro context."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "Where are agent scripts and macros configured for Dynamics 365 Contact Center when it runs as a standalone deployment?",
+      "options": [
+        "Copilot Service admin center under Productivity tools.",
+        "Dynamics 365 Contact Center admin center under the Productivity tools area for standalone deployments.",
+        "Customer Service Hub under Knowledge.",
+        "Power Platform admin center under Environments."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Scripts and macros are configured in the Copilot Service admin center under Productivity tools, which applies to Customer Service and to Contact Center as a standalone deployment.",
+      "optionReasons": [
+        "Wrong: The Copilot Service admin center is the configuration surface, not only for Customer Service.",
+        "Correct: The standalone Contact Center deployment uses the same Productivity tools configuration area.",
+        "Wrong: The Customer Service Hub knowledge area is not the script configuration surface.",
+        "Wrong: Environment settings do not hold script or macro configuration."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    },
+    {
+      "prompt": "A macro includes the automation action to set focus to another script. What does this action do when it runs?",
+      "options": [
+        "Pauses the current script until the representative manually resumes it.",
+        "Ends the current script session and closes the agent workspace.",
+        "Sends a notification to the supervisor about the current script.",
+        "Sets the session focus to another script so the next step runs from that script."
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "The set-focus action moves the session focus to another script so the next step runs from that script.",
+      "optionReasons": [
+        "Wrong: The action does not pause the current script.",
+        "Wrong: Ending the session is not the behaviour of the set-focus action.",
+        "Wrong: Notifications to a supervisor are not the behaviour.",
+        "Correct: The set-focus action directs the session to another script for the next step."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/agent-scripts"
+    }
+  ],
+  "MB-230-d2s3": [
+    {
+      "prompt": "An admin wants the representative's inbox to show only the high-priority cases for their team. How should the admin configure this?",
+      "options": [
+        "Create a custom view for the inbox.",
+        "Create a custom experience profile.",
+        "Create a custom session template.",
+        "Create a custom routing rule."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Custom views can be created so the inbox shows exactly the work items a team needs.",
+      "optionReasons": [
+        "Correct: A custom view defines which records the inbox shows for the team.",
+        "Wrong: A custom experience profile shapes the overall app experience, not the inbox item list alone.",
+        "Wrong: A session template controls session start behaviour, not inbox item selection.",
+        "Wrong: Routing rules assign cases; they do not shape inbox views."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "A representative promotes an inbox session to a regular session. What happens to the conversation context?",
+      "options": [
+        "The context is cleared and the agent must restart the conversation.",
+        "The context is transferred to the default session template.",
+        "The context is retained, so the promoted session continues the same conversation.",
+        "The context is written to a task for later handling."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Promoting an inbox session to a regular session retains the context, so the session continues the same conversation.",
+      "optionReasons": [
+        "Wrong: Promotion retains context rather than clearing it.",
+        "Wrong: The default session template is not involved in promotion context.",
+        "Correct: The promoted session retains the conversation context.",
+        "Wrong: The context is not written to a task during promotion."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "A session template can set the default mode of the communication panel when a session starts. Which mode can it set?",
+      "options": [
+        "Only the pop-up chat mode.",
+        "The chat mode or the proactive messaging mode.",
+        "Only the voice call mode.",
+        "No mode; the system always uses the default."
+      ],
+      "correct": 1,
+      "difficulty": 3,
+      "explanation": "A session template can set the default communication panel mode, such as chat or proactive messaging.",
+      "optionReasons": [
+        "Wrong: The session template can set more than the pop-up chat mode.",
+        "Correct: The chat mode or proactive messaging mode can be set as the default.",
+        "Wrong: Voice call mode is not a communication panel mode set by the template.",
+        "Wrong: The template does set a default mode."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "A session template must define the anchor tab and the extra tabs that open when a session starts. How are these configured?",
+      "options": [
+        "The anchor tab is chosen per session by the representative.",
+        "Only the anchor tab can be configured; extra tabs always come from the app designer.",
+        "The communication panel alone defines the tabs opened at session start.",
+        "The session template specifies the anchor application tab and the additional application tab panel entries."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "Session templates define which application is the anchor tab and which additional application tabs open when a session starts.",
+      "optionReasons": [
+        "Wrong: The anchor tab is defined by the session template, not chosen per session.",
+        "Wrong: Extra tabs are specified by the session template as well.",
+        "Wrong: The communication panel is not the tab configuration surface.",
+        "Correct: The session template specifies the anchor tab and the extra tabs."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "An admin builds a custom session template for a team that handles complex escalations and does not want the inbox included. Where is that controlled?",
+      "options": [
+        "The session template's application tab panel excludes the inbox application.",
+        "The experience profile excludes the inbox by default.",
+        "The representative disables the inbox in personal settings.",
+        "The inbox setting is controlled by the SLA."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "The inbox is a separate entry point and is excluded from custom session templates by design through the application tab panel.",
+      "optionReasons": [
+        "Correct: The inbox is excluded through the session template's tab configuration.",
+        "Wrong: Experience profiles shape the experience, but the inbox exclusion is a session-template concern here.",
+        "Wrong: Representatives cannot disable the inbox for a custom session.",
+        "Wrong: The SLA does not control the inbox."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "An admin asks whether inbox settings belong to an experience profile or a session template. Where do they belong?",
+      "options": [
+        "Experience profiles only.",
+        "Session templates only.",
+        "Inbox settings are configured per experience profile for custom experiences, not per session template.",
+        "Neither; the inbox is always a session template."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Inbox settings are configured for custom experiences through the experience profile, not through the session template.",
+      "optionReasons": [
+        "Wrong: Inbox behaviour is not configured only through experience profiles.",
+        "Wrong: Inbox behaviour is not configured only through session templates.",
+        "Correct: Custom inbox settings are configured on the experience profile.",
+        "Wrong: The inbox is not a session template."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "When a representative accepts an incoming conversation, which application opens automatically?",
+      "options": [
+        "The customer's account form.",
+        "The Active Conversation application defined as the anchor tab in the session template.",
+        "The knowledge article form.",
+        "The AI suggested contacts panel."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "When a session starts, the system opens the Active Conversation application defined as the anchor tab in the session template.",
+      "optionReasons": [
+        "Wrong: The account form is not the default session start application.",
+        "Correct: The Active Conversation app opens as the anchor tab when a conversation is accepted.",
+        "Wrong: The knowledge article form is not the session anchor.",
+        "Wrong: The AI suggested contacts panel is not the session start application."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    },
+    {
+      "prompt": "A system customizer customises the session form used by the Active Conversation tab. How is the change published?",
+      "options": [
+        "Via the Copilot Service admin center session template editor.",
+        "Via the Power Platform admin center environment settings.",
+        "Via the admin app under Support experience > Collaboration.",
+        "Via Settings > Customization > Customize the System > Components > Entities > Session > Forms, then Save and Publish."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "Session form customisation lives on the classic path Settings > Customization > Customize the System > Components > Entities > Session > Forms, then Save and Publish.",
+      "optionReasons": [
+        "Wrong: The session template editor does not publish session forms.",
+        "Wrong: Environment settings do not publish session forms.",
+        "Wrong: The Collaboration admin area does not publish session forms.",
+        "Correct: The system customizer saves and publishes the session form change."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
+    }
+  ],
