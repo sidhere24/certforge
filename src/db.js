@@ -361,6 +361,31 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_id, at DESC);
 
+-- First-party product event stream (see logEvent). Product analytics that
+-- belong to the operator: funnel steps that must exist before ads, without
+-- any third-party tracker. Append-only; pruned to 13 months by housekeeping.
+CREATE TABLE IF NOT EXISTS events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  type        TEXT NOT NULL,
+  meta        TEXT NOT NULL DEFAULT '{}',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_events_type_at ON events(type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_events_user_at ON events(user_id, created_at DESC);
+
+-- Append-only financial ledger for orders. Status on `orders` says where an
+-- order is now; this table is the history of how it got there, so a refund
+-- or a chargeback has context even after the status moved on.
+CREATE TABLE IF NOT EXISTS order_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL,
+  meta        TEXT NOT NULL DEFAULT '{}',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_order_events_order ON order_events(order_id, created_at);
+
 -- Questions flagged for review during a quiz
 CREATE TABLE IF NOT EXISTS question_flags (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -697,7 +722,18 @@ function migrate(database) {
   // Housekeeping: drop spent rows so the tables cannot grow without bound.
   database.exec("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL;");
   database.exec('DELETE FROM rate_counters WHERE reset_at < ' + Date.now() + ';');
-  database.exec("DELETE FROM sessions WHERE expires_at < datetime('now');")
+  database.exec("DELETE FROM sessions WHERE expires_at < datetime('now');");
+  // The event stream is product history, not a log: keep thirteen months.
+  database.exec("DELETE FROM events WHERE created_at < datetime('now', '-395 days');");
+
+  // Backfill the ledger from the history already on `orders`. Idempotent:
+  // only orders that lack a 'created' event are inserted, so repeated boots
+  // add nothing.
+  database.exec(
+    `INSERT INTO order_events(order_id, type, created_at)
+      SELECT id, 'created', COALESCE(created_at, datetime('now')) FROM orders
+      WHERE NOT EXISTS (SELECT 1 FROM order_events oe WHERE oe.order_id = orders.id AND oe.type = 'created')`,
+  );
 }
 
 function addColumnIfMissing(database, table, column, definition) {

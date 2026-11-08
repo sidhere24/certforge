@@ -2,7 +2,7 @@
 
 import { approveUser, requireAdmin, setPassword, setUserStatus } from '../auth.js';
 import { all, get, getDb, logAudit, recentAudit, run, tx } from '../db.js';
-import { fulfillOrder, PLANS } from '../pricing.js';
+import { fulfillOrder, PLANS, refundOrder } from '../pricing.js';
 import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
@@ -654,6 +654,8 @@ export function registerAdminRoutes(router) {
         <td class="small">${escapeHtml(o.status)}</td>
         <td>${o.status === 'pending' ? `<form method="post" action="/admin/orders/${o.id}/grant" class="inline">
             <button class="btn btn-primary btn-sm" type="submit">Grant</button>
+          </form>` : o.status === 'paid' ? `<form method="post" action="/admin/orders/${o.id}/refund" class="inline" data-confirm="Refund this order and take back what it unlocked?">
+            <button class="btn btn-ghost btn-sm" type="submit">Refund</button>
           </form>` : ''}</td>
       </tr>`;
     }).join('\n');
@@ -697,6 +699,31 @@ export function registerAdminRoutes(router) {
     const message = result?.alreadyPaid
       ? 'That order was already paid. Nothing was granted again.'
       : 'Order granted.';
+    redirect(res, `/admin/orders?ok=${encodeURIComponent(message)}`);
+  });
+
+  router.post('/admin/orders/:id/refund', (req, res, { params }) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const order = get('SELECT * FROM orders WHERE id = ?', Number(params.id));
+    if (!order) return redirect(res, '/admin/orders');
+    // One transaction: the entitlement comes back with the money, and the
+    // ledger keeps the whole story. Credits the order consumed at payment
+    // stay consumed (spent history); reserved ones were already handed back.
+    const refunded = refundOrder(order.id);
+    logAudit({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: refunded ? 'admin.order_refunded' : 'admin.order_refund_ignored',
+      target: `order:${order.id}`,
+      meta: {
+        userId: order.user_id, plan: order.plan, examId: order.exam_id,
+        wasPaid: order.status === 'paid',
+      },
+    });
+    const message = refunded
+      ? `Order #${order.id} refunded. The access it unlocked has been taken back.`
+      : 'That order was not paid, so there was nothing to refund.';
     redirect(res, `/admin/orders?ok=${encodeURIComponent(message)}`);
   });
 

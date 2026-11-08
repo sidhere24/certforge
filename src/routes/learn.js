@@ -1,7 +1,7 @@
 // Lesson player: content, task checklist, lab playbook, notes and completion.
 
 import { currentUser, requireUser } from '../auth.js';
-import { logActivity, run } from '../db.js';
+import { logActivity, logEvent, run } from '../db.js';
 import {
   activitySeries, attemptSummary, courseTree, findFlashcard, getLesson, getLessonProgress, isEnrolled, lessonLab, lessonQuestions,
   lessonTasks, relatedQuestions, reviewFlashcard, siblingLessons, taskProgressMap,
@@ -480,7 +480,7 @@ export function registerLearnRoutes(router) {
        ON CONFLICT(user_id, lesson_id) DO UPDATE SET completed = excluded.completed, updated_at = datetime('now')`,
       user.id, lessonId, next,
     );
-    if (next) logActivity(user.id, 10);
+    if (next) { logActivity(user.id, 10); logEvent(user.id, 'lesson_complete', { lessonId }); }
     redirect(res, safeLessonNext(body.next, lessonId));
   });
 

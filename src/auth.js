@@ -3,7 +3,7 @@
 
 import crypto from 'node:crypto';
 
-import { all, get, run } from './db.js';
+import { all, get, logEvent, run } from './db.js';
 import { cookieSecure, parseCookies, sendHtml } from './util.js';
 
 export const SESSION_COOKIE = 'lms_session';
@@ -161,7 +161,9 @@ export function registerUser({ email, name, password, role = 'learner', status =
     cleanEmail, String(name || cleanEmail.split('@')[0]).trim().slice(0, 120) || cleanEmail.split('@')[0],
     hashPassword(password), role, status, status === 'active' ? new Date().toISOString() : null,
   );
-  return Number(info.lastInsertRowid);
+  const newId = Number(info.lastInsertRowid);
+  logEvent(newId, 'signup', { role, status });
+  return newId;
 }
 
 export function findUserByEmail(email) {

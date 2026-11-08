@@ -20,7 +20,7 @@
 
 import crypto from 'node:crypto';
 import { currentUser, requireUser } from '../auth.js';
-import { get, logActivity, all, logAudit, tx } from '../db.js';
+import { get, logActivity, all, logAudit, logEvent, tx } from '../db.js';
 import {
   completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, markSessionPaidCredit, openPracticeSession, practiceQuestionsByIds,
@@ -277,6 +277,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     passMark: mark.pct,
   });
   logAudit({ actorId: user.id, actorEmail: user.email, action: 'certificate.shared', target: `certificate:${cert.token}`, meta: { examId: exam.id, score: attempt.score, total: attempt.total } });
+  logEvent(user.id, 'certificate_issued', { examId: exam.id, attemptId: attempt.id, score: attempt.score, total: attempt.total });
   redirect(res, `/c/${cert.token}`);
 });
 
@@ -322,6 +323,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       .filter((c) => !c.exam_id || c.exam_id === exam.id);
     const freeLeft = entitled ? Infinity : Math.max(0, 1 - used) + mockCredits.length;
     if (freeLeft === 0 && !session) {
+      logEvent(user.id, 'paywall_hit', { examId: exam.id, surface: 'mock' });
       // The price the learner would pay is the one in their own band.
       const price = formatPrice('sprint', bandForRequest(req).band);
       return sendHtml(res, layout({
@@ -511,6 +513,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
     }
     logActivity(user.id, Math.max(5, Math.round(questions.length * MINUTES_PER_QUESTION)));
+    logEvent(user.id, 'mock_complete', { examId: exam.id, attemptId, score, total: questions.length });
     redirect(res, `/mock/review/${attemptId}`);
   }
 
@@ -597,11 +600,22 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           : `<p class="muted small">${daysLeft} days to your exam (${escapeHtml(prefs.exam_date)}).</p>`;
 
     const existingCert = certificateFor(user.id, exam.id);
+    // The lesson that actually teaches a weak domain, not just the exam page.
+    // Every question in the attempt carries its own lesson URL, so the link
+    // is exact: the same material the question was drawn from.
+    const lessonForDomain = (label) => {
+      for (const a of answers) {
+        const t = topics.get(a.questionId);
+        if (t?.domainLabel === label && t.url) return { url: t.url, title: t.lessonTitle };
+      }
+      return null;
+    };
     const domainRows = domains.map((d) => {
       const gap = Math.round((d.pct - mark.pct) * 10) / 10;
       const short = d.pct < mark.pct;
+      const lesson = short ? lessonForDomain(d.label) : null;
       return `<tr>
-        <td>${escapeHtml(d.label)}${d.weight ? ` <span class="muted small">${escapeHtml(String(d.weight))}</span>` : ''}</td>
+        <td>${escapeHtml(d.label)}${d.weight ? ` <span class="muted small">${escapeHtml(String(d.weight))}</span>` : ''}${lesson ? `<div class="muted small"><a href="${escapeHtml(lesson.url)}">Learn it: ${escapeHtml(lesson.title)}</a></div>` : ''}</td>
         <td class="mono">${d.correct}/${d.total}</td>
         <td class="mono">${d.pct}%</td>
         <td class="mono ${short ? 'is-short' : 'is-ok'}">${gap > 0 ? '+' : ''}${gap}</td>

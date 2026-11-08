@@ -26,7 +26,7 @@
 // broken button. When Stripe or Razorpay is configured, the webhook does the
 // same thing the grant button does, and the code below is what both call.
 
-import { all, get, run, tx } from './db.js';
+import { all, get, logEvent, run, tx } from './db.js';
 import {
   consumeReservedReferralCredits, grantReferralCredit, recordDiscountApplication,
   recordReferralCodeUse, releaseReferralCreditsForOrder, reserveReferralCredit,
@@ -336,6 +336,7 @@ export function createOrder({
         throw new Error(`referral credit ${creditId} could not be reserved`);
       }
     }
+    logOrderEvent(orderId, 'created', { plan, examId, band, amount: amountMinor, source });
     return orderId;
   });
 }
@@ -346,6 +347,36 @@ export function listOrders(userId) {
 
 export function pendingOrders() {
   return all("SELECT o.*, u.email AS user_email, u.name AS user_name FROM orders o JOIN users u ON u.id = o.user_id WHERE o.status = 'pending' ORDER BY o.id");
+}
+
+// One ledger row per transition. Append-only: history is never edited, so a
+// disputed order can always be reconstructed from the rows.
+export function logOrderEvent(orderId, type, meta = {}) {
+  run(
+    `INSERT INTO order_events(order_id, type, meta, created_at)
+     VALUES(?, ?, ?, datetime('now'))`,
+    orderId, String(type).slice(0, 60), JSON.stringify(meta ?? {}),
+  );
+}
+
+export function orderEvents(orderId) {
+  return all('SELECT * FROM order_events WHERE order_id = ? ORDER BY id', orderId);
+}
+
+// Refund a paid order: mark it refunded and pull the entitlement back, in one
+// transaction. The order row keeps its price history; the entitlement that
+// came with it goes, because a refunded order that still unlocks content is
+// the theft path in reverse. Reserved-but-unspent credits are already
+// released by setOrderStatusInTx; credits the order consumed at payment are
+// spent history and stay spent (that is what the audit trail is for).
+export function refundOrder(orderId) {
+  return tx(() => {
+    const order = get('SELECT * FROM orders WHERE id = ?', orderId);
+    if (!order || order.status !== 'paid') return null;
+    run('DELETE FROM entitlements WHERE order_id = ?', orderId);
+    setOrderStatusInTx(orderId, 'refunded');
+    return get('SELECT * FROM orders WHERE id = ?', orderId);
+  });
 }
 
 // An order that is never paid expires, so an abandoned checkout cannot hold
@@ -385,6 +416,15 @@ function setOrderStatusInTx(id, status, externalId = null) {
   // credit reserved for ever: neither spent nor spendable, which is the one
   // outcome worse than spending it too early.
   if (order && status !== 'paid' && status !== 'pending') releaseReferralCreditsForOrder(id);
+  if (order) logOrderEvent(id, status, { plan: order.plan, amount: order.amount_minor });
+  if (order && status === 'paid') {
+    // Every settlement path (admin grant, webhook, PayPal capture) lands
+    // here, so the paid event is recorded exactly once per order — inside
+    // the same transaction as the status change it describes.
+    logEvent(order.user_id, 'order_paid', {
+      orderId: id, plan: order.plan, examId: order.exam_id, band: order.band, amount: order.amount_minor,
+    });
+  }
   return order;
 }
 

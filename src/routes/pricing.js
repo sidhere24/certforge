@@ -9,7 +9,7 @@
 // grant function the admin button calls.
 
 import { currentUser, requireUser } from '../auth.js';
-import { get, logAudit, run } from '../db.js';
+import { get, logAudit, logEvent, run } from '../db.js';
 import { getReferralCode, referralPercent, unspentReferralCredits } from '../queries.js';
 import {
   BANDS, PLANS, bandCPrice, bandForCountry, bandForRequest, createOrder, formatPrice, fulfillOrder, hasEntitlement, listEntitlements,
@@ -551,6 +551,7 @@ export function registerPricingRoutes(router) {
       target: `order:${orderId}`,
       meta: { plan, examId, band, amount, listPrice, discountMinor, percent, creditApplied, referral: refInfo ? refInfo.code : null },
     });
+    logEvent(user.id, 'checkout_start', { orderId, plan, examId, band, amount });
 
     // The confirmation. It is the only thing that tells the learner their
     // order exists if they close the tab, so it is sent whether or not the
