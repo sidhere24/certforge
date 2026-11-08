@@ -1,12 +1,19 @@
+// Apply a question batch: node tools/apply-batch.mjs <batch.mjs> <seed/courses/<file>.json>
+// Seed stage appends question objects under each lesson keyed by source_key;
+// DB stage inserts rows for those same lessons. Both stages are idempotent
+// (prompt-dedupe), and additive only — nothing existing is removed or changed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 
-// batch file is a JS module: export const BATCH = {...}
-const { BATCH } = await import(pathToFileURL(path.resolve('seed/batches/okta-gap-batch1.mjs')).href);
+const batchArg = process.argv[2] || 'seed/batches/okta-gap-batch1.mjs';
+const fileArg = process.argv[3] || 'seed/courses/okta-ocp.json';
 
-const FILE = 'seed/courses/okta-ocp.json';
+// batch file is a JS module: export const BATCH = {...}
+const { BATCH } = await import(pathToFileURL(path.resolve(batchArg)).href);
+
+const FILE = fileArg.endsWith('.json') ? fileArg : `seed/courses/${fileArg}.json`;
 const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 
 function checkedQuestion(q, where) {
