@@ -755,6 +755,22 @@ export function isSeeded() {
   const row = get('SELECT COUNT(*) AS n FROM courses');
   return row && row.n > 0;
 }
+// ---- first-party event stream ------------------------------------------------------
+// Product analytics that belong to the operator, not to a third-party tracker:
+// signup, lesson completion, quiz/mock runs, paywall hits, checkout steps and
+// order outcomes. Written at the same call sites as the actions themselves, so
+// the digest can answer funnel questions months later without any vendor
+// pixels. Never throws — an event failure must not fail the action it records.
+export function logEvent(userId, type, meta = {}) {
+  try {
+    run(
+      `INSERT INTO events(user_id, type, meta, created_at)
+       VALUES(?, ?, ?, datetime('now'))`,
+      userId ?? null, String(type).slice(0, 60), JSON.stringify(meta ?? {}),
+    );
+  } catch { /* metrics are not the product */ }
+}
+
 export function logActivity(userId, minutes = 0) {
   const day = new Date().toISOString().slice(0, 10);
   if (userId == null) return;
