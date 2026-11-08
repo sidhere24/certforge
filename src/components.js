@@ -169,6 +169,67 @@ export function focusTimer(todayMinutes = 0) {
 // mock exam. The questions are all in the form (so the answer keys post
 // exactly as before); the script shows one at a time, with a palette, a
 // review screen before submitting, and a timer when the exam is timed.
+// Inline SVG concept diagram: the lesson's mental model as numbered nodes
+// on a guided path (the GIF-like layer). Derived from ordered material, never
+// from thin air: a lab's architecture flow first, then the lesson's own
+// checklist steps. Text is wrapped manually so it renders anywhere without
+// a font engine. Colour comes from the theme tokens, so it works on all
+// eleven designs; motion is CSS + one SMIL pulse, paused by the app when
+// the learner prefers reduced motion.
+export function conceptDiagram(steps, caption = 'How this lesson fits together') {
+  const items = (steps || []).map((s) => String(s || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 6);
+  if (items.length < 3) return '';
+  const W = 880, NODE_H = 108, GAP = 34, PAD = 18;
+  const boxW = Math.min(246, ((W - PAD * 2) - (items.length - 1) * GAP) / items.length);
+  const rows = Math.ceil(items.length / 3);
+  const H = PAD * 2 + rows * NODE_H + (rows - 1) * 44;
+  const colW = boxW + GAP;
+  const wrapText = (t, max) => {
+    const words = String(t).split(' ');
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      if ((line + ' ' + w).trim().length > max && line) { lines.push(line); line = w; }
+      else line = (line + ' ' + w).trim();
+    }
+    if (line) lines.push(line);
+    return lines.slice(0, 3);
+  };
+  const esc = escapeHtml;
+  const node = (x, y, n, i, out) => {
+    const lines = wrapText(items[i], 26);
+    const ty = y + NODE_H / 2 - (lines.length - 1) * 8 + 4;
+    out.push(`<g class="cd-node cd-node-${i + 1}">`);
+    out.push(`<rect class="cd-box" x="${x}" y="${y}" width="${boxW}" height="${NODE_H}" rx="12"/>`);
+    out.push(`<circle class="cd-badge" cx="${x + 20}" cy="${y + 20}" r="11"/><text class="cd-badge-t" x="${x + 20}" y="${y + 24}" text-anchor="middle">${i + 1}</text>`);
+    lines.forEach((ln, li) => out.push(`<text class="cd-text" x="${x + boxW / 2}" y="${ty + li * 16}" text-anchor="middle">${esc(ln)}</text>`));
+    out.push('</g>');
+  };
+  const parts = [];
+  const pos = [];
+  items.forEach((_, i) => {
+    const c = i % 3, r = Math.floor(i / 3);
+    pos.push({ x: PAD + c * colW, y: PAD + r * (NODE_H + 44) });
+  });
+  items.forEach((_, i) => node(pos[i].x, pos[i].y, items[i], i, parts));
+  // path: sequence within each row, then serpentine down to the next row
+  let path = `M ${pos[0].x + 16} ${pos[0].y + NODE_H}`;
+  for (let i = 1; i < items.length; i++) {
+    const a = pos[i - 1], b = pos[i];
+    const sameRow = Math.floor((i - 1) / 3) === Math.floor(i / 3);
+    if (sameRow) path += ` H ${b.x + 16}`;
+    else path += ` L ${a.x + 16} ${b.y + NODE_H}`;
+  }
+  const id = `cd-${items.length}-${items[0].length}`;
+  const svg = `<svg class="concept-diagram" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cd-title-${id}">
+  <title id="cd-title-${id}">${esc(caption)}: ${esc(items.map((s) => s).join(' — '))}</title>
+  <path class="cd-path" d="${path}"/>
+  <circle class="cd-pulse" r="5"><animateMotion dur="7s" repeatCount="indefinite" path="${path}"/></circle>
+  ${parts.join('\n  ')}
+</svg>`;
+  return `<figure class="concept-figure"><figcaption><span class="concept-kicker">${esc(caption)}</span></figcaption>${svg}</figure>`;
+}
+
 export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null, saved = null, flagged = null, resumeIndex = 0, mock = false }) {
   const items = questions.map((q, i) => {
     // A "select TWO" item is a different shape: checkboxes, and the learner

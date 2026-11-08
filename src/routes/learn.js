@@ -8,7 +8,7 @@ import {
 } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
 import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
-import { focusTimer, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
+import { focusTimer, conceptDiagram, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseCommonMistakes, parseKeyTerms } from '../terms.js';
 import { examIsBookable } from '../booking.js';
 import { feedbackForm } from '../components.js';
@@ -83,6 +83,21 @@ export function registerLearnRoutes(router) {
     const nav = siblingLessons(lesson.id);
     const attempt = questions.length ? attemptSummary(user.id, lesson.id) : null;
     const url = new URL(req.url, 'http://localhost');
+
+    // The lesson's map: the animated diagram sits between the overview and
+    // the reading. Steps come from the lab's architecture flow where a lab
+    // exists, otherwise from the lesson's own checklist — ordered material,
+    // never from thin air.
+    const archFlow = (() => {
+      try {
+        const parsed = JSON.parse(lab?.arch_flow || '[]');
+        return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+      } catch { return []; }
+    })();
+    const conceptMap = conceptDiagram(
+      archFlow.length >= 3 ? archFlow : tasks.map((t) => t.text),
+      archFlow.length >= 3 ? 'System map' : 'How this lesson fits together',
+    );
 
     const taskList = tasks.length ? `
       <section class="panel">
