@@ -644,15 +644,17 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           ${verdict.weak && verdict.weak[0] ? `<a class="btn btn-ghost" href="/practice?exam=${encodeURIComponent(exam.id)}">🎯 Drill weak domain (${escapeHtml(verdict.weak[0].label)})</a>` : ''}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
-          ${certificateEligible(verdict) ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
-          ${certificateEligible(verdict) && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Share this result</a>` : ''}
+          ${certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate (print)</a>` : ''}
+          ${certificateEligible(verdict) && !entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
+          ${certificateEligible(verdict) && !existingCert ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}/share">Make the free web link</a>` : ''}
           ${existingCert ? `<a class="btn btn-ghost" href="/c/${existingCert.token}">Your shared certificate</a>` : ''}
         </div>
         ${certificateEligible(verdict) && !entitled ? `
         <div class="notice" role="note" style="margin-top:.8rem">
-          <strong>The certificate is free.</strong> It is not a credential and it says so on its face - it is the
-          printable record of a timed mock, with the score and every domain. It is the thing worth posting, and
-          every share of it carries your referral code.
+          <strong>Free web link, Sprint Pack for print.</strong> The verdict and the
+          shareable web link are free - it is not a credential and says so on its
+          face, and every share carries your referral code. The printable record
+          with the verification code is what the Sprint Pack adds.
         </div>` : ''}
       </section>
 
@@ -833,7 +835,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     // The printable record - this page, with the print button - is what the
     // Sprint Pack buys. A learner without one keeps everything free (the
     // verdict, the review, the web link); the paper is the paid part.
-    if (!hasEntitlement(user.id, 'exam', exam.id)) {
+    if (!hasEntitlement(user.id, 'exam', exam.id) && !hasEntitlement(user.id, 'all') && !hasEntitlement(user.id, 'licence')) {
       const price = formatPrice('sprint', bandForRequest(req).band);
       return sendHtml(res, layout({
         title: `Readiness certificate: ${exam.short_code || exam.id}`, user, active: 'examsim',

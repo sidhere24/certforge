@@ -792,7 +792,7 @@ function setupQuizPalette() {
   const cards = form.querySelectorAll('.question');
   let current = 0;
 
-  const show = (i) => {
+  const show = (i, moveFocus = false) => {
     current = Math.max(0, Math.min(cards.length - 1, i));
     cards.forEach((c, n) => {
       c.classList.toggle('is-current', n === current);
@@ -807,6 +807,12 @@ function setupQuizPalette() {
     if (next) next.textContent = current === cards.length - 1 ? 'Review answers' : 'Next →';
     updateQuizProgress(current);
     if (stage) stage.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    if (moveFocus && cards[current]) {
+      // Keyboard users must land on the new question, not stay on the
+      // navigation button while the content changed behind them (WCAG 2.4.3).
+      if (!cards[current].hasAttribute('tabindex')) cards[current].setAttribute('tabindex', '-1');
+      cards[current].focus({ preventScroll: true });
+    }
   };
 
   const answeredCount = () => form.querySelectorAll('.question input[type="radio"]:checked, .question input[type="checkbox"]:checked').length;
@@ -819,7 +825,7 @@ function setupQuizPalette() {
     show(Number(form.dataset.resumeIndex) || 0);
     const prev = document.getElementById('qPrev');
     const next = document.getElementById('qNext');
-    if (prev) prev.addEventListener('click', () => show(current - 1));
+    if (prev) prev.addEventListener('click', () => show(current - 1, true));
     if (next) {
       next.addEventListener('click', () => {
         if (current === cards.length - 1) {
@@ -841,7 +847,7 @@ function setupQuizPalette() {
               return `<button type="button" class="palette-cell ${done ? 'is-answered' : 'is-unanswered'}" data-jump="${n}">${n + 1}</button>`;
             }).join('');
             rp.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => {
-              show(Number(b.dataset.jump));
+              show(Number(b.dataset.jump), true);
               if (review) review.hidden = true;
             }));
           }
@@ -851,7 +857,7 @@ function setupQuizPalette() {
           }
           return;
         }
-        show(current + 1);
+        show(current + 1, true);
       });
     }
     // The submit button is only offered at the end of the run, where the
@@ -1101,6 +1107,12 @@ function setupQuizKeyboard() {
 
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea, select')) return;
+    // Don't hijack arrows when the user is inside a radio group: native
+    // arrow-key navigation between options is the expected behaviour there.
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+      && e.target.matches && e.target.closest && e.target.closest('.options')) return;
+    // Don't hijack shortcuts when a modal dialog is open.
+    if (document.querySelector('[role="dialog"]:not(.hidden)')) return;
     const key = e.key.toLowerCase();
 
     // 1-5 or A-E: select option
@@ -1159,7 +1171,9 @@ function setupQuizKeyboard() {
       e.preventDefault();
       const modal = document.getElementById('cbtShortcutsModal');
       if (modal) {
-        modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+        if (modal.style.display === 'flex') modal.style.display = 'none';
+        else if (typeof modal._open === 'function') modal._open();
+        else modal.style.display = 'flex';
       }
       return;
     }
@@ -1181,9 +1195,16 @@ function navigateQuestion(dir) {
   const current = questions.findIndex((q) => q.classList.contains('is-current'));
   const next = current + dir;
   if (next >= 0 && next < questions.length) {
-    questions[current]?.classList.remove('is-current');
-    questions[next].classList.add('is-current');
+    questions.forEach((q, n) => {
+      q.classList.toggle('is-current', n === next);
+      q.hidden = n !== next;
+    });
+    document.querySelectorAll('.palette-cell').forEach((c, n) => c.classList.toggle('is-current', n === next));
+    const pos = document.getElementById('qPosition');
+    if (pos) pos.textContent = `Question ${next + 1} of ${questions.length}`;
     questions[next].scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    if (!questions[next].hasAttribute('tabindex')) questions[next].setAttribute('tabindex', '-1');
+    questions[next].focus({ preventScroll: true });
     announceAria(`Question ${next + 1} of ${questions.length}`);
   }
 }
@@ -1425,10 +1446,25 @@ function setupCbtShortcutsModal() {
       </div>`;
     document.body.appendChild(modal);
 
-    const close = () => { modal.style.display = 'none'; };
+    let lastInvoker = null;
+    const openModal = () => {
+      lastInvoker = document.activeElement;
+      modal.style.display = 'flex';
+      modal.querySelector('#btnDismissCbtShortcuts')?.focus();
+    };
+    const close = () => {
+      modal.style.display = 'none';
+      if (lastInvoker && document.contains(lastInvoker)) lastInvoker.focus();
+    };
+    // Expose so the quiz-shortcut handler can open it with focus management.
+    modal._open = openModal;
     document.getElementById('btnCloseCbtShortcuts')?.addEventListener('click', close);
     document.getElementById('btnDismissCbtShortcuts')?.addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    modal.addEventListener('keydown', (e) => {
+      if (trapDialogTab(e, modal)) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
   }
 }
 
@@ -1890,6 +1926,10 @@ function setupCommandPalette() {
       }
     });
 
+    modal.addEventListener('keydown', (e) => {
+      trapDialogTab(e, modal);
+    });
+
     return modal;
   }
 
@@ -2050,6 +2090,7 @@ function setupCommandPalette() {
 
   async function openCommandPalette() {
     const modal = getOrBuildModal();
+    lastPaletteInvoker = document.activeElement;
     modal.classList.remove('hidden');
     cmdPaletteActiveIndex = 0;
     const input = modal.querySelector('#cmdPaletteInput');
@@ -2060,10 +2101,13 @@ function setupCommandPalette() {
     renderCommandPaletteResults(input.value.trim());
   }
 
+  let lastPaletteInvoker = null;
+
   function closeCommandPalette() {
     const modal = document.getElementById('cmdPaletteModal');
     if (modal) {
       modal.classList.add('hidden');
+      if (lastPaletteInvoker && document.contains(lastPaletteInvoker)) lastPaletteInvoker.focus();
     }
   }
 
