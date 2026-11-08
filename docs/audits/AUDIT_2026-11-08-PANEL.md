@@ -389,11 +389,17 @@ readiness hub, practice, admin, course, lesson, quiz; desktop 1440px + mobile 39
    card with letter chips, proof strips, mobile topbar with account chip, sticky "start"
    CTA concept, focus-visible discipline, Studio token set.
 
-**Implemented as a CSS-led pass** (details in §13.x of the final report; verification by
-re-screenshotting the identical pages): typographic scale + hero treatment, elevation
-tokens (panel / featured / plain), button weight system, card hover, details styling,
-mobile content padding, palette answered state, and micro-interactions — all tokens-first,
-no layout-structure changes, smoke 120/120 kept green.
+**Implemented as a CSS-led pass** (public/styles.css, plus aria-label sync in
+`src/components.js` and `public/app.js`): typographic scale + hero treatment
+(display-1 hero, tighter h-levels, numeral `.num`), elevation tokens
+(`--raise-sm/md/lg`, `.panel.is-featured`), button weight system (ghost now
+opaque on `--bg-elev`), card hover loading, verdict-band hairline, price-card
+accent treatment, mobile content clearance above the fixed bottom nav,
+palette answered = check + fill with synced aria-labels, tables horizontally
+scrollable on phones, selection + smooth-scroll polish. No layout-structure
+changes; re-screenshotted the identical pages in Playwright (desktop 1440px +
+mobile 390px) and re-ran the suites: smoke 120/120 and security 15/15 stay
+green.
 
 **Deliberately not done:** E1 (`aria-invalid` wiring on server forms — a backend/forms
 project, not CSS); marketing layout rewrites (beyond a UX pass's remit). The video
