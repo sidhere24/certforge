@@ -75,10 +75,10 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Sinks are the export mechanism for sending logs to external security systems, and a sink filter decides which entries leave. An unfiltered sink forwards everything, and deleting logs destroys local evidence rather than controlling the export.",
       "optionReasons": [
-        "Correct: A filtered sink exports exactly the security-relevant entries to the external system.",
+        "Wrong: Deleting debug logs removes local records instead of shaping what the SIEM receives.",
         "Wrong: An unfiltered sink ships every entry, including the noisy debug logs you wanted to keep out.",
         "Wrong: Reading logs in place gives no central export stream and keeps the SIEM dependent on each project.",
-        "Wrong: Deleting debug logs removes local records instead of shaping what the SIEM receives."
+        "Correct: A filtered sink exports exactly the security-relevant entries to the external system."
       ],
       "source": "https://cloud.google.com/logging/docs"
     },
@@ -113,8 +113,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Log access should be secured with IAM and least privilege: the analyst needs read access to one project's logs, so the grant should be exactly that scope and nothing wider.",
       "optionReasons": [
-        "Correct: A project-scoped log viewing role gives the needed read access and no more.",
         "Wrong: Organization-wide Owner is far broader than reading logs in one project.",
+        "Correct: A project-scoped log viewing role gives the needed read access and no more.",
         "Wrong: A log administration role adds configuration rights the hunt does not need.",
         "Wrong: Editor bundles many write permissions alongside log reading, breaking least privilege."
       ],
@@ -132,9 +132,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Log Analytics is listed among the network log options and exists for exactly this: analysis of log data with SQL-style queries. A sink only moves entries, and mirroring captures live traffic rather than searching history.",
       "optionReasons": [
-        "Correct: Log Analytics supports SQL-style queries over log data for investigations.",
         "Wrong: Packet Mirroring copies traffic as it flows; it cannot reconstruct past connections.",
         "Wrong: A sink exports entries but provides no way to query them.",
+        "Correct: Log Analytics supports SQL-style queries over log data for investigations.",
         "Wrong: Security Command Center raises posture findings and does not query flow logs."
       ],
       "source": "https://cloud.google.com/logging/docs"
@@ -151,10 +151,10 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Security incidents run through logging, monitoring, response, and remediation: detection and monitoring surface the signal, and remediation is the fix that closes the gap.",
       "optionReasons": [
-        "Correct: Remediation is the activity that fixes the weakness and restores a secure state.",
         "Wrong: Detection happened earlier, when the signal was first confirmed.",
         "Wrong: Logging records what happened; it is not the fix itself.",
-        "Wrong: Monitoring is the ongoing observation that precedes and follows the fix."
+        "Wrong: Monitoring is the ongoing observation that precedes and follows the fix.",
+        "Correct: Remediation is the activity that fixes the weakness and restores a secure state."
       ],
       "source": "https://cloud.google.com/logging/docs"
     }
@@ -191,8 +191,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Data and services can be regionalized to meet residency requirements, so the direct answer is to place both compute and storage in a region of the required country rather than relying on continent-wide or access-based controls.",
       "optionReasons": [
-        "Correct: Regionalizing the workload and storage to a France region satisfies the residency rule.",
         "Wrong: A multi-region spanning Europe still places data outside France.",
+        "Correct: Regionalizing the workload and storage to a France region satisfies the residency rule.",
         "Wrong: IAM conditions limit who reaches data, not where the data physically sits.",
         "Wrong: Key location does not move the stored records into the required jurisdiction."
       ],
@@ -210,9 +210,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Access Transparency logs Google administrator access to customer data after the fact, while Access Approval requires customer approval before Google support can reach it. They answer the auditor's two questions respectively.",
       "optionReasons": [
-        "Correct: Access Transparency records past Google access; Access Approval gates future access.",
         "Wrong: Access Approval is the pre-approval gate and does not produce the historical record itself.",
         "Wrong: Cloud Audit Logs cover customer-side activity; Google personnel access is recorded by Access Transparency.",
+        "Correct: Access Transparency records past Google access; Access Approval gates future access.",
         "Wrong: Assured Workloads supports regulatory controls but is not the access recording or approval feature."
       ],
       "source": "https://cloud.google.com/assured-workloads/docs"
@@ -229,10 +229,10 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Compliance requirements must be mapped to Google Cloud services and controls; that translation is what the regulator asks to see before implementation begins.",
       "optionReasons": [
-        "Correct: The requirement-to-control mapping is the artifact that connects obligations to services.",
         "Wrong: A shared responsibility statement splits duties generally and does not address each obligation.",
         "Wrong: An Access Transparency report is post-hoc evidence, not a plan mapping requirements.",
-        "Wrong: Organization policies enforce restrictions at runtime but do not document which requirement each one serves."
+        "Wrong: Organization policies enforce restrictions at runtime but do not document which requirement each one serves.",
+        "Correct: The requirement-to-control mapping is the artifact that connects obligations to services."
       ],
       "source": "https://cloud.google.com/assured-workloads/docs"
     },
@@ -267,8 +267,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Audit log coverage is the customer's side of the shared responsibility split: the customer must enable the log types its evidence depends on and keep them for the required period.",
       "optionReasons": [
-        "Correct: Enabling data access logging and retaining the records is a customer configuration duty.",
         "Wrong: Provider-side defaults do not cover customer evidence obligations automatically.",
+        "Correct: Enabling data access logging and retaining the records is a customer configuration duty.",
         "Wrong: Assured Workloads does not switch on data access logging for every service.",
         "Wrong: Security Command Center reports findings and does not store copies of access records."
       ],
@@ -286,9 +286,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Network and access segmentation support compliance by limiting which environments and principals can reach regulated data; keeping both workloads in one place leaves the blast radius shared.",
       "optionReasons": [
-        "Correct: A separate environment with restricted paths limits who and what can reach the regulated data.",
         "Wrong: A shared project keeps the compromised workload inside the same boundary as the data.",
         "Wrong: Granting marketing read access to the regulated project widens exposure instead of reducing it.",
+        "Correct: A separate environment with restricted paths limits who and what can reach the regulated data.",
         "Wrong: Residency controls where data sits, not which other workloads can reach it."
       ],
       "source": "https://cloud.google.com/assured-workloads/docs"
@@ -305,10 +305,10 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Compliance is continuous and requires monitoring and documentation, so an amended obligation means re-mapping it to controls and refreshing the evidence rather than resting on the original review.",
       "optionReasons": [
-        "Correct: Continuous compliance means re-mapping the new requirement and updating documentation and monitoring.",
         "Wrong: Periodic certification alone does not absorb a regulatory amendment.",
         "Wrong: Moving environments does not translate the changed requirement into controls.",
-        "Wrong: Freezing changes stops drift but does not address the new obligation."
+        "Wrong: Freezing changes stops drift but does not address the new obligation.",
+        "Correct: Continuous compliance means re-mapping the new requirement and updating documentation and monitoring."
       ],
       "source": "https://cloud.google.com/assured-workloads/docs"
     }
@@ -345,8 +345,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Monitoring service account usage is the listed control for detecting misuse and stale accounts, because it shows how and when each account authenticates rather than what permissions it holds.",
       "optionReasons": [
-        "Correct: Usage monitoring reveals activity that deviates from an account's normal pattern.",
         "Wrong: IAM bindings describe granted permissions and say nothing about who is using them.",
+        "Correct: Usage monitoring reveals activity that deviates from an account's normal pattern.",
         "Wrong: Key rotation protects credential material but does not analyze sign-in behaviour.",
         "Wrong: Naming conventions aid organization and reveal nothing about activity."
       ],
@@ -362,7 +362,7 @@ export const BATCH = {
       ],
       "correct": 0,
       "difficulty": 2,
-        "explanation": "Workload Identity Federation uses identity pools and providers for external platforms such as Azure: the provider validates the external identity, the pool maps it to a Google principal, and IAM then grants that principal access without any key.",
+      "explanation": "Workload Identity Federation uses identity pools and providers for external platforms such as Azure: the provider validates the external identity, the pool maps it to a Google principal, and IAM then grants that principal access without any key.",
       "optionReasons": [
         "Correct: A pool and an Azure provider exchange the external token for Google credentials with no key file.",
         "Wrong: A stored key is exactly the long-lived credential the standard forbids, and a firewall rule does not authenticate workloads.",
@@ -383,9 +383,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Short-lived credentials such as access tokens and ID tokens reduce exposure because they expire on their own, which bounds how long a leaked value can be replayed.",
       "optionReasons": [
-        "Correct: Access tokens and ID tokens are the short-lived credentials named for this purpose.",
         "Wrong: A JSON key and a permanent API key both persist until an administrator revokes them.",
         "Wrong: A static password and a long-lived certificate are durable secrets that outlive any session.",
+        "Correct: Access tokens and ID tokens are the short-lived credentials named for this purpose.",
         "Wrong: Roles and group membership are authorizations, not credentials the service can present."
       ],
       "source": "https://cloud.google.com/iam/docs/service-accounts"
@@ -402,8 +402,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Service Account User grants the actAs permission, which lets the caller act as the account, but the account still needs its own least-privilege role for the work being performed.",
       "optionReasons": [
-        "Correct: actAs permits impersonation; the underlying role on the service account supplies the actual permissions.",
         "Wrong: Project Owner is not a prerequisite for impersonation and would break least privilege.",
+        "Correct: actAs permits impersonation; the underlying role on the service account supplies the actual permissions.",
         "Wrong: Impersonation is designed for identities such as pipelines acting as a service account.",
         "Wrong: Recreating the account changes nothing about how permissions combine."
       ],
@@ -459,10 +459,10 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Existing keys should be rotated and revoked when no longer needed; rotation only bounds exposure if the superseded key is actually revoked, and a still-valid old key means that step was skipped.",
       "optionReasons": [
-        "Correct: A usable old key shows revocation was missed, leaving the leaked credential live.",
         "Wrong: Old keys do not expire on their own after a grace period; revocation is a deliberate step.",
         "Wrong: The private key in the file is the usable secret, so its continued validity is the problem.",
-        "Wrong: Keys can and must be revoked; otherwise rotation provides no protection."
+        "Wrong: Keys can and must be revoked; otherwise rotation provides no protection.",
+        "Correct: A usable old key shows revocation was missed, leaving the leaked credential live."
       ],
       "source": "https://cloud.google.com/iam/docs/service-accounts"
     }
@@ -499,8 +499,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Password policies define length, complexity, reuse, and expiration requirements; the reuse element is what stops a freshly reset password from being an old, previously exposed one.",
       "optionReasons": [
-        "Correct: A reuse or history rule is the missing element that blocks cycling back to old passwords.",
         "Wrong: The standard already specifies length, so that is not the gap.",
+        "Correct: A reuse or history rule is the missing element that blocks cycling back to old passwords.",
         "Wrong: Passwords are never stored in plaintext; this would weaken the standard, not complete it.",
         "Wrong: Changing a password does not disable the second factor, and nothing in the policy should."
       ],
@@ -518,9 +518,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Authentication policies can be enforced per organizational unit or group, which lets one population receive the stricter method while the rest of the domain keeps its current settings.",
       "optionReasons": [
-        "Correct: A policy scoped to the finance organizational unit enforces the stricter method only there.",
         "Wrong: A domain-wide rule would impose security keys on users the rule does not need to cover.",
         "Wrong: Organizational units are the natural boundary here; the statement wrongly rules them out.",
+        "Correct: A policy scoped to the finance organizational unit enforces the stricter method only there.",
         "Wrong: Password rules do not select a second-factor method and would not meet the requirement."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
@@ -537,9 +537,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "OpenID Connect builds on OAuth 2.0 to add standardized authentication: the ID token carries the identity of the user, while the access token carries authorization for API calls.",
       "optionReasons": [
-        "Correct: An ID token is the OpenID Connect identity token that tells the application who signed in.",
         "Wrong: An access token authorizes API access and is not the identity token used to render a profile.",
         "Wrong: A SAML assertion belongs to a browser-based SSO exchange, not this OAuth-based token pair.",
+        "Correct: An ID token is the OpenID Connect identity token that tells the application who signed in.",
         "Wrong: A session cookie is a browser artifact, not the identity token issued by the sign-in flow."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
@@ -575,8 +575,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Security keys provide phishing-resistant MFA because the assertion they produce is bound to the genuine origin, which a relayed or forged site cannot satisfy even if the password was captured.",
       "optionReasons": [
-        "Correct: Origin binding is what makes a security key resistant to a relayed phishing page.",
         "Wrong: The key never sends the typed password to Google; it proves possession of a credential instead.",
+        "Correct: Origin binding is what makes a security key resistant to a relayed phishing page.",
         "Wrong: The key is a second factor, not a store of session cookies.",
         "Wrong: Keys are long-lived authenticators and do not rotate after every use."
       ],
@@ -594,9 +594,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Authentication policies can be enforced per organizational unit or group, so a group follows the population across units after a reorg without sweeping in everyone else.",
       "optionReasons": [
-        "Correct: A group-scoped policy follows the administrators regardless of which unit they occupy.",
         "Wrong: An organization-wide policy would impose the control on the entire domain, far beyond the group.",
         "Wrong: Password length says nothing about the authentication method being enforced.",
+        "Correct: A group-scoped policy follows the administrators regardless of which unit they occupy.",
         "Wrong: An idle timeout governs session length, not the authentication control these users must meet."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
@@ -613,9 +613,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "The lesson treats them as distinct layers: 2-step verification adds a second factor on top of the password, and security keys provide phishing-resistant authentication, which is why the strongest form is reserved for the highest-risk accounts.",
       "optionReasons": [
-        "Correct: The tiering reflects the two roles: a second factor for everyone, phishing resistance for privileged accounts.",
         "Wrong: 2-step verification works alongside a password as its second factor, not only at a prompt.",
         "Wrong: Security keys complement the password as a factor; they do not remove it.",
+        "Correct: The tiering reflects the two roles: a second factor for everyone, phishing resistance for privileged accounts.",
         "Wrong: The controls differ in strength, so applying one is not equivalent to applying the other."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
@@ -653,8 +653,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Cloud Identity is the identity foundation for Google Cloud: it stores users and groups for both Google Cloud and Google Workspace, so the same directory serves both.",
       "optionReasons": [
-        "Correct: One Cloud Identity directory holds the users and groups for Google Cloud and Workspace alike.",
         "Wrong: Recreating users would duplicate an account population that already exists in the shared directory.",
+        "Correct: One Cloud Identity directory holds the users and groups for Google Cloud and Workspace alike.",
         "Wrong: No automatic matching from billing data occurs; users live in the identity directory.",
         "Wrong: Groups are part of the same shared directory, not a separate set to rebuild."
       ],
@@ -672,8 +672,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Single sign-on is a sign-in method where one authentication covers several approved applications, which is exactly what the employees are experiencing.",
       "optionReasons": [
-        "Correct: Single sign-on means authenticating once and accessing multiple approved applications.",
         "Wrong: Directory synchronization copies account data; it does not create a shared login session.",
+        "Correct: Single sign-on means authenticating once and accessing multiple approved applications.",
         "Wrong: Workforce federation lets external users in without Google accounts; it is not the once-only login itself.",
         "Wrong: Domain-wide delegation authorizes a service account for directory scopes, not employee sign-in."
       ],
@@ -687,7 +687,7 @@ export const BATCH = {
         "GCDS accepts any identity feed, including HR systems, without a directory protocol",
         "GCDS requires the source to be a SAML identity provider, since SSO and sync use the same connection"
       ],
-      "correct": 3,
+      "correct": 0,
       "difficulty": 3,
       "explanation": "The lesson defines GCDS as a one-way synchronization from an on-premises LDAP or Active Directory into Cloud Identity, which covers an OpenLDAP source.",
       "optionReasons": [
@@ -729,9 +729,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "SSO changes where authentication happens, not where accounts live: Cloud Identity remains the directory of users and groups, and SAML 2.0 carries the provider's proof of identity at sign-in.",
       "optionReasons": [
-        "Correct: The directory keeps the accounts while the identity provider performs the authentication.",
         "Wrong: Disabling provider sign-in for ordinary users is not what SAML configuration does.",
         "Wrong: SAML removes the need for a separate Google password, not the accounts themselves.",
+        "Correct: The directory keeps the accounts while the identity provider performs the authentication.",
         "Wrong: Users without roles remain directory members; accounts are not culled by role assignment."
       ],
       "source": "https://cloud.google.com/identity/docs"
@@ -748,9 +748,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Suspended users retain their data but cannot sign in or access services, so existing bindings remain visible in policy while being unusable; removing them is a separate cleanup step.",
       "optionReasons": [
-        "Correct: The binding stays in place, but suspension blocks sign-in so nothing can act on it.",
-        "Wrong: Suspension does not delete group membership; the account record remains intact.",
         "Wrong: Suspension takes effect for authentication regardless of the binding state.",
+        "Wrong: Suspension does not delete group membership; the account record remains intact.",
+        "Correct: The binding stays in place, but suspension blocks sign-in so nothing can act on it.",
         "Wrong: The policy is not stale; bindings simply survive suspension as separate objects."
       ],
       "source": "https://cloud.google.com/identity/docs"
@@ -803,7 +803,7 @@ export const BATCH = {
         "Only one folder may exist under the organization, so departments must share a single folder",
         "Folders cannot be nested, so a separate organization node is required for the subsidiary"
       ],
-      "correct": 1,
+      "correct": 0,
       "difficulty": 2,
       "explanation": "The resource hierarchy consists of the organization, folders, projects, and resources, and folders group projects and other folders for departmental separation, which supports the nested design directly.",
       "optionReasons": [
@@ -826,8 +826,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Predefined and custom organization policies control allowed locations, services, and configurations, and where a built-in constraint already exists the predefined one is the direct choice.",
       "optionReasons": [
-        "Correct: A predefined constraint on allowed locations enforces the residency rule without a custom rule.",
         "Wrong: A custom policy is for requirements no built-in constraint covers, which is not the case here.",
+        "Correct: A predefined constraint on allowed locations enforces the residency rule without a custom rule.",
         "Wrong: IAM conditions evaluate principal attributes, not the location where a resource is created.",
         "Wrong: Firewall rules govern traffic and have no effect on where resources may be created."
       ],
@@ -845,9 +845,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Projects are the primary unit for resource ownership, billing, and IAM, so the application's resources belong in a project that carries its costs and grants.",
       "optionReasons": [
-        "Correct: The project is the unit for ownership, billing, and IAM in the hierarchy.",
         "Wrong: The organization node is the root for policy, not the billing unit for an application.",
         "Wrong: Folders group projects for administration; they are not the billing boundary.",
+        "Correct: The project is the unit for ownership, billing, and IAM in the hierarchy.",
         "Wrong: Individual resources are not billed separately; costs roll up to their project."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy"
@@ -864,9 +864,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "IAM permissions inherit down the hierarchy from parent to child, so a project's inherited access follows its current parent; the old folder's bindings no longer reach it and the new folder's do.",
       "optionReasons": [
-        "Correct: Inheritance follows the current parent, so the project picks up the new folder's bindings.",
         "Wrong: Folder placement is editable; projects move between folders as governance changes.",
         "Wrong: Bindings set directly on the project survive a move; only inherited access changes.",
+        "Correct: Inheritance follows the current parent, so the project picks up the new folder's bindings.",
         "Wrong: A former parent's bindings no longer reach a project that has been moved out from under it."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy"
@@ -883,9 +883,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Permissions inherit down the hierarchy, so a grant at the organization node applies to everything beneath it, including projects created after the grant was made, which directly widens blast radius.",
       "optionReasons": [
-        "Correct: An organization-scoped grant extends to future projects, so a folder scope keeps it bounded.",
         "Wrong: Organization-level bindings do not expire on their own.",
         "Wrong: Folders do not hide projects from an organization-level Viewer; the grant still reaches them.",
+        "Correct: An organization-scoped grant extends to future projects, so a folder scope keeps it bounded.",
         "Wrong: Organization-level bindings function correctly; the issue is their breadth, not their validity."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy"
@@ -902,10 +902,10 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Folders exist to group projects for departmental separation and delegated administration; without them, grants and constraints land at the organization node and apply to everyone and everything beneath it.",
       "optionReasons": [
-        "Correct: Skipping folders forces administration and policy to the root, where they reach every team.",
         "Wrong: Projects can be deleted regardless of whether folders exist.",
         "Wrong: Billing attaches to projects, so cost tracking still works without folders.",
-        "Wrong: Inheritance works perfectly from the organization node down; it is the lack of separation that hurts."
+        "Wrong: Inheritance works perfectly from the organization node down; it is the lack of separation that hurts.",
+        "Correct: Skipping folders forces administration and policy to the root, where they reach every team."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy"
     },
@@ -921,8 +921,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Folders support separation of duties and administrative delegation while policy set higher up still applies, which gives the subsidiary autonomy without surrendering organization-wide control.",
       "optionReasons": [
-        "Correct: A dedicated folder with delegated administration plus parent-level policy matches the requirement.",
         "Wrong: Organization-wide Owner for both sides erases the separation the design is meant to create.",
+        "Correct: A dedicated folder with delegated administration plus parent-level policy matches the requirement.",
         "Wrong: A second organization node would sit outside the parent's hierarchy and policy reach.",
         "Wrong: Naming conventions provide no enforcement; hierarchy and policy are what separate the teams."
       ],
@@ -961,8 +961,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Perimeter controls should be layered with identity and network policies: IAP enforces who may reach the application based on identity and context, while the firewall rule constrains the network path.",
       "optionReasons": [
-        "Correct: IAP supplies the identity and context check and the firewall rule supplies the network restriction.",
         "Wrong: An open rule plus an application password provides no network-layer control at all.",
+        "Correct: IAP supplies the identity and context check and the firewall rule supplies the network restriction.",
         "Wrong: A public IP widens exposure, which is the opposite of the required layering.",
         "Wrong: Secure Web Proxy filters outbound web traffic and DNSSEC protects resolution; neither gates access to the tool."
       ],
@@ -980,9 +980,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Perimeter security controls outbound as well as inbound traffic, and a firewall rule on the egress path is what constrains non-web destinations and ports; web proxying only covers HTTP and HTTPS.",
       "optionReasons": [
-        "Correct: An egress firewall rule restricts outbound destinations and ports directly at the VPC boundary.",
         "Wrong: Secure Web Proxy inspects web traffic and would miss non-web protocols.",
         "Wrong: Query logging records names after resolution and does not stop any connection.",
+        "Correct: An egress firewall rule restricts outbound destinations and ports directly at the VPC boundary.",
         "Wrong: A certificate authenticates connections; it does not decide which destinations are allowed."
       ],
       "source": "https://cloud.google.com/firewall/docs"
@@ -999,8 +999,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Cloud DNS security settings include DNSSEC and query logging; query logging is what records the names clients looked up so the pattern can be analysed.",
       "optionReasons": [
-        "Correct: Query logging captures the lookups made through the zone for later analysis.",
         "Wrong: DNSSEC authenticates responses against spoofing and does not record query patterns.",
+        "Correct: Query logging captures the lookups made through the zone for later analysis.",
         "Wrong: Zone peering changes where queries resolve and produces no record of them.",
         "Wrong: A zone export contains record data, not the sequence of queries clients made."
       ],
@@ -1018,9 +1018,9 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Public and private IP addressing determine exposure to the internet; a VM with only a private address has no internet-facing endpoint for an attacker to connect to.",
       "optionReasons": [
-        "Correct: A private IP address removes the internet-reachable address entirely.",
         "Wrong: A public IP keeps an internet path open regardless of password strength.",
         "Wrong: Passwords authenticate a session; they do not remove the exposed endpoint.",
+        "Correct: A private IP address removes the internet-reachable address entirely.",
         "Wrong: A public load balancer still exposes a reachable address in front of the backend."
       ],
       "source": "https://cloud.google.com/firewall/docs"
@@ -1037,9 +1037,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "The lesson lists DNSSEC and query logging as Cloud DNS security settings: DNSSEC adds cryptographic protection to answers so forged responses cannot redirect traffic, while deciding which destinations users may visit belongs to proxy and firewall controls.",
       "optionReasons": [
-        "Correct: DNSSEC authenticates responses; it does not filter which domains are reached.",
         "Wrong: DNSSEC does not maintain block lists or filter destinations in any way.",
         "Wrong: DNSSEC protects the integrity of answers rather than terminating connections.",
+        "Correct: DNSSEC authenticates responses; it does not filter which domains are reached.",
         "Wrong: DNSSEC does have a clear security purpose: preventing forged DNS responses."
       ],
       "source": "https://cloud.google.com/firewall/docs"
@@ -1075,9 +1075,9 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Load balancers distribute traffic and can integrate with Cloud Armor, and the web application firewall inspects HTTP requests at that point, which means blocked requests are stopped before the backend ever sees them.",
       "optionReasons": [
-        "Correct: The policy is evaluated at the load balancer, upstream of the backend instances.",
-        "Wrong: Cloud Armor is a cloud-side control and requires nothing to be installed in browsers.",
         "Wrong: Backend-side filtering would mean the malicious request already reached the application.",
+        "Wrong: Cloud Armor is a cloud-side control and requires nothing to be installed in browsers.",
+        "Correct: The policy is evaluated at the load balancer, upstream of the backend instances.",
         "Wrong: Requests are evaluated before forwarding, not after a response exists."
       ],
       "source": "https://cloud.google.com/firewall/docs"
@@ -1115,8 +1115,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "VPC Service Controls create service perimeters around Google Cloud services to help prevent data exfiltration, and they evaluate service access rather than network packets, which is why a perimeter is the control that answers this case.",
       "optionReasons": [
-        "Correct: A service perimeter restricts access to service endpoints regardless of where the call originates.",
         "Wrong: Firewall rules do apply to traffic regardless of encryption, but they do not govern API authorization.",
+        "Correct: A service perimeter restricts access to service endpoints regardless of where the call originates.",
         "Wrong: Firewall rules are enforced on VPC traffic paths whether or not a load balancer is involved.",
         "Wrong: VPC firewall rules do not expire after a fixed period."
       ],
@@ -1153,8 +1153,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Firewall rules control ingress and egress at the VPC level, so containing a compromised host's outbound reach requires an egress rule; ingress rules alone leave the host free to call out.",
       "optionReasons": [
-        "Correct: An egress rule constrains what the compromised host can reach outward, which is the gap.",
         "Wrong: An ingress rule on the database protects inbound paths but does not stop the host calling out.",
+        "Correct: An egress rule constrains what the compromised host can reach outward, which is the gap.",
         "Wrong: Peering connects networks privately and does not restrict traffic within a VPC.",
         "Wrong: Shared VPC centralizes administration; it does not itself deny any connection."
       ],
@@ -1191,10 +1191,10 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Service perimeters help prevent data exfiltration at the service level while firewall rules control ingress and egress in the network, and segmentation supports defense in depth rather than offering a single control to rely on.",
       "optionReasons": [
-        "Correct: The two controls operate at different layers, so removing firewalls would leave network paths ungoverned.",
         "Wrong: The perimeter and firewall do not inspect the same traffic; they evaluate different things.",
+        "Wrong: Defense in depth means keeping both layers rather than treating them as interchangeable.",
         "Wrong: The claim is wrong on substance, not merely on cost.",
-        "Wrong: Defense in depth means keeping both layers rather than treating them as interchangeable."
+        "Correct: The two controls operate at different layers, so removing firewalls would leave network paths ungoverned."
       ],
       "source": "https://cloud.google.com/vpc/docs"
     },
@@ -1210,8 +1210,8 @@ export const BATCH = {
       "difficulty": 3,
       "explanation": "Peering and Shared VPC both require careful IAM and routing design, and non-overlapping address ranges are the routing precondition that lets each side route traffic to the other unambiguously.",
       "optionReasons": [
-        "Correct: Overlapping ranges break the routing design that peering depends on.",
         "Wrong: IAM governs who may create the connection, and it is not what blocks this one.",
+        "Correct: Overlapping ranges break the routing design that peering depends on.",
         "Wrong: Network tags label firewall targets and are irrelevant to whether peering can form.",
         "Wrong: Shared VPC is a different arrangement and is not a prerequisite for peering."
       ],
@@ -1229,8 +1229,8 @@ export const BATCH = {
       "difficulty": 2,
       "explanation": "Network isolation separates components into isolated zones and firewall rules control what may cross each boundary, which is what keeps one customer's compromise contained.",
       "optionReasons": [
-        "Correct: Isolated boundaries plus least-privilege rules keep a compromise inside one customer's environment.",
         "Wrong: One VPC and a shared port allow rule leaves lateral movement between customers open.",
+        "Correct: Isolated boundaries plus least-privilege rules keep a compromise inside one customer's environment.",
         "Wrong: Rule descriptions are documentation and enforce nothing at all.",
         "Wrong: IAM governs identities, not the network paths a compromised workload can take."
       ],
