@@ -928,3 +928,312 @@ export const BATCH = {
       "source": "https://learn.microsoft.com/en-us/dynamics365/customer-service/administer/session-templates"
     }
   ],
+  "MB-230-d3s1": [
+    {
+      "prompt": "A maker adds a knowledge search control to a custom table. Which relationship type is required between the custom table and the knowledge article table?",
+      "options": [
+        "A many-to-many relationship.",
+        "A one-to-many relationship where the knowledge article is the child.",
+        "A many-to-one relationship where the knowledge article is the parent.",
+        "No relationship is required; search works on flat text."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Adding a knowledge search control to a custom table requires a many-to-many relationship with the knowledge article table.",
+      "optionReasons": [
+        "Correct: A many-to-many relationship is required for the knowledge search control.",
+        "Wrong: The knowledge article is not the child in a one-to-many setup.",
+        "Wrong: The knowledge article is not the parent in a many-to-one setup.",
+        "Wrong: Search requires the relationship; flat text search is not supported."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker assembles a model-driven app and must add a new area to the app navigation. Which layer owns the sitemap configuration?",
+      "options": [
+        "The data layer, with the new table's metadata.",
+        "The environment layer, with the Power Platform admin center settings.",
+        "The presentation layer, with the sitemap defined in the app designer.",
+        "The presentation layer, with the form definitions for the new area."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "The sitemap is part of the presentation layer and is assembled in the app designer.",
+      "optionReasons": [
+        "Wrong: The data layer holds tables, not sitemap navigation.",
+        "Wrong: The environment layer holds platform settings, not app navigation.",
+        "Correct: The presentation layer owns the sitemap defined in the app designer.",
+        "Wrong: Form definitions are not the sitemap."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker publishes a custom view to an app. When can users select the view?",
+      "options": [
+        "Immediately after saving the view, before publishing the app.",
+        "Once the view is made available to the app and the app is published.",
+        "Only when a system administrator assigns it manually.",
+        "Never; custom views require a new environment."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Once a view is available to the app, users can select it; makers decide which public views to expose to app users.",
+      "optionReasons": [
+        "Wrong: A view must be made available to the app before users can select it.",
+        "Correct: Available views can be selected once exposed to the app.",
+        "Wrong: Administrators do not assign individual views to app users.",
+        "Wrong: Custom views are supported without a new environment."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker builds a main form and places a section directly inside a tab. What is the enforced hierarchy?",
+      "options": [
+        "Sections come before columns, which come before tabs.",
+        "Tabs hold columns directly, bypassing sections.",
+        "Columns hold sections, which hold tabs.",
+        "Tabs hold sections, and sections hold columns."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "The enforced form hierarchy is tab, then section, then column.",
+      "optionReasons": [
+        "Wrong: The hierarchy is not section first.",
+        "Wrong: Sections are required between tabs and columns.",
+        "Wrong: Columns sit below sections, not above them.",
+        "Correct: The hierarchy is tab, then section, then column."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "An admin wants to control notification behaviour for model-driven apps across an environment. Where is this configured?",
+      "options": [
+        "Power Platform admin center at the environment level.",
+        "The app designer per individual app.",
+        "The table metadata per column.",
+        "The user profile per user."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Notification behaviour for model-driven apps is controlled at the environment level in the Power Platform admin center.",
+      "optionReasons": [
+        "Correct: The environment layer controls notification behaviour for the apps in that environment.",
+        "Wrong: App-level designer settings do not own the organisation-wide notification behaviour.",
+        "Wrong: Table metadata does not control notifications.",
+        "Wrong: User profiles do not control the administrator-owned notification behaviour."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker creates a new custom table in Dataverse. What prerequisite role or privilege is required?",
+      "options": [
+        "A sitemap change only.",
+        "A view named Quick Find.",
+        "A system customizer security role, or equivalent privileges.",
+        "An AI builder model."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Creating and editing tables in Dataverse requires a Power Platform environment with Dataverse and the system customizer security role or equivalent privileges.",
+      "optionReasons": [
+        "Wrong: Sitemaps are not table creation prerequisites.",
+        "Wrong: Quick Find views are a convenience, not a prerequisite.",
+        "Correct: The system customizer role or equivalent is required for table creation and editing.",
+        "Wrong: AI builder is unrelated to table metadata."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker creates a main form by cloning the Information form. What does cloning provide?",
+      "options": [
+        "A fully independent form with no shared components.",
+        "A simpler starting point for form development.",
+        "A published form automatically added to all apps.",
+        "A form that cannot be edited further."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Cloning a form provides a simpler starting point for form development.",
+      "optionReasons": [
+        "Wrong: A clone is a starting point, not a fully independent form.",
+        "Correct: Cloning gives a simpler starting point for development.",
+        "Wrong: Cloning does not auto-publish to all apps.",
+        "Wrong: A clone remains editable."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    },
+    {
+      "prompt": "A maker adds a dashboard to a model-driven app. What is a dashboard used for?",
+      "options": [
+        "To store the table's columns.",
+        "To define the form hierarchy.",
+        "To create a new table in Dataverse.",
+        "To assemble charts and views for monitoring record status across the app."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "A dashboard assembles charts and views to monitor record status across the model-driven app.",
+      "optionReasons": [
+        "Wrong: Columns belong to tables, not dashboards.",
+        "Wrong: Form hierarchy is defined by forms, not dashboards.",
+        "Wrong: Tables are created in the data layer, not via dashboards.",
+        "Correct: Dashboards assemble charts and views for monitoring."
+      ],
+      "source": "https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/create-edit-main-forms"
+    }
+  ],
+  "MB-230-d3s2": [
+    {
+      "prompt": "In a Customer Voice project, what are reports used for?",
+      "options": [
+        "To analyse survey responses and satisfaction metrics such as NPS, CSAT, and sentiment.",
+        "To create new surveys.",
+        "To send surveys by email.",
+        "To design survey questions."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Reports in a Customer Voice project are used to analyse survey responses and satisfaction metrics.",
+      "optionReasons": [
+        "Correct: Reports analyse survey responses and satisfaction metrics.",
+        "Wrong: Surveys are created in the project, not in reports.",
+        "Wrong: Sending surveys uses the Send tab.",
+        "Wrong: Survey questions are designed in the survey editor."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "When a Customer Voice project is created from a template or blank, what happens to its surveys?",
+      "options": [
+        "No survey is created until the admin adds one manually.",
+        "The project is created without a survey, and the admin must create the survey first.",
+        "A survey is created automatically; the admin can also add surveys within the project.",
+        "The survey is created only after the first response arrives."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "Creating a project creates a survey automatically, and the admin can also add surveys within an existing project.",
+      "optionReasons": [
+        "Wrong: A project creation creates a survey automatically.",
+        "Wrong: The project does not start survey-less.",
+        "Correct: A survey is created automatically, with the option to add more within the project.",
+        "Wrong: The survey is not created only after the first response."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "The invite-to-respond Power Automate flow in a Customer Voice project is triggered by which business event?",
+      "options": [
+        "When a new case is created.",
+        "When a case is resolved.",
+        "When an agent opens a knowledge article.",
+        "When a survey response is submitted."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "The invite-to-respond flow is triggered by a business event such as a case being resolved.",
+      "optionReasons": [
+        "Wrong: Invites are tied to resolution, not case creation.",
+        "Correct: The invite-to-respond flow is triggered when a case is resolved.",
+        "Wrong: Knowledge article opens do not trigger invites.",
+        "Wrong: Response write-back flows handle responses, not invites."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "An admin wants to personalise survey invitations for enterprise customers. What should the admin use?",
+      "options": [
+        "The satisfaction metrics designer.",
+        "The survey question designer.",
+        "The survey response reporting view.",
+        "The email templates used by the project to send the survey."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "Customer Voice email templates are used to send survey invitations and reminders by email.",
+      "optionReasons": [
+        "Wrong: Satisfaction metrics measure responses; they are not invitation content.",
+        "Wrong: Survey questions are part of the survey design.",
+        "Wrong: Reporting views present results.",
+        "Correct: The email templates used by the project send the survey invitations."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "A manager wants to map a customer satisfaction question to the CSAT metric. How should this be configured?",
+      "options": [
+        "Map the question to the CSAT metric in the project's satisfaction metrics.",
+        "Add the question to the survey without mapping it.",
+        "Create a new metric in a separate project.",
+        "Disable the survey's feedback."
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Satisfaction metrics, such as CSAT, are mapped to survey questions in the Customer Voice project.",
+      "optionReasons": [
+        "Correct: Metrics such as CSAT are mapped to survey questions.",
+        "Wrong: An unmapped question does not feed the metric.",
+        "Wrong: Metrics are defined within the project, not in separate projects.",
+        "Wrong: Disabling feedback stops collection rather than mapping metrics."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "The response write-back flow in Customer Voice writes survey responses where?",
+      "options": [
+        "To the satisfaction metrics only.",
+        "To the email templates.",
+        "To Dataverse, associating the response with the case or conversation that prompted it.",
+        "To the AI suggested contacts model."
+      ],
+      "correct": 2,
+      "difficulty": 2,
+      "explanation": "The response write-back flow uses Power Automate to write responses back to Dataverse and associate them with cases or conversations.",
+      "optionReasons": [
+        "Wrong: Metrics are configured, not written by responses.",
+        "Wrong: Email templates are for invitations and reminders.",
+        "Correct: Responses are written back to Dataverse and linked to the originating case or conversation.",
+        "Wrong: The AI model ranks contacts, not responses."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "An admin wants to collect customer feedback ratings with surveys. What must be enabled first?",
+      "options": [
+        "The AI suggested contacts feature.",
+        "The feedback and ratings collection for the project.",
+        "The satisfaction metrics alone.",
+        "The email templates."
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Feedback and ratings must be enabled for the project before ratings are collected.",
+      "optionReasons": [
+        "Wrong: AI suggested contacts are for chat participants.",
+        "Correct: The feedback and ratings collection toggle enables rating collection.",
+        "Wrong: Satisfaction metrics are configured after feedback is enabled.",
+        "Wrong: Email templates are for invitations, not feedback collection."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    },
+    {
+      "prompt": "How many surveys can a Customer Voice project contain?",
+      "options": [
+        "Exactly one survey per project.",
+        "Only surveys from ready-to-use templates.",
+        "No survey; surveys live in a separate admin area.",
+        "One or more surveys; the admin can add surveys within an existing project."
+      ],
+      "correct": 3,
+      "difficulty": 2,
+      "explanation": "A Customer Voice project can contain one or more surveys, and surveys can also be added within an existing project.",
+      "optionReasons": [
+        "Wrong: Multiple surveys per project are supported.",
+        "Wrong: Blank projects can use non-template surveys.",
+        "Wrong: Surveys live inside the project, not a separate area.",
+        "Correct: A project can hold multiple surveys, including custom ones."
+      ],
+      "source": "https://learn.microsoft.com/en-us/dynamics365/customer-voice/create-project"
+    }
+  ]
+};

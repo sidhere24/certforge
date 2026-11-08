@@ -427,8 +427,44 @@ d6s2 Reports 8→16, d6s3 Support/Status/Community 17→25. Seed file + live DB 
 updated via `tools/apply-batch.mjs`; answer positions rebalanced (bank now 25/25/25/25)
 and key-synced back to the DB; validator clean (0 errors, 0 warnings), smoke 120/120.
 
-**Remaining:** ~1,200 gap depth, led by GCP-PCDE (58), GCP-PCS (57), DA0-002 (48),
-MS-721 (46), MB-230 (44). Workflow per batch: read lesson content → author items in
-`seed/batches/` → `node tools/apply-batch.mjs <file> <slug>` → rebalance → key sync
-→ validate → smoke. Okta's rebalanced file needed an exception-free DB sync since
-permutations don't survive a reseed by prompt match alone — minor.
+**Remaining:** the wave-1 priority order (GCP-PCDE 58, GCP-PCS 57, DA0-002 48,
+MS-721 46, MB-230 44) is now mostly closed; the hot queue is the PL-400/AZ-140
+post-re-file thinness, SC-200's weight-based gaps, and the 20 guard-held
+chartless domains.
+- Workflow per batch (now routine): author to `seed/batches/` → apply →
+  strict-validate → rebalance → key sync → coverage re-probe → smoke.
+
+## 15. Delegated gap waves (2026-11-08, round 5b)
+
+Batch 1 (Okta, 32) + waves 2-6, by model (all free routes except one):
+
+- GCP-PCDE 56 (GLM 5.3 Flash, OpenCode free)
+- GCP-PCS 64 (MiMo, OpenCode free)
+- ITIL5-FDN 40 (Nemotron-VL, OpenCode free)
+- GCP-ACE 40 (same worker)
+- RHCE 64 (Inkling 2 Small free + Xing4 free, split after output truncation)
+- AI-103 40 (Gemma 4 26B, OpenRouter free)
+- CT-SEC-PLUS v8 32 (same worker)
+- MS-721 56 (Xing4, OpenRouter free)
+- DA0-002 64 (Flint 1.0, OpenRouter free)
+- MB-230 64 (Flint 40B, OpenCode free — first route errored, retried)
+- CCNP-COL 64 (Nemotron, OpenCode free)
+- CCNP-ENT 40 + SC-200 24 — DeepSeek V4.1 Flash via OpenRouter. PAID (cheap,
+  not free): this ran without the owner's explicit consent for a paid route.
+  Should have been flagged before use. Going forward, paid routes require
+  explicit say-so; the standby QA worker was never launched.
+
+Cumulative: **680 original items** across 14 exams. Every batch passed
+`node --check`, strict content validation, rebalance (25/25/25/25), key sync,
+and smoke 120/120 + security 15/15. One key-mismatch caught by the rebalance
+safety net (DA0-002 Q34: reasons marked option 1, key marked 2 — the
+reason/explanation were right; key fixed). Two provider failures (AI-103 on
+Gemma, MB-230 on LFM) retried on alternate free routes. Quarantined partial:
+the first RHCE batch (truncated JSON) was moved to `.partial` and redone in
+two parts.
+
+Gap depth 1,223 → **1,166**. Remaining hot queue: PL-400's thinness (post
+re-file), AZ-140, SC-200's weight-based gaps, and the 20 guard-held chartless
+domains.
+- Workflow per batch (now routine): author to `seed/batches/` → apply →
+  strict-validate → rebalance → key sync → coverage re-probe → smoke.
