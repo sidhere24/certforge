@@ -1082,5 +1082,159 @@ export const BATCH = {
       ],
       "source": "https://cloud.google.com/firewall/docs"
     }
+  ],
+  "GCP-PCS-d2s2": [
+    {
+      "prompt": "A network engineer at a fintech company applies a firewall rule expecting it to affect one subnet, but traffic in a second subnet in the same VPC is also matched. Which statement explains the behaviour and the right way to scope the rule?",
+      "options": [
+        "Firewall rules apply at the VPC level, so scope the rule with targets such as network tags or service accounts",
+        "Firewall rules apply per subnet, and the second subnet was accidentally included in the source range",
+        "Firewall rules apply per project, so only splitting the VPC across projects will separate them",
+        "Firewall rules apply per VM, and the match means the two VMs share an image"
+      ],
+      "correct": 0,
+      "difficulty": 3,
+      "explanation": "Firewall rules control ingress and egress at the VPC level, so matching is expected across subnets; network tags and service accounts are the lesson's mechanism for narrowing a rule to the intended workloads.",
+      "optionReasons": [
+        "Correct: Rules are VPC-wide, and tags or service accounts are how they are targeted narrowly.",
+        "Wrong: The behaviour comes from VPC-wide evaluation, not from an accidental source range.",
+        "Wrong: Rules are enforced within the VPC rather than by project boundaries alone.",
+        "Wrong: VM image similarity plays no part in which firewall rules match traffic."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "A credential stolen from a developer is used to call the BigQuery API directly from outside the company's networks and copy a dataset. The team had layered firewall rules on every subnet. Which statement explains why the firewalls did not stop it?",
+      "options": [
+        "Firewall rules cannot inspect HTTPS traffic, so any API call is invisible to them",
+        "A service perimeter around the managed services controls which service endpoints credentials can reach, independently of network paths",
+        "Firewall rules are only enforced for traffic entering through a load balancer",
+        "The rules expired, because VPC firewall rules have a maximum lifetime of one year"
+      ],
+      "correct": 1,
+      "difficulty": 3,
+      "explanation": "VPC Service Controls create service perimeters around Google Cloud services to help prevent data exfiltration, and they evaluate service access rather than network packets, which is why a perimeter is the control that answers this case.",
+      "optionReasons": [
+        "Correct: A service perimeter restricts access to service endpoints regardless of where the call originates.",
+        "Wrong: Firewall rules do apply to traffic regardless of encryption, but they do not govern API authorization.",
+        "Wrong: Firewall rules are enforced on VPC traffic paths whether or not a load balancer is involved.",
+        "Wrong: VPC firewall rules do not expire after a fixed period."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "An autoscaling web tier gains and loses instances constantly, so source IP addresses change hourly and firewall rules keyed to addresses keep going stale. Which target keeps the rule correct as instances churn?",
+      "options": [
+        "The network tag or service account attached to the instances, which the rule references instead of addresses",
+        "The ephemeral IP address recorded when the rule was created, which updates automatically",
+        "The project ID of the instances, which is unique and never changes for the life of the project",
+        "The subnet's CIDR range, which is broad enough to cover every future instance"
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "Firewall rules should follow least privilege and be tagged, and network tags and service accounts can be used in rules, so targeting the workload's label keeps the rule correct while addresses change.",
+      "optionReasons": [
+        "Correct: Tags and service accounts identify the workload independently of its current addresses.",
+        "Wrong: An address captured at rule creation does not follow new instances as they appear.",
+        "Wrong: A project ID is not a valid firewall target and would match everything in the project anyway.",
+        "Wrong: Widening to the whole subnet abandons least privilege and matches unrelated workloads."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "After a web server was compromised at a retail company, the response team wants to make sure it could have reached only the application tier on its one required port and nothing else on the internet or the database subnet. Which rule direction addresses that?",
+      "options": [
+        "An ingress rule on the database subnet allowing the application tier, with no change to outbound traffic",
+        "An egress rule on the web tier limiting permitted destinations and ports, complementing the ingress rules already in place",
+        "A VPC peering connection, which blocks traffic that the rules would otherwise permit",
+        "A Shared VPC arrangement, which gives the network team a single place to deny the traffic"
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Firewall rules control ingress and egress at the VPC level, so containing a compromised host's outbound reach requires an egress rule; ingress rules alone leave the host free to call out.",
+      "optionReasons": [
+        "Correct: An egress rule constrains what the compromised host can reach outward, which is the gap.",
+        "Wrong: An ingress rule on the database protects inbound paths but does not stop the host calling out.",
+        "Wrong: Peering connects networks privately and does not restrict traffic within a VPC.",
+        "Wrong: Shared VPC centralizes administration; it does not itself deny any connection."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "Two application teams at a logistics firm want their VPCs to talk privately, and one engineer worries that the traffic will cross the public internet because the networks are separate. Which statement is accurate?",
+      "options": [
+        "VPC peering connects the two VPC networks privately, so traffic between them does not travel over the public internet",
+        "VPC peering requires a public endpoint on each side, so the traffic is public but encrypted",
+        "The teams must merge into a single VPC, because separate networks can only communicate publicly",
+        "Peering only carries management traffic; application traffic must use a VPN for privacy"
+      ],
+      "correct": 0,
+      "difficulty": 2,
+      "explanation": "VPC peering connects separate VPC networks privately, which is exactly the arrangement the teams are asking about; the alternative offered, Shared VPC, serves a different purpose of one network shared across projects.",
+      "optionReasons": [
+        "Correct: Peering provides private connectivity between the two VPC networks.",
+        "Wrong: No public endpoint is required; the connection stays private between the networks.",
+        "Wrong: Merging is unnecessary because peering exists to join separate networks privately.",
+        "Wrong: Peering carries application traffic as well; it is not limited to management."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "A platform team argues that because it has deployed a service perimeter around its data services, it can remove its VPC firewall rules to simplify operations. Which statement corrects this?",
+      "options": [
+        "The team is right: a service perimeter replaces firewall rules because both inspect the same traffic",
+        "The team is right: perimeters make network segmentation unnecessary for every workload",
+        "The team is wrong only about cost; perimeters and firewall rules perform the same control twice",
+        "The team is wrong: perimeters govern access to service endpoints while firewalls govern network paths, so both belong in a layered design"
+      ],
+      "correct": 3,
+      "difficulty": 3,
+      "explanation": "Service perimeters help prevent data exfiltration at the service level while firewall rules control ingress and egress in the network, and segmentation supports defense in depth rather than offering a single control to rely on.",
+      "optionReasons": [
+        "Correct: The two controls operate at different layers, so removing firewalls would leave network paths ungoverned.",
+        "Wrong: The perimeter and firewall do not inspect the same traffic; they evaluate different things.",
+        "Wrong: The claim is wrong on substance, not merely on cost.",
+        "Wrong: Defense in depth means keeping both layers rather than treating them as interchangeable."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "A partner company proposes VPC peering between two networks, but the connection cannot be established because both sides use the same private address range. Which requirement for peering has been violated?",
+      "options": [
+        "The IAM design, because neither side has granted the other network user permissions",
+        "The routing design, because peering requires non-overlapping address ranges between the networks",
+        "The tagging standard, because peered networks must share a common network tag",
+        "The Shared VPC host project, because peering can only connect service projects to a host"
+      ],
+      "correct": 1,
+      "difficulty": 3,
+      "explanation": "Peering and Shared VPC both require careful IAM and routing design, and non-overlapping address ranges are the routing precondition that lets each side route traffic to the other unambiguously.",
+      "optionReasons": [
+        "Correct: Overlapping ranges break the routing design that peering depends on.",
+        "Wrong: IAM governs who may create the connection, and it is not what blocks this one.",
+        "Wrong: Network tags label firewall targets and are irrelevant to whether peering can form.",
+        "Wrong: Shared VPC is a different arrangement and is not a prerequisite for peering."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    },
+    {
+      "prompt": "A software-as-a-service company hosts several customers' workloads and needs assurance that a compromise inside one customer's environment cannot reach another customer's data. Which segmentation design fits?",
+      "options": [
+        "All customers in one VPC with a firewall rule that allows traffic on the shared application port",
+        "Separate network boundaries per customer with least-privilege rules controlling what crosses between them",
+        "A single shared subnet with customer names recorded in firewall rule descriptions",
+        "No segmentation, because customer isolation is handled entirely by IAM roles"
+      ],
+      "correct": 1,
+      "difficulty": 2,
+      "explanation": "Network isolation separates components into isolated zones and firewall rules control what may cross each boundary, which is what keeps one customer's compromise contained.",
+      "optionReasons": [
+        "Correct: Isolated boundaries plus least-privilege rules keep a compromise inside one customer's environment.",
+        "Wrong: One VPC and a shared port allow rule leaves lateral movement between customers open.",
+        "Wrong: Rule descriptions are documentation and enforce nothing at all.",
+        "Wrong: IAM governs identities, not the network paths a compromised workload can take."
+      ],
+      "source": "https://cloud.google.com/vpc/docs"
+    }
   ]
 };
