@@ -406,8 +406,8 @@ export function registerExamRoutes(router) {
           const type = q.multi ? 'checkbox' : 'radio';
           const name = `q${i}${q.multi ? '[]' : ''}`;
           return `
-          <fieldset class="question">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)}</legend>
+          <fieldset class="question" aria-labelledby="exam-prompt-${i}">
+            <div class="q-prompt" id="exam-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)}</span></div>
             ${q.multi ? `<p class="muted small">Select ${q.correctIndices.length}.</p>` : ''}
             <div class="options">
               ${q.options.map((opt, oi) => `
@@ -607,8 +607,8 @@ export function registerExamRoutes(router) {
       <form method="post" action="/exam/drill" class="quiz-form">
         <input type="hidden" name="i" value="${idx}">
         ${prior.map((a, k) => `<input type="hidden" name="a${k}" value="${escapeHtml(String(a))}">`).join('\n')}
-        <fieldset class="question">
-          <legend><span class="q-index">Q${idx + 1}</span> ${escapeHtml(item.proposedSolution || '')}</legend>
+        <fieldset class="question" aria-labelledby="drill-prompt">
+          <div class="q-prompt" id="drill-prompt"><span class="q-index">Q${idx + 1}</span> <span class="prompt-text">${escapeHtml(item.proposedSolution || '')}</span></div>
           <div class="options">
             ${(item.options || []).map((opt, oi) => `
               <label class="option">

@@ -274,3 +274,25 @@ settlement path (`fulfillOrder`) already does the right work once.
 
 *Open-source skills used: accessibility, best-practices, core-web-vitals, performance,
 seo, threat-model, ui-ux-pro-max, web-quality-audit, web-design-guidelines, certforge-ops.*
+
+---
+
+## 10. Addendum — question prompt escaping the card (found 2026-11-08)
+
+**Reported:** on the Okta quiz, the first line of every question prompt renders *above*
+the rounded card, with the wrapped remainder inside it. Correct — it affects every
+question in every chapter and every exam.
+
+**Cause:** all question markup used `<fieldset class="question">` + `<legend>` for the
+prompt (`src/components.js:185-186`, `src/routes/quiz.js:115-116`,
+`src/routes/auth.js:788-789`, `src/routes/exam.js:409-410,610-611`), with the card look
+on the fieldset (`.quiz-form .question`, `public/styles.css:638`). A `<legend>` is not a
+normal block: it floats outside the fieldset's content box onto the top border. With a
+wrapping multi-line prompt, the first line sits above the border (outside the card)
+while the rest flows inside the padding box.
+
+**Fix:** prompt now renders in a normal block `<div class="q-prompt">` inside the card,
+with the fieldset labelled via `aria-labelledby`, in all four question sites.
+New CSS `.quiz-form .q-prompt` (`public/styles.css:641-648`). Smoke suite still 120/120.
+Remember the service-worker trap: confirm the browser loads the new `styles.css` (marker
+probe) before trusting the change.

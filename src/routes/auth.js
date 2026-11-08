@@ -785,8 +785,8 @@ export function registerAuthRoutes(router) {
               const right = correctOptions(q);
               const multi = right.length > 1;
               return `
-              <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}">
-                <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</legend>
+              <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" aria-labelledby="diag-prompt-${i}">
+                <div class="q-prompt" id="diag-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</span></div>
                 <div class="options">
                   ${q.options.map((opt, oi) => `
                     <label class="option">

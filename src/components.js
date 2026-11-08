@@ -182,8 +182,8 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
     const chosen = saved?.[q.id] || [];
     const isFlagged = flagged ? flagged.has(q.id) : false;
     return `
-          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, isFlagged)}</legend>
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}">
+            <div class="q-prompt" id="q-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</span> ${flagButton(q.id, isFlagged)}</div>
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option" data-opt-idx="${oi}">

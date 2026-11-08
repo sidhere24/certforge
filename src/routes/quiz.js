@@ -112,8 +112,8 @@ export function registerQuizRoutes(router) {
           const right = correctOptions(q);
           const multi = right.length > 1;
           return `
-          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}">
-            <legend><span class="q-index">Q${i + 1}</span> ${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''} ${flagButton(q.id, flagged.has(q.id))}</legend>
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}">
+            <div class="q-prompt" id="q-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</span> ${flagButton(q.id, flagged.has(q.id))}</div>
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
