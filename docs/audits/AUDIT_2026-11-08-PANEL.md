@@ -365,3 +365,36 @@ Manifests: `docs/audits/REFILE_MANIFEST.json`, `REFILE_MANIFEST_WAVE2.json`.
 
 Quiz-content misfiling (round 1, §Problem 1) is therefore closed for all exams, not just
 Okta. Still pending from round 1: video placement (owner preference).
+
+## 13. Frontend uplift pass (2026-11-08, round 4)
+
+Evidence: Playwright screenshot sweep of the live UI (sandbox copy on :3105) —
+guest landing, pricing, catalog, login/register, mobile guest, signed-in dashboard,
+readiness hub, practice, admin, course, lesson, quiz; desktop 1440px + mobile 390px.
+
+**Diagnosed, in priority order:**
+
+1. **Flat hierarchy (P0).** Every panel, card, and table shares one treatment (1px border,
+   same padding/radius), so the eye cannot rank importance. Landing hero is a text wall;
+   section heads render at one size. Typography has no scale contrast between hero and body.
+2. **Mobile bottom nav occludes content (P0).** In the mobile shot, the fixed tab bar sits
+   on top of the "Start lesson" primary button as it scrolls. No content bottom-padding
+   compensates for the bar.
+3. **Component states (P1).** Ghost buttons read as disabled (no border, low contrast).
+   Cards (promise/course/price) have no hover affordance. Accordion summaries use browser
+   defaults. Palette cells encode "answered" by tint only (a11y).
+4. **Dense details (P1/P2).** Daily-habit cells tiny on mobile; retired badges washed out;
+   links uniformly heavy; no scroll-behavior or selection styling.
+5. **What is already good (don't touch):** header/nav with Ctrl+K, single-question quiz
+   card with letter chips, proof strips, mobile topbar with account chip, sticky "start"
+   CTA concept, focus-visible discipline, Studio token set.
+
+**Implemented as a CSS-led pass** (details in §13.x of the final report; verification by
+re-screenshotting the identical pages): typographic scale + hero treatment, elevation
+tokens (panel / featured / plain), button weight system, card hover, details styling,
+mobile content padding, palette answered state, and micro-interactions — all tokens-first,
+no layout-structure changes, smoke 120/120 kept green.
+
+**Deliberately not done:** E1 (`aria-invalid` wiring on server forms — a backend/forms
+project, not CSS); marketing layout rewrites (beyond a UX pass's remit). The video
+placement decision remains open.

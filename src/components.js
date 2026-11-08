@@ -220,7 +220,7 @@ export function quizPalette(questions, flagged = new Set()) {
   const cells = questions.map((q, i) => {
     const isFlagged = flagged.has(q.id);
     const cls = `palette-cell is-unanswered${isFlagged ? ' is-flagged' : ''}`;
-    return `<button type="button" class="${cls}" data-question-index="${i}" data-question-id="${q.id}" aria-label="Question ${i + 1}${isFlagged ? ', flagged' : ''}">${i + 1}</button>`;
+    return `<button type="button" class="${cls}" data-question-index="${i}" data-question-id="${q.id}" aria-label="Question ${i + 1}, unanswered${isFlagged ? ', flagged' : ''}">${i + 1}</button>`;
   }).join('');
   return `<div class="quiz-palette" role="navigation" aria-label="Question palette">${cells}</div>`;
 }

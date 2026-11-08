@@ -907,6 +907,9 @@ function setupQuizPalette() {
     if (cell) {
       cell.classList.toggle('is-answered', isDone);
       cell.classList.toggle('is-unanswered', !isDone);
+      const n = qIndex + 1;
+      const flagged = cell.classList.contains('is-flagged') ? ', flagged' : '';
+      cell.setAttribute('aria-label', `Question ${n}, ${isDone ? 'answered' : 'unanswered'}${flagged}`);
     }
     updateQuizProgress(single ? current : undefined);
   });
