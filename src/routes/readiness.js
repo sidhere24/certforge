@@ -803,16 +803,19 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       const staleLine = staleLessons
         ? `<p class="muted small"><strong>${staleLessons} lesson${staleLessons === 1 ? '' : 's'} completed since this verdict</strong> — re-run the mock to refresh it.</p>`
         : '';
+      const bestLine = best?.best
+        ? `<p class="muted small">Your best was ${Math.round(best.best.pct)}%.</p>`
+        : '';
+      const verdictBlock = verdict
+        ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
+           <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>
+           ${bestLine}${staleLine}`
+        : `<p class="muted">No mock yet. A mock is ${exam.item_count ? `${exam.item_count} questions in ${exam.duration_minutes} minutes, the exam's own shape` : `${Math.min(40, pool)} questions on the clock`}, weighted to the exam's own domains.</p>`;
       return `<div class="course-card readiness-card is-${level}">
         <div class="course-card-top">${badge(exam.short_code || exam.id, 'exam')}
           <span class="muted small">${pool} questions</span></div>
         <h3>${escapeHtml(exam.name || exam.id)}</h3>
-        ${verdict
-    ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
-             <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>
-             ${best.best ? `<p class="muted small">Your best was ${Math.round(best.best.pct)}%.</p>` : ''}`
-             ${staleLine}
-    : `<p class="muted">No mock yet. A mock is ${exam.item_count ? `${exam.item_count} questions in ${exam.duration_minutes} minutes, the exam's own shape` : `${Math.min(40, pool)} questions on the clock`}, weighted to the exam's own domains.</p>`}
+        ${verdictBlock}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
           ${best && verdict && certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}
