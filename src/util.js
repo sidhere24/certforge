@@ -296,6 +296,11 @@ function prepareHtml(html, token) {
 export function sendHtml(res, html, status = 200) {
   const nonce = crypto.randomBytes(18).toString('base64');
   let body = prepareHtml(html, res._csrfToken).replaceAll('{{nonce}}', nonce);
+  // HSTS is only meaningful once the site is served over HTTPS: sending it
+  // on a plain-HTTP localhost dev run would pin the browser and break the
+  // dev instance. res.req is the node http request.
+  const secure = cookieSecure(res.req);
+  const hsts = secure ? { 'strict-transport-security': 'max-age=31536000; includeSubDomains' } : {};
   body = Buffer.from(body, 'utf8');
   // Compress the page itself. The Insights page is 170KB of HTML; over a
   // phone's connection that is the difference between a page that appears
@@ -307,6 +312,7 @@ export function sendHtml(res, html, status = 200) {
     'content-type': 'text/html; charset=utf-8',
     'content-length': payload.length,
     ...(wantsGzip ? { 'content-encoding': 'gzip' } : {}),
+    ...hsts,
     vary: 'accept-encoding',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
@@ -325,6 +331,8 @@ export function sendJson(res, data, status = 200) {
     'content-type': 'application/json; charset=utf-8',
     'content-length': body.length,
     'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
   });
   res.end(body);
 }

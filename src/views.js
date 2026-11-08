@@ -299,7 +299,7 @@ ${designSheet(design)}
       ${account}
     </header>
     ${flash}
-    <main id="main-content" class="page" role="main">
+    <main id="main-content" class="page" tabindex="-1">
 ${content}
     </main>
     <footer class="site-footer" role="contentinfo">
@@ -328,7 +328,7 @@ export function breadcrumb(items) {
 export function flashBlock(ok, err) {
   let html = '';
   if (ok) html += `<div class="flash flash-ok">${escapeHtml(ok)}</div>`;
-  if (err) html += `<div class="flash flash-err">${escapeHtml(err)}</div>`;
+  if (err) html += `<div class="flash flash-err" role="alert">${escapeHtml(err)}</div>`;
   return html;
 }
 

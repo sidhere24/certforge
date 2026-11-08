@@ -2,11 +2,19 @@
 
 let toastTimer = null;
 
+function reducedMotion() {
+  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function scrollBehavior() {
+  return reducedMotion() ? 'auto' : 'smooth';
+}
+
 function toast(message, undoLabel, undoAction) {
   const el = document.getElementById('undoToast') || (() => {
     const t = document.createElement('div');
     t.id = 'undoToast';
     t.className = 'toast';
+    t.setAttribute('role', 'status');
     t.innerHTML = `
       <div class="toast-body"><div class="toast-msg"></div></div>
       <div class="toast-actions"></div>
@@ -32,6 +40,28 @@ function toast(message, undoLabel, undoAction) {
 function csrfToken() {
   const meta = document.querySelector('meta[name="csrf-token"]');
   return meta ? meta.content : '';
+}
+
+// Keep Tab inside a modal dialog (WCAG 2.4.3). Returns true if the keydown
+// was handled. There is no focus trap elsewhere on the site by design.
+function trapDialogTab(event, dialog) {
+  if (event.key !== 'Tab') return false;
+  const focusables = dialog.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  if (!focusables.length) return false;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+    return true;
+  }
+  if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+    return true;
+  }
+  return false;
 }
 
 async function postJson(url, payload) {
@@ -284,6 +314,11 @@ function updateTaskSummary() {
 // ---- the walkthrough card: click the thumbnail, the player loads ----
 function setupVideoCard() {
   for (const thumb of document.querySelectorAll('.video-thumb')) {
+    if (thumb.tagName !== 'BUTTON' && thumb.tagName !== 'A') {
+      thumb.setAttribute('tabindex', '0');
+      thumb.setAttribute('role', 'button');
+      if (!thumb.getAttribute('aria-label')) thumb.setAttribute('aria-label', 'Play lesson walkthrough');
+    }
     const play = () => {
       const embed = thumb.dataset.embed;
       if (!embed) { window.open(thumb.closest('.video-card')?.querySelector('a[target="_blank"]')?.href || '#', '_blank'); return; }
@@ -425,7 +460,7 @@ function setupVideoTheater() {
           dock.parentElement?.classList.remove('has-dock');
         }
       }
-      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      card.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
     }
   });
 }
@@ -487,7 +522,7 @@ function setupVendorIndex() {
     const group = document.getElementById(hash);
     if (!group) return;
     if (group.tagName === 'DETAILS') group.open = true;
-    group.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    group.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
   index.addEventListener('click', (e) => {
     const link = e.target.closest('a[href^="#"]');
@@ -771,7 +806,7 @@ function setupQuizPalette() {
     if (prev) prev.disabled = current === 0;
     if (next) next.textContent = current === cards.length - 1 ? 'Review answers' : 'Next →';
     updateQuizProgress(current);
-    if (stage) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (stage) stage.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
 
   const answeredCount = () => form.querySelectorAll('.question input[type="radio"]:checked, .question input[type="checkbox"]:checked').length;
@@ -812,7 +847,7 @@ function setupQuizPalette() {
           }
           if (review) {
             review.hidden = false;
-            review.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            review.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
           }
           return;
         }
@@ -832,7 +867,7 @@ function setupQuizPalette() {
           const review = document.getElementById('quizReview');
           const text = document.getElementById('quizReviewText');
           if (text) text.textContent = `${left} question${left === 1 ? '' : 's'} still unanswered. Answer them, or submit what you have - an unanswered question counts as wrong.`;
-          if (review) { review.hidden = false; review.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+          if (review) { review.hidden = false; review.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }); }
         }
       });
     }
@@ -883,7 +918,7 @@ function setupQuizPalette() {
       }
       const target = document.getElementById(`q${qIndex}`);
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
         target.focus();
       }
     });
@@ -1148,7 +1183,7 @@ function navigateQuestion(dir) {
   if (next >= 0 && next < questions.length) {
     questions[current]?.classList.remove('is-current');
     questions[next].classList.add('is-current');
-    questions[next].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    questions[next].scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     announceAria(`Question ${next + 1} of ${questions.length}`);
   }
 }
