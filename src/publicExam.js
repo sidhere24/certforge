@@ -344,7 +344,7 @@ function howItIsTaken(contract = null) {
 
   const note = taking.note ? `<p class="muted small">${escapeHtml(String(taking.note))}</p>` : '';
   const sources = Object.entries(contract.sources || {})
-    .filter(([key]) => /exam|day|policy|format|guide/i.test(key))
+    .filter(([key, value]) => /exam|day|policy|format|guide/i.test(key) && typeof value === 'string' && /^https?:\/\//i.test(value.trim()))
     .map(([, value]) => `<li><a href="${escapeHtml(String(value))}" rel="nofollow noopener">${escapeHtml(String(value))}</a></li>`)
     .join('');
 

@@ -119,11 +119,20 @@ export function courseDescription(course, limit = 158) {
       || `${course.title} certification study track.`,
   ).replace(/\s+/g, ' ').trim();
 
-  if (raw.length <= limit) return raw;
-  const cut = raw.slice(0, limit);
-  const lastSpace = cut.lastIndexOf(' ');
-  const wordBoundary = lastSpace > 40 ? cut.slice(0, lastSpace) : cut;
-  return `${wordBoundary.replace(/[\s.,;:!?-]+$/, '')}…`;
+  // If already fits within limit even after HTML entity escaping (&quot;, etc.), return raw
+  const escaped = raw.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (escaped.length <= limit) return raw;
+
+  const words = raw.split(' ');
+  let accumulated = '';
+  for (const word of words) {
+    const candidate = accumulated ? `${accumulated} ${word}` : word;
+    const candEscaped = candidate.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (candEscaped.length + 1 > limit) break;
+    accumulated = candidate;
+  }
+  if (!accumulated) accumulated = raw.slice(0, Math.min(limit - 1, 100));
+  return `${accumulated.replace(/[\s.,;:!?-]+$/, '')}…`;
 }
 
 // Site-wide markup, emitted once on the landing page. `SearchAction` is omitted on
