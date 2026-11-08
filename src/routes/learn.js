@@ -400,6 +400,7 @@ export function registerLearnRoutes(router) {
           <div class="lesson-tier-2">
             ${warmup}
             ${lesson.overview ? `<section class="prose" id="overview">${renderText(lesson.overview)}</section>` : ''}
+            ${conceptMap}
             ${lesson.content ? `<section class="prose" id="content">${rendered.html}</section>` : ''}
             ${trapBuster}
             ${quizPanel}

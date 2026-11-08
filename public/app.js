@@ -8,6 +8,14 @@ function reducedMotion() {
 function scrollBehavior() {
   return reducedMotion() ? 'auto' : 'smooth';
 }
+// Pause any SMIL-driven diagram pulses for learners who prefer reduced
+// motion; the diagrams still render, just without the travelling pulse.
+function setupConceptDiagrams() {
+  if (!reducedMotion()) return;
+  document.querySelectorAll('.concept-diagram').forEach((svg) => {
+    if (typeof svg.pauseAnimations === 'function') svg.pauseAnimations();
+  });
+}
 
 function toast(message, undoLabel, undoAction) {
   const el = document.getElementById('undoToast') || (() => {
@@ -91,6 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupVideoDock();
   setupVideoTheater();
   setupLessonOutline();
+  setupConceptDiagrams();
   setupVendorIndex();
   setupLazyPanels();
   setupHabits();

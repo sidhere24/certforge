@@ -179,7 +179,7 @@ export function focusTimer(todayMinutes = 0) {
 export function conceptDiagram(steps, caption = 'How this lesson fits together') {
   const items = (steps || []).map((s) => String(s || '').trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 6);
   if (items.length < 3) return '';
-  const W = 880, NODE_H = 108, GAP = 34, PAD = 18;
+  const W = 880, NODE_H = 120, GAP = 34, PAD = 18;
   const boxW = Math.min(246, ((W - PAD * 2) - (items.length - 1) * GAP) / items.length);
   const rows = Math.ceil(items.length / 3);
   const H = PAD * 2 + rows * NODE_H + (rows - 1) * 44;
@@ -193,16 +193,15 @@ export function conceptDiagram(steps, caption = 'How this lesson fits together')
       else line = (line + ' ' + w).trim();
     }
     if (line) lines.push(line);
-    return lines.slice(0, 3);
+    return lines.slice(0, 4);
   };
   const esc = escapeHtml;
   const node = (x, y, n, i, out) => {
-    const lines = wrapText(items[i], 26);
-    const ty = y + NODE_H / 2 - (lines.length - 1) * 8 + 4;
+    const lines = wrapText(items[i], 24);
     out.push(`<g class="cd-node cd-node-${i + 1}">`);
     out.push(`<rect class="cd-box" x="${x}" y="${y}" width="${boxW}" height="${NODE_H}" rx="12"/>`);
     out.push(`<circle class="cd-badge" cx="${x + 20}" cy="${y + 20}" r="11"/><text class="cd-badge-t" x="${x + 20}" y="${y + 24}" text-anchor="middle">${i + 1}</text>`);
-    lines.forEach((ln, li) => out.push(`<text class="cd-text" x="${x + boxW / 2}" y="${ty + li * 16}" text-anchor="middle">${esc(ln)}</text>`));
+    lines.forEach((ln, li) => out.push(`<text class="cd-text" x="${x + boxW / 2}" y="${y + 40 + li * 15}" text-anchor="middle">${esc(ln)}</text>`));
     out.push('</g>');
   };
   const parts = [];
@@ -212,13 +211,18 @@ export function conceptDiagram(steps, caption = 'How this lesson fits together')
     pos.push({ x: PAD + c * colW, y: PAD + r * (NODE_H + 44) });
   });
   items.forEach((_, i) => node(pos[i].x, pos[i].y, items[i], i, parts));
-  // path: sequence within each row, then serpentine down to the next row
-  let path = `M ${pos[0].x + 16} ${pos[0].y + NODE_H}`;
+  // path: bottom-centre of each node to bottom-centre of the next, via a
+  // channel 14px below the row so it never crosses a box.
+  const cx = (p) => p.x + boxW / 2;
+  let path = `M ${cx(pos[0])} ${pos[0].y + NODE_H}`;
   for (let i = 1; i < items.length; i++) {
     const a = pos[i - 1], b = pos[i];
     const sameRow = Math.floor((i - 1) / 3) === Math.floor(i / 3);
-    if (sameRow) path += ` H ${b.x + 16}`;
-    else path += ` L ${a.x + 16} ${b.y + NODE_H}`;
+    if (sameRow) {
+      path += ` V ${a.y + NODE_H + 16} H ${cx(b)} V ${b.y + NODE_H}`;
+    } else {
+      path += ` V ${a.y + NODE_H + 16} H ${cx(b)} V ${b.y + NODE_H}`;
+    }
   }
   const id = `cd-${items.length}-${items[0].length}`;
   const svg = `<svg class="concept-diagram" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="cd-title-${id}">
