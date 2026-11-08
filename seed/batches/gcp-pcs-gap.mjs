@@ -412,38 +412,38 @@ export const BATCH = {
     {
       "prompt": "An operations manager proposes handing the on-call engineer a downloaded service account key so the engineer can debug production at night without a personal login. Why is that the wrong identity choice?",
       "options": [
-        "Service accounts are identities for applications and workloads, not people, and human access should use user credentials",
-        "Keys cannot be used from an interactive session, so the engineer would have no access at all",
         "Service accounts cannot hold any permissions unless a person authenticates alongside them",
-        "On-call engineers must always share one named human account so the shift handover is simple"
+        "On-call engineers must always share one named human account so the shift handover is simple",
+        "Service accounts are identities for applications and workloads, not people, and human access should use user credentials",
+        "Keys cannot be used from an interactive session, so the engineer would have no access at all"
       ],
-      "correct": 0,
+      "correct": 2,
       "difficulty": 2,
       "explanation": "Service accounts represent software rather than people. Handing a human a workload's long-lived key also destroys attribution, since every action then appears as the account rather than the engineer.",
       "optionReasons": [
-        "Correct: Service accounts are for workloads; engineers should sign in with their own user identities.",
-        "Wrong: Keys do work interactively, which is precisely why giving one to a person is attractive and risky.",
         "Wrong: Service accounts hold permissions directly through IAM bindings on the account.",
-        "Wrong: Shared human accounts remove individual accountability rather than solve handover."
+        "Wrong: Shared human accounts remove individual accountability rather than solve handover.",
+        "Correct: Service accounts are for workloads; engineers should sign in with their own user identities.",
+        "Wrong: Keys do work interactively, which is precisely why giving one to a person is attractive and risky."
       ],
       "source": "https://cloud.google.com/iam/docs/service-accounts"
     },
     {
       "prompt": "A Compute Engine VM in a regulated project still authenticates to Google Cloud APIs with a user-managed JSON key file, and the security standard requires the key gone by the end of the quarter without disrupting the workload. What is the correct replacement?",
       "options": [
-        "Attach the service account to the VM so it obtains short-lived credentials from the instance's own environment instead of a key file",
         "Copy the key into a second location so the file cannot be lost, then mark it as rotated",
         "Replace the key with a permanent API key, which expires only when the project is deleted",
-        "Leave the key in place but remove the account's IAM bindings so the key carries no permissions"
+        "Leave the key in place but remove the account's IAM bindings so the key carries no permissions",
+        "Attach the service account to the VM so it obtains short-lived credentials from the instance's own environment instead of a key file"
       ],
-      "correct": 0,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "Workloads running on Google Cloud can present short-lived credentials obtained at run time, which removes the long-lived key entirely while the account and its least-privilege role stay in place.",
       "optionReasons": [
-        "Correct: Running with the account attached yields short-lived credentials and eliminates the key file.",
         "Wrong: Duplicating the key doubles the places a leaked secret can be found.",
         "Wrong: A permanent API key is another long-lived credential and does not meet the standard.",
-        "Wrong: Removing the bindings would break the workload's legitimate access."
+        "Wrong: Removing the bindings would break the workload's legitimate access.",
+        "Correct: Running with the account attached yields short-lived credentials and eliminates the key file."
       ],
       "source": "https://cloud.google.com/iam/docs/service-accounts"
     },
@@ -528,19 +528,19 @@ export const BATCH = {
     {
       "prompt": "A partner reporting application receives two tokens from the sign-in flow: one it uses to call Google APIs, and one it uses to render the signed-in user's profile. Which statement about the second token is accurate?",
       "options": [
+        "It is a session cookie, so its lifetime is decided by the browser rather than by the issuer",
         "It is an OAuth access token, so its only job is to authorize API calls and it never identifies the user",
         "It is a SAML assertion, which the application validates against the identity provider's certificate",
-        "It is an ID token built on OpenID Connect, which answers who signed in for the application",
-        "It is a session cookie, so its lifetime is decided by the browser rather than by the issuer"
+        "It is an ID token built on OpenID Connect, which answers who signed in for the application"
       ],
-      "correct": 2,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "OpenID Connect builds on OAuth 2.0 to add standardized authentication: the ID token carries the identity of the user, while the access token carries authorization for API calls.",
       "optionReasons": [
+        "Wrong: A session cookie is a browser artifact, not the identity token issued by the sign-in flow.",
         "Wrong: An access token authorizes API access and is not the identity token used to render a profile.",
         "Wrong: A SAML assertion belongs to a browser-based SSO exchange, not this OAuth-based token pair.",
-        "Correct: An ID token is the OpenID Connect identity token that tells the application who signed in.",
-        "Wrong: A session cookie is a browser artifact, not the identity token issued by the sign-in flow."
+        "Correct: An ID token is the OpenID Connect identity token that tells the application who signed in."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
     },
@@ -604,19 +604,19 @@ export const BATCH = {
     {
       "prompt": "A security review at a logistics company proposes giving every employee a security key immediately and argues that 2-step verification is therefore redundant. Which statement justifies the tiered design the review actually adopted?",
       "options": [
+        "The two controls are identical, so applying only one of them satisfies any authentication standard",
         "2-step verification is only enforced at the password prompt, so it cannot work with any second factor",
         "Security keys replace passwords entirely, so no additional factor is ever required for them",
-        "2-step verification adds a second factor to passwords, while security keys add phishing-resistant authentication for the highest-risk accounts",
-        "The two controls are identical, so applying only one of them satisfies any authentication standard"
+        "2-step verification adds a second factor to passwords, while security keys add phishing-resistant authentication for the highest-risk accounts"
       ],
-      "correct": 2,
+      "correct": 3,
       "difficulty": 2,
       "explanation": "The lesson treats them as distinct layers: 2-step verification adds a second factor on top of the password, and security keys provide phishing-resistant authentication, which is why the strongest form is reserved for the highest-risk accounts.",
       "optionReasons": [
+        "Wrong: The controls differ in strength, so applying one is not equivalent to applying the other.",
         "Wrong: 2-step verification works alongside a password as its second factor, not only at a prompt.",
         "Wrong: Security keys complement the password as a factor; they do not remove it.",
-        "Correct: The tiering reflects the two roles: a second factor for everyone, phishing resistance for privileged accounts.",
-        "Wrong: The controls differ in strength, so applying one is not equivalent to applying the other."
+        "Correct: The tiering reflects the two roles: a second factor for everyone, phishing resistance for privileged accounts."
       ],
       "source": "https://cloud.google.com/identity/docs/authentication"
     }
@@ -701,19 +701,19 @@ export const BATCH = {
     {
       "prompt": "A build engineer argues that the pipeline's service account, which has been granted domain-wide delegation, can therefore grant itself a project-level role. Which statement corrects this?",
       "options": [
-        "Domain-wide delegation of directory scopes is required for directory administration, and it grants no Google Cloud resource roles of its own",
         "Domain-wide delegation automatically attaches Owner to the service account in every project in the domain",
         "Domain-wide delegation replaces the need for any IAM binding, because delegated accounts inherit everything",
-        "Domain-wide delegation only works when the service account also holds a project-level role first"
+        "Domain-wide delegation only works when the service account also holds a project-level role first",
+        "Domain-wide delegation of directory scopes is required for directory administration, and it grants no Google Cloud resource roles of its own"
       ],
-      "correct": 0,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "Programmatic administration of Cloud Identity requires a service account with domain-wide delegation, which authorizes directory scopes on behalf of domain users; resource permissions still come separately from IAM role bindings.",
       "optionReasons": [
-        "Correct: Delegation opens directory scopes only; Google Cloud resource roles are granted separately through IAM.",
         "Wrong: Delegation never attaches project roles such as Owner to the account.",
         "Wrong: An IAM binding is still required for any resource action the account performs.",
-        "Wrong: The two controls are independent; a pre-existing project role is not a precondition for delegation."
+        "Wrong: The two controls are independent; a pre-existing project role is not a precondition for delegation.",
+        "Correct: Delegation opens directory scopes only; Google Cloud resource roles are granted separately through IAM."
       ],
       "source": "https://cloud.google.com/identity/docs"
     },
@@ -758,19 +758,19 @@ export const BATCH = {
     {
       "prompt": "A startup with no on-premises directory is onboarding its first fifty employees and asks where the accounts should be created so they can later be granted IAM roles. Which answer fits the lesson's model?",
       "options": [
-        "In Cloud Identity, the managed directory that stores users and groups for Google Cloud",
         "In IAM, because creating a role binding automatically creates the matching user account",
         "In a workforce identity pool, which stores users alongside the external providers it trusts",
-        "Through Google Cloud Directory Sync from an empty source directory, which populates the accounts"
+        "Through Google Cloud Directory Sync from an empty source directory, which populates the accounts",
+        "In Cloud Identity, the managed directory that stores users and groups for Google Cloud"
       ],
-      "correct": 0,
+      "correct": 3,
       "difficulty": 2,
       "explanation": "Cloud Identity provides the managed user and group directories for Google Cloud, so accounts created there become principals that IAM policies can reference.",
       "optionReasons": [
-        "Correct: Cloud Identity is the managed directory where users and groups are stored.",
         "Wrong: IAM bindings reference principals; they never create the underlying accounts.",
         "Wrong: A workforce pool holds provider trust and mappings, not native user accounts.",
-        "Wrong: GCDS imports from an existing on-premises directory, which this company does not have."
+        "Wrong: GCDS imports from an existing on-premises directory, which this company does not have.",
+        "Correct: Cloud Identity is the managed directory where users and groups are stored."
       ],
       "source": "https://cloud.google.com/identity/docs"
     }
@@ -874,19 +874,19 @@ export const BATCH = {
     {
       "prompt": "A manager at a large firm asks for a Viewer grant on the organization node so they can see every project as it appears, and notes that nothing sensitive would be readable anyway. What should the architect consider?",
       "options": [
+        "The grant should be replaced with a project-level binding, because organization-level bindings do not function",
         "The grant is safe, because organization-level bindings expire automatically after thirty days",
         "The grant is safe, because folders isolate projects so the manager sees only folder names",
-        "The grant should be replaced with a folder-scoped grant, because an organization-level binding reaches every project that exists later as well",
-        "The grant should be replaced with a project-level binding, because organization-level bindings do not function"
+        "The grant should be replaced with a folder-scoped grant, because an organization-level binding reaches every project that exists later as well"
       ],
-      "correct": 2,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "Permissions inherit down the hierarchy, so a grant at the organization node applies to everything beneath it, including projects created after the grant was made, which directly widens blast radius.",
       "optionReasons": [
+        "Wrong: Organization-level bindings function correctly; the issue is their breadth, not their validity.",
         "Wrong: Organization-level bindings do not expire on their own.",
         "Wrong: Folders do not hide projects from an organization-level Viewer; the grant still reaches them.",
-        "Correct: An organization-scoped grant extends to future projects, so a folder scope keeps it bounded.",
-        "Wrong: Organization-level bindings function correctly; the issue is their breadth, not their validity."
+        "Correct: An organization-scoped grant extends to future projects, so a folder scope keeps it bounded."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy"
     },
@@ -1028,19 +1028,19 @@ export const BATCH = {
     {
       "prompt": "A network engineer claims that enabling DNSSEC means users can no longer be redirected to malicious domains. Which statement corrects that claim?",
       "options": [
+        "DNSSEC has no security purpose; it only improves resolver performance",
         "DNSSEC is correct: it filters destination domains by checking them against a block list before resolution",
         "DNSSEC is correct: it terminates connections at the resolver so malicious hosts are unreachable",
-        "DNSSEC authenticates DNS answers to prevent forged responses; destination filtering is a separate control",
-        "DNSSEC has no security purpose; it only improves resolver performance"
+        "DNSSEC authenticates DNS answers to prevent forged responses; destination filtering is a separate control"
       ],
-      "correct": 2,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "The lesson lists DNSSEC and query logging as Cloud DNS security settings: DNSSEC adds cryptographic protection to answers so forged responses cannot redirect traffic, while deciding which destinations users may visit belongs to proxy and firewall controls.",
       "optionReasons": [
+        "Wrong: DNSSEC does have a clear security purpose: preventing forged DNS responses.",
         "Wrong: DNSSEC does not maintain block lists or filter destinations in any way.",
         "Wrong: DNSSEC protects the integrity of answers rather than terminating connections.",
-        "Correct: DNSSEC authenticates responses; it does not filter which domains are reached.",
-        "Wrong: DNSSEC does have a clear security purpose: preventing forged DNS responses."
+        "Correct: DNSSEC authenticates responses; it does not filter which domains are reached."
       ],
       "source": "https://cloud.google.com/firewall/docs"
     },
@@ -1066,19 +1066,19 @@ export const BATCH = {
     {
       "prompt": "A security architect at a retailer is reviewing where Cloud Armor evaluates requests for a storefront behind an external Application Load Balancer and wants the protection to act before a malicious request reaches the application. Which statement is accurate?",
       "options": [
+        "Cloud Armor evaluates requests only after the response has been generated, for logging purposes",
         "Cloud Armor runs on the backend instances, so requests are filtered only after the application receives them",
         "Cloud Armor runs in the browser, so it depends on each user installing an agent",
-        "Cloud Armor evaluates requests at the load balancer, so a blocked request never reaches the backend",
-        "Cloud Armor evaluates requests only after the response has been generated, for logging purposes"
+        "Cloud Armor evaluates requests at the load balancer, so a blocked request never reaches the backend"
       ],
-      "correct": 2,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "Load balancers distribute traffic and can integrate with Cloud Armor, and the web application firewall inspects HTTP requests at that point, which means blocked requests are stopped before the backend ever sees them.",
       "optionReasons": [
+        "Wrong: Requests are evaluated before forwarding, not after a response exists.",
         "Wrong: Backend-side filtering would mean the malicious request already reached the application.",
         "Wrong: Cloud Armor is a cloud-side control and requires nothing to be installed in browsers.",
-        "Correct: The policy is evaluated at the load balancer, upstream of the backend instances.",
-        "Wrong: Requests are evaluated before forwarding, not after a response exists."
+        "Correct: The policy is evaluated at the load balancer, upstream of the backend instances."
       ],
       "source": "https://cloud.google.com/firewall/docs"
     }
@@ -1163,19 +1163,19 @@ export const BATCH = {
     {
       "prompt": "Two application teams at a logistics firm want their VPCs to talk privately, and one engineer worries that the traffic will cross the public internet because the networks are separate. Which statement is accurate?",
       "options": [
-        "VPC peering connects the two VPC networks privately, so traffic between them does not travel over the public internet",
-        "VPC peering requires a public endpoint on each side, so the traffic is public but encrypted",
         "The teams must merge into a single VPC, because separate networks can only communicate publicly",
-        "Peering only carries management traffic; application traffic must use a VPN for privacy"
+        "Peering only carries management traffic; application traffic must use a VPN for privacy",
+        "VPC peering connects the two VPC networks privately, so traffic between them does not travel over the public internet",
+        "VPC peering requires a public endpoint on each side, so the traffic is public but encrypted"
       ],
-      "correct": 0,
+      "correct": 2,
       "difficulty": 2,
       "explanation": "VPC peering connects separate VPC networks privately, which is exactly the arrangement the teams are asking about; the alternative offered, Shared VPC, serves a different purpose of one network shared across projects.",
       "optionReasons": [
-        "Correct: Peering provides private connectivity between the two VPC networks.",
-        "Wrong: No public endpoint is required; the connection stays private between the networks.",
         "Wrong: Merging is unnecessary because peering exists to join separate networks privately.",
-        "Wrong: Peering carries application traffic as well; it is not limited to management."
+        "Wrong: Peering carries application traffic as well; it is not limited to management.",
+        "Correct: Peering provides private connectivity between the two VPC networks.",
+        "Wrong: No public endpoint is required; the connection stays private between the networks."
       ],
       "source": "https://cloud.google.com/vpc/docs"
     },
@@ -1201,38 +1201,38 @@ export const BATCH = {
     {
       "prompt": "A partner company proposes VPC peering between two networks, but the connection cannot be established because both sides use the same private address range. Which requirement for peering has been violated?",
       "options": [
+        "The Shared VPC host project, because peering can only connect service projects to a host",
         "The IAM design, because neither side has granted the other network user permissions",
         "The routing design, because peering requires non-overlapping address ranges between the networks",
-        "The tagging standard, because peered networks must share a common network tag",
-        "The Shared VPC host project, because peering can only connect service projects to a host"
+        "The tagging standard, because peered networks must share a common network tag"
       ],
-      "correct": 1,
+      "correct": 2,
       "difficulty": 3,
       "explanation": "Peering and Shared VPC both require careful IAM and routing design, and non-overlapping address ranges are the routing precondition that lets each side route traffic to the other unambiguously.",
       "optionReasons": [
+        "Wrong: Shared VPC is a different arrangement and is not a prerequisite for peering.",
         "Wrong: IAM governs who may create the connection, and it is not what blocks this one.",
         "Correct: Overlapping ranges break the routing design that peering depends on.",
-        "Wrong: Network tags label firewall targets and are irrelevant to whether peering can form.",
-        "Wrong: Shared VPC is a different arrangement and is not a prerequisite for peering."
+        "Wrong: Network tags label firewall targets and are irrelevant to whether peering can form."
       ],
       "source": "https://cloud.google.com/vpc/docs"
     },
     {
       "prompt": "A software-as-a-service company hosts several customers' workloads and needs assurance that a compromise inside one customer's environment cannot reach another customer's data. Which segmentation design fits?",
       "options": [
-        "All customers in one VPC with a firewall rule that allows traffic on the shared application port",
-        "Separate network boundaries per customer with least-privilege rules controlling what crosses between them",
         "A single shared subnet with customer names recorded in firewall rule descriptions",
-        "No segmentation, because customer isolation is handled entirely by IAM roles"
+        "No segmentation, because customer isolation is handled entirely by IAM roles",
+        "All customers in one VPC with a firewall rule that allows traffic on the shared application port",
+        "Separate network boundaries per customer with least-privilege rules controlling what crosses between them"
       ],
-      "correct": 1,
+      "correct": 3,
       "difficulty": 2,
       "explanation": "Network isolation separates components into isolated zones and firewall rules control what may cross each boundary, which is what keeps one customer's compromise contained.",
       "optionReasons": [
-        "Wrong: One VPC and a shared port allow rule leaves lateral movement between customers open.",
-        "Correct: Isolated boundaries plus least-privilege rules keep a compromise inside one customer's environment.",
         "Wrong: Rule descriptions are documentation and enforce nothing at all.",
-        "Wrong: IAM governs identities, not the network paths a compromised workload can take."
+        "Wrong: IAM governs identities, not the network paths a compromised workload can take.",
+        "Wrong: One VPC and a shared port allow rule leaves lateral movement between customers open.",
+        "Correct: Isolated boundaries plus least-privilege rules keep a compromise inside one customer's environment."
       ],
       "source": "https://cloud.google.com/vpc/docs"
     }
