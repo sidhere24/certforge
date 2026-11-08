@@ -409,7 +409,7 @@ placement decision remains open.
 
 ## 14. Coverage probe + original gap-fill batch 1 (2026-11-08, round 5)
 
-**Legality boundary:** no dumps, no leaked items, no live-exam recall. Items are
+**Legality boundary:** no dumps, no leaked items, no live-exam recall.
 original scenario questions authored from published vendor documentation (each carries
 its doc source), blueprint weights, and the lesson key terms.
 
@@ -463,8 +463,34 @@ Gemma, MB-230 on LFM) retried on alternate free routes. Quarantined partial:
 the first RHCE batch (truncated JSON) was moved to `.partial` and redone in
 two parts.
 
-Gap depth 1,223 → **1,166**. Remaining hot queue: PL-400's thinness (post
-re-file), AZ-140, SC-200's weight-based gaps, and the 20 guard-held chartless
+Gap depth 1,223 → **1,166**. Remaining hot queue: AZ-140 (post-re-file thinness),
+SC-200's weight-based gaps, SAP-ACT next, and the 20 guard-held chartless
 domains.
 - Workflow per batch (now routine): author to `seed/batches/` → apply →
   strict-validate → rebalance → key sync → coverage re-probe → smoke.
+
+## 16. Labs & animated media (2026-11-08, round 6)
+
+Coverage measured: **labs 29/2,521 lessons (1.2%)**, videos 1,478 (59%), prose
+figures rare. Sequenced build, user-approved ("all three"):
+
+**Stage 1 — Animated SVG concept diagrams (built).**
+`conceptDiagram()` (`src/components.js`) draws the lesson's mental model as
+numbered nodes on a guided dashed path with a travelling pulse — GIF-like
+without raster GIFs. Data: lab `arch_flow` when a lab exists, else the
+lesson checklist steps (ordered material, capped at 6). Inline SVG keeps the
+zero-dep, offline PWA and all 13 themes (everything token-driven). Mounted in
+learn.js Tier 2 between overview and reading. Reduced motion pauses the pulse
+(JSON/CSS + `setupConceptDiagrams` in `public/app.js`). Screenshot-verified
+desktop; mobile uses enlarged labels.
+
+**Stage 2 — Read-only labs at scale (delegated, free workers).** Same authoring
+contract as question batches but `seed/batches/<exam>-labs.mjs` — each lab has
+a real `arch_flow`, multi-line `code` (officially documented CLI/PS steps), a
+verifiable `output`, and `doc_url` provenance. Applying via the existing apply
+pipeline.
+
+**Stage 3 — Interactive CLI emulator (designed, next).** A browser-run mini-shell
+(RHLE/Ansible/Azure command subset with completions and canned transcripts),
+zero dependencies, CSP-clean, themed. It is the hands-on the read-only
+playbooks gesture at but can't be.
