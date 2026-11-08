@@ -600,6 +600,9 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           : `<p class="muted small">${daysLeft} days to your exam (${escapeHtml(prefs.exam_date)}).</p>`;
 
     const existingCert = certificateFor(user.id, exam.id);
+    // How many of this sitting's questions were missed: the retry drill is
+    // built from exactly these, so the button only appears with a number.
+    const missedCount = answers.filter((a) => !isAnswerRight(a, a.chosen)).length;
     // The lesson that actually teaches a weak domain, not just the exam page.
     // Every question in the attempt carries its own lesson URL, so the link
     // is exact: the same material the question was drawn from.
@@ -657,6 +660,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     ? `<a class="btn btn-primary" href="/courses/${encodeURIComponent(course.slug)}#book-exam">Book the exam</a>`
     : `<a class="btn btn-primary" href="/mock/${encodeURIComponent(exam.id)}?new=1">Another mock</a>`}
           ${verdict.weak && verdict.weak[0] ? `<a class="btn btn-ghost" href="/practice?exam=${encodeURIComponent(exam.id)}">🎯 Drill weak domain (${escapeHtml(verdict.weak[0].label)})</a>` : ''}
+          ${missedCount ? `<a class="btn btn-ghost" href="/practice/${encodeURIComponent(exam.id)}?retry=${attempt.id}">🎯 Retry the ${missedCount} you missed</a>` : ''}
           <a class="btn btn-ghost" href="/readiness">All exams</a>
           ${certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate (print)</a>` : ''}
           ${certificateEligible(verdict) && !entitled ? `<a class="btn btn-ghost" href="/certificate/${attempt.id}">Readiness certificate</a>` : ''}
@@ -782,6 +786,23 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       const verdict = best ? readinessVerdict({ pct: best.pct, passPct: mark.pct, domains: best.domains }) : null;
       const level = verdict ? verdict.level : 'none';
       const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+      // The verdict goes stale when the learner studies after taking it: the
+      // card says so and names how much studying happened since, so the
+      // readiness story is refreshed instead of remembered.
+      const staleLessons = best?.attempt?.created_at
+        ? get(
+          `SELECT COUNT(*) n FROM lesson_progress lp
+             JOIN lessons l ON l.id = lp.lesson_id
+             JOIN modules m ON m.id = l.module_id
+             JOIN courses c ON c.id = m.course_id
+            WHERE lp.user_id = ? AND lp.completed = 1 AND c.exam_id = ?
+              AND lp.updated_at > ?`,
+          user.id, exam.id, best.attempt.created_at,
+        )?.n || 0
+        : 0;
+      const staleLine = staleLessons
+        ? `<p class="muted small"><strong>${staleLessons} lesson${staleLessons === 1 ? '' : 's'} completed since this verdict</strong> — re-run the mock to refresh it.</p>`
+        : '';
       return `<div class="course-card readiness-card is-${level}">
         <div class="course-card-top">${badge(exam.short_code || exam.id, 'exam')}
           <span class="muted small">${pool} questions</span></div>
@@ -790,6 +811,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     ? `<p class="muted">${escapeHtml(verdict.detail)}</p>
              <p class="muted small">Pass mark ${mark.pct}%${mark.published ? '' : ' (not published by the vendor - reference mark)'}</p>
              ${best.best ? `<p class="muted small">Your best was ${Math.round(best.best.pct)}%.</p>` : ''}`
+             ${staleLine}
     : `<p class="muted">No mock yet. A mock is ${exam.item_count ? `${exam.item_count} questions in ${exam.duration_minutes} minutes, the exam's own shape` : `${Math.min(40, pool)} questions on the clock`}, weighted to the exam's own domains.</p>`}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>

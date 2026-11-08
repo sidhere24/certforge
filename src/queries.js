@@ -907,6 +907,39 @@ export function examPool(examId) {
   );
 }
 
+// ---- the single question engine ----------------------------------------------
+//
+// Every surface that decides "which questions, in what order" comes through
+// here, so the shaping rule lives in one place and cannot drift:
+//   - mocks and practice: drawPracticeQuestions (blueprint-weighted),
+//   - lesson knowledge-check retakes: a seeded subset (the same questions in
+//     the same order would let a learner learn the wording, not the
+//     objective), deterministic per (lesson, attempts, learner).
+// Shaping behaviour is unchanged from the call sites it replaced; this is a
+// consolidation, not a re-tuning.
+export function seededSubset(items, count, seed) {
+  let h = 2166136261;
+  const s = String(seed ?? '');
+  for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const rand = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h |= 0; return ((h >>> 0) % 100000) / 100000; };
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    const temp = shuffled[i];
+    shuffled[i] = shuffled[j];
+    shuffled[j] = temp;
+  }
+  return shuffled.slice(0, Math.min(count, items.length));
+}
+
+export function drawQuestions(userId, { examId = null, lessonQuestions = null, count = 0, allowedIds = null, seed = '' } = {}) {
+  if (lessonQuestions) {
+    return seededSubset(lessonQuestions, count, seed);
+  }
+  const draw = drawPracticeQuestions(userId, examId, count, allowedIds);
+  return draw.ids;
+}
+
 // ---- the free share of the bank -----------------------------------------------
 //
 // The free tier reaches the first FREE_SHARE of every exam's published bank —

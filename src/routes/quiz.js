@@ -3,7 +3,7 @@
 import { requireUser } from '../auth.js';
 import { all, get, logActivity, logEvent, run } from '../db.js';
 import {
-  attemptSummary, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
+  attemptSummary, drawQuestions, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
   lessonTasks, percentileForLesson, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
 import { entitledForExam } from '../pricing.js';
@@ -76,23 +76,17 @@ export function registerQuizRoutes(router) {
     // A retake is a fresh mix. The same questions in the same order let a
     // learner learn the wording instead of the objective, which is exactly
     // what a practice quiz should not do. So after the first attempt the
-    // quiz draws a different subset, in a different order.
+    // quiz draws a different subset, in a different order — through the
+    // single question engine, so the shaping rule stays in one place.
     let quizQuestions = questions;
     let isRetake = false;
     if (attempt && attempt.attempts > 0 && singleMode) {
-      const seed = `${lesson.id}:${attempt.attempts}:${user.id}`;
-      let h = 2166136261;
-      for (let i = 0; i < seed.length; i += 1) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
-      const rand = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h |= 0; return ((h >>> 0) % 100000) / 100000; };
-      const shuffled = [...questions];
-      for (let i = shuffled.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(rand() * (i + 1));
-        const temp = shuffled[i];
-        shuffled[i] = shuffled[j];
-        shuffled[j] = temp;
-      }
       const take = Math.max(10, Math.round(questions.length * 0.7));
-      quizQuestions = shuffled.slice(0, Math.min(take, questions.length));
+      quizQuestions = drawQuestions(user.id, {
+        lessonQuestions: questions,
+        count: take,
+        seed: `${lesson.id}:${attempt.attempts}:${user.id}`,
+      });
       isRetake = true;
     }
 

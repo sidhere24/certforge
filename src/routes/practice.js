@@ -126,6 +126,19 @@ export function registerPracticeRoutes(router) {
     }
 
     const url = new URL(req.url, 'http://localhost');
+    // A missed-question retry: "the N you got wrong, again". The draw engine
+    // already scopes to an id list; this is the only entry point that passes
+    // one. The questions were already shown to this learner, so no new quota
+    // is consumed — a drill is not a mock.
+    const retryId = Number(url.searchParams.get('retry'));
+    let retryIds = null;
+    if (Number.isInteger(retryId) && retryId > 0) {
+      const prior = getPracticeAttempt(retryId, user.id);
+      if (prior && prior.exam_id === exam.id) {
+        const priorAnswers = JSON.parse(prior.answers || '[]');
+        retryIds = priorAnswers.filter((a) => !isAnswerRight(a, a.chosen)).map((a) => a.questionId).filter((n) => Number.isInteger(n));
+      }
+    }
     // A mock exam is handled by the readiness engine (/mock/:exam), which enforces
     // blueprint weighting, pass marks, and readiness verdicts. Redirect there cleanly.
     if (url.searchParams.get('mock') === '1') {
@@ -145,7 +158,7 @@ export function registerPracticeRoutes(router) {
       session = null;
     }
     if (!session) {
-      const draw = drawPracticeQuestions(user.id, exam.id, size, freeIds);
+      const draw = drawPracticeQuestions(user.id, exam.id, retryIds ? retryIds.length : size, retryIds ? new Set(retryIds) : freeIds);
       if (!draw.ids.length) {
         return sendHtml(res, layout({ title: exam.id, user, active: 'examsim', content: emptyState('Nothing to draw', 'This exam pool is empty.') }), 404);
       }
@@ -279,6 +292,7 @@ export function registerPracticeRoutes(router) {
       seenTopic.add(key);
       missedTopics.push(t);
     }
+    const missedCount = answers.filter((a) => !isAnswerRight(a, a.chosen)).length;
     const reviewPanel = missedTopics.length ? `
       <section class="panel topic-review">
         <h2>Topics to review</h2>
@@ -289,6 +303,10 @@ export function registerPracticeRoutes(router) {
             <span class="muted small">${escapeHtml(t.courseTitle)}</span>
           </li>`).join('')}
         </ul>
+        ${missedCount ? `<div class="quiz-actions">
+          <a class="btn btn-primary" href="/practice/${encodeURIComponent(attempt.exam_id)}?retry=${attempt.id}">🎯 Retry the ${missedCount} you missed</a>
+          <a class="btn btn-ghost" href="/practice/${encodeURIComponent(attempt.exam_id)}">Another draw</a>
+        </div>` : ''}
       </section>` : '';
 
     const content = `

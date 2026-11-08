@@ -141,8 +141,8 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
           : [];
         const correctIndex = correctSet.length ? correctSet[0] : correct;
         run(
-          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, correct_indices, difficulty, explanation, option_reasons, source, topic)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           lessonId, qpos++, prompt, JSON.stringify(options),
           correctIndex, JSON.stringify(correctSet),
           difficulty, q.explanation || '', reasonList(q.optionReasons, options.length),
@@ -150,6 +150,9 @@ export function importCourseDef(def, position, resolveExam, sourceMeta = 'author
           // Overwriting that with the course-level label destroyed 24,836
           // citations on a rebuild, so the item's own source wins when present.
           q.source || sourceMeta,
+          // The question's topic is the domain its lesson teaches (the
+          // lesson's source_key): carried at seed time so a rebuild keeps it.
+          lesson.source_key || null,
         );
         qCount++;
       }
@@ -300,20 +303,24 @@ export function seedDatabase({ force = false } = {}) {
           const { prompt, options, correct, difficulty } = checkedQuestion(q, `${sectionWhere} quiz`);
           const reasons = (enrich.existingQuizReasons || {})[q.id];
           run(
-            `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'core')`,
+            `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source, topic)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             lessonId, position++, prompt, JSON.stringify(options), correct, difficulty,
             reasonText(reasons, correct) || q.explanation || '', reasonList(reasons, options.length),
+            // The question's topic is its lesson's domain (section.id is the
+            // lesson's source_key): carried so a rebuild keeps it.
+            'core', section.id || null,
           );
           questionCount++;
         }
         for (const q of enrich.extraQuiz || []) {
           const { prompt, options, correct, difficulty } = checkedQuestion(q, `${sectionWhere} extra quiz`);
           run(
-            `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?, 'extra')`,
+            `INSERT INTO questions(lesson_id, position, prompt, options, correct_index, difficulty, explanation, option_reasons, source, topic)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             lessonId, position++, prompt, JSON.stringify(options), correct, difficulty, q.explanation || '',
             reasonList(q.optionReasons, options.length),
+            'extra', section.id || null,
           );
           questionCount++;
         }

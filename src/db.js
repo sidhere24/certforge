@@ -374,9 +374,9 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_type_at ON events(type, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_user_at ON events(user_id, created_at DESC);
 
--- Append-only financial ledger for orders. Status on `orders` says where an
--- order is now; this table is the history of how it got there, so a refund
--- or a chargeback has context even after the status moved on.
+-- Append-only financial ledger for orders. The status column on orders says
+-- where an order is now; this table is the history of how it got there, so
+-- a refund or a chargeback has context even after the status moved on.
 CREATE TABLE IF NOT EXISTS order_events (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -717,6 +717,16 @@ function migrate(database) {
   database.exec(
     `UPDATE orders SET referral_code = substr(external_id, 5)
       WHERE referral_code IS NULL AND external_id LIKE 'ref:%' AND length(external_id) > 4;`,
+  );
+
+  // Question topic metadata: the exam domain a question assesses. Derived
+  // from the owning lesson's source_key (the domain key), so a question's
+  // topic is a fact the database carries rather than something re-derived by
+  // reading prose every time. Backfilled from the lesson for existing rows.
+  addColumnIfMissing(database, 'questions', 'topic', 'topic TEXT');
+  database.exec(
+    `UPDATE questions SET topic = (SELECT l.source_key FROM lessons l WHERE l.id = questions.lesson_id)
+      WHERE topic IS NULL`,
   );
 
   // Housekeeping: drop spent rows so the tables cannot grow without bound.
