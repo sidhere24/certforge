@@ -476,7 +476,7 @@ export const BATCH = {
         "Focus on value."
       ],
       "correct": 1,
-      "difficulty": 1,
+      "difficulty": 2,
       "explanation": "The five components are the guiding principles, governance, the value chain, management practices and continual improvement. Organizations and people is a dimension; discover is a lifecycle activity; focus on value is a guiding principle.",
       "optionReasons": [
         "Wrong: organizations and people is one of the four dimensions, not a value-system component.",
@@ -590,7 +590,7 @@ export const BATCH = {
         "It replaces opportunity and demand with the four dimensions."
       ],
       "correct": 0,
-      "difficulty": 1,
+      "difficulty": 2,
       "explanation": "The vendor describes the ITIL Value System as the set of components that work together to turn opportunity and demand into value.",
       "optionReasons": [
         "Correct: the components work together to turn opportunity and demand into value.",

@@ -476,7 +476,7 @@ export const BATCH = {
         "Projects, Organization, Folders, Resources."
       ],
       "correct": 1,
-      "difficulty": 1,
+      "difficulty": 2,
       "explanation": "The resource hierarchy is Organization -> Folders -> Projects -> Resources. An organization node is created from a Cloud Identity or Google Workspace domain.",
       "optionReasons": [
         "Wrong: folders sit between the organization and projects, not after projects.",
@@ -604,18 +604,18 @@ export const BATCH = {
       "prompt": "The team wants scheduled snapshots of project resources and their IAM policies for a queryable history. Where can Cloud Asset Inventory export them?",
       "options": [
         "Only to a local workstation.",
-        "To BigQuery or Pub/Sub.",
         "Only to Cloud Logging.",
-        "Only to Compute Engine disks."
+        "Only to Compute Engine disks.",
+        "To BigQuery or Pub/Sub."
       ],
-      "correct": 1,
+      "correct": 3,
       "difficulty": 3,
       "explanation": "Cloud Asset Inventory tracks GCP resources and IAM policies and can export snapshots to BigQuery or Pub/Sub.",
       "optionReasons": [
         "Wrong: exports go to BigQuery or Pub/Sub, not a local workstation.",
-        "Correct: Cloud Asset Inventory can export snapshots to BigQuery or Pub/Sub.",
         "Wrong: Cloud Logging retains log entries, not resource and policy snapshots.",
-        "Wrong: Compute Engine disks are VM storage, not an export destination."
+        "Wrong: Compute Engine disks are VM storage, not an export destination.",
+        "Correct: Cloud Asset Inventory can export snapshots to BigQuery or Pub/Sub."
       ],
       "source": "https://cloud.google.com/resource-manager/docs/creating-managing-projects"
     },
