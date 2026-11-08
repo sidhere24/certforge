@@ -147,7 +147,13 @@ export function bandForCountry(countryCode) {
 export function bandForRequest(req) {
   const cookie = String(req.headers.cookie || '');
   const chosen = cookie.match(/(?:^|;\s*)lms_band=([ABC])/i);
-  if (chosen) return { band: chosen[1].toUpperCase(), source: 'choice' };
+  if (chosen) {
+    // A band that came from the automatic lookup is marked, so the page says
+    // "detected" instead of "chosen": the visitor never asked for it, and
+    // claiming they did is the wrong kind of honest.
+    const auto = /(?:^|;\s*)lms_region=auto\b/i.test(cookie);
+    return { band: chosen[1].toUpperCase(), source: auto ? 'auto' : 'choice' };
+  }
 
   const header = req.headers['cf-ipcountry'] || req.headers['x-vercel-ip-country'] || req.headers['x-country-code'];
   const fromHeader = bandForCountry(Array.isArray(header) ? header[0] : header);
@@ -340,6 +346,28 @@ export function listOrders(userId) {
 
 export function pendingOrders() {
   return all("SELECT o.*, u.email AS user_email, u.name AS user_name FROM orders o JOIN users u ON u.id = o.user_id WHERE o.status = 'pending' ORDER BY o.id");
+}
+
+// An order that is never paid expires, so an abandoned checkout cannot hold
+// reserved referral credits (or the one-time discount marker) for ever. Seven
+// days: the manual grant flow confirms "usually the same day", and a learner
+// who can only pay later has time. Expiring goes through setOrderStatusInTx,
+// which releases the order's reserved credits, so nothing the learner earned
+// is lost — only the stale order disappears.
+export const PENDING_ORDER_DAYS = 7;
+
+export function expirePendingOrders(days = PENDING_ORDER_DAYS) {
+  const stale = all(
+    `SELECT id FROM orders WHERE status = 'pending'
+       AND created_at <= datetime('now', ?)` ,
+    `-${days} days`,
+  );
+  let expired = 0;
+  for (const { id } of stale) {
+    setOrderStatusInTx(id, 'expired');
+    expired += 1;
+  }
+  return expired;
 }
 
 export function setOrderStatus(id, status, externalId = null) {

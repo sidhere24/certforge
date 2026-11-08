@@ -297,8 +297,8 @@ export function registerStudyRoutes(router) {
 
       <section class="panel">
         <h2>Referrals</h2>
-        <p class="muted small">Share your code. A learner's first purchase gets <strong>15% off</strong> and an
-        extra mock for the exam they buy; every purchase after that gets <strong>5% off</strong>. You earn credit towards your own
+        <p class="muted small">Share your code. A learner's first Sprint Pack gets <strong>20% off</strong>
+        (15% off anything else), plus an extra mock on the exam they buy; every purchase after that gets <strong>5% off</strong>. You earn credit towards your own
         next order from every friend who pays.</p>
         <div class="row">
           <label style="flex:2">Your referral code

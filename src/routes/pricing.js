@@ -12,7 +12,7 @@ import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit, run } from '../db.js';
 import { getReferralCode, referralPercent, unspentReferralCredits } from '../queries.js';
 import {
-  BANDS, PLANS, bandCPrice, bandForRequest, createOrder, formatPrice, fulfillOrder, hasEntitlement, listEntitlements,
+  BANDS, PLANS, bandCPrice, bandForCountry, bandForRequest, createOrder, formatPrice, fulfillOrder, hasEntitlement, listEntitlements,
   listOrders, priceFor,
 } from '../pricing.js';
 import {
@@ -162,6 +162,9 @@ function priceOrigin(band, source) {
   if (source === 'choice') {
     return `${money}, the region you chose. Change it if that is wrong.`;
   }
+  if (source === 'auto') {
+    return `${money} for ${b.label}, detected from your country - one lookup, nothing stored. Change it if that is wrong.`;
+  }
   return `${money}. We cannot tell where you are, so this is the rest-of-the-world price. If you are in India or a lower-income country, change it - the price there is lower.`;
 }
 
@@ -179,7 +182,12 @@ export function registerPricingRoutes(router) {
     const band = BANDS[chosen] ? chosen : resolved.band;
     const bandSource = BANDS[chosen] ? 'choice' : resolved.source;
     if (BANDS[chosen] && chosen !== resolved.band) {
-      res.setHeader('Set-Cookie', `lms_band=${chosen}; Path=/; Max-Age=31536000; SameSite=Lax`);
+      res.setHeader('Set-Cookie', [
+        `lms_band=${chosen}; Path=/; Max-Age=31536000; SameSite=Lax`,
+        // A manual choice replaces an automatic detection: clear the marker
+        // so the page does not keep calling an explicit choice "detected".
+        'lms_region=; Path=/; Max-Age=0; SameSite=Lax',
+      ]);
     }
     const plan = String(url.searchParams.get('plan') || 'sprint');
     const examId = url.searchParams.get('exam') || null;
@@ -370,7 +378,29 @@ export function registerPricingRoutes(router) {
         <dl class="faq-list">
           ${FAQ.map((f) => `<div><dt>${escapeHtml(f.q)}</dt><dd>${escapeHtml(f.a)}</dd></div>`).join('\n          ')}
         </dl>
-      </section>`;
+      </section>
+      <script nonce="{{nonce}}">
+        // One-time automatic country detection, only when the visitor has no
+        // remembered region. Cloudflare's trace endpoint returns the country
+        // it sees the browser from; the lookup sets the band cookie (nothing
+        // is stored server-side beyond that choice) and the page reloads once
+        // at the right price. If anything fails — no network to Cloudflare,
+        // JS off, lookup blocked — the server's own header/language fallbacks
+        // and the manual switcher above still apply.
+        (function () {
+          function hasCookie(name) {
+            return document.cookie.split(';').some(function (c) { return c.trim().indexOf(name + '=') === 0; });
+          }
+          if (hasCookie('lms_band')) return;
+          fetch('https://www.cloudflare.com/cdn-cgi/trace', { mode: 'cors' })
+            .then(function (r) { return r.text(); })
+            .then(function (t) {
+              var m = t.match(/\\bloc=([A-Z]{2})\\b/);
+              if (m) window.location.href = '/pricing/region?cc=' + m[1] + '&next=/pricing';
+            })
+            .catch(function () { /* the rest-of-the-world price simply stands */ });
+        })();
+      </script>`;
 
     sendHtml(res, layout({
       title: 'Pricing', user, active: 'pricing',
@@ -393,6 +423,27 @@ export function registerPricingRoutes(router) {
   // the price is the price for the visitor's own band.
   router.get('/pricing/order', (req, res) => {
     return redirect(res, '/pricing');
+  });
+
+  // The browser's one-time country lookup lands here. It is a preference, not
+  // anything the site acts on, so it is a GET: the band cookie it sets is the
+  // same cookie a ?band= link sets, with the same trust in it. The country
+  // code is validated to two letters before it touches anything.
+  router.get('/pricing/region', (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const cc = String(url.searchParams.get('cc') || '').trim().toUpperCase();
+    const back = url.searchParams.get('next') === '/pricing' ? '/pricing' : '/pricing';
+    if (!/^[A-Z]{2}$/.test(cc)) return redirect(res, back);
+    const band = bandForCountry(cc);
+    if (!band) return redirect(res, back);
+    const chosenCookie = String(req.headers.cookie || '').match(/(?:^|;\s*)lms_band=([ABC])/i);
+    if (!chosenCookie) {
+      res.setHeader('Set-Cookie', [
+        `lms_band=${band}; Path=/; Max-Age=31536000; SameSite=Lax`,
+        'lms_region=auto; Path=/; Max-Age=31536000; SameSite=Lax',
+      ]);
+    }
+    return redirect(res, back);
   });
 
   router.post('/pricing/order', async (req, res, { body }) => {

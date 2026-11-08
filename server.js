@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { closeDb, getDb, isSeeded, pruneExpired } from './src/db.js';
 import { Router } from './src/router.js';
+import { expirePendingOrders } from './src/pricing.js';
 import { escapeHtml, parseBody, readRawBody, safeNext, sendHtml, serveStatic } from './src/util.js';
 import { emptyState, layout } from './src/views.js';
 import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
@@ -287,11 +288,13 @@ server.listen(PORT, HOST, () => {
   console.log('');
 });
 
-// Housekeeping: expire sessions, spent reset tokens and elapsed rate-limit windows.
-// Keeps a long-lived deployment from growing its tables without bound.
+// Housekeeping: expire sessions, spent reset tokens, elapsed rate-limit
+// windows, and stale pending orders (7 days). Keeps a long-lived deployment
+// from growing its tables without bound.
 setInterval(() => {
   pruneExpired();
   pruneCounters();
+  expirePendingOrders();
 }, 60 * 60 * 1000).unref();
 
 // Graceful shutdown: stop accepting connections, flush the WAL, close SQLite.

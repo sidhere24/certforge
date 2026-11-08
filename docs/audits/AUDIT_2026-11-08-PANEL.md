@@ -296,3 +296,39 @@ with the fieldset labelled via `aria-labelledby`, in all four question sites.
 New CSS `.quiz-form .q-prompt` (`public/styles.css:641-648`). Smoke suite still 120/120.
 Remember the service-worker trap: confirm the browser loads the new `styles.css` (marker
 probe) before trusting the change.
+
+---
+
+## 11. Owner decisions applied (2026-11-08, round 2)
+
+Of the eight §8 items, applied as instructed:
+
+1. **Refund FAQ → removed.** No refund promise remains in any live FAQ.
+2. **Pending-order expiry → fixed.** `expirePendingOrders()` (`src/pricing.js`) cancels
+   pending orders older than 7 days via the existing `setOrderStatusInTx`, which also
+   releases their reserved referral credits. The hourly housekeeping in `server.js` runs
+   it. (Live count at the time: 5 pending orders.)
+3. **Referral wording → tightened.** The account page now says "20% off your first Sprint
+   Pack (15% off anything else), plus an extra mock on the exam they buy" (`src/routes/study.js`),
+   matching the code that grants `REFERRAL_SPRINT_PCT`/`REFERRAL_DISCOUNT_PCT`.
+4. **Automatic country detection → built.** No more asking: Cloudflare's keyless
+   `cdn-cgi/trace` returns the country, the browser visits `GET /pricing/region?cc=XX`
+   which validates it through the server-side band table and sets `lms_band` +
+   `lms_region=auto` cookies; the page reloads once at the right price
+   (`src/routes/pricing.js`, `src/pricing.js:bandForRequest`). Honest copy: "detected from
+   your country — one lookup, nothing stored." Behind Cloudflare (`cf-ipcountry` header)
+   the server already detects it without any client call. Manual override unchanged.
+5. **Social proof → live numbers.** A second proof strip on the landing page shows real
+   learned outcomes (learners, mocks sat, learners who reached the mark / shared the
+   verdict) computed from `users`, `practice_attempts`, `certificates` at render time —
+   hidden on fresh installs rather than showing "0 learners".
+6. **Weekly digest → added.** `npm run digest` (`tools/weekly-digest.mjs`) prints signups/day,
+   onboarding window counts, mock counts, and paid orders by band. Read-only.
+7. **Postponed** as instructed (admin 2FA, outbox rotation).
+8. **Script tidy-up → done.** 46 one-off `*.py` / `*.mjs` / `*.cjs` files moved from the repo
+   root to `tools/legacy/`. Operator entry points (`.bat` / `.cmd`) left untouched.
+
+Sticky quiz nav fix from the same round: `position: sticky` on `.quiz-nav-row` is now
+scoped to `.is-focus` (timed-mock mode) only, so the Previous/Next/Submit bar no longer
+covers options on lesson quizzes. Video placement (Tier 3) left as-is pending owner
+preference. Quiz-content misfiling (Okta seed) still needs a content re-seed decision.

@@ -276,7 +276,7 @@ function contentSecurityPolicy(nonce) {
     "style-src 'self' 'unsafe-inline'",
     `script-src 'self' 'nonce-${nonce}' https://accounts.google.com https://www.paypal.com https://www.paypalobjects.com`,
     'frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com https://www.paypal.com https://www.sandbox.paypal.com',
-    "connect-src 'self' https://accounts.google.com https://www.paypal.com https://www.sandbox.paypal.com",
+    "connect-src 'self' https://accounts.google.com https://www.paypal.com https://www.sandbox.paypal.com https://www.cloudflare.com",
     "worker-src 'self'",
     "manifest-src 'self'",
   ].join('; ');

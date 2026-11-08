@@ -294,6 +294,13 @@ function renderLanding(req, res) {
   const totalLessons = courses.reduce((a, c) => a + (c.lesson_count || 0), 0);
   const vendors = [...new Set(courses.map((c) => c.exam_vendor).filter(Boolean))];
   const flashcardCount = get('SELECT COUNT(*) n FROM flashcards')?.n || 0;
+  // The proof a learner can check, not a claim: real outcomes from the real
+  // tables. Empty on a fresh install, so the strip is hidden rather than
+  // showing "0 learners" to the first visitor.
+  const learnerCount = countUsers();
+  const mockCount = get("SELECT COUNT(*) n FROM practice_attempts WHERE kind = 'mock'")?.n || 0;
+  const readyCount = get('SELECT COUNT(DISTINCT user_id) n FROM certificates')?.n || 0;
+  const hasOutcomes = learnerCount > 0;
   const exams = listExams();
   const withDomains = exams.filter((e) => examDomains(e.id).length).length;
   const withPassMark = exams.filter((e) => e.passing_score).length;
@@ -385,6 +392,11 @@ function renderLanding(req, res) {
         <span><strong>${flashcardCount.toLocaleString('en-US')}</strong> flashcards</span>
         <span><strong>${withPassMark}</strong> with the vendor's own pass mark</span>
       </div>
+      ${hasOutcomes ? `<div class="proof-strip" aria-label="What learners have done here">
+        ${learnerCount ? `<span><strong>${learnerCount.toLocaleString('en-US')}</strong> learner${learnerCount === 1 ? '' : 's'} learning free</span>` : ''}
+        ${mockCount ? `<span><strong>${mockCount.toLocaleString('en-US')}</strong> timed mock${mockCount === 1 ? '' : 's'} sat</span>` : ''}
+        ${readyCount ? `<span><strong>${readyCount.toLocaleString('en-US')}</strong> reached the mark and shared the verdict</span>` : ''}
+      </div>` : ''}
       <p class="muted small">Built from the vendors' own published blueprints: ${withDomains} exams with published
         domains, ${withPassMark} with the vendor's own pass mark. Where a vendor publishes nothing, the page says so.</p>
     </section>
