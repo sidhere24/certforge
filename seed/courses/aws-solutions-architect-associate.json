@@ -26,25 +26,6 @@
           ],
           "questions": [
             {
-              "prompt": "A logistics company runs an EC2 instance in a VPC that must read objects from an S3 bucket in the same account. Its security team has banned long-term access keys on instances. Which IAM construct should grant the instance read access to the bucket?",
-              "options": [
-                "Create an IAM role with an instance profile and attach it to the instance",
-                "Store an IAM user access key pair on the instance and read the bucket with it",
-                "Attach a bucket policy to the S3 bucket with no role and no identity involved",
-                "Create an IAM group with an S3 read-only policy and add the instance to it"
-              ],
-              "correct": 0,
-              "difficulty": 4,
-              "explanation": "An IAM role attached through an instance profile gives the instance temporary credentials that refresh automatically, so no long-term key is stored on it. A bucket policy alone gives the instance no identity, and IAM groups are for human users.",
-              "optionReasons": [
-                "Correct: an instance profile delivers temporary credentials to the instance, so nothing long-lived is stored on it.",
-                "Wrong: IAM groups collect human users, so they cannot issue refreshed credentials to a running instance.",
-                "Wrong: a bucket policy grants principals access to a resource but cannot give the instance an identity of its own.",
-                "Wrong: a stored access key pair is a long-term secret on the instance, which the security team has ruled out."
-              ],
-              "source": "AWS docs — IAM roles for EC2"
-            },
-            {
               "prompt": "A retail group has a strict security requirement: one AWS account principal must be reserved for first-day setup and for emergency access. Everyday administration runs through IAM principals with MFA and least-privilege policies. Which principal fills the break-glass role?",
               "options": [
                 "An IAM user with the PowerUserAccess managed policy attached for everyday work",
@@ -416,25 +397,6 @@
                 "Correct: regular rotation limits the damage from a leaked key, and roles avoid long-lived credentials entirely."
               ],
               "source": "AWS docs — access key best practices"
-            },
-            {
-              "prompt": "A Lambda function currently reads and writes S3 using long-term access keys stored in its configuration. The security team wants that replaced. Why should the team switch to an execution role instead?",
-              "options": [
-                "Because an execution role issues temporary credentials with an audit trail",
-                "Because access keys are free to use, so the cost argument does not apply",
-                "Because Lambda is unable to use IAM roles for the access it needs",
-                "Because long-term keys make rotation of the function's configuration easier"
-              ],
-              "correct": 0,
-              "difficulty": 5,
-              "explanation": "An execution role issues short-lived credentials that the service rotates and records, so there is no secret to store and every call is attributable to the function's role. Long-term keys in configuration leak and complicate rotation.",
-              "optionReasons": [
-                "Correct: the execution role supplies rotating temporary credentials and leaves an attributable audit trail.",
-                "Wrong: Lambda attaches an execution role natively, so roles are the standard way for a function to get access.",
-                "Wrong: credential cost is not the deciding factor, and access keys are billed like any other AWS credential.",
-                "Wrong: long-term keys make rotation harder, because each one has to be replaced and redeployed by hand."
-              ],
-              "source": "AWS docs — Lambda execution role"
             },
             {
               "prompt": "Cross-account reads of a shared S3 bucket work today between Account A and Account B, and a change to Account B is queued for the next release window, so the architect is reviewing the list. Which of these changes would break that access?",
@@ -1079,25 +1041,6 @@
               "source": "AWS docs — S3 Object Lock modes"
             },
             {
-              "prompt": "A company serves its web application through an Application Load Balancer and CloudFront, and the certificates in front of both must renew themselves before they expire. Which AWS service handles that?",
-              "options": [
-                "AWS Certificate Manager, which provisions and renews TLS certificates",
-                "AWS CloudHSM, which runs a dedicated hardware security module",
-                "AWS KMS, which manages the keys used for encryption at rest",
-                "AWS Secrets Manager, which rotates database passwords on a schedule"
-              ],
-              "correct": 0,
-              "difficulty": 1,
-              "explanation": "AWS Certificate Manager provisions, manages and automatically renews the TLS certificates used by integrated services such as Application Load Balancer and CloudFront. KMS manages encryption keys, Secrets Manager handles secrets, and CloudHSM is hardware.",
-              "optionReasons": [
-                "Correct: Certificate Manager issues the certificate and renews it automatically well before it expires.",
-                "Wrong: CloudHSM is a dedicated hardware module for key custody, not a certificate renewal service.",
-                "Wrong: KMS manages encryption keys, and does not issue the TLS certificates in front of a load balancer.",
-                "Wrong: Secrets Manager rotates secrets such as database passwords, which are not TLS certificates."
-              ],
-              "source": "AWS docs — ACM"
-            },
-            {
               "prompt": "A company must keep a copy of its objects in another AWS Region so that it can recover from a regional failure and meet a data residency rule. What is cross-Region replication of S3 objects primarily used for?",
               "options": [
                 "Reducing the storage cost of the objects in the bucket",
@@ -1448,6 +1391,50 @@
                 "Wrong: ACM manages certificates but is not an HSM service"
               ],
               "source": "https://docs.aws.amazon.com/cloudhsm/latest/userguide/introduction.html"
+            },
+            {
+              "prompt": "In a business continuity review the team is asked to state the acceptable data loss and the acceptable downtime for a system before a recovery design is chosen. Which pair of terms do they use for those two measures?",
+              "options": [
+                "Replication Point Objective and Restore Time Objective",
+                "Recovery Process Objective and Response Time Objective",
+                "Recovery Point Objective and Recovery Time Objective",
+                "Redundancy Point Objective and Recovery Transfer Objective"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "The Recovery Point Objective states how much data loss is acceptable, expressed as a point in time, and the Recovery Time Objective states how much downtime is acceptable. Together they drive which disaster recovery strategy is chosen.",
+              "optionReasons": [
+                "Wrong: recovery process and response time are not the two measures AWS documents for continuity planning.",
+                "Wrong: replication point and restore time are not the standard terms used in a continuity objective.",
+                "Correct: RPO is the acceptable data loss and RTO is the acceptable downtime the business will tolerate.",
+                "Wrong: redundancy point and recovery transfer are not recognised continuity measures in AWS planning."
+              ],
+              "source": "AWS docs — DR strategies",
+              "r": [
+                "Wrong: recovery process and response time are not the two measures AWS documents for continuity planning.",
+                "Wrong: replication point and restore time are not the standard terms used in a continuity objective.",
+                "Correct: RPO is the acceptable data loss and RTO is the acceptable downtime the business will tolerate.",
+                "Wrong: redundancy point and recovery transfer are not recognised continuity measures in AWS planning."
+              ]
+            },
+            {
+              "prompt": "A service team must keep a 30 day recovery point objective for a workload whose data can be regenerated but must be recoverable, and it cannot fund continuous replication to a hot standby. Which strategy fits?",
+              "options": [
+                "Continuous replication to a hot standby in a second Region",
+                "Real-time active-active copies in more than one Region",
+                "Daily snapshots with a lifecycle rule into Glacier",
+                "No backups at all, because the data can be regenerated"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Daily snapshots with a lifecycle rule that moves the older copies into Glacier meet a 30 day recovery point at a far lower cost. Continuous replication and active-active cost more, and no backups leave nothing to restore.",
+              "optionReasons": [
+                "Wrong: continuous replication keeps a hot standby running, which is a much larger and costlier commitment.",
+                "Wrong: real-time active-active copies in several Regions are the most expensive option of all here.",
+                "Correct: daily snapshots with a lifecycle rule into Glacier meet the recovery point at a modest cost.",
+                "Wrong: taking no backups leaves nothing to restore whenever the data cannot actually be regenerated."
+              ],
+              "source": "AWS docs — backup strategies"
             }
           ],
           "source_key": "SAA-C03-d1s3",
@@ -1974,6 +1961,164 @@
                 "Wrong: Step Functions orchestrates workflows, not event ingestion and routing"
               ],
               "source": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html"
+            },
+            {
+              "prompt": "A company serves its web application through an Application Load Balancer and CloudFront, and the certificates in front of both must renew themselves before they expire. Which AWS service handles that?",
+              "options": [
+                "AWS Certificate Manager, which provisions and renews TLS certificates",
+                "AWS CloudHSM, which runs a dedicated hardware security module",
+                "AWS KMS, which manages the keys used for encryption at rest",
+                "AWS Secrets Manager, which rotates database passwords on a schedule"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "AWS Certificate Manager provisions, manages and automatically renews the TLS certificates used by integrated services such as Application Load Balancer and CloudFront. KMS manages encryption keys, Secrets Manager handles secrets, and CloudHSM is hardware.",
+              "optionReasons": [
+                "Correct: Certificate Manager issues the certificate and renews it automatically well before it expires.",
+                "Wrong: CloudHSM is a dedicated hardware module for key custody, not a certificate renewal service.",
+                "Wrong: KMS manages encryption keys, and does not issue the TLS certificates in front of a load balancer.",
+                "Wrong: Secrets Manager rotates secrets such as database passwords, which are not TLS certificates."
+              ],
+              "source": "AWS docs — ACM"
+            },
+            {
+              "prompt": "A database must fail over automatically when an Availability Zone is lost, with synchronous replication and no data loss. Which Amazon RDS deployment option provides this?",
+              "options": [
+                "Read replica",
+                "Multi-AZ DB instance",
+                "Single-AZ with automated backups",
+                "Aurora Serverless"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Amazon RDS Multi-AZ maintains a synchronous standby in another Availability Zone and fails over automatically, with no data loss, when the primary fails.",
+              "optionReasons": [
+                "Wrong: read replicas are asynchronous and are not automatic failover targets by default",
+                "Correct: Multi-AZ provides synchronous replication and automatic failover",
+                "Wrong: single-AZ has no standby and requires manual recovery",
+                "Wrong: Aurora Serverless scales capacity but is not the Multi-AZ failover feature asked for"
+              ],
+              "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html"
+            },
+            {
+              "prompt": "A web tier runs behind an Application Load Balancer and the team wants the fleet to grow and shrink automatically to hold CPU at a chosen level. Which scaling policy type does that for the web tier of theirs?",
+              "options": [
+                "Step scaling, which adjusts capacity at defined thresholds",
+                "Scheduled scaling, which changes capacity at set times",
+                "Manual scaling, which needs an engineer to change the count",
+                "Target tracking, which holds a chosen metric at a set value"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Target tracking adjusts capacity to keep a metric, such as average CPU, at the value you set, so no thresholds have to be written. Step scaling reacts at thresholds, scheduled scaling acts on the clock, and manual needs a person.",
+              "optionReasons": [
+                "Wrong: step scaling reacts to thresholds you define, which is a different policy from holding a target value.",
+                "Wrong: scheduled scaling acts on a timetable, it does not react to how the workload is running.",
+                "Wrong: manual scaling depends on someone watching the metrics and then changing the desired count.",
+                "Correct: target tracking holds the chosen metric at the target value and adjusts the instance count for you."
+              ],
+              "source": "AWS docs — target tracking scaling"
+            },
+            {
+              "prompt": "A team wants to scale a web tier behind an Application Load Balancer on a metric that reflects real demand rather than machine resources. Which metric suits target tracking for that web tier of theirs?",
+              "options": [
+                "Disk IOPS on the instances behind the load balancer",
+                "Network packets per second across the subnet",
+                "Request count per target, a metric the load balancer publishes",
+                "Memory utilisation, which is not published natively by the ALB"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Request count per target is published by the Application Load Balancer itself, so it can be used directly for target tracking and reflects real demand. Disk IOPS and network packets say less about demand, and memory needs a custom metric.",
+              "optionReasons": [
+                "Wrong: disk IOPS reflects the storage underneath, it is not the usual signal for a web tier's demand.",
+                "Wrong: packets per second reflects traffic volume rather than the requests reaching each target.",
+                "Correct: the load balancer publishes request count per target as a built-in metric for tracking.",
+                "Wrong: memory utilisation is not a native load balancer metric, so it would need custom publishing."
+              ],
+              "source": "AWS docs — target tracking metrics"
+            },
+            {
+              "prompt": "Amazon ECS is the container orchestration service: it places containers across EC2 instances or Fargate, and handles scaling and restarts of unhealthy tasks. Lambda runs functions, S3 stores objects including images, and Step Functions orchestrates workflows.",
+              "options": [
+                "AWS Lambda, which runs individual functions on demand",
+                "Amazon ECS, which orchestrates containers across a cluster",
+                "Amazon S3, which stores the container images as objects",
+                "AWS Step Functions, which orchestrates workflow steps"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Amazon ECS is the container orchestration service: it places containers across EC2 instances or Fargate, and handles scaling and restarts of unhealthy tasks. Lambda runs functions, S3 stores objects including images, and Step Functions orchestrates workflows.",
+              "optionReasons": [
+                "Wrong: Lambda runs functions on demand rather than long-lived containers placed across a cluster.",
+                "Correct: ECS is the container orchestration service, scheduling and scaling the tasks across a cluster.",
+                "Wrong: S3 holds the container images as objects, it does not run or place the containers itself.",
+                "Wrong: Step Functions orchestrates workflow steps rather than container tasks across instances."
+              ],
+              "source": "AWS docs — ECS"
+            },
+            {
+              "prompt": "An Auto Scaling group must add capacity when CPU reaches 70% and remove capacity when CPU falls to 30%, with a different scaling action at each threshold. Which scaling policy type supports this?",
+              "options": [
+                "Step scaling",
+                "Target tracking scaling",
+                "Simple scaling",
+                "Scheduled scaling"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Step scaling applies different scaling actions based on the size of the alarm breach, allowing distinct add/remove actions at different thresholds. Target tracking maintains a single target metric.",
+              "optionReasons": [
+                "Correct: step scaling applies different actions at different breach sizes",
+                "Wrong: target tracking keeps a single metric at a target value",
+                "Wrong: simple scaling applies one action per alarm",
+                "Wrong: scheduled scaling acts at fixed times, not metric thresholds"
+              ],
+              "source": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html"
+            },
+            {
+              "prompt": "An Auto Scaling group must run on more than one instance type and mix Spot capacity with On-Demand so it can both save money and survive a capacity shortage. Which policy allows that for the Auto Scaling group?",
+              "options": [
+                "A launch template only, with a single instance type in the group",
+                "A Spot-only policy, with the group running on spare capacity",
+                "A Reserved Instance policy, with the capacity committed up front",
+                "A mixed instances policy across types and purchasing options"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A mixed instances policy lets one Auto Scaling group use several instance types and combine Spot with On-Demand, so the group can be cheaper and still keep capacity when Spot is withdrawn. A single type limits the options.",
+              "optionReasons": [
+                "Wrong: a launch template only pins the group to one instance type, with no choice of purchasing option.",
+                "Wrong: a Spot-only policy puts the whole group at risk whenever the spare capacity is withdrawn.",
+                "Wrong: reserved capacity is committed in advance and cannot be mixed with other purchasing options.",
+                "Correct: a mixed instances policy spans several types and lets Spot and On-Demand sit in one group."
+              ],
+              "source": "AWS docs — mixed instances policy"
+            },
+            {
+              "prompt": "Target tracking in an Auto Scaling group adjusts capacity to the demand, and CloudFront serves the cached content so less bandwidth is needed at the origin. A fixed capacity keeps paying for the idle hours.",
+              "options": [
+                "Provisioning the bandwidth for the peak and leaving it in place",
+                "Keeping the capacity fixed, so it is always ready for the traffic",
+                "Scaling the capacity by hand each evening and each morning",
+                "Auto Scaling with target tracking, plus CloudFront to cache content"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Target tracking in an Auto Scaling group adjusts capacity to the demand, and CloudFront serves the cached content so less bandwidth is needed at the origin. A fixed capacity keeps paying for the idle hours.",
+              "optionReasons": [
+                "Wrong: provisioning for the peak means paying for that peak size during the quiet hours as well.",
+                "Wrong: a fixed capacity keeps paying for every one of the hours that carry little or no traffic.",
+                "Wrong: scaling by hand reacts far too slowly and depends on somebody watching the metrics for it.",
+                "Correct: Auto Scaling follows the demand and CloudFront removes the repeated content transfers."
+              ],
+              "source": "AWS docs — Auto Scaling",
+              "r": [
+                "Wrong: provisioning for the peak means paying for that peak size during the quiet hours as well.",
+                "Wrong: a fixed capacity keeps paying for every one of the hours that carry little or no traffic.",
+                "Wrong: scaling by hand reacts far too slowly and depends on somebody watching the metrics for it.",
+                "Correct: Auto Scaling follows the demand and CloudFront removes the repeated content transfers."
+              ]
             }
           ],
           "source_key": "SAA-C03-d2s1",
@@ -2025,31 +2170,6 @@
                 "Correct: active-active serves from full capacity in two Regions, giving the lowest recovery time and data loss.",
                 "Wrong: pilot light keeps only the core services running, so there is capacity to scale up before traffic returns.",
                 "Wrong: warm standby runs a scaled-down copy, so recovery waits for that stack to be scaled up first."
-              ]
-            },
-            {
-              "prompt": "In a business continuity review the team is asked to state the acceptable data loss and the acceptable downtime for a system before a recovery design is chosen. Which pair of terms do they use for those two measures?",
-              "options": [
-                "Replication Point Objective and Restore Time Objective",
-                "Recovery Process Objective and Response Time Objective",
-                "Recovery Point Objective and Recovery Time Objective",
-                "Redundancy Point Objective and Recovery Transfer Objective"
-              ],
-              "correct": 2,
-              "difficulty": 1,
-              "explanation": "The Recovery Point Objective states how much data loss is acceptable, expressed as a point in time, and the Recovery Time Objective states how much downtime is acceptable. Together they drive which disaster recovery strategy is chosen.",
-              "optionReasons": [
-                "Wrong: recovery process and response time are not the two measures AWS documents for continuity planning.",
-                "Wrong: replication point and restore time are not the standard terms used in a continuity objective.",
-                "Correct: RPO is the acceptable data loss and RTO is the acceptable downtime the business will tolerate.",
-                "Wrong: redundancy point and recovery transfer are not recognised continuity measures in AWS planning."
-              ],
-              "source": "AWS docs — DR strategies",
-              "r": [
-                "Wrong: recovery process and response time are not the two measures AWS documents for continuity planning.",
-                "Wrong: replication point and restore time are not the standard terms used in a continuity objective.",
-                "Correct: RPO is the acceptable data loss and RTO is the acceptable downtime the business will tolerate.",
-                "Wrong: redundancy point and recovery transfer are not recognised continuity measures in AWS planning."
               ]
             },
             {
@@ -2262,25 +2382,6 @@
               "source": "AWS docs — deployment strategies"
             },
             {
-              "prompt": "A business has committed in writing to staying available if an Availability Zone in its Region goes down, and that commitment appears in its customer service agreement. Which design meets that commitment?",
-              "options": [
-                "A single Availability Zone deployment, which keeps the design simple",
-                "A deployment with no load balancer, so there is one less component",
-                "A Multi-AZ deployment with redundant components behind a load balancer",
-                "A single instance deployment, which removes the need for scaling"
-              ],
-              "correct": 2,
-              "difficulty": 2,
-              "explanation": "A Multi-AZ deployment places redundant components in more than one Availability Zone behind a load balancer, so losing a zone leaves capacity in the others. A single zone or instance is a single point of failure.",
-              "optionReasons": [
-                "Wrong: a single Availability Zone deployment loses the whole workload when that one zone is lost.",
-                "Wrong: without a load balancer there is nothing to route traffic to the surviving instances in another zone.",
-                "Correct: Multi-AZ with redundant components behind a load balancer survives the loss of one zone.",
-                "Wrong: a single instance is a single point of failure whatever the architecture around it looks like."
-              ],
-              "source": "AWS docs — Multi-AZ"
-            },
-            {
               "prompt": "A global application needs managed DNS that can health check its endpoints and move users between Regions, and the team wants it run as a service rather than operated itself, at the lowest cost. Which service provides that?",
               "options": [
                 "AWS Global Accelerator, which uses anycast addresses",
@@ -2395,29 +2496,6 @@
               "source": "AWS docs — EFS"
             },
             {
-              "prompt": "A database must keep serving if the Availability Zone it runs in is lost, and the team is choosing between the RDS Multi-AZ deployment options available today. Which TWO statements about Multi-AZ deployments are correct?",
-              "options": [
-                "A Multi-AZ DB instance deployment has one standby that does not serve reads",
-                "A Multi-AZ DB cluster deployment has standby instances that can serve reads",
-                "Multi-AZ deployments raise the read capacity available to the application",
-                "Failover in a Multi-AZ deployment happens inside the same Availability Zone"
-              ],
-              "correct": 0,
-              "difficulty": 3,
-              "explanation": "A Multi-AZ DB instance deployment keeps one standby for failover that takes no read traffic, while a Multi-AZ DB cluster has standby instances that fail over and serve reads. Failover moves to another zone, and read capacity is a separate choice.",
-              "optionReasons": [
-                "Correct: A Multi-AZ DB instance deployment has one standby instance that supports failover but takes no reads.",
-                "Correct: In a Multi-AZ DB cluster the standby instances provide failover support and can also serve reads.",
-                "Wrong: A standby that does not serve reads adds no read capacity, so read scaling is a separate decision.",
-                "Wrong: Failover promotes the standby in another Availability Zone, which is the point of the deployment."
-              ],
-              "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
-              "correctIndices": [
-                0,
-                1
-              ]
-            },
-            {
               "prompt": "In business continuity planning, which statement correctly defines the Recovery Point Objective (RPO)?",
               "options": [
                 "The maximum acceptable time to restore a service after a failure",
@@ -2456,25 +2534,6 @@
               "source": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-failover.html"
             },
             {
-              "prompt": "A database must fail over automatically when an Availability Zone is lost, with synchronous replication and no data loss. Which Amazon RDS deployment option provides this?",
-              "options": [
-                "Read replica",
-                "Multi-AZ DB instance",
-                "Single-AZ with automated backups",
-                "Aurora Serverless"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Amazon RDS Multi-AZ maintains a synchronous standby in another Availability Zone and fails over automatically, with no data loss, when the primary fails.",
-              "optionReasons": [
-                "Wrong: read replicas are asynchronous and are not automatic failover targets by default",
-                "Correct: Multi-AZ provides synchronous replication and automatic failover",
-                "Wrong: single-AZ has no standby and requires manual recovery",
-                "Wrong: Aurora Serverless scales capacity but is not the Multi-AZ failover feature asked for"
-              ],
-              "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html"
-            },
-            {
               "prompt": "A service calls an AWS API in a loop and is being throttled, and each retry is adding load and worsening the throttling. Which practice should be applied to the retries?",
               "options": [
                 "Fixed-interval retries",
@@ -2492,6 +2551,25 @@
                 "Correct: exponential backoff with jitter reduces retry storms and throttling"
               ],
               "source": "https://docs.aws.amazon.com/general/latest/gr/api-retries.html"
+            },
+            {
+              "prompt": "A game service on EC2 needs TCP load balancing with ultra-low latency and a fixed set of IP addresses that clients can be configured with. Which load balancer should be used for the game servers on EC2?",
+              "options": [
+                "Application Load Balancer, the Layer 7 balancer for HTTP traffic",
+                "Network Load Balancer, the Layer 4 balancer with static addresses",
+                "Classic Load Balancer, the previous generation balancer",
+                "Gateway Load Balancer, which is built for virtual appliances"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Network Load Balancer operates at Layer 4 on TCP and UDP, is built for very low latency and provides static IP addresses for its nodes. Application Load Balancer works at Layer 7, and Gateway is for appliances.",
+              "optionReasons": [
+                "Wrong: an Application Load Balancer is Layer 7 for HTTP and adds overhead to raw TCP game traffic.",
+                "Correct: a Network Load Balancer is Layer 4, low latency and gives static IP addresses to clients.",
+                "Wrong: the Classic Load Balancer is the previous generation type and is not chosen for new designs.",
+                "Wrong: a Gateway Load Balancer is for inserting virtual appliances rather than balancing game traffic."
+              ],
+              "source": "AWS docs — NLB"
             }
           ],
           "source_key": "SAA-C03-d2s2",
@@ -2972,6 +3050,25 @@
                 "Correct: single PUT max is 5 GB and multipart is required above 5 GB",
                 "Wrong: 16 TB is not an S3 object size limit"
               ]
+            },
+            {
+              "prompt": "A business has committed in writing to staying available if an Availability Zone in its Region goes down, and that commitment appears in its customer service agreement. Which design meets that commitment?",
+              "options": [
+                "A single Availability Zone deployment, which keeps the design simple",
+                "A deployment with no load balancer, so there is one less component",
+                "A Multi-AZ deployment with redundant components behind a load balancer",
+                "A single instance deployment, which removes the need for scaling"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A Multi-AZ deployment places redundant components in more than one Availability Zone behind a load balancer, so losing a zone leaves capacity in the others. A single zone or instance is a single point of failure.",
+              "optionReasons": [
+                "Wrong: a single Availability Zone deployment loses the whole workload when that one zone is lost.",
+                "Wrong: without a load balancer there is nothing to route traffic to the surviving instances in another zone.",
+                "Correct: Multi-AZ with redundant components behind a load balancer survives the loss of one zone.",
+                "Wrong: a single instance is a single point of failure whatever the architecture around it looks like."
+              ],
+              "source": "AWS docs — Multi-AZ"
             }
           ],
           "source_key": "SAA-C03-d3s1",
@@ -2999,25 +3096,6 @@
             "In the AWS Batch User Guide, identify the page sections for job queues, compute environments, and job definitions."
           ],
           "questions": [
-            {
-              "prompt": "A web tier runs behind an Application Load Balancer and the team wants the fleet to grow and shrink automatically to hold CPU at a chosen level. Which scaling policy type does that for the web tier of theirs?",
-              "options": [
-                "Step scaling, which adjusts capacity at defined thresholds",
-                "Scheduled scaling, which changes capacity at set times",
-                "Manual scaling, which needs an engineer to change the count",
-                "Target tracking, which holds a chosen metric at a set value"
-              ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "Target tracking adjusts capacity to keep a metric, such as average CPU, at the value you set, so no thresholds have to be written. Step scaling reacts at thresholds, scheduled scaling acts on the clock, and manual needs a person.",
-              "optionReasons": [
-                "Wrong: step scaling reacts to thresholds you define, which is a different policy from holding a target value.",
-                "Wrong: scheduled scaling acts on a timetable, it does not react to how the workload is running.",
-                "Wrong: manual scaling depends on someone watching the metrics and then changing the desired count.",
-                "Correct: target tracking holds the chosen metric at the target value and adjusts the instance count for you."
-              ],
-              "source": "AWS docs — target tracking scaling"
-            },
             {
               "prompt": "A nightly job takes about 45 minutes to run and must not be cut short when it starts, and it runs every evening without interruption. Which compute option should the team choose for that nightly job today?",
               "options": [
@@ -3061,25 +3139,6 @@
                 "Wrong: EKS on EC2 manages the cluster, but the compute instances are still the customer's to run.",
                 "Wrong: Batch on EC2 requires managed instances, it is not the serverless container option here."
               ]
-            },
-            {
-              "prompt": "A team wants to scale a web tier behind an Application Load Balancer on a metric that reflects real demand rather than machine resources. Which metric suits target tracking for that web tier of theirs?",
-              "options": [
-                "Disk IOPS on the instances behind the load balancer",
-                "Network packets per second across the subnet",
-                "Request count per target, a metric the load balancer publishes",
-                "Memory utilisation, which is not published natively by the ALB"
-              ],
-              "correct": 2,
-              "difficulty": 2,
-              "explanation": "Request count per target is published by the Application Load Balancer itself, so it can be used directly for target tracking and reflects real demand. Disk IOPS and network packets say less about demand, and memory needs a custom metric.",
-              "optionReasons": [
-                "Wrong: disk IOPS reflects the storage underneath, it is not the usual signal for a web tier's demand.",
-                "Wrong: packets per second reflects traffic volume rather than the requests reaching each target.",
-                "Correct: the load balancer publishes request count per target as a built-in metric for tracking.",
-                "Wrong: memory utilisation is not a native load balancer metric, so it would need custom publishing."
-              ],
-              "source": "AWS docs — target tracking metrics"
             },
             {
               "prompt": "A payments API built on Lambda must respond in milliseconds at all times, and the team cannot tolerate the startup delay of a cold function. Which feature addresses that requirement for the payments API?",
@@ -3272,25 +3331,6 @@
               "source": "AWS docs — SQS metrics"
             },
             {
-              "prompt": "Amazon ECS is the container orchestration service: it places containers across EC2 instances or Fargate, and handles scaling and restarts of unhealthy tasks. Lambda runs functions, S3 stores objects including images, and Step Functions orchestrates workflows.",
-              "options": [
-                "AWS Lambda, which runs individual functions on demand",
-                "Amazon ECS, which orchestrates containers across a cluster",
-                "Amazon S3, which stores the container images as objects",
-                "AWS Step Functions, which orchestrates workflow steps"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Amazon ECS is the container orchestration service: it places containers across EC2 instances or Fargate, and handles scaling and restarts of unhealthy tasks. Lambda runs functions, S3 stores objects including images, and Step Functions orchestrates workflows.",
-              "optionReasons": [
-                "Wrong: Lambda runs functions on demand rather than long-lived containers placed across a cluster.",
-                "Correct: ECS is the container orchestration service, scheduling and scaling the tasks across a cluster.",
-                "Wrong: S3 holds the container images as objects, it does not run or place the containers itself.",
-                "Wrong: Step Functions orchestrates workflow steps rather than container tasks across instances."
-              ],
-              "source": "AWS docs — ECS"
-            },
-            {
               "prompt": "Uploads into an S3 bucket must be processed in the background, and the team wants the processing to start on its own rather than by a poller or a person. Which architecture is the most efficient for the team?",
               "options": [
                 "A synchronous API call made during the upload itself",
@@ -3390,25 +3430,6 @@
                 "Correct: both CPU and network bandwidth scale with memory"
               ],
               "source": "https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html"
-            },
-            {
-              "prompt": "An Auto Scaling group must add capacity when CPU reaches 70% and remove capacity when CPU falls to 30%, with a different scaling action at each threshold. Which scaling policy type supports this?",
-              "options": [
-                "Step scaling",
-                "Target tracking scaling",
-                "Simple scaling",
-                "Scheduled scaling"
-              ],
-              "correct": 0,
-              "difficulty": 2,
-              "explanation": "Step scaling applies different scaling actions based on the size of the alarm breach, allowing distinct add/remove actions at different thresholds. Target tracking maintains a single target metric.",
-              "optionReasons": [
-                "Correct: step scaling applies different actions at different breach sizes",
-                "Wrong: target tracking keeps a single metric at a target value",
-                "Wrong: simple scaling applies one action per alarm",
-                "Wrong: scheduled scaling acts at fixed times, not metric thresholds"
-              ],
-              "source": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html"
             }
           ],
           "source_key": "SAA-C03-d3s2",
@@ -3866,6 +3887,29 @@
                 "Wrong: same-Region replicas do not serve other continents with low latency"
               ],
               "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html"
+            },
+            {
+              "prompt": "A database must keep serving if the Availability Zone it runs in is lost, and the team is choosing between the RDS Multi-AZ deployment options available today. Which TWO statements about Multi-AZ deployments are correct?",
+              "options": [
+                "A Multi-AZ DB instance deployment has one standby that does not serve reads",
+                "A Multi-AZ DB cluster deployment has standby instances that can serve reads",
+                "Multi-AZ deployments raise the read capacity available to the application",
+                "Failover in a Multi-AZ deployment happens inside the same Availability Zone"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A Multi-AZ DB instance deployment keeps one standby for failover that takes no read traffic, while a Multi-AZ DB cluster has standby instances that fail over and serve reads. Failover moves to another zone, and read capacity is a separate choice.",
+              "optionReasons": [
+                "Correct: A Multi-AZ DB instance deployment has one standby instance that supports failover but takes no reads.",
+                "Correct: In a Multi-AZ DB cluster the standby instances provide failover support and can also serve reads.",
+                "Wrong: A standby that does not serve reads adds no read capacity, so read scaling is a separate decision.",
+                "Wrong: Failover promotes the standby in another Availability Zone, which is the point of the deployment."
+              ],
+              "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
+              "correctIndices": [
+                0,
+                1
+              ]
             }
           ],
           "source_key": "SAA-C03-d3s3",
@@ -3949,25 +3993,6 @@
                 "Wrong: WAF filters application-layer requests, it is not a service that accelerates TCP connections."
               ],
               "source": "AWS docs — Global Accelerator"
-            },
-            {
-              "prompt": "A game service on EC2 needs TCP load balancing with ultra-low latency and a fixed set of IP addresses that clients can be configured with. Which load balancer should be used for the game servers on EC2?",
-              "options": [
-                "Application Load Balancer, the Layer 7 balancer for HTTP traffic",
-                "Network Load Balancer, the Layer 4 balancer with static addresses",
-                "Classic Load Balancer, the previous generation balancer",
-                "Gateway Load Balancer, which is built for virtual appliances"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Network Load Balancer operates at Layer 4 on TCP and UDP, is built for very low latency and provides static IP addresses for its nodes. Application Load Balancer works at Layer 7, and Gateway is for appliances.",
-              "optionReasons": [
-                "Wrong: an Application Load Balancer is Layer 7 for HTTP and adds overhead to raw TCP game traffic.",
-                "Correct: a Network Load Balancer is Layer 4, low latency and gives static IP addresses to clients.",
-                "Wrong: the Classic Load Balancer is the previous generation type and is not chosen for new designs.",
-                "Wrong: a Gateway Load Balancer is for inserting virtual appliances rather than balancing game traffic."
-              ],
-              "source": "AWS docs — NLB"
             },
             {
               "prompt": "A workload in a private subnet must reach an AWS service without its traffic leaving the AWS network, and the team wants to keep the path private throughout. Which feature provides this for the private subnet team?",
@@ -4748,6 +4773,44 @@
                 "Wrong: SQS is a queue, not a delivery service to S3/Redshift",
                 "Wrong: Lambda requires writing processing code"
               ]
+            },
+            {
+              "prompt": "A logistics company runs an EC2 instance in a VPC that must read objects from an S3 bucket in the same account. Its security team has banned long-term access keys on instances. Which IAM construct should grant the instance read access to the bucket?",
+              "options": [
+                "Create an IAM role with an instance profile and attach it to the instance",
+                "Store an IAM user access key pair on the instance and read the bucket with it",
+                "Attach a bucket policy to the S3 bucket with no role and no identity involved",
+                "Create an IAM group with an S3 read-only policy and add the instance to it"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "An IAM role attached through an instance profile gives the instance temporary credentials that refresh automatically, so no long-term key is stored on it. A bucket policy alone gives the instance no identity, and IAM groups are for human users.",
+              "optionReasons": [
+                "Correct: an instance profile delivers temporary credentials to the instance, so nothing long-lived is stored on it.",
+                "Wrong: IAM groups collect human users, so they cannot issue refreshed credentials to a running instance.",
+                "Wrong: a bucket policy grants principals access to a resource but cannot give the instance an identity of its own.",
+                "Wrong: a stored access key pair is a long-term secret on the instance, which the security team has ruled out."
+              ],
+              "source": "AWS docs — IAM roles for EC2"
+            },
+            {
+              "prompt": "A Lambda function currently reads and writes S3 using long-term access keys stored in its configuration. The security team wants that replaced. Why should the team switch to an execution role instead?",
+              "options": [
+                "Because an execution role issues temporary credentials with an audit trail",
+                "Because access keys are free to use, so the cost argument does not apply",
+                "Because Lambda is unable to use IAM roles for the access it needs",
+                "Because long-term keys make rotation of the function's configuration easier"
+              ],
+              "correct": 0,
+              "difficulty": 5,
+              "explanation": "An execution role issues short-lived credentials that the service rotates and records, so there is no secret to store and every call is attributable to the function's role. Long-term keys in configuration leak and complicate rotation.",
+              "optionReasons": [
+                "Correct: the execution role supplies rotating temporary credentials and leaves an attributable audit trail.",
+                "Wrong: Lambda attaches an execution role natively, so roles are the standard way for a function to get access.",
+                "Wrong: credential cost is not the deciding factor, and access keys are billed like any other AWS credential.",
+                "Wrong: long-term keys make rotation harder, because each one has to be replaced and redeployed by hand."
+              ],
+              "source": "AWS docs — Lambda execution role"
             }
           ],
           "source_key": "SAA-C03-d3s5",
@@ -5027,25 +5090,6 @@
                 "Wrong: routing through a third-party appliance adds charges of its own rather than removing any.",
                 "Wrong: the public S3 endpoint URLs send the traffic over the internet, where it is charged again."
               ]
-            },
-            {
-              "prompt": "A service team must keep a 30 day recovery point objective for a workload whose data can be regenerated but must be recoverable, and it cannot fund continuous replication to a hot standby. Which strategy fits?",
-              "options": [
-                "Continuous replication to a hot standby in a second Region",
-                "Real-time active-active copies in more than one Region",
-                "Daily snapshots with a lifecycle rule into Glacier",
-                "No backups at all, because the data can be regenerated"
-              ],
-              "correct": 2,
-              "difficulty": 3,
-              "explanation": "Daily snapshots with a lifecycle rule that moves the older copies into Glacier meet a 30 day recovery point at a far lower cost. Continuous replication and active-active cost more, and no backups leave nothing to restore.",
-              "optionReasons": [
-                "Wrong: continuous replication keeps a hot standby running, which is a much larger and costlier commitment.",
-                "Wrong: real-time active-active copies in several Regions are the most expensive option of all here.",
-                "Correct: daily snapshots with a lifecycle rule into Glacier meet the recovery point at a modest cost.",
-                "Wrong: taking no backups leaves nothing to restore whenever the data cannot actually be regenerated."
-              ],
-              "source": "AWS docs — backup strategies"
             },
             {
               "prompt": "A publisher must retain a large collection of titles that will be read a handful of times a year, and the storage price has to be as low as possible. Which storage type should be chosen by the publisher?",
@@ -5375,25 +5419,6 @@
                 "Wrong: the R family is memory optimised for large data sets and is not the cheapest option here."
               ],
               "source": "AWS docs — T instances"
-            },
-            {
-              "prompt": "An Auto Scaling group must run on more than one instance type and mix Spot capacity with On-Demand so it can both save money and survive a capacity shortage. Which policy allows that for the Auto Scaling group?",
-              "options": [
-                "A launch template only, with a single instance type in the group",
-                "A Spot-only policy, with the group running on spare capacity",
-                "A Reserved Instance policy, with the capacity committed up front",
-                "A mixed instances policy across types and purchasing options"
-              ],
-              "correct": 3,
-              "difficulty": 3,
-              "explanation": "A mixed instances policy lets one Auto Scaling group use several instance types and combine Spot with On-Demand, so the group can be cheaper and still keep capacity when Spot is withdrawn. A single type limits the options.",
-              "optionReasons": [
-                "Wrong: a launch template only pins the group to one instance type, with no choice of purchasing option.",
-                "Wrong: a Spot-only policy puts the whole group at risk whenever the spare capacity is withdrawn.",
-                "Wrong: reserved capacity is committed in advance and cannot be mixed with other purchasing options.",
-                "Correct: a mixed instances policy spans several types and lets Spot and On-Demand sit in one group."
-              ],
-              "source": "AWS docs — mixed instances policy"
             },
             {
               "prompt": "A team has a queue of short jobs that arrive unpredictably and each takes only a second or two. Which compute model is the most cost-effective way to run them for the team without a server to manage at all?",
@@ -6507,31 +6532,6 @@
                 "Wrong: a VPN from every VPC repeats the same connection many times and adds no central routing."
               ],
               "source": "AWS docs — Transit Gateway"
-            },
-            {
-              "prompt": "Target tracking in an Auto Scaling group adjusts capacity to the demand, and CloudFront serves the cached content so less bandwidth is needed at the origin. A fixed capacity keeps paying for the idle hours.",
-              "options": [
-                "Provisioning the bandwidth for the peak and leaving it in place",
-                "Keeping the capacity fixed, so it is always ready for the traffic",
-                "Scaling the capacity by hand each evening and each morning",
-                "Auto Scaling with target tracking, plus CloudFront to cache content"
-              ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "Target tracking in an Auto Scaling group adjusts capacity to the demand, and CloudFront serves the cached content so less bandwidth is needed at the origin. A fixed capacity keeps paying for the idle hours.",
-              "optionReasons": [
-                "Wrong: provisioning for the peak means paying for that peak size during the quiet hours as well.",
-                "Wrong: a fixed capacity keeps paying for every one of the hours that carry little or no traffic.",
-                "Wrong: scaling by hand reacts far too slowly and depends on somebody watching the metrics for it.",
-                "Correct: Auto Scaling follows the demand and CloudFront removes the repeated content transfers."
-              ],
-              "source": "AWS docs — Auto Scaling",
-              "r": [
-                "Wrong: provisioning for the peak means paying for that peak size during the quiet hours as well.",
-                "Wrong: a fixed capacity keeps paying for every one of the hours that carry little or no traffic.",
-                "Wrong: scaling by hand reacts far too slowly and depends on somebody watching the metrics for it.",
-                "Correct: Auto Scaling follows the demand and CloudFront removes the repeated content transfers."
-              ]
             },
             {
               "prompt": "A company has several VPCs and one on-premises network, and it wants to reach them all without paying for a separate connection to each VPC. Which service delivers that for the company to use and manage?",

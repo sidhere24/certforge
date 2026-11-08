@@ -331,4 +331,37 @@ Of the eight §8 items, applied as instructed:
 Sticky quiz nav fix from the same round: `position: sticky` on `.quiz-nav-row` is now
 scoped to `.is-focus` (timed-mock mode) only, so the Previous/Next/Submit bar no longer
 covers options on lesson quizzes. Video placement (Tier 3) left as-is pending owner
-preference. Quiz-content misfiling (Okta seed) still needs a content re-seed decision.
+preference.
+
+## 12. Question re-filing across all exams (2026-11-08, round 3)
+
+The knowledge-check misfiling was not Okta-specific. Every course's seed file
+(`seed/courses/*.json`) had the bulk generator dump a generic block into the wrong
+lessons. The quiz code was always correct (`lessonQuestions` filters by `lesson_id`);
+the *data* was wrong.
+
+**How it was fixed (deterministic, reversible, no hand-waving):**
+
+1. Backup: `backups/lms-2026-11-08_02-42-11.db` written before any mutation.
+2. Scorer: each lesson profiled by title + "## Key terms" bigrams; each question scored
+   against its own lesson and all siblings in the same course. A move required the best
+   sibling to score ≥2 bigram hits and ≥1 more than the current lesson. Validated on
+   Okta by hand first (41/41 user-type questions pointed at the right lesson).
+3. Guard: a move was held back if it would leave a lesson with zero questions
+   (21 held in wave 1 — those lessons are singletons; the guard stays by policy).
+4. Applied to the live DB in a transaction (`UPDATE questions SET lesson_id, position`),
+   total unchanged at 32,600, no lesson emptied (the 28 zero-question lessons pre-date
+   the change).
+5. Applied to the seed files (the rebuild source) — moved question objects between
+   lesson arrays, byte-identical serialization otherwise. This is what makes the fix
+   durable: `npm run seed` now reproduces the corrected filing.
+6. Wave 2 re-derived on post-move data (1 more move). Residual: 2 questions whose DB
+   prompt no longer matches the seed text (pre-existing content drift) couldn't be
+   moved in JSON; those 2 will resurface misfiled on a future reseed.
+
+**Results:** proposed moves 1,572 → 21 (wave 2 guard: 20 of those would empty a lesson,
+deliberately not taken). Course totals unchanged everywhere. Smoke still 120/120.
+Manifests: `docs/audits/REFILE_MANIFEST.json`, `REFILE_MANIFEST_WAVE2.json`.
+
+Quiz-content misfiling (round 1, §Problem 1) is therefore closed for all exams, not just
+Okta. Still pending from round 1: video placement (owner preference).

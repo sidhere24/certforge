@@ -56,25 +56,6 @@
           "notes": "- A virtual machine runs its own operating system; a container shares a host kernel, so the image is much smaller and starts faster.\n- Amazon ECS, Amazon EKS and AWS Fargate are the managed container options, and Elastic Beanstalk manages the platform for a whole application bundle.\n- A task definition is the template for a task; a service is what keeps the desired count of tasks running and replaces the ones that fail.\n- A multi-stage build keeps the compiler toolchain out of the runtime image, which is the usual cause of an oversized image.\n- Tag images with the commit they came from rather than latest, because a published tag should be immutable.\n- ECR scans pushed images for vulnerabilities, and the findings can be used as a deployment gate.\n- The task role on ECS, and a pod identity or service account role on EKS, give a workload temporary credentials instead of stored access keys.\n- Reserved concurrency and a placement constraint solve different problems: one limits how much capacity a task set may use, the other decides where tasks run.\n- A private subnet needs a gateway or a VPC endpoint before its tasks can reach the AWS APIs or the internet.\n- An availability zone is one of the isolated data centres in a region, and spreading tasks across zones is configured on the service.",
           "questions": [
             {
-              "prompt": "A team ships container images to Amazon ECS from a shared CI server. The team must not store long-term AWS credentials on that server, and the running tasks need to pull the images they depend on. What is the correct arrangement?",
-              "options": [
-                "Store a long-lived IAM access key pair in the CI server's environment variables and rotate it monthly",
-                "Let the pipeline assume an IAM role, and let the tasks pull the image with the role on the task definition",
-                "Create a separate IAM user for each pipeline stage and add each user access key to the pipeline file",
-                "Add an ECR repository policy that trusts the CI server's public IP address for push and pull actions"
-              ],
-              "correct": 1,
-              "difficulty": 4,
-              "explanation": "The pipeline should assume an IAM role instead of holding long-lived keys, and the tasks should pull the image with their task role. A repository policy authorises principals to use the repository, but it does not create an identity for the pipeline.",
-              "optionReasons": [
-                "Wrong: long-lived access keys on a shared runner are a stored secret that leaks and has to be rotated by hand.",
-                "Correct: an assumed role gives the pipeline temporary credentials, and the task role pulls with least privilege.",
-                "Wrong: a user per stage means more static keys to keep and no temporary credentials for the pipeline to use.",
-                "Wrong: a repository policy can allow a principal but can not trust an IP address instead of a signed identity."
-              ],
-              "source": "AWS docs - ECR private repositories and IAM roles for tasks"
-            },
-            {
               "prompt": "A platform team supports 40 independent teams that each need their own deployment pipeline, namespaces and service accounts on a shared cluster, and no team may read another team workloads. Which compute target best matches that requirement?",
               "options": [
                 "Amazon EC2 instances in one Auto Scaling group, because the group can size itself to the busiest team",
@@ -281,25 +262,6 @@
                 "Wrong: a deny statement removes the named actions, but everything else in the administrator policy stays allowed."
               ],
               "source": "AWS docs - IAM roles and temporary security credentials"
-            },
-            {
-              "prompt": "An Amazon ECS service runs on EC2 instances in one availability zone. A single zone failure takes the whole service down. The team must spread the service across zones with no change to the application code. What should they change?",
-              "options": [
-                "Add an availability zone placement constraint to the service and spread the tasks across zones",
-                "Enable a load balancer health check so that traffic moves to healthy targets in the other zone",
-                "Set the service minimum healthy percentage to 50 percent so that half the tasks stay running",
-                "Raise the service desired count so that more tasks run in the zone that is still healthy"
-              ],
-              "correct": 0,
-              "difficulty": 4,
-              "explanation": "A placement constraint is what tells the scheduler to spread tasks across availability zones, so a zone failure removes only part of the fleet. A deployment percentage controls rollout behaviour, and more tasks in one zone do not reach other zones.",
-              "optionReasons": [
-                "Correct: the placement constraint is the setting that spreads the tasks across availability zones.",
-                "Wrong: a health check helps only if healthy targets already exist in another zone, which is not configured here.",
-                "Wrong: the minimum healthy percentage governs a rolling deployment, and it does not move tasks between zones.",
-                "Wrong: adding tasks in the healthy zone does not put capacity in the failed zone or in a second zone."
-              ],
-              "source": "AWS docs - Amazon ECS task placement strategies"
             },
             {
               "prompt": "A company wants its pipeline to build a container image, scan it, and only then promote it to a production cluster. The team already uses CodePipeline and wants to keep the same tooling. Which stages make this work with AWS services?",
@@ -663,25 +625,6 @@
                 "Wrong: an internet gateway leaves the log calls on the public path, which is the cost the team is trying to avoid.",
                 "Correct: the endpoint is the private path to the logs API that keeps the traffic off the internet and off NAT."
               ]
-            },
-            {
-              "prompt": "A payment Lambda function is triggered by an Amazon SQS queue and reads a row from Amazon DynamoDB to decide whether to charge the customer. The queue visibility timeout expires during a slow downstream call. What should the developer do?",
-              "options": [
-                "Make the handler idempotent, recording the processed message identifier in DynamoDB before charging",
-                "Set the Lambda function timeout lower than the queue visibility timeout, so the function normally finishes first",
-                "Raise the queue visibility timeout to six minutes, so the message is not redelivered while the call runs",
-                "Use an Amazon EventBridge rule instead of the queue, so the event is delivered to the function once"
-              ],
-              "correct": 0,
-              "difficulty": 4,
-              "explanation": "A duplicate delivery is a fact of at-least-once delivery, so the handler has to tolerate it. Recording the message identifier and checking it before charging makes the second run a no-op, which is the definition of an idempotent operation.",
-              "optionReasons": [
-                "Correct: the recorded identifier makes the second delivery a no-op, which is what idempotency means here.",
-                "Wrong: ordering the two timeouts reduces the duplicates, and it does not make a repeat delivery harmless.",
-                "Wrong: a longer visibility timeout reduces the duplicates, and it does not make the operation safe if one still occurs.",
-                "Wrong: moving to EventBridge removes the queue, and it does not remove the need to handle a repeated event."
-              ],
-              "source": "AWS docs - Lambda idempotency and Amazon SQS visibility timeout"
             },
             {
               "prompt": "A team deploys a Lambda function written in Python with a 20 MB dependency. The package must be reproducible, versioned and deployable without a container image. Which packaging approach fits that requirement?",
@@ -1129,6 +1072,25 @@
                 "Wrong: orchestrates workflow steps rather than routing events."
               ],
               "source": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html"
+            },
+            {
+              "prompt": "An Amazon ECS service runs on EC2 instances in one availability zone. A single zone failure takes the whole service down. The team must spread the service across zones with no change to the application code. What should they change?",
+              "options": [
+                "Add an availability zone placement constraint to the service and spread the tasks across zones",
+                "Enable a load balancer health check so that traffic moves to healthy targets in the other zone",
+                "Set the service minimum healthy percentage to 50 percent so that half the tasks stay running",
+                "Raise the service desired count so that more tasks run in the zone that is still healthy"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A placement constraint is what tells the scheduler to spread tasks across availability zones, so a zone failure removes only part of the fleet. A deployment percentage controls rollout behaviour, and more tasks in one zone do not reach other zones.",
+              "optionReasons": [
+                "Correct: the placement constraint is the setting that spreads the tasks across availability zones.",
+                "Wrong: a health check helps only if healthy targets already exist in another zone, which is not configured here.",
+                "Wrong: the minimum healthy percentage governs a rolling deployment, and it does not move tasks between zones.",
+                "Wrong: adding tasks in the healthy zone does not put capacity in the failed zone or in a second zone."
+              ],
+              "source": "AWS docs - Amazon ECS task placement strategies"
             }
           ],
           "source_key": "AWS-DVA3-d1s3",
@@ -2993,6 +2955,25 @@
                 "Wrong: builds code rather than defining infrastructure.",
                 "Correct: defines infrastructure as code and synthesizes CloudFormation."
               ]
+            },
+            {
+              "prompt": "A team ships container images to Amazon ECS from a shared CI server. The team must not store long-term AWS credentials on that server, and the running tasks need to pull the images they depend on. What is the correct arrangement?",
+              "options": [
+                "Store a long-lived IAM access key pair in the CI server's environment variables and rotate it monthly",
+                "Let the pipeline assume an IAM role, and let the tasks pull the image with the role on the task definition",
+                "Create a separate IAM user for each pipeline stage and add each user access key to the pipeline file",
+                "Add an ECR repository policy that trusts the CI server's public IP address for push and pull actions"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "The pipeline should assume an IAM role instead of holding long-lived keys, and the tasks should pull the image with their task role. A repository policy authorises principals to use the repository, but it does not create an identity for the pipeline.",
+              "optionReasons": [
+                "Wrong: long-lived access keys on a shared runner are a stored secret that leaks and has to be rotated by hand.",
+                "Correct: an assumed role gives the pipeline temporary credentials, and the task role pulls with least privilege.",
+                "Wrong: a user per stage means more static keys to keep and no temporary credentials for the pipeline to use.",
+                "Wrong: a repository policy can allow a principal but can not trust an IP address instead of a signed identity."
+              ],
+              "source": "AWS docs - ECR private repositories and IAM roles for tasks"
             }
           ],
           "source_key": "AWS-DVA3-d3s1",
@@ -4929,6 +4910,25 @@
                 "Wrong: controls how long messages are stored.",
                 "Correct: controls the maximum returned messages, up to 10."
               ]
+            },
+            {
+              "prompt": "A payment Lambda function is triggered by an Amazon SQS queue and reads a row from Amazon DynamoDB to decide whether to charge the customer. The queue visibility timeout expires during a slow downstream call. What should the developer do?",
+              "options": [
+                "Make the handler idempotent, recording the processed message identifier in DynamoDB before charging",
+                "Set the Lambda function timeout lower than the queue visibility timeout, so the function normally finishes first",
+                "Raise the queue visibility timeout to six minutes, so the message is not redelivered while the call runs",
+                "Use an Amazon EventBridge rule instead of the queue, so the event is delivered to the function once"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A duplicate delivery is a fact of at-least-once delivery, so the handler has to tolerate it. Recording the message identifier and checking it before charging makes the second run a no-op, which is the definition of an idempotent operation.",
+              "optionReasons": [
+                "Correct: the recorded identifier makes the second delivery a no-op, which is what idempotency means here.",
+                "Wrong: ordering the two timeouts reduces the duplicates, and it does not make a repeat delivery harmless.",
+                "Wrong: a longer visibility timeout reduces the duplicates, and it does not make the operation safe if one still occurs.",
+                "Wrong: moving to EventBridge removes the queue, and it does not remove the need to handle a repeated event."
+              ],
+              "source": "AWS docs - Lambda idempotency and Amazon SQS visibility timeout"
             }
           ],
           "source_key": "AWS-DVA3-d4s4",

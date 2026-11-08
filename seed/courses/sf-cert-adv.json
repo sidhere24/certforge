@@ -91,25 +91,6 @@
               "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
             },
             {
-              "prompt": "You are a data engineer who needs a file format for a JSON feed whose values arrive as strings but must land in numeric columns. Which file format option tells Snowflake to treat a listed set of strings as null values rather than trying to convert them?",
-              "options": [
-                "EMPTY_FIELD_AS_NULL, set to TRUE for the feed",
-                "TRIM_SPACE, set to TRUE for the feed",
-                "NULL_IF, with the literal values listed in parentheses",
-                "REPLACE_INVALID_CHARACTERS, set to TRUE for the feed"
-              ],
-              "correct": 2,
-              "difficulty": 2,
-              "explanation": "NULL_IF takes a list of string values and instructs Snowflake to convert them to SQL NULL when they are read, which is how you protect numeric columns from unparseable literals. REPLACE_INVALID_CHARACTERS substitutes replacement characters, and.",
-              "optionReasons": [
-                "Wrong: EMPTY_FIELD_AS_NULL converts empty fields to null, but it does not match named literal values such as N/A.",
-                "Wrong: TRIM_SPACE removes leading and trailing whitespace from values and does not change how literals are cast.",
-                "Correct: NULL_IF lists the literal values that Snowflake should read as NULL rather than casting into the column type.",
-                "Wrong: REPLACE_INVALID_CHARACTERS swaps unprintable bytes for a replacement character and still leaves the value."
-              ],
-              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
-            },
-            {
               "prompt": "Your team loads the same bucket every night from three different pipelines. Rather than repeating the bucket URL, credential and encryption key on every COPY statement, you want one reusable object that holds all three. Which Snowflake object is designed for exactly that purpose?",
               "options": [
                 "A named file format, which holds the bucket path and the key",
@@ -211,25 +192,6 @@
               ]
             },
             {
-              "prompt": "Your team must load six different source systems, some sending CSV, others JSON, Avro, Parquet and XML, and you want one reusable definition per shape so the load statements stay short. Which Snowflake object should you create for each shape?",
-              "options": [
-                "A file format object with the matching TYPE setting",
-                "A stage object with a matching FILE_EXTENSION setting",
-                "A pipe object with a matching PARSE_HEADER setting",
-                "A table object with a matching FILE_FORMAT column type"
-              ],
-              "correct": 0,
-              "difficulty": 2,
-              "explanation": "A file format is the reusable object that describes how a class of file is parsed, and its TYPE setting is what selects the parser: CSV, JSON, AVRO, ORC, PARQUET or XML, with format-specific options underneath.",
-              "optionReasons": [
-                "Correct: A file format with TYPE set to CSV, JSON, AVRO, ORC, PARQUET or XML captures the parsing rules for each.",
-                "Wrong: A stage describes the storage location and credentials for staged files, not how the file contents are parsed.",
-                "Wrong: A pipe holds a COPY INTO statement and auto-ingest settings rather than per-format parsing options.",
-                "Wrong: A table holds the loaded data and its column types; it does not describe how incoming files are parsed."
-              ],
-              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
-            },
-            {
               "prompt": "You are moving a large historical load out of a Snowflake table and into Parquet files on S3, and you want the export split into roughly 1 GB chunks so the downstream system can consume them in parallel. Which command and option pair handles that?",
               "options": [
                 "COPY INTO @my_stage with a partition size option on the file format",
@@ -285,6 +247,63 @@
                 "Correct: PATTERN applies a regular expression to the staged file names, which lets each pipeline select only its own."
               ],
               "source": "Snowflake Docs: COPY INTO <table> (docs.snowflake.com/en/sql-reference/sql/copy-into-table)"
+            },
+            {
+              "prompt": "You are a data engineer who needs the raw source file name and the row number for every record the pipeline loads, and wants them as columns in the target table rather than looked up later. Which COPY INTO feature adds them during the load?",
+              "options": [
+                "ENFORCE_LENGTH = FALSE, which exposes the source file path in the row",
+                "INCLUDE_METADATA, mapping pseudocolumns such as METADATA$FILENAME to columns",
+                "LOAD_MODE = ADD_FILES_COPY, which appends the file name to each row",
+                "RETURN_FAILED_ONLY = TRUE, which returns the file name for every row"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "INCLUDE_METADATA lets a COPY INTO statement map Snowflake pseudocolumn metadata into target columns, so values such as METADATA$FILENAME and METADATA$FILE_ROW_NUMBER become ordinary columns of the loaded table.",
+              "optionReasons": [
+                "Wrong: ENFORCE_LENGTH controls truncated string values and has no connection to source file metadata.",
+                "Correct: INCLUDE_METADATA maps pseudocolumn metadata into the target table's columns during the load.",
+                "Wrong: LOAD_MODE = ADD_FILES_COPY changes which files are ingested and does not add metadata columns.",
+                "Wrong: RETURN_FAILED_ONLY only changes which files the statement reports, not the columns of the loaded rows."
+              ],
+              "source": "Snowflake Docs: COPY INTO <table> (docs.snowflake.com/en/sql-reference/sql/copy-into-table)"
+            },
+            {
+              "prompt": "The compliance team asks how Snowflake reads a bucket it does not own, and the answer involves an object that stores the cloud role and defines which principals may assume it. Which object plays that part in Snowflake's data loading design?",
+              "options": [
+                "An external stage, which stores the role and the allowed principals",
+                "A directory table, which stores the role and the allowed principals",
+                "A storage integration, which stores the role and the allowed principals",
+                "A file format, which stores the role and the allowed principals"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A storage integration is where the cloud role and the trusted principals live: Snowflake assumes the role to read the bucket, and other Snowflake accounts and services can be listed as allowed principals.",
+              "optionReasons": [
+                "Wrong: An external stage references a storage integration or credentials but does not define the trusted principals.",
+                "Wrong: A directory table tracks the files in a stage and exposes their metadata; it carries no role or principal list.",
+                "Correct: A storage integration holds the role and the list of principals allowed to assume it for bucket access.",
+                "Wrong: A file format holds only parsing options such as TYPE, COMPRESSION and NULL_IF for the staged files."
+              ],
+              "source": "Snowflake Docs: Configuring a storage integration for Amazon S3 (docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration)"
+            },
+            {
+              "prompt": "Your team must move a large table to cloud storage and needs the exported files to be a specific size so the downstream pipeline can process them in parallel. Which Snowflake feature controls the size of the files that a COPY INTO against a stage writes?",
+              "options": [
+                "The PARALLEL option on the stage definition, which splits the export",
+                "The DATA_RETENTION_TIME_IN_DAYS parameter on the target table",
+                "The copy options on the COPY INTO statement, including the maximum file size setting",
+                "The FILE_EXTENSION option on the file format used by the stage"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "Unloading is done with COPY INTO <location>, and the copy options on that statement carry the controls for the exported files, including the maximum file size that determines how a large table is split into chunks.",
+              "optionReasons": [
+                "Wrong: A stage definition has no PARALLEL option that splits an export into files.",
+                "Wrong: DATA_RETENTION_TIME_IN_DAYS controls historical data retention, not the layout of an export.",
+                "Correct: The copy options on the COPY INTO statement include the setting that controls the exported file size.",
+                "Wrong: FILE_EXTENSION only sets the suffix of the files that are written and does not size them."
+              ],
+              "source": "Snowflake Docs: Unloading data overview (docs.snowflake.com/en/user-guide/data-unload-overview)"
             }
           ],
           "video": {
@@ -356,25 +375,6 @@
                 "Wrong: A service account authenticates Snowflake services rather than granting Snowflake access to a cloud bucket."
               ],
               "source": "Snowflake Docs: Configuring a storage integration for Amazon S3 (docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration)"
-            },
-            {
-              "prompt": "Your partner writes files into a bucket that are always gzip compressed, and you want one file format definition that keeps working if they later switch to an uncompressed feed. Which compression setting gives you that behaviour?",
-              "options": [
-                "COMPRESSION = RAW_DEFLATE on the file format",
-                "COMPRESSION = AUTO on the file format",
-                "COMPRESSION = GZIP on the file format",
-                "COMPRESSION = NONE on the file format"
-              ],
-              "correct": 1,
-              "difficulty": 1,
-              "explanation": "COMPRESSION = AUTO is the documented default and instructs Snowflake to detect the compression type of each file, covering GZIP, BZ2, BROTLI, ZSTD, DEFLATE, RAW_DEFLATE and uncompressed files. Naming GZIP or NONE pins the format to one type and breaks.",
-              "optionReasons": [
-                "Wrong: RAW_DEFLATE describes a raw deflate stream and would not match the gzip files the partner delivers.",
-                "Correct: COMPRESSION = AUTO detects the compression type per file, so the same format handles compressed and plain.",
-                "Wrong: COMPRESSION = GZIP tells Snowflake every file is gzip, so an uncompressed feed would fail to parse.",
-                "Wrong: COMPRESSION = NONE declares the files are uncompressed, which is the opposite of what the partner sends today."
-              ],
-              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
             },
             {
               "prompt": "Your team must ingest an API feed whose JSON keys change every week, and the business wants history loaded without redeclaring the table each time. Which Snowflake data type lets the table hold the whole document while the shape is still evolving?",
@@ -510,44 +510,6 @@
               "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
             },
             {
-              "prompt": "You are a data engineer who needs the raw source file name and the row number for every record the pipeline loads, and wants them as columns in the target table rather than looked up later. Which COPY INTO feature adds them during the load?",
-              "options": [
-                "ENFORCE_LENGTH = FALSE, which exposes the source file path in the row",
-                "INCLUDE_METADATA, mapping pseudocolumns such as METADATA$FILENAME to columns",
-                "LOAD_MODE = ADD_FILES_COPY, which appends the file name to each row",
-                "RETURN_FAILED_ONLY = TRUE, which returns the file name for every row"
-              ],
-              "correct": 1,
-              "difficulty": 3,
-              "explanation": "INCLUDE_METADATA lets a COPY INTO statement map Snowflake pseudocolumn metadata into target columns, so values such as METADATA$FILENAME and METADATA$FILE_ROW_NUMBER become ordinary columns of the loaded table.",
-              "optionReasons": [
-                "Wrong: ENFORCE_LENGTH controls truncated string values and has no connection to source file metadata.",
-                "Correct: INCLUDE_METADATA maps pseudocolumn metadata into the target table's columns during the load.",
-                "Wrong: LOAD_MODE = ADD_FILES_COPY changes which files are ingested and does not add metadata columns.",
-                "Wrong: RETURN_FAILED_ONLY only changes which files the statement reports, not the columns of the loaded rows."
-              ],
-              "source": "Snowflake Docs: COPY INTO <table> (docs.snowflake.com/en/sql-reference/sql/copy-into-table)"
-            },
-            {
-              "prompt": "The compliance team asks how Snowflake reads a bucket it does not own, and the answer involves an object that stores the cloud role and defines which principals may assume it. Which object plays that part in Snowflake's data loading design?",
-              "options": [
-                "An external stage, which stores the role and the allowed principals",
-                "A directory table, which stores the role and the allowed principals",
-                "A storage integration, which stores the role and the allowed principals",
-                "A file format, which stores the role and the allowed principals"
-              ],
-              "correct": 2,
-              "difficulty": 2,
-              "explanation": "A storage integration is where the cloud role and the trusted principals live: Snowflake assumes the role to read the bucket, and other Snowflake accounts and services can be listed as allowed principals.",
-              "optionReasons": [
-                "Wrong: An external stage references a storage integration or credentials but does not define the trusted principals.",
-                "Wrong: A directory table tracks the files in a stage and exposes their metadata; it carries no role or principal list.",
-                "Correct: A storage integration holds the role and the list of principals allowed to assume it for bucket access.",
-                "Wrong: A file format holds only parsing options such as TYPE, COMPRESSION and NULL_IF for the staged files."
-              ],
-              "source": "Snowflake Docs: Configuring a storage integration for Amazon S3 (docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration)"
-            },
-            {
               "prompt": "A governance team wants a single policy that governs how every source system registers its data, and it needs Snowflake to be able to describe the schema of a feed before the table is created. Which combination of Snowflake features delivers both requirements?",
               "options": [
                 "A storage integration and the LIST command on the stage",
@@ -565,6 +527,107 @@
                 "Correct: A file format registers the parsing rules, and INFER_SCHEMA detects the column definitions directly from the staged files."
               ],
               "source": "Snowflake Docs: COPY INTO <table> (docs.snowflake.com/en/sql-reference/sql/copy-into-table)"
+            },
+            {
+              "prompt": "Your team has 40 TB of Parquet in S3 that must stay in the bucket, and they want Snowflake to query it with a schema-on-read table. Which Snowflake object fits, and what does Snowflake actually store for it?",
+              "options": [
+                "An external table, which stores file-level metadata such as filenames and version identifiers",
+                "A standard table, which stores compressed copies of the Parquet files",
+                "A hybrid table, which stores a row-oriented copy alongside the columnar files",
+                "An Iceberg table, which copies the files into a Snowflake-managed external volume"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "An external table queries data in an external stage as if it were a table, and Snowflake stores only certain file-level metadata, including filenames, version identifiers and related properties. The data stays in the bucket, and querying an external table.",
+              "optionReasons": [
+                "Correct: An external table keeps the files in the bucket and stores only file-level metadata inside Snowflake.",
+                "Wrong: A standard table holds a copy of the data in Snowflake storage, which is exactly what the team is avoiding.",
+                "Wrong: A hybrid table is for transactional row-oriented workloads and would still hold the rows in Snowflake.",
+                "Wrong: An Iceberg table with a Snowflake-managed external volume stores the data files in Snowflake-controlled."
+              ],
+              "source": "Snowflake Docs: Introduction to external tables (docs.snowflake.com/en/user-guide/tables-external-intro)"
+            },
+            {
+              "prompt": "You are a data engineer who needs a file format for a JSON feed whose values arrive as strings but must land in numeric columns. Which file format option tells Snowflake to treat a listed set of strings as null values rather than trying to convert them?",
+              "options": [
+                "EMPTY_FIELD_AS_NULL, set to TRUE for the feed",
+                "TRIM_SPACE, set to TRUE for the feed",
+                "NULL_IF, with the literal values listed in parentheses",
+                "REPLACE_INVALID_CHARACTERS, set to TRUE for the feed"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "NULL_IF takes a list of string values and instructs Snowflake to convert them to SQL NULL when they are read, which is how you protect numeric columns from unparseable literals. REPLACE_INVALID_CHARACTERS substitutes replacement characters, and.",
+              "optionReasons": [
+                "Wrong: EMPTY_FIELD_AS_NULL converts empty fields to null, but it does not match named literal values such as N/A.",
+                "Wrong: TRIM_SPACE removes leading and trailing whitespace from values and does not change how literals are cast.",
+                "Correct: NULL_IF lists the literal values that Snowflake should read as NULL rather than casting into the column type.",
+                "Wrong: REPLACE_INVALID_CHARACTERS swaps unprintable bytes for a replacement character and still leaves the value."
+              ],
+              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
+            },
+            {
+              "prompt": "Your team must load six different source systems, some sending CSV, others JSON, Avro, Parquet and XML, and you want one reusable definition per shape so the load statements stay short. Which Snowflake object should you create for each shape?",
+              "options": [
+                "A file format object with the matching TYPE setting",
+                "A stage object with a matching FILE_EXTENSION setting",
+                "A pipe object with a matching PARSE_HEADER setting",
+                "A table object with a matching FILE_FORMAT column type"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A file format is the reusable object that describes how a class of file is parsed, and its TYPE setting is what selects the parser: CSV, JSON, AVRO, ORC, PARQUET or XML, with format-specific options underneath.",
+              "optionReasons": [
+                "Correct: A file format with TYPE set to CSV, JSON, AVRO, ORC, PARQUET or XML captures the parsing rules for each.",
+                "Wrong: A stage describes the storage location and credentials for staged files, not how the file contents are parsed.",
+                "Wrong: A pipe holds a COPY INTO statement and auto-ingest settings rather than per-format parsing options.",
+                "Wrong: A table holds the loaded data and its column types; it does not describe how incoming files are parsed."
+              ],
+              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
+            },
+            {
+              "prompt": "Your team ingests a JSON feed whose keys change without notice, and the business wants the whole document stored so the shape can evolve. Which Snowflake data type should the column use?",
+              "options": [
+                "NUMBER, which stores the document as a numeric identifier for the feed",
+                "VARIANT, which can hold a value of any other type including OBJECT and ARRAY",
+                "VARCHAR, which stores the document as text and casts it at query time",
+                "OBJECT, which holds a fixed set of named fields that can be extended later"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "VARIANT can contain a value of any other data type, including OBJECT and ARRAY values, and it can hold up to 128 MB of uncompressed data, which is what a changing JSON document needs. VARCHAR would push the parsing onto every consumer, and OBJECT.",
+              "optionReasons": [
+                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed.",
+                "Correct: VARIANT stores a document of any shape, so a changing feed does not force a schema change.",
+                "Wrong: VARCHAR stores the text and leaves all parsing and typing to the consumer of the data.",
+                "Wrong: OBJECT models a fixed set of named fields, which is the rigidity the team is trying to avoid."
+              ],
+              "source": "Snowflake Docs: Semi-structured data types (docs.snowflake.com/en/sql-reference/data-types-semistructured)",
+              "r": [
+                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed.",
+                "Correct: VARIANT stores a document of any shape, so a changing feed does not force a schema change.",
+                "Wrong: VARCHAR stores the text and leaves all parsing and typing to the consumer of the data.",
+                "Wrong: OBJECT models a fixed set of named fields, which is the rigidity the team is trying to avoid."
+              ]
+            },
+            {
+              "prompt": "Your team has a JSON feed that mixes objects and arrays at the top level, and the column must be able to hold either. Which Snowflake data type covers both without a schema change?",
+              "options": [
+                "VARCHAR, which stores both shapes as text without a type restriction",
+                "BOOLEAN, which accepts any truthy value including arrays and objects",
+                "VARIANT, which can contain OBJECT and ARRAY values as well as scalars",
+                "NUMBER, which stores any value in a numeric representation"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A VARIANT value can store a value of any other type, including OBJECT and ARRAY values, and OBJECT and ARRAY can each directly contain a VARIANT and thus indirectly any type. That is why VARIANT is the type that copes with a feed whose top-level shape is.",
+              "optionReasons": [
+                "Wrong: VARCHAR holds text and loses the type information the pipeline needs to work with the document.",
+                "Wrong: BOOLEAN holds truth values and cannot represent an object or an array in the same column.",
+                "Correct: VARIANT can hold scalars, objects and arrays, so a changing top-level shape causes no schema change.",
+                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed."
+              ],
+              "source": "Snowflake Docs: Semi-structured data types (docs.snowflake.com/en/sql-reference/data-types-semistructured)"
             }
           ],
           "video": {
@@ -829,31 +892,6 @@
               "source": "Snowflake Docs: Task graphs (docs.snowflake.com/en/user-guide/tasks-graphs)"
             },
             {
-              "prompt": "You are a consumer of a Snowpipe Streaming pipeline and need the freshest possible answer, and the team is writing to a Snowflake-managed Iceberg table rather than a standard table. What ingest-to-queryable latency does the Snowpipe Streaming documentation quote for that case?",
-              "options": [
-                "As low as 5 minutes when the tables are queried in Snowflake",
-                "As low as 30 seconds when the tables are queried in Snowflake",
-                "As low as 5 seconds when the tables are queried by an external engine",
-                "As low as 5 seconds when the tables are queried in Snowflake"
-              ],
-              "correct": 3,
-              "difficulty": 3,
-              "explanation": "The Snowpipe Streaming overview states that it supports streaming into Snowflake-managed Apache Iceberg tables with ingest-to-queryable latency as low as 5 seconds when the tables are queried in Snowflake.",
-              "optionReasons": [
-                "Wrong: The latency figure quoted in the documentation is in seconds, not minutes.",
-                "Wrong: 30 seconds is the figure the documentation quotes for the non-Iceberg case, not the Iceberg table case.",
-                "Wrong: The 5-second latency applies when the table is queried inside Snowflake, not through an external engine.",
-                "Correct: The documented figure is as low as 5 seconds for Snowflake-managed Iceberg tables queried in Snowflake."
-              ],
-              "source": "Snowflake Docs: Snowpipe Streaming overview (docs.snowflake.com/en/user-guide/snowpipe-streaming/data-load-snowpipe-streaming-overview)",
-              "r": [
-                "Wrong: The latency figure quoted in the documentation is in seconds, not minutes.",
-                "Wrong: 30 seconds is the figure the documentation quotes for the non-Iceberg case, not the Iceberg table case.",
-                "Wrong: The 5-second latency applies when the table is queried inside Snowflake, not through an external engine.",
-                "Correct: The documented figure is as low as 5 seconds for Snowflake-managed Iceberg tables queried in Snowflake."
-              ]
-            },
-            {
               "prompt": "A pipeline has to react to rows as they arrive and then keep a summary table fresh without anyone running the job by hand each morning. Which TWO statements about the Snowflake objects are correct here?",
               "options": [
                 "A stream records the changes to a table, and a task runs the scheduled work that uses those changes",
@@ -875,6 +913,25 @@
                 0,
                 1
               ]
+            },
+            {
+              "prompt": "You are integrating a Java service outside Snowflake that must run a query and read the result set without installing a Snowflake driver. Which Snowflake interface lets it post SQL over HTTPS and receive the rows back in the response?",
+              "options": [
+                "The Snowsight query history page, which exports results as a CSV download",
+                "The Snowflake SQL API, which accepts statements on the /api/v2/statements endpoint",
+                "The Snowflake REST API for account objects, which returns query results as a table",
+                "The Snowflake Spark connector, which exposes results through the DataFrame API"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The SQL API is the interface for running SQL over plain HTTPS: a statement is posted to /api/v2/statements and the response carries the result set, with a statement handle for requests that are still running.",
+              "optionReasons": [
+                "Wrong: Snowsight is the Snowflake web interface and offers no HTTP endpoint for programmatic query execution.",
+                "Correct: The SQL API posts SQL to /api/v2/statements over HTTPS and returns the result set in the response.",
+                "Wrong: The account REST API manages account objects such as users and warehouses rather than running SQL statements.",
+                "Wrong: The Spark connector is a library used inside a Spark job, not an HTTPS interface for running SQL."
+              ],
+              "source": "Snowflake Docs: Snowflake SQL API endpoints (docs.snowflake.com/en/developer-guide/sql-api/about-endpoints)"
             }
           ],
           "video": {
@@ -948,25 +1005,6 @@
               "source": "Snowflake Docs: Snowflake Kafka connector overview (docs.snowflake.com/en/user-guide/kafka-connector/classic/overview)"
             },
             {
-              "prompt": "You are integrating a Java service outside Snowflake that must run a query and read the result set without installing a Snowflake driver. Which Snowflake interface lets it post SQL over HTTPS and receive the rows back in the response?",
-              "options": [
-                "The Snowsight query history page, which exports results as a CSV download",
-                "The Snowflake SQL API, which accepts statements on the /api/v2/statements endpoint",
-                "The Snowflake REST API for account objects, which returns query results as a table",
-                "The Snowflake Spark connector, which exposes results through the DataFrame API"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "The SQL API is the interface for running SQL over plain HTTPS: a statement is posted to /api/v2/statements and the response carries the result set, with a statement handle for requests that are still running.",
-              "optionReasons": [
-                "Wrong: Snowsight is the Snowflake web interface and offers no HTTP endpoint for programmatic query execution.",
-                "Correct: The SQL API posts SQL to /api/v2/statements over HTTPS and returns the result set in the response.",
-                "Wrong: The account REST API manages account objects such as users and warehouses rather than running SQL statements.",
-                "Wrong: The Spark connector is a library used inside a Spark job, not an HTTPS interface for running SQL."
-              ],
-              "source": "Snowflake Docs: Snowflake SQL API endpoints (docs.snowflake.com/en/developer-guide/sql-api/about-endpoints)"
-            },
-            {
               "prompt": "A healthcare provider must let a hospital query its patient records without moving the data out of the provider's account, and the hospital should only see the rows for the patients it is entitled to. Which combination of Snowflake features delivers that?",
               "options": [
                 "A directory table over the patient files, granted with a storage integration",
@@ -1003,44 +1041,6 @@
                 "Correct: A listing publishes the dataset as a marketplace product and auto-fulfillment delivers it into the consumer's account."
               ],
               "source": "Snowflake Docs: What is a listing? (docs.snowflake.com/en/collaboration/collaboration-listings-about)"
-            },
-            {
-              "prompt": "Your business team wants colleagues to explore a Snowflake dataset through a small web application with filters and charts, without standing up a web server or managing long-lived credentials outside Snowflake. Which Snowflake capability is the documented fit?",
-              "options": [
-                "Streamlit in Snowflake, which runs the app inside the platform against account data",
-                "A dynamic table, which serves the dataset through a web interface",
-                "A semantic view, which renders the dataset as an interactive dashboard",
-                "A Cortex agent, which generates the charts for each user on demand"
-              ],
-              "correct": 0,
-              "difficulty": 1,
-              "explanation": "Streamlit in Snowflake lets a team build a data application and interface directly against the data in the account, with the app running on Snowflake infrastructure and using Snowflake's own connectors, so there is no separate web server to operate.",
-              "optionReasons": [
-                "Correct: Streamlit in Snowflake runs the application inside the platform and connects to the data in the account.",
-                "Wrong: A dynamic table holds query results and is refreshed automatically; it is not an application interface.",
-                "Wrong: A semantic view provides a logical model of the data for querying and agents, not a hosted web application.",
-                "Wrong: A Cortex agent is an AI service for answering questions, not a general application hosting runtime."
-              ],
-              "source": "Snowflake Docs: About Streamlit in Snowflake (docs.snowflake.com/en/developer-guide/streamlit/about-streamlit)"
-            },
-            {
-              "prompt": "Your team needs to move and transform data continuously between systems using a Snowflake-managed runtime rather than a managed Kafka connector or hand-written scripts. Which Snowflake component is the runtime for that integration work?",
-              "options": [
-                "The Snowflake task graph, the scheduler for SQL task dependencies",
-                "Snowflake Openflow, the data integration runtime for pipelines in Snowflake",
-                "Snowflake Snowpipe Streaming, the real-time ingestion service for row data",
-                "The Snowflake SQL API, the HTTPS interface for running SQL statements"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Openflow is Snowflake's data integration runtime, used to build and run data integration pipelines with connectors and processors inside the platform. Snowpipe Streaming ingests rows into Snowflake-managed tables and the SQL API runs SQL over HTTPS.",
-              "optionReasons": [
-                "Wrong: A task graph schedules SQL tasks and their dependencies; it is not a data integration runtime.",
-                "Correct: Openflow is the Snowflake data integration runtime used to build and operate integration pipelines.",
-                "Wrong: Snowpipe Streaming ingests row data into Snowflake-managed tables rather than running general integration.",
-                "Wrong: The SQL API is an interface for issuing SQL statements and has no pipeline runtime behaviour."
-              ],
-              "source": "Snowflake Docs: About Openflow (docs.snowflake.com/en/user-guide/data-integration/openflow/about)"
             },
             {
               "prompt": "A Spark job on a data engineering cluster must read a large Snowflake table into a DataFrame and write transformed rows back. Which Snowflake client library is the documented interface for that exchange?",
@@ -1106,25 +1106,6 @@
               "source": "Snowflake Docs: Introduction to Secure Data Sharing (docs.snowflake.com/en/user-guide/data-sharing-intro)"
             },
             {
-              "prompt": "You are a data engineer who must move a very large table out of Snowflake to S3 as Parquet and wants the export split into files of a controlled size for parallel downstream processing. Which Snowflake command and option pair performs that export?",
-              "options": [
-                "PUT FILE into @stage with the OVERWRITE option in the storage integration",
-                "COPY INTO @stage with the file size option in the statement's copy options",
-                "COPY INTO table with the MAX_FILE_SIZE option in the file format",
-                "EXPORT TABLE to @stage with the PARTITION_SIZE option in the file format"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "Unloading from Snowflake uses the COPY INTO <location> command against a stage, and the copy options on that statement control the maximum size of each file written, so a large table splits into chunks.",
-              "optionReasons": [
-                "Wrong: There is no PUT FILE command in Snowflake; uploads are done with PUT or the connectors.",
-                "Correct: COPY INTO @stage writes the data out, and the copy options on the statement set the exported file size.",
-                "Wrong: COPY INTO a table loads files into Snowflake, and MAX_FILE_SIZE is not a file format option.",
-                "Wrong: Snowflake has no EXPORT TABLE command; the export is performed with COPY INTO against a stage."
-              ],
-              "source": "Snowflake Docs: Unloading data overview (docs.snowflake.com/en/user-guide/data-unload-overview)"
-            },
-            {
               "prompt": "In your review you want to know whether a shared object can be exposed with a rule that limits which rows each consumer sees, without copying data into a separate table per consumer. Which Snowflake object in the share carries that rule?",
               "options": [
                 "A secure function, which filters rows when it is called in the query",
@@ -1161,6 +1142,25 @@
                 "Correct: The Kafka connector loads the topic and tracks source changes, which is what carries deletes through to the target table."
               ],
               "source": "Snowflake Docs: Snowflake Kafka connector overview (docs.snowflake.com/en/user-guide/kafka-connector/classic/overview)"
+            },
+            {
+              "prompt": "Your partner writes files into a bucket that are always gzip compressed, and you want one file format definition that keeps working if they later switch to an uncompressed feed. Which compression setting gives you that behaviour?",
+              "options": [
+                "COMPRESSION = RAW_DEFLATE on the file format",
+                "COMPRESSION = AUTO on the file format",
+                "COMPRESSION = GZIP on the file format",
+                "COMPRESSION = NONE on the file format"
+              ],
+              "correct": 1,
+              "difficulty": 1,
+              "explanation": "COMPRESSION = AUTO is the documented default and instructs Snowflake to detect the compression type of each file, covering GZIP, BZ2, BROTLI, ZSTD, DEFLATE, RAW_DEFLATE and uncompressed files. Naming GZIP or NONE pins the format to one type and breaks.",
+              "optionReasons": [
+                "Wrong: RAW_DEFLATE describes a raw deflate stream and would not match the gzip files the partner delivers.",
+                "Correct: COMPRESSION = AUTO detects the compression type per file, so the same format handles compressed and plain.",
+                "Wrong: COMPRESSION = GZIP tells Snowflake every file is gzip, so an uncompressed feed would fail to parse.",
+                "Wrong: COMPRESSION = NONE declares the files are uncompressed, which is the opposite of what the partner sends today."
+              ],
+              "source": "Snowflake Docs: CREATE FILE FORMAT (docs.snowflake.com/en/sql-reference/sql/create-file-format)"
             }
           ],
           "video": {
@@ -1214,25 +1214,6 @@
             }
           ],
           "questions": [
-            {
-              "prompt": "Your team has 40 TB of Parquet in S3 that must stay in the bucket, and they want Snowflake to query it with a schema-on-read table. Which Snowflake object fits, and what does Snowflake actually store for it?",
-              "options": [
-                "An external table, which stores file-level metadata such as filenames and version identifiers",
-                "A standard table, which stores compressed copies of the Parquet files",
-                "A hybrid table, which stores a row-oriented copy alongside the columnar files",
-                "An Iceberg table, which copies the files into a Snowflake-managed external volume"
-              ],
-              "correct": 0,
-              "difficulty": 1,
-              "explanation": "An external table queries data in an external stage as if it were a table, and Snowflake stores only certain file-level metadata, including filenames, version identifiers and related properties. The data stays in the bucket, and querying an external table.",
-              "optionReasons": [
-                "Correct: An external table keeps the files in the bucket and stores only file-level metadata inside Snowflake.",
-                "Wrong: A standard table holds a copy of the data in Snowflake storage, which is exactly what the team is avoiding.",
-                "Wrong: A hybrid table is for transactional row-oriented workloads and would still hold the rows in Snowflake.",
-                "Wrong: An Iceberg table with a Snowflake-managed external volume stores the data files in Snowflake-controlled."
-              ],
-              "source": "Snowflake Docs: Introduction to external tables (docs.snowflake.com/en/user-guide/tables-external-intro)"
-            },
             {
               "prompt": "An analyst queries a large external table and each query scans many objects in the bucket, making the dashboard slow. which pair of changes does the Snowflake documentation recommend for this pattern?",
               "options": [
@@ -1329,25 +1310,6 @@
               "source": "Snowflake Docs: Work with Apache Iceberg tables (docs.snowflake.com/en/user-guide/tables-iceberg)"
             },
             {
-              "prompt": "Your team must move a large table to cloud storage and needs the exported files to be a specific size so the downstream pipeline can process them in parallel. Which Snowflake feature controls the size of the files that a COPY INTO against a stage writes?",
-              "options": [
-                "The PARALLEL option on the stage definition, which splits the export",
-                "The DATA_RETENTION_TIME_IN_DAYS parameter on the target table",
-                "The copy options on the COPY INTO statement, including the maximum file size setting",
-                "The FILE_EXTENSION option on the file format used by the stage"
-              ],
-              "correct": 2,
-              "difficulty": 1,
-              "explanation": "Unloading is done with COPY INTO <location>, and the copy options on that statement carry the controls for the exported files, including the maximum file size that determines how a large table is split into chunks.",
-              "optionReasons": [
-                "Wrong: A stage definition has no PARALLEL option that splits an export into files.",
-                "Wrong: DATA_RETENTION_TIME_IN_DAYS controls historical data retention, not the layout of an export.",
-                "Correct: The copy options on the COPY INTO statement include the setting that controls the exported file size.",
-                "Wrong: FILE_EXTENSION only sets the suffix of the files that are written and does not size them."
-              ],
-              "source": "Snowflake Docs: Unloading data overview (docs.snowflake.com/en/user-guide/data-unload-overview)"
-            },
-            {
               "prompt": "You are a data engineer who must reach data that still lives in Redshift, BigQuery and Databricks, and the platform team wants one place in Snowflake where those external sources can be discovered and queried. Which Snowflake feature provides that set of connectors?",
               "options": [
                 "A data share, which grants consumer accounts read access to your objects",
@@ -1441,6 +1403,50 @@
                 "Correct: External tables store file-level metadata such as filenames and version identifiers inside Snowflake."
               ],
               "source": "Snowflake Docs: Introduction to external tables (docs.snowflake.com/en/user-guide/tables-external-intro)"
+            },
+            {
+              "prompt": "You are a consumer of a Snowpipe Streaming pipeline and need the freshest possible answer, and the team is writing to a Snowflake-managed Iceberg table rather than a standard table. What ingest-to-queryable latency does the Snowpipe Streaming documentation quote for that case?",
+              "options": [
+                "As low as 5 minutes when the tables are queried in Snowflake",
+                "As low as 30 seconds when the tables are queried in Snowflake",
+                "As low as 5 seconds when the tables are queried by an external engine",
+                "As low as 5 seconds when the tables are queried in Snowflake"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The Snowpipe Streaming overview states that it supports streaming into Snowflake-managed Apache Iceberg tables with ingest-to-queryable latency as low as 5 seconds when the tables are queried in Snowflake.",
+              "optionReasons": [
+                "Wrong: The latency figure quoted in the documentation is in seconds, not minutes.",
+                "Wrong: 30 seconds is the figure the documentation quotes for the non-Iceberg case, not the Iceberg table case.",
+                "Wrong: The 5-second latency applies when the table is queried inside Snowflake, not through an external engine.",
+                "Correct: The documented figure is as low as 5 seconds for Snowflake-managed Iceberg tables queried in Snowflake."
+              ],
+              "source": "Snowflake Docs: Snowpipe Streaming overview (docs.snowflake.com/en/user-guide/snowpipe-streaming/data-load-snowpipe-streaming-overview)",
+              "r": [
+                "Wrong: The latency figure quoted in the documentation is in seconds, not minutes.",
+                "Wrong: 30 seconds is the figure the documentation quotes for the non-Iceberg case, not the Iceberg table case.",
+                "Wrong: The 5-second latency applies when the table is queried inside Snowflake, not through an external engine.",
+                "Correct: The documented figure is as low as 5 seconds for Snowflake-managed Iceberg tables queried in Snowflake."
+              ]
+            },
+            {
+              "prompt": "You are a data engineer with a 2 TB fact table whose report filters on a single date column but still reads a large share of the table. Which Snowflake storage characteristic explains why the scan is bigger than the data you asked for?",
+              "options": [
+                "Snowflake keeps each column in a separate file, so a filter reads the whole column",
+                "Micro-partitions are rewritten on every query, which forces a complete rescan",
+                "Each micro-partition holds 50 to 500 MB, so only the ones holding matching values are scanned",
+                "Every micro-partition contains a full copy of the table's rows in column order"
+              ],
+              "correct": 2,
+              "difficulty": 1,
+              "explanation": "All data in Snowflake tables is divided into micro-partitions of between 50 MB and 500 MB of uncompressed data, and Snowflake keeps metadata about all the rows so that it can prune precisely at query run time.",
+              "optionReasons": [
+                "Wrong: Columns are stored independently within a micro-partition, which is what makes selective column scanning.",
+                "Wrong: Micro-partitions are not rewritten on every query, and there is no per-query rewrite of the table.",
+                "Correct: Micro-partitions are small units of 50 to 500 MB, so pruning removes the ones with no matching values.",
+                "Wrong: Micro-partitions hold a slice of the table's rows, not a full copy of the table's rows."
+              ],
+              "source": "Snowflake Docs: Micro-partitions and data clustering (docs.snowflake.com/en/user-guide/tables-clustering-micropartitions)"
             }
           ],
           "source_key": "SF-CERT-ADV-d1s5"
@@ -1532,44 +1538,6 @@
               "source": "Snowflake Docs: Query history in Snowsight (docs.snowflake.com/en/user-guide/ui-snowsight-query)"
             },
             {
-              "prompt": "You are a data engineer with a 2 TB fact table whose report filters on a single date column but still reads a large share of the table. Which Snowflake storage characteristic explains why the scan is bigger than the data you asked for?",
-              "options": [
-                "Snowflake keeps each column in a separate file, so a filter reads the whole column",
-                "Micro-partitions are rewritten on every query, which forces a complete rescan",
-                "Each micro-partition holds 50 to 500 MB, so only the ones holding matching values are scanned",
-                "Every micro-partition contains a full copy of the table's rows in column order"
-              ],
-              "correct": 2,
-              "difficulty": 1,
-              "explanation": "All data in Snowflake tables is divided into micro-partitions of between 50 MB and 500 MB of uncompressed data, and Snowflake keeps metadata about all the rows so that it can prune precisely at query run time.",
-              "optionReasons": [
-                "Wrong: Columns are stored independently within a micro-partition, which is what makes selective column scanning.",
-                "Wrong: Micro-partitions are not rewritten on every query, and there is no per-query rewrite of the table.",
-                "Correct: Micro-partitions are small units of 50 to 500 MB, so pruning removes the ones with no matching values.",
-                "Wrong: Micro-partitions hold a slice of the table's rows, not a full copy of the table's rows."
-              ],
-              "source": "Snowflake Docs: Micro-partitions and data clustering (docs.snowflake.com/en/user-guide/tables-clustering-micropartitions)"
-            },
-            {
-              "prompt": "Your team suspects a large events table is poorly clustered and wants to measure how deeply its rows are sorted into micro-partitions. Which system function returns the average clustering depth and the Automatic Clustering version for a table?",
-              "options": [
-                "SYSTEM$CLUSTERING_RATIO",
-                "SYSTEM$QUERY_ACCELERATION_HISTORY",
-                "SYSTEM$ESTIMATE_QUERY_ACCELERATION",
-                "SYSTEM$CLUSTERING_INFORMATION"
-              ],
-              "correct": 3,
-              "difficulty": 1,
-              "explanation": "SYSTEM$CLUSTERING_INFORMATION returns clustering information for a table based on one or more of its columns, including the average clustering depth, the average number of overlapping micro-partitions, the partition pruning detail and the Automatic.",
-              "optionReasons": [
-                "Wrong: SYSTEM$CLUSTERING_RATIO returns a ratio measure and not the average clustering depth and clustering version.",
-                "Wrong: SYSTEM$QUERY_ACCELERATION_HISTORY reports queries served by the acceleration service, not clustering state.",
-                "Wrong: SYSTEM$ESTIMATE_QUERY_ACCELERATION assesses whether a query could be accelerated, not how the table is clustered.",
-                "Correct: SYSTEM$CLUSTERING_INFORMATION returns the average clustering depth and the Automatic Clustering version."
-              ],
-              "source": "Snowflake Docs: SYSTEM$CLUSTERING_INFORMATION (docs.snowflake.com/en/sql-reference/functions/system_clustering_information)"
-            },
-            {
               "prompt": "The clustering report for a 900 GB fact table shows a high average_overlaps value, and a colleague wants to know what that number means before changing anything. What does the Snowflake documentation say it indicates?",
               "options": [
                 "The average number of overlapping micro-partitions, where a high value means the table is not well-clustered",
@@ -1646,25 +1614,6 @@
               "source": "Snowflake Docs: Optimizing the warehouse cache (docs.snowflake.com/en/user-guide/performance-query-warehouse-cache)"
             },
             {
-              "prompt": "Your dashboard submits the same parameterised report every hour, and the underlying data has not changed since the last run. Which Snowflake feature returns the previously computed result rather than executing the query again?",
-              "options": [
-                "Persisted query results, reused when the underlying data has not changed",
-                "The warehouse table cache, which stores the scanned table data",
-                "A materialized view, refreshed on the schedule you configured",
-                "The multi-cluster warehouse result cache, which stores every result set"
-              ],
-              "correct": 0,
-              "difficulty": 2,
-              "explanation": "Persisted query results let Snowflake return the same result it returned previously when the data has not changed, bypassing query execution and retrieving the result from the cache instead. The cache expires after 24 hours, each reuse resets that period.",
-              "optionReasons": [
-                "Correct: Persisted query results reuse a previously computed result when the underlying data has not changed.",
-                "Wrong: The warehouse cache holds table data that queries read, not the computed result of the whole query.",
-                "Wrong: A materialized view is a stored object you create and maintain yourself, not an automatic query cache.",
-                "Wrong: There is no multi-cluster result cache object, and a warehouse cache does not store result sets."
-              ],
-              "source": "Snowflake Docs: Using persisted query results (docs.snowflake.com/en/user-guide/querying-persisted-results)"
-            },
-            {
               "prompt": "A data scientist needs Snowflake to recompute a report because reusing the cached result would hide a change she expects to see. Which session parameter controls whether a previously persisted result is reused?",
               "options": [
                 "MULTI_STATEMENT_COUNT",
@@ -1701,25 +1650,6 @@
                 "Wrong: The search optimization service builds a search access path for point lookups rather than accelerating a whole."
               ],
               "source": "Snowflake Docs: Query Acceleration Service (docs.snowflake.com/en/user-guide/query-acceleration-service)"
-            },
-            {
-              "prompt": "Your finance lead wants a hard stop on spend from a runaway warehouse during a migration weekend, not just an email. Which resource monitor action suspends the assigned warehouses as soon as the credit threshold is reached?",
-              "options": [
-                "Notify & Suspend, which suspends the warehouses once the running statements finish",
-                "Notify, which only sends a notification to the account administrators",
-                "Notify & Resume, which restarts the warehouses when the period closes",
-                "Notify & Suspend Immediately, which cancels the statements running at that moment"
-              ],
-              "correct": 3,
-              "difficulty": 4,
-              "explanation": "The resource monitors documentation lists the actions available: Notify & Suspend sends a notification and suspends the assigned standard warehouses after all statements being executed have completed, while Notify & Suspend Immediately suspends them at.",
-              "optionReasons": [
-                "Wrong: Notify & Suspend waits for the running statements to complete, so the spend continues a little longer.",
-                "Wrong: Notify performs no action on the warehouses at all, it only sends a notification.",
-                "Wrong: Notify & Resume is not one of the resource monitor actions the documentation lists, so it cannot be chosen.",
-                "Correct: Notify & Suspend Immediately suspends the warehouses and cancels the statements running at that moment."
-              ],
-              "source": "Snowflake Docs: Working with resource monitors (docs.snowflake.com/en/user-guide/resource-monitors)"
             }
           ],
           "video": {
@@ -1774,25 +1704,6 @@
             }
           ],
           "questions": [
-            {
-              "prompt": "Your team runs a Python stored procedure that trains a model in memory and spills to disk on a standard warehouse. Which Snowflake configuration addresses the memory problem most directly?",
-              "options": [
-                "A Snowpark-optimized warehouse, whose default gives 16x memory per node",
-                "A multi-cluster warehouse with three clusters, which splits the memory three ways",
-                "A larger standard warehouse size, which adds compute but not memory per node",
-                "A resource monitor with a higher credit limit, which lets the job run longer"
-              ],
-              "correct": 0,
-              "difficulty": 1,
-              "explanation": "Snowpark-optimized warehouses let you configure the memory resources and CPU architecture on a single-node instance, and the default configuration provides 16x memory per node compared with a standard warehouse.",
-              "optionReasons": [
-                "Correct: A Snowpark-optimized warehouse raises memory per node, which is exactly what a memory-bound Python workload.",
-                "Wrong: Adding clusters spreads the load across nodes but leaves the per-node memory of a standard warehouse unchanged.",
-                "Wrong: A larger standard warehouse adds compute, and the documentation frames the memory gap as a Snowpark-optimized.",
-                "Wrong: Raising a credit limit only lets the job spend more before it is stopped; it does not add memory."
-              ],
-              "source": "Snowflake Docs: Snowpark-optimized warehouses (docs.snowflake.com/en/user-guide/warehouses-snowpark-optimized)"
-            },
             {
               "prompt": "Your team has an existing warehouse and wants to convert it so that Python workloads get the extra memory per node. Which Snowflake property makes that change on a CREATE or ALTER WAREHOUSE command?",
               "options": [
@@ -1908,25 +1819,6 @@
               "source": "Snowflake Docs: CREATE MATERIALIZED VIEW (docs.snowflake.com/en/sql-reference/sql/create-materialized-view)"
             },
             {
-              "prompt": "Your support application looks up a customer record by primary key millions of times a day on a large, unclustered table. Which Snowflake feature is designed for that point lookup pattern?",
-              "options": [
-                "The query acceleration service, which leases extra compute for the lookup",
-                "A materialized view over the whole table, refreshed every hour",
-                "Automatic Clustering on the primary key column of the table",
-                "The search optimization service, which creates a search access path on the table"
-              ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "The search optimization service aims to improve the performance of selective point lookup queries that return only one or a small number of distinct rows, such as a lookup by primary key, and it creates a search access path on the table.",
-              "optionReasons": [
-                "Wrong: The query acceleration service accelerates whole eligible queries on shared compute rather than serving.",
-                "Wrong: A materialized view over the whole table is a heavy alternative and is not the service designed for lookups.",
-                "Wrong: Automatic Clustering re-clusters the table rather than creating a search access path for point lookups.",
-                "Correct: The search optimization service builds a search access path for selective point lookup queries."
-              ],
-              "source": "Snowflake Docs: Search optimization service (docs.snowflake.com/en/user-guide/search-optimization-service)"
-            },
-            {
               "prompt": "Your warehouse's query acceleration setting lets it lease compute up to five times its own size, and finance is worried about the credit impact. Which warehouse property caps that ceiling?",
               "options": [
                 "QUERY_ACCELERATION_MAX_SCALE_FACTOR",
@@ -2007,6 +1899,82 @@
                 "Correct: Every performance lever has a credit cost, and the documentation asks you to balance the two."
               ],
               "source": "Snowflake Docs: Query Acceleration Service (docs.snowflake.com/en/user-guide/query-acceleration-service)"
+            },
+            {
+              "prompt": "Your team must improve the clustering of a table that is written to continuously, and there is no maintenance window in which to rewrite it. Which Snowflake service handles this without a scheduled rebuild?",
+              "options": [
+                "Automatic Clustering, which manages reclustering in the background as needed",
+                "The search optimization service, which reorganises the table's micro-partitions",
+                "The query acceleration service, which leases compute to recluster the table",
+                "A materialized view, which re-clusters the base table when it is queried"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Automatic Clustering is the Snowflake service that seamlessly and continually manages all reclustering of clustered tables as needed, and Snowflake performs automatic reclustering in the background, so you only need to define a clustering key.",
+              "optionReasons": [
+                "Correct: Automatic Clustering re-clusters in the background, which removes the need for a maintenance window.",
+                "Wrong: The search optimization service creates a search access path and does not reorganise the table's data.",
+                "Wrong: The query acceleration service leases compute to accelerate queries and does not recluster tables.",
+                "Wrong: A materialized view stores a result and does not re-cluster the base table when it is queried."
+              ],
+              "source": "Snowflake Docs: Automatic Clustering (docs.snowflake.com/en/user-guide/tables-auto-reclustering)"
+            },
+            {
+              "prompt": "Your dashboard submits the same parameterised report every hour, and the underlying data has not changed since the last run. Which Snowflake feature returns the previously computed result rather than executing the query again?",
+              "options": [
+                "Persisted query results, reused when the underlying data has not changed",
+                "The warehouse table cache, which stores the scanned table data",
+                "A materialized view, refreshed on the schedule you configured",
+                "The multi-cluster warehouse result cache, which stores every result set"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Persisted query results let Snowflake return the same result it returned previously when the data has not changed, bypassing query execution and retrieving the result from the cache instead. The cache expires after 24 hours, each reuse resets that period.",
+              "optionReasons": [
+                "Correct: Persisted query results reuse a previously computed result when the underlying data has not changed.",
+                "Wrong: The warehouse cache holds table data that queries read, not the computed result of the whole query.",
+                "Wrong: A materialized view is a stored object you create and maintain yourself, not an automatic query cache.",
+                "Wrong: There is no multi-cluster result cache object, and a warehouse cache does not store result sets."
+              ],
+              "source": "Snowflake Docs: Using persisted query results (docs.snowflake.com/en/user-guide/querying-persisted-results)"
+            },
+            {
+              "prompt": "Your finance lead wants a hard stop on spend from a runaway warehouse during a migration weekend, not just an email. Which resource monitor action suspends the assigned warehouses as soon as the credit threshold is reached?",
+              "options": [
+                "Notify & Suspend, which suspends the warehouses once the running statements finish",
+                "Notify, which only sends a notification to the account administrators",
+                "Notify & Resume, which restarts the warehouses when the period closes",
+                "Notify & Suspend Immediately, which cancels the statements running at that moment"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "The resource monitors documentation lists the actions available: Notify & Suspend sends a notification and suspends the assigned standard warehouses after all statements being executed have completed, while Notify & Suspend Immediately suspends them at.",
+              "optionReasons": [
+                "Wrong: Notify & Suspend waits for the running statements to complete, so the spend continues a little longer.",
+                "Wrong: Notify performs no action on the warehouses at all, it only sends a notification.",
+                "Wrong: Notify & Resume is not one of the resource monitor actions the documentation lists, so it cannot be chosen.",
+                "Correct: Notify & Suspend Immediately suspends the warehouses and cancels the statements running at that moment."
+              ],
+              "source": "Snowflake Docs: Working with resource monitors (docs.snowflake.com/en/user-guide/resource-monitors)"
+            },
+            {
+              "prompt": "Your team needs a reusable expression that upper-cases and trims a customer name wherever it is selected, without changing any table in the warehouse. Which Snowflake object fits that need in your environment?",
+              "options": [
+                "A user-defined function, which returns a value inside a SQL expression",
+                "A stored procedure, which is invoked with CALL and returns result sets",
+                "A materialized view, which stores the transformed rows for the table",
+                "A row access policy, which decides which rows the expression can see"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "A user-defined function computes and returns a value and is used wherever an expression is allowed, so a trimming and upper-casing function can be applied in a SELECT list, a WHERE clause or a GROUP BY without changing the underlying table.",
+              "optionReasons": [
+                "Correct: A user-defined function returns a value and can be used directly in any SQL expression.",
+                "Wrong: A stored procedure is invoked with CALL and is the wrong shape for a reusable scalar expression.",
+                "Wrong: A materialized view stores a result set and would duplicate the data rather than transform it in place.",
+                "Wrong: A row access policy filters rows and does not transform the values in them."
+              ],
+              "source": "Snowflake Docs: Python UDFs (docs.snowflake.com/en/developer-guide/udf/python/udf-python-introduction)"
             }
           ],
           "video": {
@@ -2220,25 +2188,6 @@
               "source": "Snowflake Docs: System data metric functions (docs.snowflake.com/en/user-guide/data-quality-system-dmfs)"
             },
             {
-              "prompt": "Your team wants the whole account's data quality health in one view rather than checking each table, and the documentation names a specific dashboard for that. Which Snowflake feature provides it?",
-              "options": [
-                "The data quality monitoring dashboard, which reports health across the account",
-                "The object tagging monitor, which lists every tag assignment in the account",
-                "The classification results page, which lists sensitive columns by category",
-                "The access history view, which records which objects were read last quarter"
-              ],
-              "correct": 0,
-              "difficulty": 3,
-              "explanation": "The data quality documentation points to the data quality monitoring dashboard when you want to monitor quality health across your entire account, and separately covers monitoring the data quality of a schema and using Snowsight to watch individual checks.",
-              "optionReasons": [
-                "Correct: The data quality monitoring dashboard is the account-wide view the documentation points to.",
-                "Wrong: The tagging monitor lists tag assignments, which is not a data quality health view.",
-                "Wrong: The classification results page lists sensitive columns and their categories, not quality checks.",
-                "Wrong: The access history view records reads and writes for auditing rather than data quality results."
-              ],
-              "source": "Snowflake Docs: Data quality monitoring dashboard (docs.snowflake.com/en/user-guide/data-quality-centralized-dashboard)"
-            },
-            {
               "prompt": "Your team wants to see the refresh history of a dynamic table, including when it last refreshed and what each refresh consumed in credits. Which Snowflake view or function provides that detail?",
               "options": [
                 "The query history view, which lists the statements behind the refresh",
@@ -2294,6 +2243,25 @@
                 "Correct: Snowflake ensures only one instance of a task graph runs at a time by default."
               ],
               "source": "Snowflake Docs: Task graphs (docs.snowflake.com/en/user-guide/tasks-graphs)"
+            },
+            {
+              "prompt": "Your team needs a metric that none of Snowflake's system data metric functions measures, and the metric must be reusable across tables. Which option does the documentation describe for that case?",
+              "options": [
+                "Registering the metric as a tag and reading the value back",
+                "Defining a custom data metric function for the metric you want to monitor",
+                "Creating a materialized view that returns the metric in a column",
+                "Writing a stream that captures the rows failing the metric"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The data quality documentation states that if there is not a system DMF for the metric you want to monitor, you can define a custom DMF, and that a DMF measures an attribute such as the number of NULL values or how often a table is updated.",
+              "optionReasons": [
+                "Wrong: Tags label objects for governance and classification, and they do not compute a measure.",
+                "Correct: A custom data metric function is the documented route for a metric the system DMFs do not cover.",
+                "Wrong: A materialized view stores query results and is not a reusable metric definition.",
+                "Wrong: A stream records DML changes on a source object and does not evaluate a metric over the data."
+              ],
+              "source": "Snowflake Docs: Introduction to data quality monitoring (docs.snowflake.com/en/user-guide/data-quality-intro)"
             }
           ],
           "video": {
@@ -2606,6 +2574,82 @@
                 "Wrong: A catalog integration federates an external Iceberg catalogue into Snowflake rather than copying objects out."
               ],
               "source": "Snowflake Docs: Introduction to replication and failover (docs.snowflake.com/en/user-guide/account-replication-intro)"
+            },
+            {
+              "prompt": "You are a data engineer who must move a very large table out of Snowflake to S3 as Parquet and wants the export split into files of a controlled size for parallel downstream processing. Which Snowflake command and option pair performs that export?",
+              "options": [
+                "PUT FILE into @stage with the OVERWRITE option in the storage integration",
+                "COPY INTO @stage with the file size option in the statement's copy options",
+                "COPY INTO table with the MAX_FILE_SIZE option in the file format",
+                "EXPORT TABLE to @stage with the PARTITION_SIZE option in the file format"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Unloading from Snowflake uses the COPY INTO <location> command against a stage, and the copy options on that statement control the maximum size of each file written, so a large table splits into chunks.",
+              "optionReasons": [
+                "Wrong: There is no PUT FILE command in Snowflake; uploads are done with PUT or the connectors.",
+                "Correct: COPY INTO @stage writes the data out, and the copy options on the statement set the exported file size.",
+                "Wrong: COPY INTO a table loads files into Snowflake, and MAX_FILE_SIZE is not a file format option.",
+                "Wrong: Snowflake has no EXPORT TABLE command; the export is performed with COPY INTO against a stage."
+              ],
+              "source": "Snowflake Docs: Unloading data overview (docs.snowflake.com/en/user-guide/data-unload-overview)"
+            },
+            {
+              "prompt": "Your support application looks up a customer record by primary key millions of times a day on a large, unclustered table. Which Snowflake feature is designed for that point lookup pattern?",
+              "options": [
+                "The query acceleration service, which leases extra compute for the lookup",
+                "A materialized view over the whole table, refreshed every hour",
+                "Automatic Clustering on the primary key column of the table",
+                "The search optimization service, which creates a search access path on the table"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The search optimization service aims to improve the performance of selective point lookup queries that return only one or a small number of distinct rows, such as a lookup by primary key, and it creates a search access path on the table.",
+              "optionReasons": [
+                "Wrong: The query acceleration service accelerates whole eligible queries on shared compute rather than serving.",
+                "Wrong: A materialized view over the whole table is a heavy alternative and is not the service designed for lookups.",
+                "Wrong: Automatic Clustering re-clusters the table rather than creating a search access path for point lookups.",
+                "Correct: The search optimization service builds a search access path for selective point lookup queries."
+              ],
+              "source": "Snowflake Docs: Search optimization service (docs.snowflake.com/en/user-guide/search-optimization-service)"
+            },
+            {
+              "prompt": "An auditor asks which objects in the account a particular tag has been applied to, and whether dropping the tag would remove those assignments. Which Snowflake feature answers that question?",
+              "options": [
+                "The ACCESS_HISTORY view, which records the objects each query read",
+                "The TAG_REFERENCES_WITH_LINEAGE function, which lists downstream objects only",
+                "The SYSTEM$GET_TAG function, which returns the value on one object",
+                "The TAG_REFERENCES view, which lists the tag assignments in Account Usage"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The tagging documentation says that if you want to determine which objects have a tag before you delete it, you query the TAG_REFERENCES view in Account Usage to determine the tag assignments, and it warns that dropping the tag restores all of the tag.",
+              "optionReasons": [
+                "Wrong: ACCESS_HISTORY records reads and writes by queries and does not list tag assignments.",
+                "Wrong: TAG_REFERENCES_WITH_LINEAGE is a lineage-oriented view and does not answer the assignments question.",
+                "Wrong: SYSTEM$GET_TAG returns the tag value on one object, not the list of objects that carry the tag.",
+                "Correct: The TAG_REFERENCES view in Account Usage lists the tag assignments across the account."
+              ],
+              "source": "Snowflake Docs: Working with object tags (docs.snowflake.com/en/user-guide/object-tagging/work)"
+            },
+            {
+              "prompt": "Your team needs to detect a customer identifier that is not one of Snowflake's built-in categories, and the rules must be reusable in your account. Which Snowflake capability covers that case exactly?",
+              "options": [
+                "A projection policy applied to the column so it cannot be selected",
+                "A custom category, which detects data specific to your organisation or domain",
+                "A custom tag applied manually to every column that holds the value",
+                "A secure view that hides the column from the analysts who do not need it"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The classification documentation states that Snowflake classifies sensitive data into native categories like name and national identifier, but you can also create your own custom categories to detect sensitive data that is specific to your organisation or.",
+              "optionReasons": [
+                "Wrong: A projection policy controls whether a column can be projected and is not a detection mechanism.",
+                "Correct: A custom category extends the detection rules to data that is specific to your organisation.",
+                "Wrong: A manually applied custom tag labels a column but does not detect the value anywhere in the account.",
+                "Wrong: A secure view restricts who can read a column and does not classify the data in it."
+              ],
+              "source": "Snowflake Docs: Introduction to sensitive data classification (docs.snowflake.com/en/user-guide/classify-intro)"
             }
           ],
           "video": {
@@ -2721,25 +2765,6 @@
                 "Correct: average_overlaps counts overlapping micro-partitions and is high on a poorly clustered table."
               ],
               "source": "Snowflake Docs: SYSTEM$CLUSTERING_INFORMATION (docs.snowflake.com/en/sql-reference/functions/system_clustering_information)"
-            },
-            {
-              "prompt": "Your team must improve the clustering of a table that is written to continuously, and there is no maintenance window in which to rewrite it. Which Snowflake service handles this without a scheduled rebuild?",
-              "options": [
-                "Automatic Clustering, which manages reclustering in the background as needed",
-                "The search optimization service, which reorganises the table's micro-partitions",
-                "The query acceleration service, which leases compute to recluster the table",
-                "A materialized view, which re-clusters the base table when it is queried"
-              ],
-              "correct": 0,
-              "difficulty": 2,
-              "explanation": "Automatic Clustering is the Snowflake service that seamlessly and continually manages all reclustering of clustered tables as needed, and Snowflake performs automatic reclustering in the background, so you only need to define a clustering key.",
-              "optionReasons": [
-                "Correct: Automatic Clustering re-clusters in the background, which removes the need for a maintenance window.",
-                "Wrong: The search optimization service creates a search access path and does not reorganise the table's data.",
-                "Wrong: The query acceleration service leases compute to accelerate queries and does not recluster tables.",
-                "Wrong: A materialized view stores a result and does not re-cluster the base table when it is queried."
-              ],
-              "source": "Snowflake Docs: Automatic Clustering (docs.snowflake.com/en/user-guide/tables-auto-reclustering)"
             },
             {
               "prompt": "Your team needs a development copy of a 4 TB production table for a migration rehearsal and cannot wait for a full copy to finish. What does the Snowflake documentation say happens when you clone it?",
@@ -2911,6 +2936,25 @@
                 "Wrong: It is the child object grants that carry over, while the container's own grants do not."
               ],
               "source": "Snowflake Docs: Cloning (docs.snowflake.com/en/user-guide/object-clone)"
+            },
+            {
+              "prompt": "Your team suspects a large events table is poorly clustered and wants to measure how deeply its rows are sorted into micro-partitions. Which system function returns the average clustering depth and the Automatic Clustering version for a table?",
+              "options": [
+                "SYSTEM$CLUSTERING_RATIO",
+                "SYSTEM$QUERY_ACCELERATION_HISTORY",
+                "SYSTEM$ESTIMATE_QUERY_ACCELERATION",
+                "SYSTEM$CLUSTERING_INFORMATION"
+              ],
+              "correct": 3,
+              "difficulty": 1,
+              "explanation": "SYSTEM$CLUSTERING_INFORMATION returns clustering information for a table based on one or more of its columns, including the average clustering depth, the average number of overlapping micro-partitions, the partition pruning detail and the Automatic.",
+              "optionReasons": [
+                "Wrong: SYSTEM$CLUSTERING_RATIO returns a ratio measure and not the average clustering depth and clustering version.",
+                "Wrong: SYSTEM$QUERY_ACCELERATION_HISTORY reports queries served by the acceleration service, not clustering state.",
+                "Wrong: SYSTEM$ESTIMATE_QUERY_ACCELERATION assesses whether a query could be accelerated, not how the table is clustered.",
+                "Correct: SYSTEM$CLUSTERING_INFORMATION returns the average clustering depth and the Automatic Clustering version."
+              ],
+              "source": "Snowflake Docs: SYSTEM$CLUSTERING_INFORMATION (docs.snowflake.com/en/sql-reference/functions/system_clustering_information)"
             }
           ],
           "video": {
@@ -2991,25 +3035,6 @@
               "source": "Snowflake Docs: Working with object tags (docs.snowflake.com/en/user-guide/object-tagging/work)"
             },
             {
-              "prompt": "An auditor asks which objects in the account a particular tag has been applied to, and whether dropping the tag would remove those assignments. Which Snowflake feature answers that question?",
-              "options": [
-                "The ACCESS_HISTORY view, which records the objects each query read",
-                "The TAG_REFERENCES_WITH_LINEAGE function, which lists downstream objects only",
-                "The SYSTEM$GET_TAG function, which returns the value on one object",
-                "The TAG_REFERENCES view, which lists the tag assignments in Account Usage"
-              ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "The tagging documentation says that if you want to determine which objects have a tag before you delete it, you query the TAG_REFERENCES view in Account Usage to determine the tag assignments, and it warns that dropping the tag restores all of the tag.",
-              "optionReasons": [
-                "Wrong: ACCESS_HISTORY records reads and writes by queries and does not list tag assignments.",
-                "Wrong: TAG_REFERENCES_WITH_LINEAGE is a lineage-oriented view and does not answer the assignments question.",
-                "Wrong: SYSTEM$GET_TAG returns the tag value on one object, not the list of objects that carry the tag.",
-                "Correct: The TAG_REFERENCES view in Account Usage lists the tag assignments across the account."
-              ],
-              "source": "Snowflake Docs: Working with object tags (docs.snowflake.com/en/user-guide/object-tagging/work)"
-            },
-            {
               "prompt": "Your compliance lead wants Snowflake to find sensitive columns on its own rather than relying on engineers to label them, and the standard categories should apply. Which Snowflake feature does that?",
               "options": [
                 "Sensitive data classification, which assigns native categories to discovered columns",
@@ -3025,25 +3050,6 @@
                 "Wrong: A tag-based masking policy applies a mask where a tag already exists; it does not discover the sensitive data.",
                 "Wrong: A classification profile stores the settings that control how classification runs, and is not the discovery.",
                 "Wrong: An object dependency graph shows references between objects and does not classify columns."
-              ],
-              "source": "Snowflake Docs: Introduction to sensitive data classification (docs.snowflake.com/en/user-guide/classify-intro)"
-            },
-            {
-              "prompt": "Your team needs to detect a customer identifier that is not one of Snowflake's built-in categories, and the rules must be reusable in your account. Which Snowflake capability covers that case exactly?",
-              "options": [
-                "A projection policy applied to the column so it cannot be selected",
-                "A custom category, which detects data specific to your organisation or domain",
-                "A custom tag applied manually to every column that holds the value",
-                "A secure view that hides the column from the analysts who do not need it"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "The classification documentation states that Snowflake classifies sensitive data into native categories like name and national identifier, but you can also create your own custom categories to detect sensitive data that is specific to your organisation or.",
-              "optionReasons": [
-                "Wrong: A projection policy controls whether a column can be projected and is not a detection mechanism.",
-                "Correct: A custom category extends the detection rules to data that is specific to your organisation.",
-                "Wrong: A manually applied custom tag labels a column but does not detect the value anywhere in the account.",
-                "Wrong: A secure view restricts who can read a column and does not classify the data in it."
               ],
               "source": "Snowflake Docs: Introduction to sensitive data classification (docs.snowflake.com/en/user-guide/classify-intro)"
             },
@@ -3101,25 +3107,6 @@
                 "Wrong: A materialized view stores a result set and does not turn a metric into a pass or fail check.",
                 "Wrong: An alert schedules a statement and a resource monitor acts on credits; neither defines the check.",
                 "Wrong: Tags and classification profiles label data and never evaluate a quality condition."
-              ],
-              "source": "Snowflake Docs: Introduction to data quality monitoring (docs.snowflake.com/en/user-guide/data-quality-intro)"
-            },
-            {
-              "prompt": "Your team needs a metric that none of Snowflake's system data metric functions measures, and the metric must be reusable across tables. Which option does the documentation describe for that case?",
-              "options": [
-                "Registering the metric as a tag and reading the value back",
-                "Defining a custom data metric function for the metric you want to monitor",
-                "Creating a materialized view that returns the metric in a column",
-                "Writing a stream that captures the rows failing the metric"
-              ],
-              "correct": 1,
-              "difficulty": 2,
-              "explanation": "The data quality documentation states that if there is not a system DMF for the metric you want to monitor, you can define a custom DMF, and that a DMF measures an attribute such as the number of NULL values or how often a table is updated.",
-              "optionReasons": [
-                "Wrong: Tags label objects for governance and classification, and they do not compute a measure.",
-                "Correct: A custom data metric function is the documented route for a metric the system DMFs do not cover.",
-                "Wrong: A materialized view stores query results and is not a reusable metric definition.",
-                "Wrong: A stream records DML changes on a source object and does not evaluate a metric over the data."
               ],
               "source": "Snowflake Docs: Introduction to data quality monitoring (docs.snowflake.com/en/user-guide/data-quality-intro)"
             },
@@ -3217,6 +3204,25 @@
                 "Wrong: Classification labels sensitive columns and does not describe relationships between objects."
               ],
               "source": "Snowflake Docs: Data lineage (docs.snowflake.com/en/user-guide/ui-snowsight-lineage)"
+            },
+            {
+              "prompt": "Your team wants the whole account's data quality health in one view rather than checking each table, and the documentation names a specific dashboard for that. Which Snowflake feature provides it?",
+              "options": [
+                "The data quality monitoring dashboard, which reports health across the account",
+                "The object tagging monitor, which lists every tag assignment in the account",
+                "The classification results page, which lists sensitive columns by category",
+                "The access history view, which records which objects were read last quarter"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "The data quality documentation points to the data quality monitoring dashboard when you want to monitor quality health across your entire account, and separately covers monitoring the data quality of a schema and using Snowsight to watch individual checks.",
+              "optionReasons": [
+                "Correct: The data quality monitoring dashboard is the account-wide view the documentation points to.",
+                "Wrong: The tagging monitor lists tag assignments, which is not a data quality health view.",
+                "Wrong: The classification results page lists sensitive columns and their categories, not quality checks.",
+                "Wrong: The access history view records reads and writes for auditing rather than data quality results."
+              ],
+              "source": "Snowflake Docs: Data quality monitoring dashboard (docs.snowflake.com/en/user-guide/data-quality-centralized-dashboard)"
             }
           ],
           "video": {
@@ -3422,25 +3428,6 @@
               "source": "Snowflake Docs: Horizon Catalog connectors (docs.snowflake.com/en/user-guide/snowflake-horizon/connectors)"
             },
             {
-              "prompt": "Your team has a masking policy that calls a user-defined function, and the policy is failing at query time. Which constraint does the Snowflake documentation state about this combination?",
-              "options": [
-                "A masking policy may call only built-in SQL functions, never a UDF",
-                "The UDF must be declared SECURE before a masking policy can use it",
-                "The UDF must be written in JavaScript because policies cannot call Python code",
-                "The data type of the column, the UDF and the masking policy must all match"
-              ],
-              "correct": 3,
-              "difficulty": 2,
-              "explanation": "The masking policy reference warns that if a UDF is used in a masking policy you must ensure the data type of the column, the UDF and the masking policy match, and it points to the dedicated guidance on user-defined functions in a masking policy.",
-              "optionReasons": [
-                "Wrong: A masking policy can call user-defined functions, so built-ins only is not the rule.",
-                "Wrong: The policy does not have to be SECURE, and the documentation does not require it.",
-                "Wrong: The constraint is the data type of the column, UDF and policy, not the language the UDF is written in.",
-                "Correct: The documentation requires the column type, the UDF and the policy to match on data type."
-              ],
-              "source": "Snowflake Docs: CREATE MASKING POLICY (docs.snowflake.com/en/sql-reference/sql/create-masking-policy)"
-            },
-            {
               "prompt": "A security reviewer asks whether a masking policy is available on the entry-level Snowflake edition, and a colleague claims it is a Standard Edition feature. What does the documentation say?",
               "options": [
                 "Masking policies are an Enterprise Edition feature and require Enterprise Edition or higher",
@@ -3515,6 +3502,25 @@
                 "Correct: Results come back as aggregated insights or are activated into a collaborator's account."
               ],
               "source": "Snowflake Docs: Data Clean Rooms (docs.snowflake.com/en/user-guide/cleanrooms/about)"
+            },
+            {
+              "prompt": "Your business team wants colleagues to explore a Snowflake dataset through a small web application with filters and charts, without standing up a web server or managing long-lived credentials outside Snowflake. Which Snowflake capability is the documented fit?",
+              "options": [
+                "Streamlit in Snowflake, which runs the app inside the platform against account data",
+                "A dynamic table, which serves the dataset through a web interface",
+                "A semantic view, which renders the dataset as an interactive dashboard",
+                "A Cortex agent, which generates the charts for each user on demand"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Streamlit in Snowflake lets a team build a data application and interface directly against the data in the account, with the app running on Snowflake infrastructure and using Snowflake's own connectors, so there is no separate web server to operate.",
+              "optionReasons": [
+                "Correct: Streamlit in Snowflake runs the application inside the platform and connects to the data in the account.",
+                "Wrong: A dynamic table holds query results and is refreshed automatically; it is not an application interface.",
+                "Wrong: A semantic view provides a logical model of the data for querying and agents, not a hosted web application.",
+                "Wrong: A Cortex agent is an AI service for answering questions, not a general application hosting runtime."
+              ],
+              "source": "Snowflake Docs: About Streamlit in Snowflake (docs.snowflake.com/en/developer-guide/streamlit/about-streamlit)"
             }
           ],
           "video": {
@@ -3574,25 +3580,6 @@
             }
           ],
           "questions": [
-            {
-              "prompt": "Your team needs a reusable expression that upper-cases and trims a customer name wherever it is selected, without changing any table in the warehouse. Which Snowflake object fits that need in your environment?",
-              "options": [
-                "A user-defined function, which returns a value inside a SQL expression",
-                "A stored procedure, which is invoked with CALL and returns result sets",
-                "A materialized view, which stores the transformed rows for the table",
-                "A row access policy, which decides which rows the expression can see"
-              ],
-              "correct": 0,
-              "difficulty": 1,
-              "explanation": "A user-defined function computes and returns a value and is used wherever an expression is allowed, so a trimming and upper-casing function can be applied in a SELECT list, a WHERE clause or a GROUP BY without changing the underlying table.",
-              "optionReasons": [
-                "Correct: A user-defined function returns a value and can be used directly in any SQL expression.",
-                "Wrong: A stored procedure is invoked with CALL and is the wrong shape for a reusable scalar expression.",
-                "Wrong: A materialized view stores a result set and would duplicate the data rather than transform it in place.",
-                "Wrong: A row access policy filters rows and does not transform the values in them."
-              ],
-              "source": "Snowflake Docs: Python UDFs (docs.snowflake.com/en/developer-guide/udf/python/udf-python-introduction)"
-            },
             {
               "prompt": "Your Python UDF behaves differently on the development machine and inside Snowflake, and you want the runtime to be pinned so both behave the same. Which clause in the function definition addresses that behaviour?",
               "options": [
@@ -3849,6 +3836,25 @@
                 0,
                 1
               ]
+            },
+            {
+              "prompt": "Your team has a masking policy that calls a user-defined function, and the policy is failing at query time. Which constraint does the Snowflake documentation state about this combination?",
+              "options": [
+                "A masking policy may call only built-in SQL functions, never a UDF",
+                "The UDF must be declared SECURE before a masking policy can use it",
+                "The UDF must be written in JavaScript because policies cannot call Python code",
+                "The data type of the column, the UDF and the masking policy must all match"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The masking policy reference warns that if a UDF is used in a masking policy you must ensure the data type of the column, the UDF and the masking policy match, and it points to the dedicated guidance on user-defined functions in a masking policy.",
+              "optionReasons": [
+                "Wrong: A masking policy can call user-defined functions, so built-ins only is not the rule.",
+                "Wrong: The policy does not have to be SECURE, and the documentation does not require it.",
+                "Wrong: The constraint is the data type of the column, UDF and policy, not the language the UDF is written in.",
+                "Correct: The documentation requires the column type, the UDF and the policy to match on data type."
+              ],
+              "source": "Snowflake Docs: CREATE MASKING POLICY (docs.snowflake.com/en/sql-reference/sql/create-masking-policy)"
             }
           ],
           "video": {
@@ -4129,6 +4135,25 @@
                 "Wrong: The documentation treats them as separate constructs with different syntax and runtime behaviour."
               ],
               "source": "Snowflake Docs: CREATE EXTERNAL FUNCTION (docs.snowflake.com/en/sql-reference/sql/create-external-function)"
+            },
+            {
+              "prompt": "Your team runs a Python stored procedure that trains a model in memory and spills to disk on a standard warehouse. Which Snowflake configuration addresses the memory problem most directly?",
+              "options": [
+                "A Snowpark-optimized warehouse, whose default gives 16x memory per node",
+                "A multi-cluster warehouse with three clusters, which splits the memory three ways",
+                "A larger standard warehouse size, which adds compute but not memory per node",
+                "A resource monitor with a higher credit limit, which lets the job run longer"
+              ],
+              "correct": 0,
+              "difficulty": 1,
+              "explanation": "Snowpark-optimized warehouses let you configure the memory resources and CPU architecture on a single-node instance, and the default configuration provides 16x memory per node compared with a standard warehouse.",
+              "optionReasons": [
+                "Correct: A Snowpark-optimized warehouse raises memory per node, which is exactly what a memory-bound Python workload.",
+                "Wrong: Adding clusters spreads the load across nodes but leaves the per-node memory of a standard warehouse unchanged.",
+                "Wrong: A larger standard warehouse adds compute, and the documentation frames the memory gap as a Snowpark-optimized.",
+                "Wrong: Raising a credit limit only lets the job spend more before it is stopped; it does not add memory."
+              ],
+              "source": "Snowflake Docs: Snowpark-optimized warehouses (docs.snowflake.com/en/user-guide/warehouses-snowpark-optimized)"
             }
           ],
           "video": {
@@ -4182,31 +4207,6 @@
             }
           ],
           "questions": [
-            {
-              "prompt": "Your team ingests a JSON feed whose keys change without notice, and the business wants the whole document stored so the shape can evolve. Which Snowflake data type should the column use?",
-              "options": [
-                "NUMBER, which stores the document as a numeric identifier for the feed",
-                "VARIANT, which can hold a value of any other type including OBJECT and ARRAY",
-                "VARCHAR, which stores the document as text and casts it at query time",
-                "OBJECT, which holds a fixed set of named fields that can be extended later"
-              ],
-              "correct": 1,
-              "difficulty": 1,
-              "explanation": "VARIANT can contain a value of any other data type, including OBJECT and ARRAY values, and it can hold up to 128 MB of uncompressed data, which is what a changing JSON document needs. VARCHAR would push the parsing onto every consumer, and OBJECT.",
-              "optionReasons": [
-                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed.",
-                "Correct: VARIANT stores a document of any shape, so a changing feed does not force a schema change.",
-                "Wrong: VARCHAR stores the text and leaves all parsing and typing to the consumer of the data.",
-                "Wrong: OBJECT models a fixed set of named fields, which is the rigidity the team is trying to avoid."
-              ],
-              "source": "Snowflake Docs: Semi-structured data types (docs.snowflake.com/en/sql-reference/data-types-semistructured)",
-              "r": [
-                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed.",
-                "Correct: VARIANT stores a document of any shape, so a changing feed does not force a schema change.",
-                "Wrong: VARCHAR stores the text and leaves all parsing and typing to the consumer of the data.",
-                "Wrong: OBJECT models a fixed set of named fields, which is the rigidity the team is trying to avoid."
-              ]
-            },
             {
               "prompt": "Your team stores a JSON document in a VARIANT column and must pull the value of a nested key such as customer.address.city. Which Snowflake function is the documented way to read that path?",
               "options": [
@@ -4364,25 +4364,6 @@
                 "Wrong: GET reads a value at a path inside an existing document and does not convert structured rows."
               ],
               "source": "Snowflake Docs: TO_VARIANT (docs.snowflake.com/en/sql-reference/functions/to_variant)"
-            },
-            {
-              "prompt": "Your team has a JSON feed that mixes objects and arrays at the top level, and the column must be able to hold either. Which Snowflake data type covers both without a schema change?",
-              "options": [
-                "VARCHAR, which stores both shapes as text without a type restriction",
-                "BOOLEAN, which accepts any truthy value including arrays and objects",
-                "VARIANT, which can contain OBJECT and ARRAY values as well as scalars",
-                "NUMBER, which stores any value in a numeric representation"
-              ],
-              "correct": 2,
-              "difficulty": 3,
-              "explanation": "A VARIANT value can store a value of any other type, including OBJECT and ARRAY values, and OBJECT and ARRAY can each directly contain a VARIANT and thus indirectly any type. That is why VARIANT is the type that copes with a feed whose top-level shape is.",
-              "optionReasons": [
-                "Wrong: VARCHAR holds text and loses the type information the pipeline needs to work with the document.",
-                "Wrong: BOOLEAN holds truth values and cannot represent an object or an array in the same column.",
-                "Correct: VARIANT can hold scalars, objects and arrays, so a changing top-level shape causes no schema change.",
-                "Wrong: NUMBER cannot hold a document, and it says nothing about the structure of the feed."
-              ],
-              "source": "Snowflake Docs: Semi-structured data types (docs.snowflake.com/en/sql-reference/data-types-semistructured)"
             },
             {
               "prompt": "Your team must flatten a JSON document into rows for a report, and the data engineer is about to use FLATTEN inside a SELECT. Which Snowflake guidance should they follow to get the result right?",
@@ -4749,6 +4730,25 @@
                 "Wrong: COPY INTO loads files into a table and has nothing to do with version control."
               ],
               "source": "Snowflake Docs: Using a Git repository in Snowflake (docs.snowflake.com/en/developer-guide/git/git-overview)"
+            },
+            {
+              "prompt": "Your team needs to move and transform data continuously between systems using a Snowflake-managed runtime rather than a managed Kafka connector or hand-written scripts. Which Snowflake component is the runtime for that integration work?",
+              "options": [
+                "The Snowflake task graph, the scheduler for SQL task dependencies",
+                "Snowflake Openflow, the data integration runtime for pipelines in Snowflake",
+                "Snowflake Snowpipe Streaming, the real-time ingestion service for row data",
+                "The Snowflake SQL API, the HTTPS interface for running SQL statements"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Openflow is Snowflake's data integration runtime, used to build and run data integration pipelines with connectors and processors inside the platform. Snowpipe Streaming ingests rows into Snowflake-managed tables and the SQL API runs SQL over HTTPS.",
+              "optionReasons": [
+                "Wrong: A task graph schedules SQL tasks and their dependencies; it is not a data integration runtime.",
+                "Correct: Openflow is the Snowflake data integration runtime used to build and operate integration pipelines.",
+                "Wrong: Snowpipe Streaming ingests row data into Snowflake-managed tables rather than running general integration.",
+                "Wrong: The SQL API is an interface for issuing SQL statements and has no pipeline runtime behaviour."
+              ],
+              "source": "Snowflake Docs: About Openflow (docs.snowflake.com/en/user-guide/data-integration/openflow/about)"
             }
           ],
           "video": {
