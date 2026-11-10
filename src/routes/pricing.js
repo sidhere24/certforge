@@ -11,6 +11,7 @@
 import { currentUser, requireUser } from '../auth.js';
 import { get, logAudit, logEvent, run } from '../db.js';
 import { getReferralCode, referralPercent, unspentReferralCredits } from '../queries.js';
+import { studentPercent, getStudent, isEduEmail } from '../student.js';
 import {
   BANDS, PLANS, bandCPrice, bandForCountry, bandForRequest, createOrder, formatPrice, fulfillOrder, hasEntitlement, listEntitlements,
   listOrders, priceFor,
@@ -107,6 +108,35 @@ function planCard(plan, band, fields) {
 }
 
 
+// The student banner: shows what verified students draw off this page, and
+// where to get verified. A signed-out visitor gets the offer line too — it is
+// honest, it is why EDU email exists as a band signal, and it tells people
+// they are welcome here.
+function studentBanner(user, band) {
+  const suffix = band === 'A'
+    ? 'Band A draws 25-50% once per learner.'
+    : 'Fixed 10% for Bands B and C.';
+  if (!user) {
+    return `<div class="panel band-panel" style="margin:0 0 1rem;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;justify-content:space-between">
+      <div><h2 style="margin:0">Students save 25-50%</h2>
+        <p class="muted small" style="margin:.2rem 0 0">Verify with your EDU email in Settings — ${suffix}</p></div>
+      <a class="btn btn-ghost btn-sm" href="/register">Get verified</a>
+    </div>`;
+  }
+  const student = getStudent(user.id);
+  if (student?.is_student) {
+    const pct = student.student_discount_pct || 10;
+    return `<div class="panel band-panel" style="margin:0 0 1rem">
+      <h2 style="margin:0 0 .2rem">✓ Student verified</h2>
+      <p class="muted small" style="margin:0">Your draw is <strong>${pct}% off</strong> the Sprint Pack and All-Access — applied automatically at checkout. ${suffix}</p>
+    </div>`;
+  }
+  return `<div class="panel band-panel" style="margin:0 0 1rem">
+    <h2 style="margin:0 0 .2rem">Are you a student?</h2>
+    <p class="muted small" style="margin:0">${isEduEmail(user.email) ? 'Your account email is recognised as an EDU domain.' : 'EDU-domain emails (.edu, .ac.in, .ac.uk…) verify instantly.'} <a href="/settings">Verify student status in Settings</a> and take ${band === 'A' ? '25-50%' : '10%'} off forever.</p>
+  </div>`;
+}
+
 // The Band C price for this learner: the list price, the discount and where
 // the discount came from. Shown only when there is one to show.
 function bandCBlock(user, examId) {
@@ -129,6 +159,14 @@ const FAQ = [
   {
     q: 'What is free, and what am I paying for?',
     a: 'Every lesson, the first 20% of every question bank with its per-option reasoning, the first 20% of every exam\'s timed case studies, the practice draws from that free share, the Recall deck and the drill are free, and they stay free. What you pay for is depth and the verdict: the whole question bank, every case study, unlimited timed mocks scored against the vendor\'s own pass mark, every domain broken down, and a printable readiness certificate.',
+  },
+  {
+    q: 'Is there a student discount?',
+    a: 'Yes, and it never expires. Verify your EDU email in Settings — .edu, .ac.in, .ac.uk and similar domains check instantly, no ID upload, no third party. Band A students draw 25-50% at random, fixed to their account; Bands B and C get a fixed 10%. It applies to the Sprint Pack and All-Access, not to self-hosted licences, and it never stacks with a referral code — whichever is bigger wins.',
+  },
+  {
+    q: 'Is there a licence for teams?',
+    a: 'Yes. The self-hosted licence is priced per seat, equal to one Sprint Pack per seat per year: $9.14 / ₹499 / ₹399. Volume discounts apply by seat count — 1-10 at list, 11-25 at 10% off, 26-50 at 15% off, 51-200 at 20% off, 200+ by quote. Same content, your own database, your own domain, your branding. Contact sales for your team size and a quote.',
   },
   {
     q: 'Is the certificate a certification?',
@@ -279,6 +317,7 @@ export function registerPricingRoutes(router) {
         </details>
       </div>
       ${band === 'C' ? bandCBlock(user, examId) : ''}
+      ${studentBanner(user, band)}
       <div class="grid-cards price-grid">
         ${planCard('sprint', band, { examId, ref: refInfo ? refInfo.code : '' })}
         ${planCard('all', band, { ref: refInfo ? refInfo.code : '' })}
@@ -477,6 +516,7 @@ export function registerPricingRoutes(router) {
     let discountMinor = 0;
     let percent = 0;
     let creditApplied = 0;
+    let discountKind = null;
 
     // What the learner has earned by referring people, spent first. It is
     // money we already gave away, so it comes off before anything else.
@@ -502,22 +542,27 @@ export function registerPricingRoutes(router) {
       creditApplied += value;
     }
 
+    // The student discount competes with the referral percentage — whichever
+    // is bigger wins; they never add together. Applies to consumer plans
+    // only (Sprint / All-Access); the licence is priced per seat for teams.
+    const stuPct = user ? studentPercent(user.id, plan, band) : 0;
+    let refPct = 0;
     if (refInfo) {
       const key = examId || plan;
-      const { percent: pct } = referralPercent(user.id, key, plan);
-      percent = pct;
+      refPct = referralPercent(user.id, key, plan).percent;
+    }
+    percent = Math.max(stuPct, refPct);
+    discountKind = percent > 0 ? (stuPct >= refPct ? 'student' : 'referral') : null;
+
+    if (percent > 0) {
       // The discount is a percentage of what this learner is actually paying.
-      // In Band C that is the progress-based quote, not the list price:
-      // applying the percentage to the list price made the referral code
-      // MORE expensive, which is the opposite of what a referral is for.
+      // In Band C that is the progress-based quote, not the list price.
       const baseMinor = amount;
-      discountMinor = Math.min(Math.round((baseMinor * pct) / 100), Math.round(baseMinor * 0.30));
+      discountMinor = Math.min(Math.round((baseMinor * percent) / 100), Math.round(baseMinor * 0.5));
       amount = baseMinor - discountMinor;
       // The rate is NOT recorded here. It is recorded when the order is
-      // PAID, inside the settlement transaction, against money actually
-      // taken - so an order that is created and abandoned does not spend the
-      // learner's one-time first-purchase rate. The order stores what was
-      // quoted so the settlement knows what was charged.
+      // PAID, inside the settlement transaction — so an order that is
+      // created and abandoned does not spend the learner's one-time rate.
     }
 
     // One transaction: the order and the credits it holds. If a reservation
@@ -535,7 +580,7 @@ export function registerPricingRoutes(router) {
         userId: user.id, plan, examId, band, amountMinor: amount, currency,
         source: 'manual',
         referralCode: refInfo ? refInfo.code : null,
-        discountMinor, discountPercent: percent,
+        discountMinor, discountPercent: percent, discountKind,
         reserveCreditIds: reservedCreditIds,
       });
     } catch (err) {

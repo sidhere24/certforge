@@ -8,7 +8,8 @@ import {
   generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo, referralPercent,
 } from '../queries.js';
 import { accents, avatars, avatarHtml, designs, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
-import { listEntitlements } from '../pricing.js';
+import { listEntitlements, bandForRequest } from '../pricing.js';
+import { getStudent, isEduEmail, verifyStudent } from '../student.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { badge, flashBlock, layout, pageHeader, assetVersion } from '../views.js';
 
@@ -23,6 +24,21 @@ export function registerStudyRoutes(router) {
     if (!user) return;
     const prefs = getPrefs(user.id);
     const url = new URL(req.url, 'http://localhost');
+    const student = getStudent(user.id);
+    const eduEmail = isEduEmail(user.email);
+    const requestBand = bandForRequest(req).band;
+    const studentPanel = `
+      <section class="panel" id="student-status">
+        <h2>Student discount</h2>
+        <p class="muted small">Verified students get a discount on the Sprint Pack and All-Access, forever. Verification is a single EDU email check — no ID upload, no third party.</p>
+        ${student?.is_student
+          ? `<p><span class="badge badge-ok">✓ Student verified</span></p><p class="muted">You draw <strong>${student.student_discount_pct}% off</strong> the Sprint Pack and All-Access at checkout.${requestBand === 'A' ? ' (Band A student draw, fixed for your account.)' : ' (Band B/C student rate.)'}</p>`
+          : (eduEmail
+              ? `<p class="muted">Your account email ends in an EDU domain. One click and the discount is yours.</p>
+                 <button type="submit" formaction="/settings/student-verify" formmethod="post" class="btn btn-primary">Verify student status</button>`
+              : `<p class="muted">Your account email is not recognised as an EDU address. The student discount is available on EDU-domain emails (.edu, .ac.in, .ac.uk and similar). Ask your registrar to issue you an EDU email, or contact support to be approved on evidence.</p>
+                 <p class="muted small">Band A draw: 25-50% at random, fixed for your account. Band B and C: 10%.</p>`)}
+      </section>`;
 
     // Six design directions: five layouts plus the Studio default. These are real
     // design choices — palette, corner radius, reading voice — not colour swaps
@@ -191,6 +207,8 @@ export function registerStudyRoutes(router) {
             </div>
           </div>
         </section>
+
+        ${studentPanel}
 
         <section class="panel">
           <h2>Design</h2>
@@ -464,6 +482,18 @@ export function registerStudyRoutes(router) {
   });
 
   // ---- widget toggle preferences ----------------------------------------------
+  // ---- student verification ----
+  router.post('/settings/student-verify', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    if (!isEduEmail(user.email)) {
+      return redirect(res, '/settings?err=Your%20account%20email%20is%20not%20recognised%20as%20an%20EDU%20domain.%20Contact%20support%20to%20be%20approved%20on%20evidence.');
+    }
+    const band = bandForRequest(req).band;
+    const result = verifyStudent(user.id, band);
+    return redirect(res, `/settings?ok=You%20are%20now%20a%20verified%20student%20(${result.pct}%25%20off%20your%20next%20Sprint%20Pack%20and%20All-Access%2C%20forever)`);
+  });
+
   router.post('/settings/widgets', (req, res, { body }) => {
     const user = requireUser(req, res);
     if (!user) return;

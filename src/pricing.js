@@ -328,15 +328,17 @@ export function bandCPrice(userId, examId, listMinor) {
 export function createOrder({
   userId, plan, examId = null, band = 'A', amountMinor, currency, source = 'manual',
   externalId = null, referralCode = null, discountMinor = 0, discountPercent = 0,
+  discountKind = null,
   reserveCreditIds = [],
 }) {
   return tx(() => {
     const info = run(
       `INSERT INTO orders(user_id, plan, exam_id, band, amount_minor, currency, status, source, external_id,
-                          referral_code, discount_minor, discount_percent, created_at)
-       VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, datetime('now'))`,
+                          referral_code, discount_minor, discount_percent, discount_kind, created_at)
+       VALUES(?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, datetime('now'))`,
       userId, plan, examId, band, amountMinor, currency, source, externalId,
       referralCode, Math.max(0, Math.round(discountMinor)), Math.max(0, Math.round(discountPercent)),
+      discountKind,
     );
     const orderId = Number(info.lastInsertRowid);
     for (const creditId of reserveCreditIds) {
