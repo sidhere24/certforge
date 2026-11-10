@@ -8,9 +8,9 @@
 import { currentUser, requireUser } from '../auth.js';
 import { logActivity } from '../db.js';
 import {
-  completePracticeSession, discardPracticeSession, drawPracticeQuestions, examFreeIds,
+  completePracticeSession, discardPracticeSession, drawPracticeQuestions, dueQuizQueueIds, dueQuizQueueCount, enqueueMissedQuizQuestions, examFreeIds,
   getPracticeAttempt, openPracticeSession, practiceOverview, practiceQuestionsByIds,
-  practiceRecord, percentileForExam, questionTopics, recentPracticeAttempts, recordQuestionsSeen, savePracticeAttempt,
+  practiceRecord, percentileForExam, questionTopics, recentPracticeAttempts, rescheduleDueQuestion, recordQuestionsSeen, savePracticeAttempt,
   startPracticeSession,
 } from '../queries.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -85,6 +85,7 @@ export function registerPracticeRoutes(router) {
 
     const content = `
       ${pageHeader('Practice', 'A balanced draw from each exam\'s pool. The first 20% of every bank is free; the Sprint Pack draws from the whole bank.')}
+      ${(() => { const due = dueQuizQueueCount(user.id); return due ? `<p style="margin:-.4rem 0 .8rem"><a class="chip is-active" href="/practice/due">⏰ ${due} question${due === 1 ? '' : 's'} due for review</a></p>` : ''; })()}
       ${withPool.length ? '' : `<div class="empty"><h3>Nothing to practise yet</h3>
         <p class="muted">Import a course for an exam and its questions become available here.</p></div>`}
       <div class="list-shell">
@@ -255,6 +256,9 @@ export function registerPracticeRoutes(router) {
     // Mark them seen (this is what makes the next draw different), store the run,
     // and close the session so the next visit draws a fresh set.
     recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
+    // Misses feed the spaced-repetition queue (/practice/due).
+    enqueueMissedQuizQuestions(user.id,
+      answers.filter((a) => !isAnswerRight(a, a.chosen)).map((a) => a.questionId));
     const attemptId = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers);
     completePracticeSession(session.id);
     logActivity(user.id, Math.max(3, Math.round(questions.length * 0.6)));
@@ -270,10 +274,15 @@ export function registerPracticeRoutes(router) {
     const attempt = getPracticeAttempt(Number(params.id), user.id);
     if (!attempt) return redirect(res, '/practice');
 
+    // A missed-question review set is its own thing: the 'DUE' sentinel is
+    // not an exam in the catalogue, so it gets its own heading and no
+    // per-exam percentile or retry link (a retry against 'DUE' is a 404).
+    const dueRun = attempt.exam_id === 'DUE';
+
     const answers = JSON.parse(attempt.answers || '[]');
     const pct = attempt.total ? (attempt.score / attempt.total) * 100 : 0;
     const passed = pct >= 70;
-    const exam = practiceOverview(user.id).find((e) => e.id === attempt.exam_id);
+    const exam = dueRun ? null : practiceOverview(user.id).find((e) => e.id === attempt.exam_id);
     const percentile = exam ? percentileForExam(attempt.exam_id, pct) : null;
     const percentileLine = percentile != null
       ? ` · you scored higher than ${percentile}% of all attempts on this exam`
@@ -303,7 +312,7 @@ export function registerPracticeRoutes(router) {
             <span class="muted small">${escapeHtml(t.courseTitle)}</span>
           </li>`).join('')}
         </ul>
-        ${missedCount ? `<div class="quiz-actions">
+        ${missedCount && !dueRun ? `<div class="quiz-actions">
           <a class="btn btn-primary" href="/practice/${encodeURIComponent(attempt.exam_id)}?retry=${attempt.id}">🎯 Retry the ${missedCount} you missed</a>
           <a class="btn btn-ghost" href="/practice/${encodeURIComponent(attempt.exam_id)}">Another draw</a>
         </div>` : ''}
@@ -314,7 +323,7 @@ export function registerPracticeRoutes(router) {
       <div class="score-hero ${passed ? 'is-pass' : 'is-fail'}">
         <div class="score-value">${attempt.score}<span>/${attempt.total}</span></div>
         <div>
-          <h1>${escapeHtml(exam?.short_code || attempt.exam_id)} — practice</h1>
+          <h1>${dueRun ? 'Review due' : escapeHtml(exam?.short_code || attempt.exam_id)} — practice</h1>
           <p class="muted">${Math.round(pct)}% correct${exam ? ` · ${exam.unseen} of ${exam.pool} questions still unseen` : ''}${percentileLine}</p>
           <p class="muted small">This was untimed practice, so it says what you got right, not whether you are
             ready. The readiness verdict comes from a timed mock in the shape of the real exam, and it is the
@@ -343,10 +352,107 @@ export function registerPracticeRoutes(router) {
       </ol>
       ${honestLine()}
       <div class="quiz-actions">
-        <a class="btn btn-primary" href="/practice/${encodeURIComponent(attempt.exam_id)}">Practise again</a>
+        ${dueRun
+          ? `<a class="btn btn-primary" href="/practice/due">Review what&rsquo;s still due</a>`
+          : `<a class="btn btn-primary" href="/practice/${encodeURIComponent(attempt.exam_id)}">Practise again</a>`}
         <a class="btn btn-ghost" href="/practice">All exams</a>
       </div>`;
 
     sendHtml(res, layout({ title: 'Practice review', user, active: 'examsim', content }));
+  });
+
+  // ---- missed-question review (cross-exam) ------------------------------
+  // Every quiz or practice miss lands in sr_quiz_queue; due questions are
+  // drawn here, graded here, and rescheduled by result. The session
+  // machinery is reused with the sentinel exam_id 'DUE', so a reload pins the
+  // set and the review screen can show per-option reasoning like any other
+  // practice run.
+  router.get('/practice/due', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const url = new URL(req.url, 'http://localhost');
+    const dueIds = dueQuizQueueIds(user.id, 20);
+
+    if (!dueIds.length) {
+      return sendHtml(res, layout({
+        title: 'Review due', user, active: 'examsim',
+        content: `${pageHeader('Review due', 'Missed questions resurface here on their own schedule.')}
+        <div class="panel"><h2>Nothing due</h2><p class="muted">Miss a question in any quiz or practice run and it lands here ten minutes later.</p>
+          <p><a class="btn btn-primary" href="/practice">Back to practice</a></p></div>
+        <script src="/assets/app.js?v=${assetVersion()}" defer></script>`,
+      }));
+    }
+
+    let session = openPracticeSession(user.id, 'DUE');
+    if (session && url.searchParams.get('new') === '1') {
+      discardPracticeSession(session.id);
+      session = null;
+    }
+    // A pinned set whose members slid off their due date is stale: drop it
+    // and redraw rather than serving questions that are not due yet.
+    if (session) {
+      const pinned = JSON.parse(session.question_ids || '[]');
+      if (pinned.some((id) => !dueIds.includes(id))) { discardPracticeSession(session.id); session = null; }
+    }
+    if (!session) {
+      const id = startPracticeSession(user.id, 'DUE', dueIds);
+      session = openPracticeSession(user.id, 'DUE');
+      if (!session) session = { id, exam_id: 'DUE', question_ids: JSON.stringify(dueIds) };
+    }
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    const content = `
+      <div class="breadcrumb"><a href="/practice">← Practice</a></div>
+      ${pageHeader('Review due', `${questions.length} question${questions.length === 1 ? '' : 's'} you missed, resurfacing on their own schedule. Answer them honestly — the schedule depends on it.`)}
+      ${singleQuizForm({
+        action: '/practice/due',
+        questions,
+        hidden: `<input type="hidden" name="session" value="${session.id}">`,
+        submitLabel: 'Submit answers',
+      })}
+      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+
+    sendHtml(res, layout({ title: 'Review due', user, active: 'examsim', content }));
+  });
+
+  // ---- grade the due set ------------------------------------------------
+  router.post('/practice/due', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+
+    const sessionId = Number(body.session);
+    const session = openPracticeSession(user.id, 'DUE');
+    if (!session || session.id !== sessionId) return redirect(res, '/practice/due');
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    if (!questions.length) { completePracticeSession(session.id); return redirect(res, '/practice/due'); }
+
+    const answers = questions.map((q) => {
+      const chosen = chosenFor(body, q.id);
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        options: q.options,
+        optionReasons: q.optionReasons || [],
+        chosen: chosen.length ? chosen : -1,
+        correct: q.correct_index,
+        correctIndices: correctOptions(q),
+        explanation: q.explanation,
+      };
+    });
+
+    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
+    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
+    for (const a of answers) {
+      rescheduleDueQuestion(user.id, a.questionId, isAnswerRight(a, a.chosen));
+    }
+    const attemptId = savePracticeAttempt(user.id, 'DUE', session.id, score, questions.length, answers, 'due');
+    completePracticeSession(session.id);
+    logActivity(user.id, Math.max(2, Math.round(questions.length * 0.5)));
+
+    redirect(res, `/practice/review/${attemptId}`);
   });
 }

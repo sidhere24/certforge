@@ -356,6 +356,13 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+// Static-file cache: the repo is tiny (public/ is well under a megabyte), so
+// read files once at first request and hold {body, etag, mtime, gz} in memory.
+// Keyed on resolved path; validated against stat on every hit so a replaced
+// file is picked up without a restart. A bounded map keeps it honest.
+const assetCache = new Map();
+const ASSET_CACHE_MAX = 256;
+
 export function serveStatic(publicDir, urlPath) {
   // Resolve inside publicDir and refuse anything that escapes it.
   const rel = decodeURIComponent(urlPath).replace(/^\/+/, '');
@@ -369,17 +376,26 @@ export function serveStatic(publicDir, urlPath) {
     return null;
   }
   if (!stat.isFile()) return null;
-  const ext = path.extname(full).toLowerCase();
-  // An ETag from the file's size and modification time. The browser can then
-  // revalidate cheaply and get the CURRENT bundle - a stale app.js is what
-  // makes a freshly rendered page behave like an old one.
   const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
-  return {
-    body: fs.readFileSync(full),
-    type: MIME[ext] || 'application/octet-stream',
+  const hit = assetCache.get(full);
+  if (hit && hit.size === stat.size && hit.mtimeMs === stat.mtimeMs) return hit.entry;
+
+  const body = fs.readFileSync(full);
+  const ext = path.extname(full).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  const compressible = /^(text\/|application\/(javascript|json)|image\/svg)/.test(type);
+  const entry = {
+    body,
+    type,
     mtime: stat.mtime,
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
     etag,
+    gz: compressible && body.length > 1024 ? gzipSync(body) : null,
   };
+  if (assetCache.size >= ASSET_CACHE_MAX) assetCache.delete(assetCache.keys().next().value);
+  assetCache.set(full, entry);
+  return entry;
 }
 
 export function formatDate(iso) {

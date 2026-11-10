@@ -3,7 +3,7 @@
 import { requireUser } from '../auth.js';
 import { all, get, logActivity, logEvent, run } from '../db.js';
 import {
-  attemptSummary, drawQuestions, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
+  attemptSummary, drawQuestions, enqueueMissedQuizQuestions, examFreeIds, getFlaggedQuestions, getLesson, getPrefs, isEnrolled, lessonQuestions,
   lessonTasks, percentileForLesson, questionTopics, taskProgressMap, toggleQuestionFlag,
 } from '../queries.js';
 import { entitledForExam } from '../pricing.js';
@@ -188,6 +188,10 @@ export function registerQuizRoutes(router) {
       'INSERT INTO quiz_attempts(user_id, lesson_id, score, total, answers) VALUES(?, ?, ?, ?, ?)',
       user.id, lesson.id, score, inQuiz.length, JSON.stringify(answers),
     );
+    // Misses become review work: they re-enter the queue and resurface in
+    // /practice/due, which is the whole point of the thing.
+    enqueueMissedQuizQuestions(user.id,
+      answers.filter((a) => !isAnswerRight(a, a.chosen)).map((a) => a.questionId));
     logActivity(user.id, Math.max(2, Math.round(inQuiz.length * 0.75)));
     logEvent(user.id, 'quiz_complete', { lessonId: lesson.id, attemptId: Number(info.lastInsertRowid), score, total: inQuiz.length });
 

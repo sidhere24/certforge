@@ -201,6 +201,20 @@ CREATE TABLE IF NOT EXISTS question_seen (
 );
 CREATE INDEX IF NOT EXISTS idx_question_seen_user ON question_seen(user_id);
 
+-- Missed-question spaced repetition: one row per (user, question) the learner
+-- has ever missed. Due dates advance with a minimal SM-2-ish schedule so the
+-- review surface can answer "what is due now?" with one index scan.
+CREATE TABLE IF NOT EXISTS sr_quiz_queue (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  due_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  interval_days REAL NOT NULL DEFAULT 0.5,
+  ease        REAL NOT NULL DEFAULT 2.5,
+  lapses      INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, question_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sr_quiz_queue_due ON sr_quiz_queue(user_id, due_at);
+
 -- One practice run: the drawn question set is stored, so a page reload shows the
 -- same questions instead of quietly reshuffling them.
 CREATE TABLE IF NOT EXISTS practice_sessions (

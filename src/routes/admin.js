@@ -177,6 +177,7 @@ export function registerAdminRoutes(router) {
       <div class="panel">
         <p class="muted small">
           <a href="/admin/people">The learners dashboard</a> - who is using the site, how ready they are, and what they are telling us is wrong.
+          &nbsp;·&nbsp; <a href="/admin/funnel">Learning funnel</a>
           &nbsp;·&nbsp; <a href="/admin/feedback">The feedback queue</a>
           &nbsp;·&nbsp; <a href="/admin/orders">Orders</a>
           &nbsp;·&nbsp; <a href="/admin/import">Bulk import course</a>
@@ -212,6 +213,63 @@ export function registerAdminRoutes(router) {
       ${auditPanel}
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     adminShell(res, req, user, 'Admin', content);
+  });
+
+  // ---- learning funnel ----------------------------------------------------------
+  // The five numbers that matter, per ISO week, straight off the tables.
+  // No instrumentation is added; this reads what the app already writes.
+  router.get('/admin/funnel', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const weeks = all(`
+      WITH RECURSIVE series(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM series WHERE n < 11)
+      SELECT strftime('%Y-W%W', datetime('now', '-' || n || ' weeks')) AS week
+      FROM series ORDER BY week`);
+    const signups = new Map(all("SELECT strftime('%Y-W%W', created_at) AS wk, COUNT(*) AS n FROM users GROUP BY wk").map((r) => [r.wk, r.n]));
+    const enrolls = new Map(all("SELECT strftime('%Y-W%W', created_at) AS wk, COUNT(*) AS n FROM enrollments GROUP BY wk").map((r) => [r.wk, r.n]));
+    const quizzers = new Map(all("SELECT strftime('%Y-W%W', created_at) AS wk, COUNT(DISTINCT user_id) AS n FROM quiz_attempts GROUP BY wk").map((r) => [r.wk, r.n]));
+    const mocks = new Map(all("SELECT strftime('%Y-W%W', created_at) AS wk, COUNT(*) AS n FROM practice_attempts WHERE kind='practice' GROUP BY wk").map((r) => [r.wk, r.n]));
+    const revenue = new Map(all("SELECT strftime('%Y-W%W', COALESCE(paid_at, created_at)) AS wk, COUNT(*) AS n, COALESCE(SUM(amount_minor),0) AS total FROM orders WHERE status='paid' GROUP BY wk").map((r) => [r.wk, r]));
+    const totals = {
+      signups: all('SELECT COUNT(*) AS n FROM users')[0]?.n || 0,
+      enrolls: all('SELECT COUNT(*) AS n FROM enrollments')[0]?.n || 0,
+      quizzers: all('SELECT COUNT(DISTINCT user_id) AS n FROM quiz_attempts')[0]?.n || 0,
+      mocks: all("SELECT COUNT(*) AS n FROM practice_attempts")[0]?.n || 0,
+      paid: all("SELECT COUNT(*) AS n FROM orders WHERE status='paid'")[0]?.n || 0,
+      revenue: all("SELECT COALESCE(SUM(amount_minor),0) AS s FROM orders WHERE status='paid'")[0]?.s || 0,
+    };
+    const rows = weeks.map(({ week }) => `
+      <tr>
+        <td class="mono">${escapeHtml(week)}</td>
+        <td>${signups.get(week) || 0}</td>
+        <td>${enrolls.get(week) || 0}</td>
+        <td>${quizzers.get(week) || 0}</td>
+        <td>${mocks.get(week) || 0}</td>
+        <td>${revenue.get(week)?.n || 0}</td>
+        <td class="mono">${((revenue.get(week)?.total || 0) / 100).toFixed(2)}</td>
+      </tr>`).join('\n');
+    const content = `
+      <div class="breadcrumb"><a href="/admin">← Admin</a></div>
+      ${pageHeader('Learning funnel', 'Signups → enrollments → quiz takers → practice runs → paid orders, per ISO week.')}
+      <section class="panel">
+        <h2>All-time</h2>
+        <div class="stat-row">
+          <div class="stat"><div class="stat-value">${totals.signups}</div><div class="stat-label">Users</div></div>
+          <div class="stat"><div class="stat-value">${totals.enrolls}</div><div class="stat-label">Enrollments</div></div>
+          <div class="stat"><div class="stat-value">${totals.quizzers}</div><div class="stat-label">Quiz takers</div></div>
+          <div class="stat"><div class="stat-value">${totals.mocks}</div><div class="stat-label">Practice runs</div></div>
+          <div class="stat"><div class="stat-value">${totals.paid}</div><div class="stat-label">Paid orders</div></div>
+          <div class="stat"><div class="stat-value">${(totals.revenue / 100).toFixed(2)}</div><div class="stat-label">Revenue</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Last 12 weeks</h2>
+        <table class="table compact"><thead><tr><th>Week</th><th>Signups</th><th>Enrolls</th><th>Quiz takers</th><th>Practice runs</th><th>Paid</th><th>Revenue</th></tr></thead>
+        <tbody>${rows}</tbody></table>
+        <p class="muted small">Quiz takers counts distinct users with ≥1 quiz attempt that week. Revenue is the paid-order total in major units. Empty weeks are real zeros, not missing data.</p>
+      </section>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+    adminShell(res, req, user, 'Learning funnel', content);
   });
 
   // ---- security log ------------------------------------------------------------
