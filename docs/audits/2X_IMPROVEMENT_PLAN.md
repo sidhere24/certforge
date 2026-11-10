@@ -219,14 +219,20 @@ The single biggest lever: **pick 3–5 flagship tracks and make them excellent**
 **Days 0–30 — "prove demand, protect the base"**
 - [ ] ⚑Owner Pick the Core 5 tracks (recommend SC-300, AZ-104, SC-200, Security+ v8/701, SAA-C03); publish "Core 5 — verified, blueprint-matched" badge with honest evidence (counts, lab count, last content update).
 - [ ] ⚑Owner Pricing page rework: exam-anchored calculator + one CTA ("$59 once or $79/year everything — no games"); 7-day refund line.
-- [ ] Ship §9 funnel dashboard (signups → enroll → quiz → mock); review weekly.
-- [ ] Ship §10 (alerting + rotation); §7.2 offsite backup (B2/restic); §7.3 CI (GitHub Actions smoke+security).
-- [ ] Ship §6 (asset minify/hash/immutable caching, in-memory assets, precompress, delete preview-*.html).
-- [ ] Content sprint: 15 new labs in Core 5 + answer the §4.4 top-50 misses.
+- [x] Ship §9 funnel dashboard (signups → enroll → quiz → mock) — `/admin/funnel`, 12 weeks + all-time, live 2026-11-10. Review weekly.
+- [ ] Ship §10 (alerting + rotation — ✅ webhook alerts + 10MB log rotation on the watchdog, 2026-11-10); §7.2 offsite backup (B2/restic — needs credentials ⚑Owner); §7.3 CI (✅ `.github/workflows/ci.yml`: boot fresh DB, smoke + security + changed-course `--strict`).
+- [~] Ship §6 (immutable asset caching ✅ (already), in-memory asset cache ✅, precompressed gzip ✅ (verified 91,654 → 23,932 bytes), preview showcase HTML moved off the served root ✅ (theme CSS stays); minify/hash step deliberately skipped — risk > gain with immutable caching; delete preview-*.html ✅).
+- [ ] Content sprint: 15 new labs in Core 5 ✅ 46 shipped across 8 tracks (75 total, 2.9%→ core tracks up); answer the §4.4 top-50 misses.
 - [ ] Referral engine actually wired: `lms_ref` cookie capture + sharer gets 10% off *and* $5 credit on next All-Access purchase (the current model pays only the friend).
 
+**Wave 1 shipped (2026-11-10):** CI ✅ · funnel dashboard ✅ · watchdog webhook alerts + log rotation ✅ · static-asset cache (immutable + ETag/304 + precompressed, verified) ✅ · in-memory assets ✅ · README "Where things stand" + `npm run status` ✅ · root clutter → `tools/legacy/root/` ✅ · smoke suite hardened (now also asserts /assets/app.js renders real JS — it caught a cache regression) ✅ · missed-question SRS engine: quiz + practice misses enqueue to `sr_quiz_queue`, `/practice/due` draws them cross-exam, `/practice/review/:id` handles the "DUE" sentinel, dashboard shows a "Missed due" jump only when items are waiting ✅ — verified end-to-end in a browser (due page renders pinned set → grade → review) ✅.
+
+Two shipping bugs found by my own browser/header tests, both fixed:
+1. `/practice/due` was registered after `/practice/:exam` and got shadowed (404). Fixed by registering it first; a comment in practice.js explains the ordering for the next editor.
+2. `serveStatic` returned `hit.entry` (undefined) on repeat requests — every second request to a cached asset 404'd. Fixed; the strengthened smoke test now asserts real content, not just `200`.
+
 **Days 31–60 — "earn the verdict's reputation"**
-- [ ] §3.3 signed certificates + verification URL; §3.1 quiz-miss SRS queue + dashboard "N due" card.
+- [~] §3.3 signed certificates + verification URL; §3.1 quiz-miss SRS queue + dashboard "N due" card — ✅ queue + `/practice/due` + dashboard "Missed due" jump shipped 2026-11-10; certificates still pending.
 - [ ] §2 Core-5 money pages live (25 pages); sitemap +llms.txt; begin weekly digest; get 50 newsletter subscribers.
 - [ ] §8.1 ⚑Owner admin TOTP; §8.2 ⚑Owner outbox TTL + real mail sender; §8.4 webhook idempotency index.
 - [ ] §4.2 Core-5 labs → ≥ 60; §4.3 blueprint ≥ 85% on Core 5.
