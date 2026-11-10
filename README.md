@@ -1,8 +1,24 @@
 # CertForge LMS
 
-A self-hosted learning management system for Microsoft certification study tracks. Built from
+A self-hosted learning management system for certification study tracks. Built from
 scratch with **zero npm dependencies** — it runs on Node's built-in HTTP server, SQLite
 (`node:sqlite`) and `node:crypto`.
+
+## Where things stand (2026-11-10)
+
+| Live numbers | |
+| --- | --- |
+| Courses (published) | 221 (219) |
+| Lessons | 2,521 |
+| Questions | 33,280 |
+| Hands-on labs | 75 |
+| Lessons with video | 1,478 |
+| Paid revenue | $0 — the product works; the funnel does not yet |
+
+Regenerate with `npm run status` (read-only). The honest summary: the product is
+built, tested (120/120 smoke, 15/15 security) and content-rich; demand and the
+first dollar are the open work — see `docs/audits/2X_IMPROVEMENT_PLAN.md` for the
+full research-backed improvement map.
 
 Replaces the original single-file `lms.html` prototype (kept in `reference/`) which rendered
 but never executed any JavaScript, because the file had been flattened onto one line and its
@@ -127,7 +143,7 @@ node seed/build-seed.js            # add anything new without touching progress 
 node seed/build-seed.js --check    # show row counts
 node seed/build-seed.js --force    # re-import all content (clears per-user progress)
 node seed/build-seed.js --force --reset   # wipe everything, including accounts, and re-seed
-node tools/smoke.mjs               # 105-check end-to-end HTTP test incl. onboarding (server must be running)
+node tools/smoke.mjs               # 120-check end-to-end HTTP test incl. onboarding (server must be running)
 node tools/check-prompts.mjs        # every prompt document still fills in (no stray {{placeholders}})
 node tools/security.mjs            # CSRF, rate-limit, headers and approval-queue checks
 node tools/first-run.mjs           # first-signup-is-admin check (needs an empty database)
@@ -177,8 +193,9 @@ file. It is a dry run until you pass `--write` (and `--db` to touch the database
 
 `--strict` turns the quality checks into hard failures: the correct option being the longest,
 absurd distractors, "difficulty" that is only verbosity, and answers bunched in one slot. Use it
-on anything a model wrote. Naming a file limits the run to that file. All 232 seeded questions
-pass it. `resync-questions.mjs` exists because seeding is additive: once a course is imported it
+on anything a model wrote. Naming a file limits the run to that file. Every gap-fill batch
+since the audit has been gated with it. `resync-questions.mjs` exists because seeding is
+additive: once a course is imported it
 is never re-imported, so edits to the content files reach the database through that tool rather
 than through `--force` (which would wipe learner progress).
 
@@ -354,9 +371,9 @@ study-core features (domains, habits).
 | Exam domains (readiness buckets) | 20 |
 | Daily habits | 5 |
 
-Hand-authored courses live in `seed/courses/` — currently **SC-900: Security, Compliance &
-Identity Fundamentals** (4 modules, 12 lessons, 48 questions, a Sentinel KQL lab) and
-**SC-200: Security Operations Analyst** (4 modules, 11 lessons, 44 questions, a KQL lab).
+Hand-authored courses live in `seed/courses/` — currently **221 exam tracks** (2,521 lessons,
+33,280 questions, 75 hands-on labs, blueprint weighting for 128) spanning Microsoft, AWS, Cisco,
+CompTIA, Google Cloud, Red Hat, ITIL and more.
 Every authored lesson carries a `source_key` (e.g. `sc900-m2l1`) so exam domains map to it.
 Sketch the same shape — `exam`, `slug`, `title`, `modules[].lessons[].questions[]` — and `node
 seed/build-seed.js` adds any course whose slug is not already present, inserts any missing
@@ -443,6 +460,5 @@ Terminate TLS in front of it (Caddy, Nginx, or a platform's built-in HTTPS), the
 ## Not built yet
 
 - Roles beyond admin/learner, and per-course instructor scoping
-- Content for the remaining exams in the catalog (SC-900 and SC-200 are authored; the rest
-  are metadata-only, though all 9 case studies are playable in the exam simulator)
-- A schema migrations framework (columns are added idempotently on boot)
+- A schema migrations framework (columns and tables are added idempotently on boot; `migrations/` would make this explicit)
+- The demand-side basics: public launch, alerting that reaches your phone (the watchdog can now POST to any webhook — set `LMS_ALERT_WEBHOOK`), and automated offsite backup

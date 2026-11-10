@@ -6,6 +6,7 @@ import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
   lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
+  dueQuizQueueCount,
   weakestDomains, qodQuestionForDay, qodAnswer, qodStreak,
 } from '../queries.js';
 import { escapeHtml, redirect, relativeTime, sendHtml, truncate } from '../util.js';
@@ -635,6 +636,7 @@ function renderToday(req, res, user) {
     { label: 'Logged today', value: `${today}m`, hint: `target ${pace ? pace.requiredDaily : 0}h/day`, href: '/progress' },
     { label: 'Lessons', value: `${s.done}/${s.total}`, hint: 'complete', href: '/progress' },
     { label: 'Cards due', value: `${due}`, hint: 'in recall', href: '/flashcards' },
+    ...(dueQuizQueueCount(user.id) ? [{ label: 'Missed due', value: `${dueQuizQueueCount(user.id)}`, hint: 'review missed', href: '/practice/due' }] : []),
   ]);
 
   const habits = habitMatrix(user.id, 7);
