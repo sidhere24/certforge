@@ -210,7 +210,21 @@ export function registerLearnRoutes(router) {
       lab.title || 'hands-on walkthrough',
       `${lab.arch_flow ? `<div class="chip-row">${JSON.parse(lab.arch_flow || '[]').map((s) => `<span class="chip">${escapeHtml(s)}</span>`).join('<span class="chip-arrow">→</span>')}</div>` : ''}
        ${lab.code ? `<pre class="code"><code>${escapeHtml(lab.code)}</code></pre>` : ''}
-       ${lab.output ? `<details class="output"><summary>Expected output</summary><pre class="code"><code>${escapeHtml(lab.output)}</code></pre></details>` : ''}`,
+       ${lab.output ? `<details class="output"><summary>Expected output</summary><pre class="code"><code>${escapeHtml(lab.output)}</code></pre></details>` : ''}
+       ${lab.code ? `
+       <div class="lab-sandbox" data-sandbox="${escapeHtml(JSON.stringify({ code: lab.code, output: lab.output || '' }))}">
+         <details class="sandbox-disclosure">
+           <summary><span class="disclosure-title">Practice sandbox</span><span class="muted small">type this lab&rsquo;s commands &mdash; a practice terminal, not a real tenant</span></summary>
+           <div class="disclosure-body">
+             <p class="muted small">This is a simulation for rehearsal only. It runs nothing and connects nowhere; it recognises the commands in the playbook above and shows the expected output. Use it to build muscle memory before you run the real thing in your own subscription.</p>
+             <div class="sandbox-term" role="application" aria-label="Practice terminal">
+               <div class="sandbox-screen" aria-live="polite"></div>
+               <input class="sandbox-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a command from the playbook, e.g. az group list" aria-label="Terminal input">
+             </div>
+             <p class="muted small sandbox-hint">Tip: press <kbd>Tab</kbd> to complete a recognised command.</p>
+           </div>
+         </details>
+       </div>` : ''}`,
     ) : '';
 
     // Interview prep: the same subdomain, asked the way an interviewer asks it.

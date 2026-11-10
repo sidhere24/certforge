@@ -81,6 +81,124 @@ async function postJson(url, payload) {
   return res.json().catch(() => ({ ok: res.ok }));
 }
 
+// Lab practice sandbox: a self-contained terminal that recognises the commands
+// in the lesson's lab playbook and shows the expected output. It runs nothing
+// and connects nowhere — it exists so a learner can rehearse the rhythm of a
+// command line before touching a real tenant. The command/output transcript is
+// embedded by the server in data-sandbox on .lab-sandbox.
+function parseLabCommands(code) {
+  const lines = String(code || '').split('\n');
+  const commands = [];
+  let buf = '';
+  let quote = null;
+  let heredoc = null;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (heredoc) {
+      if (line.trim() === heredoc) heredoc = null;
+      else if (buf) buf += '\n' + raw;
+      continue;
+    }
+    if (!buf && /^\s*#/.test(line)) continue;
+    if (!buf && !line.trim()) continue;
+    buf = buf ? buf + '\n' + line.trim() : line.trim();
+    // count quotes to catch line continuations
+    const sansComments = buf.replace(/'[^']*'/g, '').replace(/"[^"]*"/g, '');
+    const singles = (sansComments.match(/'/g) || []).length;
+    const doubles = (sansComments.match(/"/g) || []).length;
+    quote = singles % 2 === 1 ? "'" : (doubles % 2 === 1 ? '"' : null);
+    const hd = buf.match(/<<-?['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/);
+    if (hd && !quote) {
+      heredoc = hd[1];
+      buf = buf.replace(/<<-?['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, '').trimEnd();
+      if (!buf) { buf = ''; continue; }
+    }
+    if (quote) continue;
+    commands.push(buf.trim());
+    buf = '';
+  }
+  if (buf.trim()) commands.push(buf.trim());
+  return commands.filter((c) => c.length > 1);
+}
+
+function setupLabSandbox() {
+  document.querySelectorAll('.lab-sandbox').forEach((root) => {
+    const data = root.getAttribute('data-sandbox');
+    if (!data) return;
+    let spec;
+    try { spec = JSON.parse(data); } catch { return; }
+    const commands = parseLabCommands(spec.code);
+    if (!commands.length) return;
+    const chunks = String(spec.output || '').split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+    const screen = root.querySelector('.sandbox-screen');
+    const input = root.querySelector('.sandbox-input');
+    if (!screen || !input) return;
+    let history = [];
+    let hIndex = -1;
+    let transcript = [];
+    let matched = 0;
+
+    const print = (text, cls = '') => {
+      const div = document.createElement('div');
+      if (cls) div.className = cls;
+      div.textContent = text;
+      screen.appendChild(div);
+      screen.scrollTop = screen.scrollHeight;
+    };
+    const prompt = () => print('admin@certforge:~$ ', 'sandbox-prompt');
+    const chunkFor = (i) => (chunks.length > 1 && chunks[i] != null ? chunks[i] : (chunks[0] || ''));
+
+    const run = () => {
+      const raw = input.value.trim();
+      input.value = '';
+      if (!raw) return;
+      print('admin@certforge:~$ ' + raw, 'sandbox-echo');
+      history.push(raw);
+      hIndex = history.length;
+      const norm = raw.replace(/\s+/g, ' ');
+      const exact = commands.find((c) => c.replace(/\s+/g, ' ') === norm);
+      const partial = exact || commands.find((c) => {
+        const a = c.replace(/\s+/g, ' ').split(' ');
+        const b = norm.split(' ');
+        return a.length > 1 && a.slice(0, Math.min(a.length, b.length)).join(' ') === b.join(' ');
+      });
+      if (!partial) {
+        print(`sandbox: I don't recognise "${raw}". Type a command from the playbook above — for example: ${commands[0].split('\n')[0]}`, 'sandbox-unknown');
+        return;
+      }
+      matched += 1;
+      print(chunkFor(Math.min(matched - 1, chunks.length - 1)), 'sandbox-output');
+      transcript.push({ command: raw, output: chunkFor(Math.min(matched - 1, chunks.length - 1)) });
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); run(); return; }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (hIndex > 0) { hIndex -= 1; input.value = history[hIndex] || ''; }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (hIndex < history.length - 1) { hIndex += 1; input.value = history[hIndex] || ''; }
+        else { hIndex = history.length; input.value = ''; }
+        return;
+      }
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const v = input.value.trim();
+        if (!v) { input.value = commands[0].split('\n')[0]; return; }
+        const hit = commands.find((c) => c.toLowerCase().startsWith(v.toLowerCase()));
+        if (hit) input.value = hit.split('\n')[0];
+      }
+    });
+    const form = input.closest('form');
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); run(); });
+    print('Practice sandbox — type a command from the playbook, or press Tab for the first one.', 'sandbox-welcome');
+    prompt();
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   // No automatic theme switching: the server renders the learner's saved theme,
   // light by default, and only an explicit choice in Settings changes it.
@@ -100,6 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupVideoTheater();
   setupLessonOutline();
   setupConceptDiagrams();
+  setupLabSandbox();
   setupVendorIndex();
   setupLazyPanels();
   setupHabits();
