@@ -305,6 +305,12 @@ ${content}
     <footer class="site-footer" role="contentinfo">
       <span>CertForge — exam prep built on the vendors' own published blueprints.</span>
       <span>Self-hosted, SQLite-backed. The lessons stay free.</span>
+      <span class="site-footer-legal">CertForge is an independent preparation product. It is not
+        affiliated with, endorsed by, approved by, or sponsored by Microsoft, Amazon Web Services, Cisco,
+        Google, CompTIA, ISACA, ISC2, Red Hat, CNCF, Axelos / PeopleCert, PMI, Oracle, SAP, Salesforce,
+        ServiceNow, Snowflake, Databricks, the College Board, AAMC, NCSBN or any other examining body.
+        Exam names and codes belong to their respective owners. All CertForge material is original and
+        unofficial.</span>
     </footer>
   </div>
 </div>

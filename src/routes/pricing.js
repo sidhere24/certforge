@@ -317,15 +317,15 @@ export function registerPricingRoutes(router) {
               <tr>
                 <th>Capability / Feature</th>
                 <th>CertForge LMS</th>
-                <th>Braindump Sites (e.g. ExamTopics)</th>
+                <th>Exam-dump sites</th>
                 <th>Legacy Test Engines (e.g. MeasureUp, Whizlabs)</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>100% Ethical & Legal</strong></td>
-                <td><span class="badge badge-ok">✓ 100% Original</span><br><small class="muted">Authored to official blueprints; zero NDA violation or cert revocation risk.</small></td>
-                <td><span class="badge badge-bad">✕ Stolen Exam Keys</span><br><small class="muted">Violates vendor candidate agreement; risks lifetime ban & cert cancellation.</small></td>
+                <td><span class="badge badge-ok">✓ 100% Original</span><br><small class="muted">Authored from published blueprints; no third-party exam material in our bank.</small></td>
+                <td><span class="badge badge-bad">✕ Leaked exam material</span><br><small class="muted">Breaks the vendor's candidate agreement; risks a ban and sitting-forfeiture.</small></td>
                 <td><span class="badge badge-ok">✓ Licensed / Custom</span><br><small class="muted">Permitted, but questions can lag behind vendor syllabus updates.</small></td>
               </tr>
               <tr>

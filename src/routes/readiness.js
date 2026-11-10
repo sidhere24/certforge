@@ -191,9 +191,9 @@ router.get('/c/:token', (req, res, { params }) => {
     <p class="cert-score">${pct}%<span class="muted small"> ${cert.score} of ${cert.total} right</span></p>
     ${cert.pass_mark ? `<p class="cert-line">against a pass mark of <strong>${cert.pass_mark}%</strong>.</p>` : ''}
     <div class="cert-verification">
-      <span class="cert-verify-badge">🛡️ Cryptographically Verified Readiness Record</span>
+      <span class="cert-verify-badge">CertForge-verified readiness record</span>
       <span class="cert-verify-hash">Verification Code: <code>${verifyHash}</code></span>
-      <p class="cert-verify-note">Verified against CertForge's syllabus blueprint pass-mark threshold (${cert.pass_mark || 70}%). Valid for employer and B2B candidate skills verification.</p>
+      <p class="cert-verify-note">An employer can check this link to see that the mock attempt happened on CertForge, against CertForge's blueprint-weighted practice exam (${cert.pass_mark || 70}% pass mark). It is a record of a practice mock, nothing more.</p>
     </div>
     <p class="cert-when">${escapeHtml(when)} · a timed, blueprint-weighted mock on CertForge</p>
     <p class="cert-note">This records a practice mock on CertForge. It is not issued by the certification vendor, it is not a credential, and it does not mean the real exam will be passed.</p>
