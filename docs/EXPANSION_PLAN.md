@@ -103,7 +103,7 @@ A new page type, `/certifications/<slug>`, carrying:
 
 | layer | what it is | when |
 |---|---|---|
-| **The Sprint Pack** | `$29` / `₹499` / `₹399` for one exam: unlimited timed mocks, the verdict, the domain breakdown, the certificate | now |
+| **The Sprint Pack** | `$9.14` / `₹499` / `₹399` for one exam: unlimited timed mocks, the verdict, the domain breakdown, the certificate | now |
 | **The referral** | 20% off a friend's first Sprint Pack, an extra mock for them, a credit for the sharer, free Sprint Pack at ten paid referrals, a free year at twenty-five | now |
 | **The email list** | the study plan, the daily question, the exam-date reminder — and the only asset that survives a bad week | now, with the study-material pages |
 | **Affiliate and booking revenue** | a commission on a real exam booking, where one exists — today, none | when a programme is applied for |

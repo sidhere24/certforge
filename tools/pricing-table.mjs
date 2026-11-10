@@ -1,3 +1,9 @@
+// NOTE (2026-11-10): pricing changed by owner decision — Sprint $9.14 / ₹499 /
+// ₹399; All-Access $60 / ₹3,000 / ₹2,500; per-seat licence at Sprint price;
+// student EDU verification with a once-per-learner 25-50% draw in Band A and
+// 10% in Bands B/C. The dynamic tables here read src/pricing.js so they stay
+// truthful; the narrative "recommendation" sections describe the original plan.
+
 // The whole revenue stream, computed from the constants in the code.
 //
 // Nothing here is typed in by hand: the prices, the Band C discounts, the

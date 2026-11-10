@@ -10,7 +10,7 @@
 
 ## 1. Context
 
-CertForge is a self-hosted exam-preparation LMS. Learners register (open / approval / closed mode), study lessons, answer quizzes, take timed mocks, track readiness against vendor blueprints, and may buy a Sprint Pack ($29/exam), All-Access ($79/yr), or a self-hosted licence ($2,400/yr). Payments are not yet automated — orders are recorded and granted manually by an administrator (webhook endpoints return 503 until provider secrets are configured).
+CertForge is a self-hosted exam-preparation LMS. Learners register (open / approval / closed mode), study lessons, answer quizzes, take timed mocks, track readiness against vendor blueprints, and may buy a Sprint Pack ($9.14/exam international, ₹499 India, ₹399 lower-income), All-Access ($60/yr international, ₹3,000 India, ₹2,500 lower-income), or a per-seat self-hosted licence priced at the Sprint price per seat per year. Payments are not yet automated — orders are recorded and granted manually by an administrator (webhook endpoints return 503 until provider secrets are configured).
 
 **Trust assumptions:**
 - Deployment is single-tenant/self-hosted (one database, one operator).

@@ -38,8 +38,8 @@ The single biggest lever: **pick 3–5 flagship tracks and make them excellent**
 **Market gap certified by research (2026-11):** ExamTopics $79.99/$159.99 dumps (untrusted + legally radioactive), $129–$699 subscriptions (Whizlabs/CertMaster), $59 ONE-TIME per exam (IT Practice Exams). Nobody sells the **verdict** — "am I ready to book?" — except us, explicitly, and we already hold the readiness engine.
 
 **2× moves** (in order):
-1. ⚑Owner **Anchor price on the exam, not the category.** $29 for one exam vs $439 Security+ retake (6.6%). Put "one failed retake pays for this 15×" on `/pricing` with a shipping-verified calculator. (We cannot print competitor claims verbatim; numbers above are public list prices, cite sources in copy comments.)
-2. ⚑Owner **One payment. No games.** $59-per-exam comparison plan, lifetime-not-expire. Introduce an **All-Access annual** at $79 (one year of verdicts) *before* adding a lifetime-forever promise (we cannot honor "for life" credibly).
+1. ⚑Owner **Anchor price on the exam, not the category.** $9.14 for one international exam vs $439 Security+ retake (2.1%). Put "one failed retake pays for this 48×" on `/pricing` with a shipping-verified calculator. (We cannot print competitor claims verbatim; numbers above are public list prices, cite sources in copy comments.)
+2. ⚑Owner **One payment. No games.** Price-matched per SKU: $59-per-exam comparison plan deliberately rejected; the list is now **$9.14 / $60 / ₹3,000 / ₹2,500 / per-seat licence priced at Sprint**, decided 2026-11-10. No lifetime-forever promise (we cannot honor "for life" credibly).
 3. ⚑Owner **Activate the booking/voucher funnel.** Wire `lms_ref` cookie capture + a banner on exam pages: "Book the official exam from the vendor here →" with `rel="sponsored"` affiliate links (91 links exist, 0 configured). Track `exam_link_clicks` → apply for programs per vendor.
 4. ⚑Owner **License B2B seat packages** (universities, bootcamps, employer L&D): $X/seat/yr with instructor view — the LMS-2026 report says customer-education is the fastest-growing use case; we already have admin/role scaffolding.
 5. **Close the loop on refunds honestly:** the FAQ currently can't say refunds exist or that they don't (partially done). Add the calm line: "Not happy? Email us within 7 days of purchase." — removes the last objection at zero cost.
@@ -218,7 +218,7 @@ The single biggest lever: **pick 3–5 flagship tracks and make them excellent**
 
 **Days 0–30 — "prove demand, protect the base"**
 - [ ] ⚑Owner Pick the Core 5 tracks (recommend SC-300, AZ-104, SC-200, Security+ v8/701, SAA-C03); publish "Core 5 — verified, blueprint-matched" badge with honest evidence (counts, lab count, last content update).
-- [ ] ⚑Owner Pricing page rework: exam-anchored calculator + one CTA ("$59 once or $79/year everything — no games"); 7-day refund line.
+- [ ] ⚑Owner Pricing page rework: exam-anchored calculator + one CTA ("$9.14 or $60/year everything — no games"); 7-day refund line.
 - [x] Ship §9 funnel dashboard (signups → enroll → quiz → mock) — `/admin/funnel`, 12 weeks + all-time, live 2026-11-10. Review weekly.
 - [ ] Ship §10 (alerting + rotation — ✅ webhook alerts + 10MB log rotation on the watchdog, 2026-11-10); §7.2 offsite backup (B2/restic — needs credentials ⚑Owner); §7.3 CI (✅ `.github/workflows/ci.yml`: boot fresh DB, smoke + security + changed-course `--strict`).
 - [~] Ship §6 (immutable asset caching ✅ (already), in-memory asset cache ✅, precompressed gzip ✅ (verified 91,654 → 23,932 bytes), preview showcase HTML moved off the served root ✅ (theme CSS stays); minify/hash step deliberately skipped — risk > gain with immutable caching; delete preview-*.html ✅).
@@ -239,7 +239,7 @@ Two shipping bugs found by my own browser/header tests, both fixed:
 - [ ] First cohort: 5 beta learners from one community per track; testimonial/"readiness passed" case studies (with consent).
 
 **Days 61–90 — "charge money with a straight face"**
-- [ ] ⚑Owner Verify ⚑ paywall copy everywhere ("the learning is free; the verdict is $59" — nothing else); first paid campaign: $29 intro on Core 5 with a written "this covers X" list; measure conversion.
+- [ ] ⚑Owner Verify ⚑ paywall copy everywhere ("the learning is free; the verdict is $9.14" — nothing else); first paid campaign: a low-price intro on Core 5 with a written "this covers X" list; measure conversion.
 - [ ] §3.4 ⚑Owner grounded remediation tutor (free-tier models + lesson-RAG, plan-gated usage, cites its lesson); soft launch to the 5 beta cohorts.
 - [ ] §1.3 booking/voucher affiliate applications submitted; §1.4 B2B one-pager (universities/bootcamps).
 - [ ] §7.1 staging VM live (compose + tunnel, separate hostname); first full restore rehearsal.
@@ -276,7 +276,9 @@ Two shipping bugs found by my own browser/header tests, both fixed:
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 
 1. Core 5 productization (audit, labs, blueprint ≥ 85%, badge with evidence).
-2. Pricing page: exam-anchored $59/$79, one CTA, refund line.
+2. Pricing page: exam-anchored $9.14 / $60 (per 2026-11-10 owner decision), one CTA, refund line.
+
+**Pricing decisions 2026-11-10 (owner):** Sprint $9.14 intl / ₹499 India / ₹399 lower-income (B/C unchanged). All-Access $60/yr intl / ₹3,000 India / ₹2,500 lower-income (C lowered from ₹4,999). Self-hosted licence: per-seat = Sprint price per year ($9.14 / ₹499 / ₹399), volume discounts 1-10 list, 11-25 −10%, 26-50 −15%, 51-200 −20%, 200+ quote. **Student discount system** shipped: EDU-email verification, Band A draws 25-50% once per learner (stable), Bands B/C flat 10%; applies to Sprint + All-Access; competes with referral discount (larger wins); prices propagated to `PRICES_MINOR`, checkout, licence tiers, JSON-LD, pricing FAQ, HOSTING_AND_PAYMENTS, THREAT_MODEL, EXPANSION_PLAN.
 3. Funnel dashboard + weekly digest reading it (close the open loop).
 4. Offsite backup + CI + alerting (the box survives you).
 5. Answer to the only question that matters: **"Am I ready to book?"** — the verdict page, made beautiful, priced honestly, refunded fearlessly.

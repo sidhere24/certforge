@@ -1,5 +1,18 @@
 # Hosting on Oracle, and the region-wise payment plan
 
+> **Pricing as of 2026-11-10 (supersedes the numbers below):** Sprint Pack
+> **$9.14** international / **₹499** India / **₹399** lower-income (Bands B/C
+> unchanged from below). All-Access **$60**/yr international / **₹3,000** India /
+> **₹2,500** lower-income (Band C reduced). Self-hosted licence: per seat per
+> year equal to the Sprint price — $9.14 / ₹499 / ₹399 — with volume discounts
+> 1-10 seats at list, 11-25 at **10% off**, 26-50 at **15% off**, 51-200 at
+> **20% off**, 200+ by quote. Student discount: verified EDU email — Band A
+> draws 25-50% once per learner, Bands B/C flat 10%; applies to Sprint and
+> All-Access. Band C's progress engine is untouched and floors at ₹50.
+>
+> The historical text below documents the original plan; where it says $29,
+> $79, $2,400, read the paragraph above instead.
+
 Two diagrams: one for **how the app is hosted** (this is built — the kit is in
 `deploy/`), and one for **how payments will be added**, region by region (this is a
 **plan**; no payment code exists yet).
