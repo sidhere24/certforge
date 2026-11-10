@@ -484,13 +484,31 @@ learn.js Tier 2 between overview and reading. Reduced motion pauses the pulse
 (JSON/CSS + `setupConceptDiagrams` in `public/app.js`). Screenshot-verified
 desktop; mobile uses enlarged labels.
 
-**Stage 2 — Read-only labs at scale (delegated, free workers).** Same authoring
+**Stage 2 — Read-only labs at scale (fan-out, mostly free workers).** Same authoring
 contract as question batches but `seed/batches/<exam>-labs.mjs` — each lab has
-a real `arch_flow`, multi-line `code` (officially documented CLI/PS steps), a
-verifiable `output`, and `doc_url` provenance. Applying via the existing apply
-pipeline.
+a real `arch_flow` (exactly 4 steps), multi-line `code` (officially documented
+CLI/PS commands only, completely original), and a verifiable `output`. Applied to
+the seed and published into live `lesson_labs` via `tools/apply-labs.mjs` /
+`tools/publish-lab.mjs` (additive, idempotent).
 
-**Stage 3 — Interactive CLI emulator (designed, next).** A browser-run mini-shell
-(RHLE/Ansible/Azure command subset with completions and canned transcripts),
-zero dependencies, CSP-clean, themed. It is the hands-on the read-only
-playbooks gesture at but can't be.
+**Stage 3 — Interactive CLI emulator (shipped 2026-11-10).** Every lab playbook
+now carries a **Practice sandbox** (`learn.js`, `setupLabSandbox` in `app.js`,
+`.lab-sandbox` markup embedded from the lab's own `code`): a self-contained,
+keyboard-driven terminal that recognises the commands written in the playbook
+and replays the expected output, and refuses anything else with a pointer to
+the playbook. It runs nothing, connects nowhere, and executes no code — it is
+rehearsal for the command line, not a tenant emulator, and the panel says so
+in plain words ("a practice terminal, not a real tenant"). Tab completes a
+playbook command; arrows navigate history. Zero dependencies, CSP-clean.
+
+**Stage 2 outcome (2026-11-10).** Labs 29 → **75** across 8 exams: SC-300 4,
+AZ-104 8, CKA 8 (agent-authored, applied), RHCE 8 (4 agent + 4 authored after
+a free-model limit hit), AZ-140 6, PL-400 3, CCNP-ENT 3 (authored in-session
+after a subagent batch was found to ship commented-out code and duplicate
+agent failures — superseded by hand-written batches), SC-200 6. Applied to
+`seed/courses/*.json` and published into live `lesson_labs` (additive,
+idempotent, matching by course slug + lesson title). Fresh-seed verified: a
+clean `--force` rebuild reproduces all 75.
+- Known limit: the practice sandbox pairs recognized commands with output
+  chunks by position, not exact step-to-chunk matching; it rehearses the
+  rhythm, it does not grade. A real remote emulator is Stage 4 if wanted.
