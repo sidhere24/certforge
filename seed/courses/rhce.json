@@ -1282,7 +1282,19 @@
             }
           ],
           "carryFrom": "RHCE-d1s1",
-          "est_minutes": 21
+          "est_minutes": 21,
+          "lab": {
+            "title": "Lab 1.3: Audit services, users and SELinux on a managed node",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "List the running services",
+              "List the services enabled at boot",
+              "Resolve a user's group memberships",
+              "Read the SELinux mode"
+            ],
+            "code": "# Lab 1.3 - services / users / SELinux audit (read-only)\nsystemctl list-units --type=service --state=running --no-pager | head -10\n\n# Step 2: which units come back on boot?\nsystemctl list-unit-files --type=service --state=enabled --no-pager | head -10\n\n# Step 3: a service account's group memberships (they gate file access)\ngetent group wheel\nid ops\n\n# Step 4: SELinux mode — enforcing, permissive, or disabled\ngetenforce",
+            "output": "  sshd.service        loaded active running OpenSSH server daemon\n  NetworkManager.service loaded active running Network Manager\n  crond.service       loaded active running Command Scheduler\n\n  sshd.service                 enabled\n  crond.service                enabled\n  NetworkManager.service       enabled\n\nwheel:x:10:devops\nops gid=1001(ops) groups=1001(ops),10(wheel),1004(web)\n\nEnforcing"
+          }
         }
       ]
     },
@@ -1534,7 +1546,19 @@
             }
           ],
           "carryFrom": "RHCE-d2s1",
-          "est_minutes": 18
+          "est_minutes": 18,
+          "lab": {
+            "title": "Lab 2.1: Build an INI inventory with groups and variables",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Group hosts by tier in an INI inventory",
+              "Attach group and host variables",
+              "Graph the inventory structure",
+              "Confirm group membership and resolved variables"
+            ],
+            "code": "# 1. Create a disposable working dir and group the hosts by tier\nmkdir -p lab21\ncd lab21\ncat > hosts <<'EOF'\n[web]\nnode1.example.com app_port=9090 app_env=staging\nnode2.example.com\n[database]\ndb1.example.com\n[production:children]\nweb\ndatabase\nEOF\n\n# 2. Give the web group a shared value that every member inherits\ncat >> hosts <<'EOF'\n[web:vars]\napp_port=8080\nEOF\n\n# 3. Draw the groups and show which members sit under each one\nansible-inventory -i hosts --graph\n\n# 4. Resolve the variables of one host and confirm the tier group reaches all its hosts\nansible-inventory -i hosts --host node1.example.com\nansible -i hosts production --list-hosts",
+            "output": "$ ansible-inventory -i hosts --graph\n@all:\n  |--@database:\n  |  |--db1.example.com\n  |--@production:\n  |  |--@database:\n  |  |  |--db1.example.com\n  |  |--@web:\n  |  |  |--node1.example.com\n  |  |  |--node2.example.com\n  |--@ungrouped:\n  |--@web:\n  |  |--node1.example.com\n  |  |--node2.example.com\n\n$ ansible-inventory -i hosts --host node1.example.com\n{\n    \"app_env\": \"staging\",\n    \"app_port\": 9090\n}\n\n$ ansible -i hosts production --list-hosts\nhosts (3):\n    db1.example.com\n    node1.example.com\n    node2.example.com\n\n[confirm] app_port is 9090 on node1: the host's own value beat the\n          web group's 8080, while node2 keeps the group value."
+          }
         },
         {
           "title": "2.2 Modules, facts, and variables",
@@ -1799,7 +1823,19 @@
             }
           ],
           "carryFrom": "RHCE-d2s1",
-          "est_minutes": 18
+          "est_minutes": 18,
+          "lab": {
+            "title": "Lab 2.2: Expose modules, facts and variables in one play",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Inspect the setup module output",
+              "Pass variables at the command line",
+              "Write a play with gather_facts off",
+              "Run it and read the recap"
+            ],
+            "code": "# Lab 2.2 - modules, facts, variables (localhost, read-only)\nansible localhost -m ansible.builtin.setup -a \"filter=ansible_distribution\" -o\n\n# Step 2: a variable passed on the command line wins over everything else\nansible localhost -m ansible.builtin.debug -e \"web_port=8080\" -a \"msg=web_port is {{ web_port }}\" -o\n\n# Step 3: a play that does not need facts — gather_facts is off\ncat > /tmp/lab22_facts.yml <<'EOF'\n- hosts: localhost\n  gather_facts: no\n  tasks:\n    - name: report the var you set\n      ansible.builtin.debug:\n        msg: \"web_port is {{ web_port }}; no facts were gathered\"\n      vars:\n        web_port: 8080\nEOF\n\n# Step 4: recap the run\nansible-playbook -i localhost /tmp/lab22_facts.yml",
+            "output": "localhost | SUCCESS => {\"ansible_facts\": {\"ansible_distribution\": \"RedHat\"}, \"changed\": false, \"ping\": \"pong\"}\nlocalhost | SUCCESS => {\"msg\": \"web_port is 8080\"}\n\nPLAY [localhost] *****************************************************\nTASK [Gathering Facts] ***********************************************\nskipping: [localhost]\n\nTASK [report the var you set] ****************************************\nok: [localhost] => {\"msg\": \"web_port is 8080; no facts were gathered\"}\n\nPLAY RECAP ***********************************************************\nlocalhost   : ok=2    changed=0    unreachable=0    failed=0"
+          }
         },
         {
           "title": "2.3 Loops, conditionals, and task failure",
@@ -2343,7 +2379,19 @@
               "source": "https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux"
             }
           ],
-          "est_minutes": 20
+          "est_minutes": 20,
+          "lab": {
+            "title": "Lab 2.4: Build a playbook that plays, loops, and calls a role",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Create project and inventory",
+              "Author the webserver role",
+              "Write site.yml with loop and when",
+              "Run in check mode and read the recap"
+            ],
+            "code": "# 1. Create a disposable project with a two-node app inventory\nmkdir -p lab24/roles/webserver/tasks lab24/roles/webserver/handlers lab24/roles/webserver/defaults\ncd lab24\ncat > inventory <<'EOF'\n[app_servers]\nnode1.example.com\nnode2.example.com\nEOF\n\n# 2. Give the role its fixed layout: tasks, handlers, and overridable defaults\ncat > roles/webserver/tasks/main.yml <<'EOF'\n---\n- name: install the web package\n  ansible.builtin.yum:\n    name: \"{{ web_package }}\"\n    state: present\n  notify: restart httpd\n\n- name: place the default page\n  ansible.builtin.copy:\n    content: \"served by {{ inventory_hostname }}\"\n    dest: /var/www/html/index.html\nEOF\ncat > roles/webserver/handlers/main.yml <<'EOF'\n---\n- name: restart httpd\n  ansible.builtin.service:\n    name: \"{{ web_package }}\"\n    state: restarted\nEOF\ncat > roles/webserver/defaults/main.yml <<'EOF'\n---\nweb_package: httpd\nEOF\n\n# 3. Write the playbook: a play with a loop, a when gate, and one honest report task\ncat > site.yml <<'EOF'\n---\n- hosts: app_servers\n  tasks:\n    - name: install the baseline tools\n      ansible.builtin.yum:\n        name: \"{{ item }}\"\n        state: present\n      loop:\n        - git\n        - curl\n    - name: date stamp that never reports a change\n      ansible.builtin.command: date +%F\n      changed_when: false\n    - name: page title kept for node1 only\n      ansible.builtin.debug:\n        msg: \"staging app on {{ inventory_hostname }}\"\n      when: inventory_hostname == \"node1.example.com\"\n  roles:\n    - webserver\nEOF\n\n# 4. Run the playbook in check mode and read the recap\nansible-playbook site.yml -i inventory --check",
+            "output": "PLAY [app_servers]\n\nTASK [Gathering Facts]\nok: [node1.example.com]\nok: [node2.example.com]\n\nTASK [install the baseline tools]\nchanged: [node1.example.com] => (item=git)\nchanged: [node1.example.com] => (item=curl)\nchanged: [node2.example.com] => (item=git)\nchanged: [node2.example.com] => (item=curl)\n\nTASK [date stamp that never reports a change]\nskipping: [node1.example.com]\nskipping: [node2.example.com]\n\nTASK [page title kept for node1 only]\nok: [node1.example.com]\nskipping: [node2.example.com]\n\nTASK [webserver : install the web package]\nchanged: [node1.example.com]\nchanged: [node2.example.com]\n\nTASK [webserver : place the default page]\nchanged: [node1.example.com]\nchanged: [node2.example.com]\n\nPLAY RECAP\nnode1.example.com : ok=2 changed=3 unreachable=0 failed=0 skipped=1\nnode2.example.com : ok=1 changed=3 unreachable=0 failed=0 skipped=2"
+          }
         }
       ]
     },
@@ -2993,7 +3041,19 @@
               "source": "https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux"
             }
           ],
-          "est_minutes": 19
+          "est_minutes": 19,
+          "lab": {
+            "title": "Lab 3.2: Build a YAML inventory with group and host variables",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Set project defaults in ansible.cfg",
+              "Write the YAML static inventory",
+              "Move values into group_vars and host_vars",
+              "Verify structure and variable precedence"
+            ],
+            "code": "# 1. Create the project and record its run settings in ansible.cfg\nmkdir -p lab32/static/group_vars/web lab32/static/host_vars\ncd lab32\ncat > ansible.cfg <<'EOF'\n[defaults]\ninventory = ./static/hosts.yml\nremote_user = devops\nbecome = True\nEOF\n\n# 2. Write the static inventory in the YAML format: all hosts and named groups\ncat > static/hosts.yml <<'EOF'\nall:\n  hosts:\n    node1.example.com:\n    node2.example.com:\n    db1.example.com:\nweb:\n  hosts:\n    node1.example.com:\n    node2.example.com:\n  vars:\n    app_port: 8080\ndatabase:\n  hosts:\n    db1.example.com:\nEOF\n\n# 3. Move the group's shared values and one host's override into their own files\ncat > static/group_vars/web.yml <<'EOF'\n---\napp_debug: false\nEOF\ncat > static/host_vars/node1.example.com.yml <<'EOF'\n---\napp_port: 9090\nEOF\n\n# 4. Check the structure of the inventory and that the host value wins\nansible-inventory --graph\nansible-inventory --host node1.example.com",
+            "output": "$ ansible-inventory --graph\n@all:\n  |--@database:\n  |  |--db1.example.com\n  |--@ungrouped:\n  |--@web:\n  |  |--node1.example.com\n  |  |--node2.example.com\n@web:\n  |--node1.example.com\n  |--node2.example.com\n\n$ ansible-inventory --host node1.example.com\n{\n    \"app_debug\": false,\n    \"app_port\": 9090\n}\n\n[confirm] app_port on node1.example.com is 9090, not the web group's 8080:\n          the host_vars file is the more specific source of the value."
+          }
         },
         {
           "title": "3.3 Configuring managed nodes: SSH keys, privilege escalation, and file deployment",
@@ -3907,7 +3967,19 @@
               "source": "https://docs.redhat.com/en/documentation/red_hat_ansible_automation_platform/2.6/develop-assembly_intro_navigator"
             }
           ],
-          "est_minutes": 19
+          "est_minutes": 19,
+          "lab": {
+            "title": "Lab 4.2: Find module documentation and build an inventory",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "List installed collections",
+              "Read module documentation",
+              "Build the web inventory",
+              "Verify structure and host reachability"
+            ],
+            "code": "# 1. List the collections installed on this control node and where they live\nmkdir -p lab42\ncd lab42\nansible-galaxy collection list\n\n# 2. Find the module you need and read its documented arguments\nansible-doc -l | grep -w firewalld\nansible-doc -s ansible.posix.firewalld\n\n# 3. Build the static inventory the workflow will use\ncat > hosts <<'EOF'\n[web_servers]\nnode1.example.com\nnode2.example.com\nEOF\n\n# 4. Confirm the inventory structure and reach the hosts you selected\nansible-inventory -i hosts --graph\nansible -i hosts web_servers -m ansible.builtin.ping -o",
+            "output": "$ ansible-galaxy collection list\n# /usr/share/ansible/collections/ansible_collections\nCollection           Version\n-------------------- -------\nansible.netcommon    6.1.1\nansible.posix        2.0.0\ncommunity.general    9.0.0\n\n$ ansible-doc -l | grep -w firewalld\nansible.posix.firewalld    Manage arbitrary tcp/udp port and service rules with firewalld\n\n$ ansible-doc -s ansible.posix.firewalld\n- port\n        Port or port range to operate on.\n        [Default: (null)]\n- permanent\n        Should this rule be permanently added or checked.\n        [Default: False]\n        type: bool\n- state\n        Enable or disable a setting.\n        choices: absent, present\n\n$ ansible-inventory -i hosts --graph\n@all:\n  |--@ungrouped:\n  |--@web_servers:\n  |  |--node1.example.com\n  |  |--node2.example.com\n\n$ ansible -i hosts web_servers -m ansible.builtin.ping -o\nnode1.example.com | SUCCESS => {\"changed\": false, \"ping\": \"pong\"}\nnode2.example.com | SUCCESS => {\"changed\": false, \"ping\": \"pong\"}"
+          }
         },
         {
           "title": "4.3 Running playbooks from an editor and a development container",
@@ -6184,7 +6256,19 @@
               "source": "https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux"
             }
           ],
-          "est_minutes": 23
+          "est_minutes": 23,
+          "lab": {
+            "title": "Lab 6.2: Walk the storage order and check your playbook, safely",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Look at the block devices",
+              "Read module documentation",
+              "Write the storage play",
+              "Syntax-check and dry-run it"
+            ],
+            "code": "# Lab 6.2 - storage modules, in dependency order (parted -> filesystem -> mount)\nlsblk\n\n# Step 2: read the documented parameters instead of guessing them\nansible-doc -s ansible.builtin.parted\n\n# Step 3: the play, in disk -> filesystem -> mount order\ncat > /tmp/lab62_storage.yml <<'EOF'\n- hosts: localhost\n  tasks:\n    - name: report the block devices\n      ansible.builtin.command: lsblk\n      changed_when: false\nEOF\n\n# Step 4: verify the play parses before running it for real\nansible-playbook -i localhost /tmp/lab62_storage.yml --syntax-check\nansible-playbook -i localhost /tmp/lab62_storage.yml --check",
+            "output": "NAME  MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS\nsda     8:0    0   64G  0 disk\n|-sda1  8:1    0    1G  0 part /boot\n`-sda2  8:2    0   63G  0 part /\n\n- name: Manage GPT partition\n  parted:\n    number: 1\n    state: present\n    part_end: 50%\n\nplaybook: /tmp/lab62_storage.yml\n\nPLAY [localhost] *****************************************************\nTASK [report the block devices] ***************************************\nskipping: [localhost]\n\nPLAY RECAP ***********************************************************\nlocalhost    : ok=1    changed=0    unreachable=0    failed=0"
+          }
         },
         {
           "title": "6.3 Task scheduling, security, users, and groups",
@@ -6542,6 +6626,61 @@
               "r": [
                 "Wrong: Encrypting the file is only half of it and the template task also needs to be told to decrypt it.",
                 "Wrong: The view command prints the decrypted content on the screen and it does not protect the file.",
+                "Wrong: The decrypt command writes the clear text back to the repository and the secret would be committed.",
+                "Correct: Encrypting the file and enabling decrypt on the template task keeps the secret out of plain text."
+              ]
+            },
+            {
+              "prompt": "Your team has a configuration template that contains a database password taken from a vaulted variable, and the rendered file has to reach the managed node with the right mode. Which combination does that?",
+              "options": [
+                "A template task with the vaulted variable, the mode, and the decrypt option",
+                "A copy task with the template as the source and the password written in clear text",
+                "A lineinfile task that substitutes the password into the existing file",
+                "A blockinfile task that inserts the rendered template as a marked section"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "The template task renders the template with the vaulted variable decrypted at run time and writes the result with the mode you asked for, so the secret stays encrypted in the repository. The other options either expose the secret or do not render it.",
+              "optionReasons": [
+                "Correct: The template task renders with the decrypted value and applies the mode to the result.",
+                "Wrong: Writing the password in clear text into a copied file puts the secret into the repository.",
+                "Wrong: The lineinfile module edits one matching line and it does not render a template file for you.",
+                "Wrong: The blockinfile module manages a marked section and it does not render the template variables."
+              ],
+              "source": "Red Hat: EX294 exam objectives - Manage content"
+            },
+            {
+              "prompt": "Your template contains the line 'Listen {{ app_port | default(80) }}' and is rendered onto a fleet where only some nodes have app_port set. What happens on the nodes that do not have the variable?",
+              "options": [
+                "The render fails on those hosts because the expression has no value",
+                "It renders 80 on those hosts because the default filter supplies the fallback",
+                "It renders an empty string on those hosts and the service listens nowhere",
+                "It reuses the value that was rendered for the previous host in the batch"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The default filter gives an expression a fallback, so a node without app_port renders 80. A variable that is not defined and has no fallback is what makes the task fail for that host.",
+              "optionReasons": [
+                "Wrong: The fallback exists exactly so the render succeeds where the variable is not set; only an undefined variable with no fallback fails the host.",
+                "Correct: The default filter supplies 80 on the nodes where app_port is not set, which stops the render failing on those hosts.",
+                "Wrong: default(80) substitutes 80, it does not substitute an empty string.",
+                "Wrong: Every host is rendered with its own variable scope; values are never carried over from a previous host."
+              ],
+              "source": "https://docs.redhat.com/en/documentation/red_hat_automation_platform/2.16/html/ansible_automation_platform_administering/index"
+            },
+            {
+              "prompt": "A colleague expects the managed node to evaluate the Jinja2 expressions in your template locally, because that is where the file ends up. Where does the rendering actually happen, and why can the template use a fact of the target machine?",
+              "options": [
+                "On the managed node, after the template file has been copied there unchanged",
+                "On both nodes, with the managed node's rendered copy taking precedence",
+                "On the control node, where the facts gathered from the managed node are already in scope as variables",
+                "On the control node, but only for variables that are not facts"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "The template module renders on the control node with the variables that are in scope, and the facts gathered from the managed node are in scope there even though the file is written on the managed node.",
+              "optionReasons": [
+                "Wrong: The ints the decrypted content on the screen and it does not protect the file.",
                 "Wrong: The decrypt command writes the clear text back to the repository and the secret would be committed.",
                 "Correct: Encrypting the file and enabling decrypt on the template task keeps the secret out of plain text."
               ]
@@ -7022,7 +7161,19 @@
               "source": "https://www.redhat.com/en/services/training/ex294-red-hat-certified-engineer-rhce-exam-red-hat-enterprise-linux"
             }
           ],
-          "est_minutes": 21
+          "est_minutes": 21,
+          "lab": {
+            "title": "Lab 7.2: Encrypt, view, and rekey a Vault file",
+            "shell_type": "bash • Ansible",
+            "arch_flow": [
+              "Create a disposable working directory",
+              "Encrypt a file with a vault password file",
+              "View the contents to prove the roundtrip",
+              "Encrypt one value and keep the rest readable"
+            ],
+            "code": "# Lab 7.2 - Ansible Vault roundtrip (disposable /tmp/lab72)\nmkdir -p /tmp/lab72 && cd /tmp/lab72\nprintf 'demo-vault-pass\\n' > pwfile && chmod 600 pwfile\nprintf 'api_token = demo-not-real-0000\\n' > demo.env\n\n# Step 2: encrypt the whole file\nansible-vault encrypt demo.env --vault-password-file pwfile\n\n# Step 3: read it back in the clear (encryption is not erased)\nansible-vault view demo.env --vault-password-file pwfile\n\n# Step 4: encrypt a single value — YAML stays readable, secret does not\nansible-vault encrypt_string 'demo-not-real-0000' --name 'app_password' --vault-password-file pwfile",
+            "output": "Encryption successful\n\napi_token = demo-not-real-0000\n\napp_password: !vault |\n          $ANSIBLE_VAULT;1.1;AES256\n          6638653761333839656635666532333\nEncryption successful"
+          }
         }
       ]
     }
