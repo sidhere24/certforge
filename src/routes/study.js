@@ -306,7 +306,7 @@ export function registerStudyRoutes(router) {
       ? 'Every exam, for a year'
       : 'A self-hosted licence'}${e.ends_at ? ` <span class="muted small">until ${escapeHtml(String(e.ends_at).slice(0, 10))}</span>` : ''}</li>`).join('\n          ')}
         </ul>`
-    : `<p class="muted small">Free on every exam: the lessons, the first 20% of the question bank, the practice draws, the Recall deck, the first case studies, and one timed mock per exam every 30 days. The Sprint Pack adds the whole bank, every case study and unlimited mocks for one exam, with the printable readiness certificate.</p>`}
+    : `<p class="muted small">Free on every exam: the lessons, the first 20% of the question bank, the practice draws, the Recall deck, the first case studies, and one timed mock per exam every week. The Sprint Pack adds the whole bank, every case study and unlimited mocks for one exam, with the printable readiness certificate.</p>`}
         <div class="quiz-actions">
           <a class="btn btn-primary btn-sm" href="/pricing">See the plans</a>
           <a class="btn btn-ghost btn-sm" href="/pricing/orders">Your orders</a>

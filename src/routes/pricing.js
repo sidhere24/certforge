@@ -289,7 +289,7 @@ export function registerPricingRoutes(router) {
           <h2>Learn first. Pay only for the verdict.</h2>
           <p class="muted">Every lesson, the first 20% of every question bank with its per-option reasoning, the first
             20% of every exam's case studies, the Recall deck and the drill cost nothing. One timed mock per exam is
-            free too, every 30 days, so you can see the verdict before
+            free too, every week, so you can see the verdict before
             you decide whether you want unlimited ones. No card is asked for at sign-up.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="/register">Start free — no card</a>
@@ -304,7 +304,7 @@ export function registerPricingRoutes(router) {
             <li>The first 20% of every question bank</li>
             <li>The first 20% of every exam's case studies</li>
             <li>Recall deck and the drill</li>
-            <li>One timed mock per exam, every 30 days</li>
+            <li>One timed mock per exam, every week</li>
           </ul>
         </div>
       </section>
@@ -338,7 +338,7 @@ export function registerPricingRoutes(router) {
             <tr><td>Practice draws</td><td>From the free 20%</td><td>From the whole bank</td><td>From the whole bank</td></tr>
             <tr><td>Timed case studies</td><td>First 20%</td><td>Every one</td><td>Every one</td></tr>
             <tr><td>Recall deck and the drill</td><td>✓</td><td>✓</td><td>✓</td></tr>
-            <tr><td>Timed mocks</td><td>One per exam, every 30 days</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
+            <tr><td>Timed mocks</td><td>One per exam, every week</td><td>Unlimited on one exam</td><td>Unlimited on every exam</td></tr>
             <tr><td>Domain-by-domain verdict against the pass mark</td><td>The free mock's</td><td>Every mock</td><td>Every mock</td></tr>
             <tr><td>Printable readiness certificate</td><td>—</td><td>✓</td><td>✓</td></tr>
             <tr><td>New banks as they are published</td><td>—</td><td>—</td><td>For a year</td></tr>
@@ -409,7 +409,7 @@ export function registerPricingRoutes(router) {
           <li>Practice draws from that free 20%, weighted to each exam's own domains</li>
           <li>The Recall deck, built from the lessons' own key terms</li>
           <li>The first 20% of every exam's timed case studies, and the non-reversible drill</li>
-          <li>One timed mock per exam every 30 days, so you can see the verdict before you buy anything</li>
+          <li>One timed mock per exam every week, so you can see the verdict before you buy anything</li>
         </ul>
       </section>
       <section class="panel">

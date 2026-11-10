@@ -106,9 +106,9 @@ function certificateEligible(verdict) {
   return verdict?.level === 'ready';
 }
 
-// The free tier: one mock per exam per 30 days. Enough to see the verdict,
+// The free tier: one mock per exam per 7 days. Enough to see the verdict,
 // not enough to learn the questions by repeating them.
-const FREE_MOCK_WINDOW_DAYS = 30;
+const FREE_MOCK_WINDOW_DAYS = 7;
 
 function mocksInWindow(userId, examId) {
   const row = get(
@@ -309,7 +309,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       session = null;
     }
 
-    // The free tier: one mock per exam per 30 days. The check happens BEFORE a
+    // The free tier: one mock per exam per 7 days. The check happens BEFORE a
     // session is drawn, because a session that exists can be submitted - and
     // a session that is drawn after the paywall is a free mock that the
     // paywall never saw.
@@ -330,7 +330,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         title: exam.short_code || exam.id, user, active: 'examsim',
         content: `<section class="panel">
           <h2>Your free mock for ${escapeHtml(exam.short_code || exam.id)} is used</h2>
-          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam every 30 days, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the printable readiness certificate for this exam.</p>
+          <p class="muted">The timed mock and the readiness verdict are the paid part of CertForge: one free mock per exam every week, and the Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks and the printable readiness certificate for this exam.</p>
           <p class="muted small">Everything else stays free - the lessons, the first 20% of every question bank, the practice draws, the Recall deck and the first case studies.</p>
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/pricing?plan=sprint&amp;exam=${encodeURIComponent(exam.id)}">Get the Sprint Pack</a>
@@ -741,7 +741,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
             <li>A plain verdict - ready, close, or not yet - and the work that closes the gap.</li>
             <li>Your exam date, so "you are 12 points short" becomes a plan for the days you have left.</li>
           </ul>
-          <p class="muted small">One free mock per exam every 30 days - the offer never ends. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam, the whole question bank, every case study and the printable readiness certificate. The lessons, the first 20% of every bank and the practice draws stay free.</p>
+          <p class="muted small">One free mock per exam every week - the offer never ends. The Sprint Pack (${escapeHtml(price)}) unlocks unlimited mocks on that exam, the whole question bank, every case study and the printable readiness certificate. The lessons, the first 20% of every bank and the practice draws stay free.</p>
         </section>
         <section class="panel">
           <h2>The exams we can mock</h2>
@@ -753,7 +753,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         meta: pageMeta(req, {
           path: '/readiness',
           robots: 'index,follow',
-          description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down. One free mock per exam every 30 days.',
+          description: 'A timed mock in the shape of the real exam, scored against the vendor\'s own pass mark, with the domains broken down. One free mock per exam every week.',
         }),
       }));
     }

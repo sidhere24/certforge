@@ -34,7 +34,7 @@ const LANDING_FAQ = [
   },
   {
     q: 'What do I pay for?',
-    a: 'The readiness verdict: unlimited timed mocks in the shape of the real exam, your score measured against the vendor\'s own published pass mark, every domain broken down, and a printable readiness certificate. One timed mock per exam is free, every 30 days.',
+    a: 'The readiness verdict: unlimited timed mocks in the shape of the real exam, your score measured against the vendor\'s own published pass mark, every domain broken down, and a printable readiness certificate. One timed mock per exam is free, every week.',
   },
   {
     q: 'Can I book the real exam here?',
@@ -356,7 +356,7 @@ function renderLanding(req, res) {
       </div>
       <p class="muted small">${hasUsers
         ? 'Already have an account? <a href="/login">Sign in</a>. '
-        : ''}One timed mock per exam is free, every 30 days — forever. Every lesson is open before you decide anything.</p>
+        : ''}One timed mock per exam is free, every week — forever. Every lesson is open before you decide anything.</p>
 
       <form class="landing-search" action="/catalog" method="get" role="search">
         <label class="sr-only" for="landing-q">Find your exam</label>
@@ -426,7 +426,7 @@ function renderLanding(req, res) {
           <li><strong>${totalQuestions.toLocaleString('en-US')} practice questions</strong> with per-option reasoning, not just an answer key — the first 20% of every bank free, the whole bank with the Sprint Pack.</li>
           <li><strong>${flashcardCount.toLocaleString('en-US')} flashcards</strong> built from the lessons' own key terms, scheduled by recall.</li>
           <li><strong>Hands-on labs and case studies</strong>, plus the exam simulator's non-reversible drill.</li>
-          <li><strong>One timed mock per exam, every 30 days</strong>, free, so you can see the verdict before you buy anything.</li>
+          <li><strong>One timed mock per exam, every week</strong>, free, so you can see the verdict before you buy anything.</li>
         </ul>
         <div class="band-proof">
           <div><span class="band-num">${vendors.length}</span><span class="muted small">vendors</span></div>

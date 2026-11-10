@@ -130,7 +130,7 @@ function authForm({ mode, next, ok, err, notice, ref = '', wall = false, wallInt
         <li><strong>${totalLessons.toLocaleString('en-US')}</strong> lessons across ${courses.length} tracks</li>
         <li><strong>${totalQuestions.toLocaleString('en-US')}</strong> questions, every option explained</li>
         <li><strong>The first 20%</strong> of every bank and simulator is free, no card</li>
-        <li><strong>One free timed mock</strong> per exam, every 30 days, no card</li>
+        <li><strong>One free timed mock</strong> per exam, every week, no card</li>
         <li><strong>No trial.</strong> Nothing expires on Friday</li>
       </ul>
       <p class="auth-quote">“A certification question is an interview question with the answers taken away.”
