@@ -725,6 +725,12 @@ function migrate(database) {
   //    was charged, and the rate is recorded when the order is paid.
   addColumnIfMissing(database, 'orders', 'discount_minor', 'discount_minor INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(database, 'orders', 'discount_percent', 'discount_percent INTEGER NOT NULL DEFAULT 0');
+  // Student pricing: the learner's verified student status and the discount
+  // they drew (Band A draws 25-50% once, stable forever; Band B/C get 10%).
+  addColumnIfMissing(database, 'users', 'is_student', "is_student INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing(database, 'users', 'student_discount_pct', 'student_discount_pct INTEGER');
+  addColumnIfMissing(database, 'users', 'student_verified_at', 'student_verified_at TEXT');
+  addColumnIfMissing(database, 'orders', 'discount_kind', "discount_kind TEXT");
   // Backfill the attribution column from the history that is already in
   // `external_id`. Existing rows keep the old value as history; only the new
   // column is filled, and only where the old value unambiguously is a code.

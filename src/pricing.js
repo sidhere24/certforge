@@ -9,16 +9,24 @@
 // surface repeats it through entitledForExam() and examFreeIds() so the pages
 // cannot drift apart.
 //
-// THREE SKUS
-//   sprint     one exam: $29 / 499 rupees
-//   all        everything, for a year: $79 / 4,999 rupees
-//   licence    the site itself, for a training provider: from $2,400 a year
+// IMPLEMENTATION OF THE CURRENT LIST PRICES (2026-11-10)
+//   sprint     one exam: $9.14 international / ₹499 India / ₹399 lower-income
+//   all        everything, for a year: $60 international / ₹3,000 India / ₹2,500 lower-income
+//   licence    reduced to a per-seat price equal to the Sprint Pack, with volume
+//              discounts by seat count: 1-10 at list, 11-25 at 10% off, 26-50 at
+//              15% off, 51-200 at 20% off, 200+ by quote.
 //
 // THREE BANDS
 // The band is the currency, not a conversion. Band A pays in US dollars,
 // Band B is India, Band C is the low and lower-middle income countries where
-// $29 would price the exam out of reach. The card country governs at
+// an international price would put the exam out of reach. The card country governs at
 // checkout, so a VPN alone does not change the band.
+//
+// STUDENT DISCOUNT
+// Verified students get a percentage off the Sprint Pack and All-Access:
+// Band A gets a random 25-50% drawn once at verification and kept forever;
+// Band B and Band C get a fixed 10%. Verification is an EDU-domain email check
+// on the account email (no third party, no upload).
 //
 // WHAT IS NOT HERE YET
 // No payment provider is connected. An order is recorded and an
@@ -79,8 +87,8 @@ const BAND_B_COUNTRIES = new Set(['IN']);
 // The list prices, in the smallest unit of the band's currency. Band A is US
 // cents, Bands B and C are paise.
 export const PRICES_MINOR = Object.freeze({
-  sprint: { A: 2900, B: 49900, C: 39900 },
-  all: { A: 7900, B: 499900, C: 499900 },
+  sprint: { A: 914, B: 49900, C: 39900 },
+  all: { A: 6000, B: 300000, C: 250000 },
 });
 
 export const PLANS = {
@@ -114,12 +122,16 @@ export const PLANS = {
     id: 'licence',
     name: 'Self-hosted licence',
     unit: 'a year',
-    blurb: 'Your own instance of CertForge, with your branding, for a training provider or a team.',
+    blurb: 'Your own instance of CertForge, with your branding, for a training provider or a team. Per-seat price equals one Sprint Pack per seat, with a discount based on how many seats you buy.',
     includes: [
-      'From $2,400 a year for up to 50 named users',
-      'Or $12 per seat a year, with a 25-seat minimum ($300 a year floor)',
-      '$6,000 a year for unlimited seats, your branding and priority support',
+      'Per-seat price = Sprint Pack price in your band: $9.14 / ₹499 / ₹399 per seat per year',
+      '1-10 seats at list',
+      '11-25 seats at 10% off per seat',
+      '26-50 seats at 15% off per seat',
+      '51-200 seats at 20% off per seat',
+      '200+ seats by quote — for training providers at scale',
       'Your own database, your own domain, your own data',
+      'Branding and priority support on request',
     ],
   },
 };
@@ -445,8 +457,9 @@ function setOrderStatusInTx(id, status, externalId = null) {
 // the price, a code has a ceiling on how many times it can be converted, and
 // one code cannot be used twice by the same learner for the same exam.
 export const REFERRAL_DISCOUNT_PCT = 15;
-// The Sprint Pack is the impulse purchase, and 20% of $29 puts it under the
-// $25 line a buyer is not thinking about.
+// The Sprint Pack is the impulse purchase; the 20% rate is kept as a share of
+// the price, whatever the list price happens to be.
+
 export const REFERRAL_SPRINT_PCT = 20;
 export const REFERRAL_MAX_DISCOUNT_SHARE = 0.30;
 export const REFERRAL_MAX_CONVERSIONS = 500;
@@ -507,7 +520,10 @@ function fulfillOrderInTx(orderId, event = {}) {
   // actually taken. Recording it at order creation let an abandoned order
   // spend the learner's one-time discount.
   if ((order.discount_minor || 0) > 0) {
-    recordDiscountApplication(order.user_id, order.exam_id || order.plan, order.band, order.discount_minor);
+    recordDiscountApplication(
+      order.user_id, order.exam_id || order.plan, order.band, order.discount_minor,
+      order.discount_kind === 'student' ? 'student' : 'referral',
+    );
   }
 
   // The entitlement the learner bought, granted in the SAME transaction that

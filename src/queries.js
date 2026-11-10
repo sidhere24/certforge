@@ -1804,13 +1804,12 @@ export function examDomains(examId) {
 // band table are, so there is one place that says what things cost.
 //
 // Band C is a starting point only: the Band C engine in
-// docs/HOSTING_AND_PAYMENTS.md lowers it further (to 350-410 rupees), and
-// the checkout floor rule still applies, so a referral must never take a sale
-// below that floor.
-export const BAND_PRICES_MINOR = Object.freeze({ A: 2900, B: 49900, C: 39900 });
+// docs/HOSTING_AND_PAYMENTS.md lowers it further, and the checkout floor rule
+// still applies, so a referral must never take a sale below that floor.
+export const BAND_PRICES_MINOR = Object.freeze({ A: 914, B: 49900, C: 39900 });
 const FIRST_PURCHASE_PCT = 15;
-// The Sprint Pack is the impulse purchase, and 20% of $29 puts it under the
-// $25 line a buyer is not thinking about.
+// The Sprint Pack is the impulse purchase; 20% off is kept as a share of
+// whatever the list price happens to be.
 const SPRINT_FIRST_PURCHASE_PCT = 20;
 const REPEAT_PURCHASE_PCT = 5;
 
@@ -1882,8 +1881,7 @@ export function getReferralInfo(userId) {
 // The referral percentage this learner would get, without writing anything.
 //
 // 20% on a Sprint Pack and 15% on anything else for the first purchase, and
-// 5% after that. The Sprint Pack is the impulse purchase - one exam, $29,
-// "I am sitting in three weeks" - and 20% puts it under the $25 line. The
+// 5% after that. The Sprint Pack is the impulse purchase. The
 // deeper plan is a considered purchase, and a big discount on it only trains
 // people to wait for a code.
 //
@@ -1916,15 +1914,16 @@ export function referralPercent(userId, examId, plan = null) {
 //
 // The row is what tells the next purchase that the first-purchase rate has
 // already been used.
-export function recordDiscountApplication(userId, examId, band, discountMinor) {
+export function recordDiscountApplication(userId, examId, band, discountMinor, reason = 'referral') {
   run(
     `INSERT INTO discount_applications(user_id, exam_id, discount_minor, band, reason, applied_at)
-     VALUES(?, ?, ?, ?, 'referral', datetime('now'))
+     VALUES(?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(user_id, exam_id) DO UPDATE SET
        discount_minor = excluded.discount_minor,
        band = excluded.band,
+       reason = excluded.reason,
        applied_at = excluded.applied_at`,
-    userId, examId, discountMinor, band,
+    userId, examId, discountMinor, band, reason,
   );
   return getDiscountInfo(userId, examId);
 }

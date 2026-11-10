@@ -80,7 +80,7 @@ export function pricingJsonLd(req, band) {
 function planCard(plan, band, fields) {
   const p = PLANS[plan];  if (!p) return '';
   const isLicence = plan === 'licence';
-  const price = isLicence ? 'From $2,400' : formatPrice(plan, band);
+  const price = isLicence ? `Per seat · ${formatPrice('sprint', band)} / year` : formatPrice(plan, band);
   // Placing an order changes what the server remembers - order rows, referral
   // credits, discount history - so it is a POST, never a link. A link can be
   // crawled, prefetched, shared and embedded in a cross-site page; a POST with
@@ -335,8 +335,8 @@ export function registerPricingRoutes(router) {
                 <td><span class="badge badge-neutral">Limited</span><br><small class="muted">Brief references or generic vendor doc links.</small></td>
               </tr>
               <tr>
-                <td><strong>Pricing & Model</strong></td>
-                <td><span class="badge badge-ok">✓ Free Core + $29 Sprint</span><br><small class="muted">All lessons free for life. No recurring billing trap.</small></td>
+                <td><strong>Pricing &amp; Model</strong></td>
+                <td><span class="badge badge-ok">✓ Free Core + Sprint</span><br><small class="muted">All lessons free for life. No recurring billing trap.</small></td>
                 <td><span class="badge badge-bad">✕ Ad-Spam or Shady "VIP"</span><br><small class="muted">Forces recurring fees or captchas and redirects.</small></td>
                 <td><span class="badge badge-bad">✕ $40–$60 / month</span><br><small class="muted">Auto-renewing subscriptions and per-test 30-day expiration locks.</small></td>
               </tr>
