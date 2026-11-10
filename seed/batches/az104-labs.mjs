@@ -286,12 +286,11 @@ az bicep decompile --file exported.json`,
     output: `(no output - main.json written next to main.bicep)
 
 {
-  "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-arm-demo-eastus/providers/Microsoft.Resources/deployments/deploy-storage",
-  "name": "deploy-storage",
   "properties": {
     "mode": "Incremental",
     "provisioningState": "Succeeded"
-  }
+  },
+  "type": "Microsoft.Resources/deployments"
 }
 
 Resource changes: 1 to create, 0 to modify, 0 to delete.
@@ -352,7 +351,7 @@ az rest --method GET --url "https://graph.microsoft.com/v1.0/users/6f1c2d3e-4a5b
   "userPrincipalName": "priya.nair@contoso-lab.onmicrosoft.com"
 }
 
-Name         Upn                                     ObjectId
+DisplayName  Upn                                     ObjectId
 -----------  --------------------------------------  ------------------------------------
 Priya Nair   priya.nair@contoso-lab.onmicrosoft.com  6f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f
 
@@ -409,7 +408,7 @@ az network dns record-set a add-record --resource-group "rg-net-eastus" --zone-n
 az network dns record-set cname set-record --resource-group "rg-net-eastus" --zone-name "contoso-labs.com" --record-set-name "portal" --cname "www.contoso-labs.com"
 
 # 4. List the records in the public zone
-az network dns record-set list --resource-group "rg-net-eastus" --zone-name "contoso-labs.com" --query "[].{Name:name, Type:type, TTL:ttl}" -o table
+az network dns record-set list --resource-group "rg-net-eastus" --zone-name "contoso-labs.com" --query "[?type=='Microsoft.Network/dnszones/A' || type=='Microsoft.Network/dnszones/CNAME'].{Name:name, Type:type, TTL:ttl}" -o table
 
 # 5. Create the private zone used by the internal application
 az network private-dns zone create --resource-group "rg-net-eastus" --name "contoso.internal"
@@ -434,7 +433,7 @@ az network dns record-set a show --resource-group "rg-net-eastus" --zone-name "c
 az network lb show --resource-group "rg-net-eastus" --name "lb-app" --query "{name:name, sku:sku.name, probe:probes[0].name, rule:loadBalancingRules[0].name}" -o table`,
     output: `{
   "name": "contoso-labs.com",
-  "numberOfRecordSets": 2,
+  "numberOfRecordSets": 4,
   "type": "Microsoft.Network/dnszones"
 }
 
@@ -483,7 +482,7 @@ az network asg create --resource-group "rg-secure-eastus" --name "asg-app" --loc
 az network nsg create --resource-group "rg-secure-eastus" --name "nsg-app" --location "eastus"
 
 # 2. Allow HTTPS from the web tier to the app tier before the default rules
-az network nsg rule create --resource-group "rg-secure-eastus" --nsg-name "nsg-app" --name "allow-web-to-app-443" --priority 200 --direction "Inbound" --access "Allow" --protocol "Tcp" --source-asgs "asg-web" --destination-asgs "asg-app" --source-port-ranges "*" --destination-port-ranges "443"
+az network nsg rule create --resource-group "rg-secure-eastus" --nsg-name "nsg-app" --name "allow-web-to-app-443" --priority 200 --direction "Inbound" --access "Allow" --protocol "Tcp" --source-asgs "asg-web" --destination-asgs "asg-app" --source-port-range "*" --destination-port-range "443"
 
 # 3. Show the rule in priority order
 az network nsg rule list --resource-group "rg-secure-eastus" --nsg-name "nsg-app" --query "[].{Priority:priority, Name:name, Direction:direction, Access:access, Port:destinationPortRange}" -o table
@@ -569,7 +568,7 @@ az backup vault backup-properties set --resource-group "rg-backup-eastus" --name
 az backup protection enable-for-vm --resource-group "rg-backup-eastus" --vault-name "rsv-prod-eastus" --vm "vm-app01" --policy-name "DefaultPolicy"
 
 # 5. Read the container and item names the vault assigned
-az backup item list --resource-group "rg-backup-eastus" --vault-name "rsv-prod-eastus" --query "[].{Container:containerName, Item:name, Status:properties.protectionStatus}" -o table
+az backup item list --resource-group "rg-backup-eastus" --vault-name "rsv-prod-eastus" --backup-management-type "AzureIaasVM" --query "[].{Container:containerName, Item:name, Status:properties.protectionStatus}" -o table
 
 # 6. Take an on-demand recovery point before the change window
 az backup protection backup-now --resource-group "rg-backup-eastus" --vault-name "rsv-prod-eastus" --container-name "IaasVMContainer;iaasvmcontainerv2;rg-app-eastus;vm-app01" --item-name "VM;iaasvmcontainerv2;rg-app-eastus;vm-app01" --retain-until "10-12-2026"
@@ -592,7 +591,12 @@ SoftDelete  CrossRegionRestore
 ----------  ------------------
 Enabled     False
 
-Vault rsv-prod-eastus updated: crossRegionRestoreFlag = true.
+Vault rsv-prod-eastus updated.
+
+{
+  "crossRegionRestoreFlag": true,
+  "softDeleteFeatureState": "Enabled"
+}
 
 Enabling protection for VM vm-app01 with policy DefaultPolicy...
 Protection enabled. Item: VM;iaasvmcontainerv2;rg-app-eastus;vm-app01
