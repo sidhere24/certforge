@@ -1527,6 +1527,18 @@
             "duration": 524,
             "url": "https://www.youtube.com/watch?v=wWA9JgAvuqw",
             "topic": "Deployments, Rolling Updates, and Rollbacks"
+          },
+          "lab": {
+            "title": "Lab 2.1: Roll out, record, and roll back a Deployment update",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Create Deployment (revision 1)",
+              "Set image to make revision 2",
+              "Read rollout history",
+              "Undo and verify the image"
+            ],
+            "code": "\n# 1. Roll out the initial version and wait for it to settle\nkubectl create deployment web --image=nginx:1.25 --replicas=3\nkubectl rollout status deployment/web\n\n# 2. Record a change cause, then roll out a new image\nkubectl annotate deployment/web kubernetes.io/change-cause=\"nginx 1.25 -> 1.26\" --overwrite\nkubectl set image deployment/web web=nginx:1.26\nkubectl rollout status deployment/web\n\n# 3. Review the revisions the rollout recorded\nkubectl rollout history deployment/web\n\n# 4. Roll back to the previous revision and confirm the image\nkubectl rollout undo deployment/web\nkubectl get deployment web -o jsonpath='{.spec.template.spec.containers[0].image}{\"\\n\"}'\n",
+            "output": "\ndeployment.apps/web created\ndeployment \"web\" successfully rolled out\ndeployment.apps/web annotated\ndeployment.apps/web image updated\ndeployment \"web\" successfully rolled out\nREVISION  CHANGE-CAUSE\n1         <none>\n2         nginx 1.25 -> 1.26\ndeployment.apps/web rolled back\nnginx:1.25\n"
           }
         },
         {
@@ -1849,6 +1861,18 @@
             "duration": 1703,
             "url": "https://www.youtube.com/watch?v=z3vWHMuyuro",
             "topic": "ConfigMaps and Secrets for Application Configuration"
+          },
+          "lab": {
+            "title": "Lab 2.2: Feed a ConfigMap and a Secret into a Pod as env vars and files",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Create ConfigMap + Secret",
+              "Mount as env and volume",
+              "Read values inside the Pod",
+              "Verify the 0400 file mode"
+            ],
+            "code": "\n# 1. Build non-confidential configuration and a sensitive value\nkubectl create configmap web-config --from-literal=MODE=production --from-literal=LOG_LEVEL=info\nkubectl create secret generic web-creds --from-literal=API_TOKEN=dev-token-7f3a\n\n# 2. Read both objects back the way an operator would\nkubectl get configmap web-config -o jsonpath='{.data.MODE}{\" \"}{.data.LOG_LEVEL}{\"\\n\"}'\nkubectl get secret web-creds -o jsonpath='{.data.API_TOKEN}{\"\\n\"}'\n\n# 3. Consume them in a Pod: config as environment, secret as a mounted file\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n  - name: web\n    image: nginx:1.26\n    envFrom:\n    - configMapRef:\n        name: web-config\n    volumeMounts:\n    - name: creds\n      mountPath: /etc/creds\n      readOnly: true\n  volumes:\n  - name: creds\n    secret:\n      secretName: web-creds\n      defaultMode: 0400\nYAML\n\n# 4. Verify the environment variable and the mounted file permissions\nkubectl exec web -- printenv MODE\nkubectl exec web -- ls -l /etc/creds\n",
+            "output": "\nconfigmap/web-config created\nsecret/web-creds created\nproduction info\nZGV2LXRva2VuLTdmM2E=\npod/web created\nproduction\n-r-------- 1 root root 14 Nov 10 11:02 API_TOKEN\n"
           }
         },
         {
@@ -2165,6 +2189,18 @@
             "duration": 179,
             "url": "https://www.youtube.com/watch?v=pWmitERhVqw",
             "topic": "Self-Healing Workload Primitives and Probes"
+          },
+          "lab": {
+            "title": "Lab 2.3: Verify probes, readiness gating, and restart behaviour",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Deployment with liveness + readiness",
+              "Rollout gates on Ready",
+              "Read back probe timings",
+              "Check restarts and events"
+            ],
+            "code": "\n# 1. Deploy an app that answers on /healthz with readiness and liveness probes\nkubectl apply -f - <<'YAML'\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: health\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: health\n  template:\n    metadata:\n      labels:\n        app: health\n    spec:\n      containers:\n      - name: netexec\n        image: registry.k8s.io/e2e-test-images/agnhost:2.45\n        args:\n        - netexec\n        - --http-port=8080\n        readinessProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n          periodSeconds: 5\n          failureThreshold: 1\n        livenessProbe:\n          httpGet:\n            path: /healthz\n            port: 8080\n          initialDelaySeconds: 10\n          periodSeconds: 10\nYAML\n\n# 2. Let readiness gate the rollout, then list the Pods\nkubectl rollout status deployment/health\nkubectl get pods -l app=health\n\n# 3. Read the probe timings and the per-Pod restart/ready state back\nkubectl get deployment health -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.periodSeconds}{\"s readiness, \"}{.spec.template.spec.containers[0].livenessProbe.initialDelaySeconds}{\"s liveness delay\\n\"}'\nkubectl get pods -l app=health -o jsonpath='{range .items[*]}{.metadata.name}{\"  restarts=\"}{.status.containerStatuses[0].restartCount}{\"  ready=\"}{.status.containerStatuses[0].ready}{\"\\n\"}{end}'\n\n# 4. Check the controller events behind the rollout\nkubectl get events --field-selector reason=ScalingReplicaSet --sort-by=.metadata.creationTimestamp\n",
+            "output": "\ndeployment.apps/health created\ndeployment \"health\" successfully rolled out\nNAME                              READY   STATUS    RESTARTS   AGE\nhealth-6d8f7c5b9-k2m4p            1/1     Running   0          34s\nhealth-6d8f7c5b9-x7vqz            1/1     Running   0          34s\n5s readiness, 10s liveness delay\nhealth-6d8f7c5b9-k2m4p  restarts=0  ready=true\nhealth-6d8f7c5b9-x7vqz  restarts=0  ready=true\nLAST SEEN   TYPE      REASON            OBJECT                        MESSAGE\n35s         Normal    ScalingReplicaSet deployment/health             Scaled up replica set health-6d8f7c5b9 to 2\n"
           }
         },
         {
@@ -2481,6 +2517,18 @@
             "duration": 117,
             "url": "https://www.youtube.com/watch?v=7DByxtY0Jdg",
             "topic": "Autoscaling Workloads"
+          },
+          "lab": {
+            "title": "Lab 2.4: Create a HorizontalPodAutoscaler and read the metrics behind it",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Set CPU requests on workload",
+              "kubectl autoscale the Deployment",
+              "Read HPA target and bounds",
+              "Confirm resource metrics flow"
+            ],
+            "code": "\n# 1. Give the Deployment real CPU requests so utilisation can be computed\nkubectl create deployment api --image=nginx:1.26 --replicas=2\nkubectl set resources deployment api --requests=cpu=100m --limits=cpu=200m\n\n# 2. Create the autoscaler (70% target, 2-10 replicas) and read it back\nkubectl autoscale deployment api --cpu-percent=70 --min=2 --max=10\nkubectl get hpa\n\n# 3. Inspect the request the target is computed against, plus the bounds\nkubectl get deployment api -o jsonpath='{.spec.template.spec.containers[0].resources.requests.cpu}{\"\\n\"}'\nkubectl get hpa api -o jsonpath='{.spec.minReplicas}{\"-\"}{.spec.maxReplicas}{\" replicas, target \"}{.spec.targetCPUUtilizationPercentage}{\"%\\n\"}'\n\n# 4. Confirm the resource metrics the controller is sampling\nkubectl top pods -l app=api\n",
+            "output": "\ndeployment.apps/api created\ndeployment.apps/api resources resized\nhorizontalpodautoscaler.autoscaling/api created\nNAME   REFERENCE        TARGETS   MINPODS   MAXPODS   REPLICAS   AGE\napi    Deployment/api   62%/70%   2         10        2          35s\n100m\n2-10 replicas, target 70%\nNAME                    CPU(cores)   MEMORY(bytes)\napi-5c7d8f6b9-k2m4p     4m           11Mi\napi-5c7d8f6b9-x7vqz     3m           11Mi\n"
           }
         },
         {
@@ -2840,6 +2888,18 @@
             "duration": 1126,
             "url": "https://www.youtube.com/watch?v=lj5rOL9fifk",
             "topic": "Pod Admission, Resources, and Scheduling"
+          },
+          "lab": {
+            "title": "Lab 2.5: Baseline a namespace with Pod Security, a quota, and limit defaults",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Label namespace as restricted",
+              "Apply ResourceQuota + LimitRange",
+              "Run a compliant Guaranteed Pod",
+              "Read QoS class and node taints"
+            ],
+            "code": "\n# 1. Baseline the namespace: Restricted Pod Security plus hard quotas\nkubectl create namespace team-a\nkubectl label namespace team-a pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: ResourceQuota\nmetadata:\n  name: compute-quota\n  namespace: team-a\nspec:\n  hard:\n    pods: \"10\"\n    requests.cpu: \"2\"\n    requests.memory: 2Gi\n    limits.cpu: \"4\"\n---\napiVersion: v1\nkind: LimitRange\nmetadata:\n  name: container-defaults\n  namespace: team-a\nspec:\n  limits:\n  - type: Container\n    default:\n      cpu: 500m\n      memory: 256Mi\n    defaultRequest:\n      cpu: 100m\n      memory: 128Mi\nYAML\n\n# 2. Confirm admission objects took effect and the enforce label stuck\nkubectl get resourcequota,limitrange -n team-a\nkubectl get namespace team-a -o jsonpath='{.metadata.labels.pod-security\\.kubernetes\\.io/enforce}{\"\\n\"}'\n\n# 3. Run a restricted-compliant Pod with equal requests and limits\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: guaranteed\n  namespace: team-a\nspec:\n  securityContext:\n    runAsNonRoot: true\n    runAsUser: 1000\n    seccompProfile:\n      type: RuntimeDefault\n  containers:\n  - name: app\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n    securityContext:\n      allowPrivilegeEscalation: false\n      capabilities:\n        drop: [\"ALL\"]\n    resources:\n      requests:\n        cpu: 100m\n        memory: 128Mi\n      limits:\n        cpu: 100m\n        memory: 128Mi\nYAML\nkubectl get pod guaranteed -n team-a -o jsonpath='{.status.qosClass}{\"\\n\"}'\n\n# 4. See the taints and schedulability the scheduler reads on the control-plane node\nkubectl describe node control-plane | grep -E \"Taints:|Unschedulable:\"\n",
+            "output": "\nnamespace/team-a created\nnamespace/team-a labeled\nresourcequota.compute-quota created\nlimitrange.container-defaults created\nNAME               AGE\ncompute-quota      4s\nNAME               AGE\ncontainer-defaults 4s\nrestricted\npod/guaranteed created\nGuaranteed\nTaints:             node-role.kubernetes.io/control-plane:NoSchedule\nUnschedulable:      false\n"
           }
         }
       ]
@@ -3905,6 +3965,18 @@
             "duration": 501,
             "url": "https://www.youtube.com/watch?v=_Ico60FxG9Y",
             "topic": "Ingress, Gateway API, and CoreDNS"
+          },
+          "lab": {
+            "title": "Lab 3.3: Route with an Ingress, check Gateway API resources, and test CoreDNS",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Inspect the IngressClass",
+              "Ingress with TLS + pathType",
+              "Gateway and HTTPRoute view",
+              "CoreDNS lookup from a Pod"
+            ],
+            "code": "\n# 1. See which Ingress controller is installed and whether it is the default\nkubectl get ingressclass\nkubectl get ingressclass nginx -o jsonpath='{.metadata.annotations.ingressclass\\.kubernetes\\.io/is-default-class}{\"\\n\"}'\n\n# 2. Route one host through an Ingress (TLS secret shop-tls of type kubernetes.io/tls already exists)\nkubectl apply -f - <<'YAML'\napiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: web\nspec:\n  ingressClassName: nginx\n  tls:\n  - hosts:\n    - shop.example.com\n    secretName: shop-tls\n  rules:\n  - host: shop.example.com\n    http:\n      paths:\n      - path: /checkout\n        pathType: Prefix\n        backend:\n          service:\n            name: checkout\n            port:\n              number: 80\nYAML\nkubectl get ingress web -o jsonpath='{.spec.rules[0].http.paths[0].path}{\" \"}{.spec.rules[0].http.paths[0].pathType}{\"\\n\"}'\n\n# 3. Check the Gateway API objects the cluster exposes\nkubectl get gatewayclass\nkubectl get gateway,httproute\n\n# 4. Verify cluster DNS resolves a Service name from inside the cluster\nkubectl get configmap coredns -n kube-system\nkubectl run dns-check --image=busybox:1.36 --restart=Never --command -- nslookup kubernetes.default\nkubectl logs dns-check\n",
+            "output": "\nNAME   CONTROLLER\nnginx  nginx.ingress.kubernetes.io\ntrue\ningress.networking.k8s.io/web created\n/checkout Prefix\nNAME      CONTROLLER                  AGE\nnginx     gateway.nginx.org/controller  6d\nNAME             CLASS   ADDRESSES        PROGRAMMED   AGE\ngateway/web      nginx   192.168.10.2     True         6d\nNAME           HOSTNAMES              AGE\nhttproute/api api.example.com         6d\nNAME      DATA   AGE\ncoredns   2      12d\npod/dns-check created\nServer:    10.96.0.10\nAddress 1: 10.96.0.10 kube-dns.kube-system.svc.cluster.local\n\nName:      kubernetes.default\nAddress 1: 10.96.0.1 kubernetes.default.svc.cluster.local\n"
           }
         }
       ]
@@ -4246,6 +4318,18 @@
             "duration": 304,
             "url": "https://www.youtube.com/watch?v=14OeWzPd2HY",
             "topic": "Storage Classes and Dynamic Volume Provisioning"
+          },
+          "lab": {
+            "title": "Lab 4.1: Provision storage dynamically with a delayed-binding StorageClass",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Inspect the default StorageClass",
+              "Create delayed-bind class",
+              "PVC consumed by a Pod",
+              "Patch size to expand in place"
+            ],
+            "code": "\n# 1. See which StorageClass is default and how it binds\nkubectl get storageclass\n\n# 2. Add a delayed-binding, expandable class on a CSI provisioner\nkubectl apply -f - <<'YAML'\napiVersion: storage.k8s.io/v1\nkind: StorageClass\nmetadata:\n  name: fast\nprovisioner: ebs.csi.aws.com\nparameters:\n  type: gp3\nreclaimPolicy: Delete\nvolumeBindingMode: WaitForFirstConsumer\nallowVolumeExpansion: true\nYAML\n\n# 3. Claim 1Gi from it and consume the claim from a Pod so it is provisioned\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: app-data\nspec:\n  accessModes:\n  - ReadWriteOnce\n  storageClassName: fast\n  resources:\n    requests:\n      storage: 1Gi\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: data-user\nspec:\n  containers:\n  - name: app\n    image: busybox:1.36\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n    volumeMounts:\n    - name: data\n      mountPath: /data\n  volumes:\n  - name: data\n    persistentVolumeClaim:\n      claimName: app-data\nYAML\n\n# 4. Confirm the bind, then grow the claim in place\nkubectl get pvc app-data\nkubectl patch pvc app-data -p '{\"spec\":{\"resources\":{\"requests\":{\"storage\":\"2Gi\"}}}}'\nkubectl get pvc app-data -o jsonpath='{.status.capacity.storage}{\"\\n\"}'\n",
+            "output": "\nNAME            PROVISIONER       RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE\nebs-csi (default) ebs.csi.aws.com Delete          Immediate              true                   6d\nstorageclass.storage.k8s.io/fast created\npersistentvolumeclaim/app-data created\npod/data-user created\nNAME        STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE\napp-data    Bound    pvc-7c9b4e21-4a1f-4c2e-9b60-2d5f8e1a7c33   1Gi        RWO            fast           25s\npersistentvolumeclaim/app-data patched\n2Gi\n"
           }
         },
         {
@@ -4592,6 +4676,18 @@
             "duration": 385,
             "url": "https://www.youtube.com/watch?v=dsccnfBIp_E",
             "topic": "Persistent Volumes, Claims, Access Modes, and Reclaim Policies"
+          },
+          "lab": {
+            "title": "Lab 4.2: Statically bind a PVC to a hand-made PV and verify modes, phases, and reclaim policy",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Create PV + PVC statically",
+              "Confirm the Bound phase",
+              "Read access mode and finalizers",
+              "Patch reclaim policy to Retain"
+            ],
+            "code": "\n# 1. Hand a pre-created volume to one specific claim (static provisioning)\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: PersistentVolume\nmetadata:\n  name: lab-pv\nspec:\n  capacity:\n    storage: 5Gi\n  accessModes:\n  - ReadWriteOnce\n  persistentVolumeReclaimPolicy: Delete\n  storageClassName: manual\n  hostPath:\n    path: /data/lab-pv\n---\napiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: lab-data\nspec:\n  accessModes:\n  - ReadWriteOnce\n  storageClassName: manual\n  volumeName: lab-pv\n  resources:\n    requests:\n      storage: 1Gi\nYAML\n\n# 2. Confirm the binding: phase, reclaim policy, access mode, claim\nkubectl get pv lab-pv\nkubectl get pv lab-pv -o jsonpath='{.status.phase}{\"  policy=\"}{.spec.persistentVolumeReclaimPolicy}{\"  mode=\"}{.spec.accessModes[0]}{\"  claim=\"}{.spec.claimRef.name}{\"\\n\"}'\n\n# 3. Verify both objects are protected by finalizers while in use\nkubectl get pvc lab-data -o jsonpath='{.metadata.finalizers}{\"\\n\"}'\nkubectl get pv lab-pv -o jsonpath='{.metadata.finalizers}{\"\\n\"}'\n\n# 4. Keep the data when the claim is eventually released\nkubectl patch pv lab-pv -p '{\"spec\":{\"persistentVolumeReclaimPolicy\":\"Retain\"}}'\nkubectl get pv lab-pv -o jsonpath='{.spec.persistentVolumeReclaimPolicy}{\"\\n\"}'\n",
+            "output": "\npersistentvolume/lab-pv created\npersistentvolumeclaim/lab-data created\nNAME       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM            STORAGECLASS   AGE\nlab-pv     5Gi        RWO            Delete           Bound    default/lab-data manual         20s\nBound  policy=Delete  mode=RWO  claim=lab-data\n[kubernetes.io/pvc-protection]\n[kubernetes.io/pv-protection]\npersistentvolume/lab-pv patched\nRetain\n"
           }
         }
       ]
