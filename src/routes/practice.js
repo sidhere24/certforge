@@ -112,6 +112,104 @@ export function registerPracticeRoutes(router) {
     }));
   });
 
+  // NOTE: /practice/due is registered BEFORE the /practice/:exam pattern on
+  // purpose — a parameter route registered first would swallow it as
+  // exam='DUE' and 404 (it does exactly that in Express-style matchers).
+  // ---- missed-question review (cross-exam) ------------------------------
+  // Every quiz or practice miss lands in sr_quiz_queue; due questions are
+  // drawn here, graded here, and rescheduled by result. The session
+  // machinery is reused with the sentinel exam_id 'DUE', so a reload pins the
+  // set and the review screen can show per-option reasoning like any other
+  // practice run.
+  router.get('/practice/due', (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const url = new URL(req.url, 'http://localhost');
+    const dueIds = dueQuizQueueIds(user.id, 20);
+
+    if (!dueIds.length) {
+      return sendHtml(res, layout({
+        title: 'Review due', user, active: 'examsim',
+        content: `${pageHeader('Review due', 'Missed questions resurface here on their own schedule.')}
+        <div class="panel"><h2>Nothing due</h2><p class="muted">Miss a question in any quiz or practice run and it lands here ten minutes later.</p>
+          <p><a class="btn btn-primary" href="/practice">Back to practice</a></p></div>
+        <script src="/assets/app.js?v=${assetVersion()}" defer></script>`,
+      }));
+    }
+
+    let session = openPracticeSession(user.id, 'DUE');
+    if (session && url.searchParams.get('new') === '1') {
+      discardPracticeSession(session.id);
+      session = null;
+    }
+    // A pinned set whose members slid off their due date is stale: drop it
+    // and redraw rather than serving questions that are not due yet.
+    if (session) {
+      const pinned = JSON.parse(session.question_ids || '[]');
+      if (pinned.some((id) => !dueIds.includes(id))) { discardPracticeSession(session.id); session = null; }
+    }
+    if (!session) {
+      const id = startPracticeSession(user.id, 'DUE', dueIds);
+      session = openPracticeSession(user.id, 'DUE');
+      if (!session) session = { id, exam_id: 'DUE', question_ids: JSON.stringify(dueIds) };
+    }
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    const content = `
+      <div class="breadcrumb"><a href="/practice">← Practice</a></div>
+      ${pageHeader('Review due', `${questions.length} question${questions.length === 1 ? '' : 's'} you missed, resurfacing on their own schedule. Answer them honestly — the schedule depends on it.`)}
+      ${singleQuizForm({
+        action: '/practice/due',
+        questions,
+        hidden: `<input type="hidden" name="session" value="${session.id}">`,
+        submitLabel: 'Submit answers',
+      })}
+      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
+      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+
+    sendHtml(res, layout({ title: 'Review due', user, active: 'examsim', content }));
+  });
+
+  // ---- grade the due set ------------------------------------------------
+  router.post('/practice/due', (req, res, { body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+
+    const sessionId = Number(body.session);
+    const session = openPracticeSession(user.id, 'DUE');
+    if (!session || session.id !== sessionId) return redirect(res, '/practice/due');
+
+    const ids = JSON.parse(session.question_ids || '[]');
+    const questions = practiceQuestionsByIds(ids);
+    if (!questions.length) { completePracticeSession(session.id); return redirect(res, '/practice/due'); }
+
+    const answers = questions.map((q) => {
+      const chosen = chosenFor(body, q.id);
+      return {
+        questionId: q.id,
+        prompt: q.prompt,
+        options: q.options,
+        optionReasons: q.optionReasons || [],
+        chosen: chosen.length ? chosen : -1,
+        correct: q.correct_index,
+        correctIndices: correctOptions(q),
+        explanation: q.explanation,
+      };
+    });
+
+    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
+    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
+    for (const a of answers) {
+      rescheduleDueQuestion(user.id, a.questionId, isAnswerRight(a, a.chosen));
+    }
+    const attemptId = savePracticeAttempt(user.id, 'DUE', session.id, score, questions.length, answers, 'due');
+    completePracticeSession(session.id);
+    logActivity(user.id, Math.max(2, Math.round(questions.length * 0.5)));
+
+    redirect(res, `/practice/review/${attemptId}`);
+  });
+
   // ---- one practice run ----------------------------------------------------
   router.get('/practice/:exam', (req, res, { params }) => {
     const user = requireUser(req, res);
@@ -361,98 +459,5 @@ export function registerPracticeRoutes(router) {
     sendHtml(res, layout({ title: 'Practice review', user, active: 'examsim', content }));
   });
 
-  // ---- missed-question review (cross-exam) ------------------------------
-  // Every quiz or practice miss lands in sr_quiz_queue; due questions are
-  // drawn here, graded here, and rescheduled by result. The session
-  // machinery is reused with the sentinel exam_id 'DUE', so a reload pins the
-  // set and the review screen can show per-option reasoning like any other
-  // practice run.
-  router.get('/practice/due', (req, res) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    const url = new URL(req.url, 'http://localhost');
-    const dueIds = dueQuizQueueIds(user.id, 20);
 
-    if (!dueIds.length) {
-      return sendHtml(res, layout({
-        title: 'Review due', user, active: 'examsim',
-        content: `${pageHeader('Review due', 'Missed questions resurface here on their own schedule.')}
-        <div class="panel"><h2>Nothing due</h2><p class="muted">Miss a question in any quiz or practice run and it lands here ten minutes later.</p>
-          <p><a class="btn btn-primary" href="/practice">Back to practice</a></p></div>
-        <script src="/assets/app.js?v=${assetVersion()}" defer></script>`,
-      }));
-    }
-
-    let session = openPracticeSession(user.id, 'DUE');
-    if (session && url.searchParams.get('new') === '1') {
-      discardPracticeSession(session.id);
-      session = null;
-    }
-    // A pinned set whose members slid off their due date is stale: drop it
-    // and redraw rather than serving questions that are not due yet.
-    if (session) {
-      const pinned = JSON.parse(session.question_ids || '[]');
-      if (pinned.some((id) => !dueIds.includes(id))) { discardPracticeSession(session.id); session = null; }
-    }
-    if (!session) {
-      const id = startPracticeSession(user.id, 'DUE', dueIds);
-      session = openPracticeSession(user.id, 'DUE');
-      if (!session) session = { id, exam_id: 'DUE', question_ids: JSON.stringify(dueIds) };
-    }
-
-    const ids = JSON.parse(session.question_ids || '[]');
-    const questions = practiceQuestionsByIds(ids);
-    const content = `
-      <div class="breadcrumb"><a href="/practice">← Practice</a></div>
-      ${pageHeader('Review due', `${questions.length} question${questions.length === 1 ? '' : 's'} you missed, resurfacing on their own schedule. Answer them honestly — the schedule depends on it.`)}
-      ${singleQuizForm({
-        action: '/practice/due',
-        questions,
-        hidden: `<input type="hidden" name="session" value="${session.id}">`,
-        submitLabel: 'Submit answers',
-      })}
-      <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
-
-    sendHtml(res, layout({ title: 'Review due', user, active: 'examsim', content }));
-  });
-
-  // ---- grade the due set ------------------------------------------------
-  router.post('/practice/due', (req, res, { body }) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-
-    const sessionId = Number(body.session);
-    const session = openPracticeSession(user.id, 'DUE');
-    if (!session || session.id !== sessionId) return redirect(res, '/practice/due');
-
-    const ids = JSON.parse(session.question_ids || '[]');
-    const questions = practiceQuestionsByIds(ids);
-    if (!questions.length) { completePracticeSession(session.id); return redirect(res, '/practice/due'); }
-
-    const answers = questions.map((q) => {
-      const chosen = chosenFor(body, q.id);
-      return {
-        questionId: q.id,
-        prompt: q.prompt,
-        options: q.options,
-        optionReasons: q.optionReasons || [],
-        chosen: chosen.length ? chosen : -1,
-        correct: q.correct_index,
-        correctIndices: correctOptions(q),
-        explanation: q.explanation,
-      };
-    });
-
-    const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
-    recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
-    for (const a of answers) {
-      rescheduleDueQuestion(user.id, a.questionId, isAnswerRight(a, a.chosen));
-    }
-    const attemptId = savePracticeAttempt(user.id, 'DUE', session.id, score, questions.length, answers, 'due');
-    completePracticeSession(session.id);
-    logActivity(user.id, Math.max(2, Math.round(questions.length * 0.5)));
-
-    redirect(res, `/practice/review/${attemptId}`);
-  });
 }
