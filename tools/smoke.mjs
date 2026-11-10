@@ -173,7 +173,9 @@ r = await req('GET', '/catalog');
 check('GET /catalog lists the exams', r.status === 200 && /courses/.test(r.text) && /questions/.test(r.text));
 
 r = await req('GET', '/assets/styles.css');
-check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css'));
+  check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css') && String(r.text).includes('--'));
+  r = await req('GET', '/assets/app.js');
+  check('GET /assets/app.js served', r.status === 200 && String(r.text).includes('setupConceptDiagrams'));
 
 r = await req('GET', '/register');
 // Regression guard: this page once showed garbled text where an em dash belonged

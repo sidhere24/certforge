@@ -378,7 +378,7 @@ export function serveStatic(publicDir, urlPath) {
   if (!stat.isFile()) return null;
   const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const hit = assetCache.get(full);
-  if (hit && hit.size === stat.size && hit.mtimeMs === stat.mtimeMs) return hit.entry;
+  if (hit && hit.size === stat.size && hit.mtimeMs === stat.mtimeMs) return hit;
 
   const body = fs.readFileSync(full);
   const ext = path.extname(full).toLowerCase();
