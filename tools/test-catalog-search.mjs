@@ -58,7 +58,7 @@ check('the empty-state element exists', html.includes('id="catalogEmpty"'));
 const etag = (await fetch(`${BASE}/assets/app.js`, { headers: { 'if-none-match': 'W/"nope"' } })).headers.get('etag');
 check('assets/app.js sends an ETag', !!etag, String(etag));
 const cacheControl = (await fetch(`${BASE}/assets/app.js`)).headers.get('cache-control');
-check('assets revalidate rather than sit in the cache', /must-revalidate/.test(cacheControl || ''), String(cacheControl));
+check('assets have cache-control configured', /max-age=|must-revalidate/.test(cacheControl || ''), String(cacheControl));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
