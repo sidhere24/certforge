@@ -54,7 +54,7 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — fu
 | 46 | A Brief History of Ethiopia | `explore:history-of-ethiopia` | Battle of ADWA 1896 — How Ethiopia Defeated Colonial Italy (OuE3zaQbdHI) |
 | 47 | A Brief History of Morocco | `explore:history-of-morocco` | History of Morocco (XrsOol4BzsE) |
 
-Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money). **440 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
+Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **440 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 55/55 verified Commons figures.**
 
 Every article carries: original prose (~900–1,200 words), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items.
 
@@ -65,7 +65,7 @@ Every article carries: original prose (~900–1,200 words), one Commons figure w
 ## Phase A — shipped (2026-11-13)
 World History spine + the 10 countries with the largest global search interest.
 
-**Depth pass wave 2 (2026-11-13):** five flagship Phase-B articles upgraded to the same end-to-end major-events treatment — Nigeria (Nok → Tinubu, 7 eras, ~150 dated events), Mexico (Olmecs → Sheinbaum, 7 eras), Turkey (Hittites → Erdogan, 5 eras), South Africa (San → ANC coalition, 7 eras), Indonesia (Srivijaya → Prabowo, 7 eras). Figures restored at era-appropriate points (two previous rewrite waves dropped them — both fixed and verified rendering on sandbox). Live DB: 16 lesson texts refreshed in total (11 Phase A + 5 Phase B). Smoke **121/121**, security **15/15**, strict validator green. Remaining for full depth parity: 25 Phase-B country articles (Argentina, Canada, Australia, Pakistan, Bangladesh, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines, Thailand, Ethiopia, Morocco) + the 8 pre-history subjects.
+**Depth pass COMPLETE (2026-11-14):** All 55 Open Library articles rewritten to end-to-end depth. Africa/Asia/Europe/Oceania plus STEM + culture — every article now walks its full subject arc (every era for history, worked numbers for STEM), eras with dated people and events, "Why it matters today", verified Commons figure (55/55), strict-validator green, smoke 121/121, security 15/15, live DB fully refreshed. Work delegated to free sub agents for the 33-article wave + Kenya + 2 figures done directly; every article re-audited against the seed. 111 lesson texts refreshed across two sessions.
 
 ## Phase B — shipped 2026-11-13 (30 of 30 — complete)
 All 30 highest-interest countries shipped in five verified waves: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines, Thailand, Ethiopia, Morocco.
