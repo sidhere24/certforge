@@ -349,11 +349,15 @@ tx(() => {
       if (!dbLesson) {
         lessonPosition += 1;
         const info = run(
-          `INSERT INTO lessons(module_id, source_key, position, title, overview, content, video_url, doc_url, doc_label, est_minutes, interview)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO lessons(module_id, source_key, position, title, overview, content, video_url, video_title, video_channel, video_duration, doc_url, doc_label, est_minutes, interview)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           dbModule.id, lesson.source_key || null, lessonPosition, lesson.title,
           lesson.overview || '', lesson.content || '',
-          lesson.video_url || null, lesson.doc_url || null, lesson.doc_label || null,
+          lesson.video_url || lesson.video?.url || null,
+          lesson.video_title || lesson.video?.title || null,
+          lesson.video_channel || lesson.video?.channel || null,
+          lesson.video_duration ?? lesson.video?.duration ?? null,
+          lesson.doc_url || null, lesson.doc_label || null,
           lesson.est_minutes ?? null, JSON.stringify(Array.isArray(lesson.interview) ? lesson.interview : []),
         );
         dbLesson = { id: Number(info.lastInsertRowid), content: lesson.content || '' };

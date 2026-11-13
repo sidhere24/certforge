@@ -273,7 +273,7 @@ Schedule it (for example with Windows Task Scheduler) and keep copies off the ma
 **Free public library** — `/explore`, "The Open Library": Wikipedia-depth articles rewritten to
 teach from zero, each with a curated video, Wikimedia-attributed figures, and a free hands-on
 lab. Signed-in learners get a quiz after every article; visitors read without an account.
-Currently live: How the Internet Works, How Machines Learn, Photosynthesis — more land regularly.
+Currently live: How the Internet Works, How Machines Learn, Photosynthesis, How Computers Work, How Rocket Engines Work, How Sleep Works, A Brief History of Jazz, How Money Works — more land regularly.
 Free forever; built on the same learning engine as the exam tracks.
 
 **Learners** — course catalog, enrollment, structured lesson player (overview, hands-on

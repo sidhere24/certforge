@@ -288,6 +288,15 @@ Per owner direction: a Wikipedia-quality public library, completely free, no pay
 
 **Architecture:** identical engine as exam prep (lessons, tasks, quizzes, labs, figures). Open Library is a course like any other but unmapped to an exam code; splash it via `seed/courses/open-library.json` and it grows organically. **222nd course, 24 new original questions, 3 new labs.**
 
+**Expansion wave (2026-11-13):** added five more subjects, all same structure (article + lab + 8 original quiz items each, strict-validator green):
+- **How Computers Work** (`explore:how-computers-work`) — transistors, logic gates, fetch-decode-execute, registers/cache/RAM, OS. Video: CrashCourse CPU #7 (FZGugFqdr60). Lab: inspect, convert, add, micro-program by hand.
+- **How Rocket Engines Work** (`explore:how-rocket-engines-work`) — momentum of exhaust, Tsiolkovsky, specific impulse, staging. Video: MinutePhysics Rocket Science (XwaGW-x7hS0). Lab: compute Δv and staging for Falcon 9 by hand.
+- **How Sleep Works** (`explore:how-sleep-works`) — Process S/C, NREM stages, REM, adenosine/caffeine, cycle structure. Video: CrashCourse Psych #9 (rMHus-0wFSo). Lab: a personal 7-day sleep audit.
+- **A Brief History of Jazz** (`explore:brief-history-of-jazz`) — New Orleans origin, Armstrong → bebop → fusion, image: public-domain Louis Armstrong (Warnecke/Schoenbaechler, 1947). Video: Ken Burns JAZZ — Gumbo (7xlZi9u2Wfs). Lab: identify era from 30-second clips.
+- **How Money Works** (`explore:how-money-works`) — trust, fiat, fractional-reserve, inflation, MV=PY. Video: Money as Debt (4AC6RSau7r8). Lab: trace a 10% reserve ratio through 5 rounds of lending.
+
+Live totals: **8 subjects, 64 original questions, 8 labs**, 8 signed-in-enrollment paths, sitemap + `robots` unchanged, all 8 articles indexable, fresh rebuild `--force --reset` green end-to-end. Image attributions verified and re-encoded for `upload.wikimedia.org` CSP.
+
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 
 1. Core 5 productization (audit, labs, blueprint ≥ 85%, badge with evidence).
