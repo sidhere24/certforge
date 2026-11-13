@@ -56,7 +56,7 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — fu
 
 Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **440 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 55/55 verified Commons figures.**
 
-Every article carries: original prose (~900–1,200 words), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items.
+Every article carries: original prose (~1,300–1,800 words after the depth pass), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items, and a strict-validator green quiz bank.
 
 ## Honest scale of "complete"
 
