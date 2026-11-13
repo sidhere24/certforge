@@ -72,7 +72,7 @@ export function icon(name, size = 18) {
 // The label is a heading for the links under it, not a link itself.
 const NAV_GROUPS = [
   { label: '', items: [['/', 'Today', 'today', 'today']] },
-  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors'], ['/book', 'Book the exam', 'book', 'book']] },
+  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors'], ['/explore', 'Open Library', 'explore', 'book'], ['/book', 'Book the exam', 'book', 'book']] },
   { label: 'Practice', items: [['/readiness', 'Readiness', 'readiness', 'cap'], ['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
   { label: 'Progress', items: [['/progress', 'Insights', 'insights', 'insights']] },
   { label: 'Account', items: [['/referral', 'Refer a friend', 'referral', 'gift'], ['/settings', 'Settings', 'settings', 'settings']] },
@@ -170,6 +170,13 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
            </div>
            <div class="flyout-divider"></div>
            <div class="flyout-links">
+              <a href="/explore" class="flyout-item">
+                <span class="flyout-icon">📚</span>
+                <div class="flyout-text">
+                  <strong>The Open Library</strong>
+                  <small class="muted">Learn anything, free</small>
+                </div>
+              </a>
              <a href="/settings#avatars" class="flyout-item">
                <span class="flyout-icon">🎨</span>
                <div class="flyout-text">

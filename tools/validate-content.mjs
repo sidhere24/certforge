@@ -371,6 +371,10 @@ for (const file of files) {
 
   if (!def.exam) {
     err(where, 'missing "exam" - the course will not be linked to any exam');
+  } else if (String(def.exam).toUpperCase() === 'NONE') {
+    // An intentionally exam-less course (e.g. the Open Library of general
+    // subjects). It is not linked to a certification domain map, so it is
+    // freed from exam linkage on purpose rather than failing the check.
   } else if (examCodes && !examCodes.has(String(def.exam).toLowerCase())) {
     err(where, `"exam" is "${def.exam}", which is not in MICROSOFT_EXAM_CATALOG.json - `
       + 'the course would be orphaned and unreachable by exam. Known codes: '
