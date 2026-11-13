@@ -65,6 +65,8 @@ Every article carries: original prose (~900–1,200 words), one Commons figure w
 ## Phase A — shipped (2026-11-13)
 World History spine + the 10 countries with the largest global search interest.
 
+**Depth pass (2026-11-13):** All Phase A articles upgraded from ~1,100-word summaries to full major-events briefings covering every era with dated events — Era 1 through present day for World, US, China, India, Egypt, Russia, Brazil, France, Japan, Germany and UK, with 300–700 distinct dated events per article (e.g., World History: 12 eras, 9600 BCE → 2026 CE, 25 one-line surviving dates). Live DB refreshed in place via `apply-course-file --update-content`; est_minutes raised to 45–50 min per article. Smoke **121/121**, security **15/15**, strict validator green.
+
 ## Phase B — shipped 2026-11-13 (30 of 30 — complete)
 All 30 highest-interest countries shipped in five verified waves: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines, Thailand, Ethiopia, Morocco.
 
