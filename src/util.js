@@ -272,7 +272,7 @@ function contentSecurityPolicy(nonce) {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
-    "img-src 'self' data: https://*.googleusercontent.com https://i.ytimg.com https://www.paypalobjects.com",
+    "img-src 'self' data: https://*.googleusercontent.com https://i.ytimg.com https://www.paypalobjects.com https://upload.wikimedia.org https://thumb.wikimedia.org",
     "style-src 'self' 'unsafe-inline'",
     `script-src 'self' 'nonce-${nonce}' https://accounts.google.com https://www.paypal.com https://www.paypalobjects.com`,
     'frame-src https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com https://www.paypal.com https://www.sandbox.paypal.com',
