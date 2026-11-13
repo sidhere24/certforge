@@ -324,6 +324,16 @@ Thailand, Ethiopia, Morocco were held pending video verification (YouTube search
 
 Live totals after Phase B: **46 articles, 368 original questions**, sitemap auto-lists all articles (`/explore/*` SEO-indexable), smoke **121/121**, security **15/15**, fresh rebuild end-to-end green, live DB updated via `apply-course-file` for every wave (verified module counts 25 → 31 → 37 → 41 → 46). Roadmap doc updated with the full shipped table and the three held items.
 
+**STEM wave (2026-11-13):** added six science/technology subjects (same house structure each — original prose, Commons figure with author/license attribution, verified video, hands-on lab, 8 original quiz items, strict-validator green):
+- **How Mathematics Works** (`explore:mathematics`) — numbers → abstraction → Euclid → infinity — 3Blue1Brown Essence of Calculus (WUvTyaaNkzM). Figure: Pythagorean theorem SVG (Gregg Tavares, CC BY-SA 4.0). Lab: prove a² + b² = c² on graph paper three times.
+- **How Physics Works** (`explore:physics`) — Galileo → Newton → conservation laws → quantum — Crash Course Physics #1, Motion in a Straight Line (ZM8ECpBuQYE). Figure: Newton's cradle (public domain). Lab: measure g with a 1 m pendulum and a stopwatch (expect ≈ 9.8 m/s²).
+- **How Life Works** (`explore:life-sciences`) — cells → DNA → evolution → ecosystems — Crash Course Biology #1, Introduction to Biology (dn7O_4zSjgg). Figure: DNA structure & bases (public domain). Lab: build a food web from a local park / garden.
+- **How Chemistry Works** (`explore:chemistry`) — atoms → periodic table → bonds → pH — Crash Course Chemistry #3, The Creation of Chemistry (v1n-vNmt3uw). Figure: Mendeleev's 1869 first-published periodic table (public domain, Zeitschrift für Chemie). Lab: red cabbage pH indicator against lemon, vinegar, baking soda, soap.
+- **How Psychology Works** (`explore:psychology`) — prediction machine → memory → bias → conditioning — Crash Course Psychology #1 (vo4pMVb0R6M). Figure: Gray's Anatomy brain lobes (Mysid vector, CC BY-SA 3.0). Lab: expose your own confirmation bias on paper in 10 minutes.
+- **How Engineering Works** (`explore:engineering`) — trade-offs → design process → failure modes — Crash Course Engineering Preview (ToC8rFFp88Y). Figure: Brooklyn Bridge, HAER NY-18-77 (Jet Lowe, Library of Congress, public domain). Lab: build a truss bridge from 20 straws, load it with books, redesign after it buckles.
+
+Live totals after STEM: **52 articles, 416 original questions**, strict validator green, fresh rebuild end-to-end green, smoke **121/121**, security **15/15**, README and roadmap updated.
+
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 
 1. Core 5 productization (audit, labs, blueprint ≥ 85%, badge with evidence).
