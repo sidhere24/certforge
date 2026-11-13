@@ -320,7 +320,7 @@ All 11 verified end-to-end: `validate-content --strict` green (after an option-l
 
 Figures carry verified Commons author + license attribution (Mohenjo-daro CC BY-SA 3.0; Lalbagh Fort 1875 public domain; Hue 1932 aerial public domain; Cape Coast Castle CC BY-SA 4.0; Mayon CC BY-SA 4.0; Persepolis CC BY-SA 2.0; Kaaba 1886 public domain; Masada CC BY-SA 4.0 — every image credit re-encoded against the `upload.wikimedia.org` CSP).
 
-Thailand, Ethiopia, Morocco were held pending video verification (YouTube search quota exhausted 2026-11-13); article source keys and slugs verified live: `/explore/history-of-the-philippines`.
+Thailand, Ethiopia, Morocco were held pending video verification (YouTube search quota exhausted 2026-11-13) — cleared later the same day once the quota reset; all three verified by search before embedding. Article source keys and slugs verified live: `/explore/history-of-the-philippines`.
 
 Live totals after Phase B: **46 articles, 368 original questions**, sitemap auto-lists all articles (`/explore/*` SEO-indexable), smoke **121/121**, security **15/15**, fresh rebuild end-to-end green, live DB updated via `apply-course-file` for every wave (verified module counts 25 → 31 → 37 → 41 → 46). Roadmap doc updated with the full shipped table and the three held items.
 
@@ -333,6 +333,8 @@ Live totals after Phase B: **46 articles, 368 original questions**, sitemap auto
 - **How Engineering Works** (`explore:engineering`) — trade-offs → design process → failure modes — Crash Course Engineering Preview (ToC8rFFp88Y). Figure: Brooklyn Bridge, HAER NY-18-77 (Jet Lowe, Library of Congress, public domain). Lab: build a truss bridge from 20 straws, load it with books, redesign after it buckles.
 
 Live totals after STEM: **52 articles, 416 original questions**, strict validator green, fresh rebuild end-to-end green, smoke **121/121**, security **15/15**, README and roadmap updated.
+
+**Phase B completion wave (2026-11-13, later session):** shipped the three previously held countries — **Thailand** (`explore:history-of-thailand`, video: The History of Thailand Explained in 5 minutes, OfOMEP_7AJM; figure: Wat Chaiwatthanaram, Ayutthaya, public domain), **Ethiopia** (`explore:history-of-ethiopia`, video: Battle of ADWA 1896, OuE3zaQbdHI; figure: Lalibela Bet Medhane Alem rock-hewn church, Adam Jones, CC BY-SA 2.0), **Morocco** (`explore:history-of-morocco`, video: History of Morocco, XrsOol4BzsE; figure: Djemaa El Fna at sunset, Michal Osmenda, CC BY-SA 2.0). Live totals: **55 articles, 440 original questions**, strict validator green, smoke **121/121**, security **15/15**, all three pages verified 200 with figures and videos rendering. **Phase B is complete — 30/30 top-interest countries.**
 
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 

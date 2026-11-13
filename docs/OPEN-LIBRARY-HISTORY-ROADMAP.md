@@ -1,6 +1,6 @@
 # The Open Library — History expansion: plan to complete World History and every country's history
 
-Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Thailand, Ethiopia, Morocco held pending video verification) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
+Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — full top-interest crop, including the three previously held countries) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
 
 ## What is live today (the honest count)
 
@@ -50,8 +50,11 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Th
 | 42 | How Chemistry Works | `explore:chemistry` | CrashCourse Chemistry #3 — The Creation of Chemistry (v1n-vNmt3uw) |
 | 43 | How Psychology Works | `explore:psychology` | CrashCourse Psychology #1 — Intro to Psychology (vo4pMVb0R6M) |
 | 44 | How Engineering Works | `explore:engineering` | CrashCourse Engineering Preview (ToC8rFFp88Y) |
+| 45 | A Brief History of Thailand | `explore:history-of-thailand` | The History of Thailand Explained in 5 minutes (OfOMEP_7AJM) |
+| 46 | A Brief History of Ethiopia | `explore:history-of-ethiopia` | Battle of ADWA 1896 — How Ethiopia Defeated Colonial Italy (OuE3zaQbdHI) |
+| 47 | A Brief History of Morocco | `explore:history-of-morocco` | History of Morocco (XrsOol4BzsE) |
 
-Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money). **416 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
+Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money). **440 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
 
 Every article carries: original prose (~900–1,200 words), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items.
 
@@ -62,13 +65,13 @@ Every article carries: original prose (~900–1,200 words), one Commons figure w
 ## Phase A — shipped (2026-11-13)
 World History spine + the 10 countries with the largest global search interest.
 
-## Phase B — shipped 2026-11-13 (27 of 30 shipped; 3 held)
-27 highest-interest countries shipped in four verified waves: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines.
+## Phase B — shipped 2026-11-13 (30 of 30 — complete)
+All 30 highest-interest countries shipped in five verified waves: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines, Thailand, Ethiopia, Morocco.
 
-**Held for a future session** (no verified video could be confirmed — YouTube search quota exhausted 2026-11-13):
-- **Thailand** — needs a verified walkthrough (CrashCourse/Extra History/Thai history).
-- **Ethiopia** — needs a verified walkthrough (the Adwa 1896 victory story).
-- **Morocco** — needs a verified walkthrough (Franco-French protectorate → independence 1956).
+The three previously held items were cleared on 2026-11-13 after the video search quota reset — all three verified by the same rule as every other article (never invent an ID; title/channel confirmed by search before embedding):
+- **Thailand** — The History of Thailand Explained in 5 minutes (OfOMEP_7AJM); figure: Wat Chaiwatthanaram, Ayutthaya (public domain).
+- **Ethiopia** — Battle of ADWA 1896 (OuE3zaQbdHI, Ethiopics Traveler); figure: Lalibela Bet Medhane Alem rock-hewn church (Adam Jones, CC BY-SA 2.0).
+- **Morocco** — History of Morocco (XrsOol4BzsE); figure: Djemaa El Fna at sunset (Michal Osmenda, CC BY-SA 2.0).
 
 Note: several Wave-B articles use the same verified CrashCourse/Extra History walkthrough across sibling articles when it is the historically accurate match (e.g. `T_sGTspaF4Y` "Decolonization and Nationalism Triumphant" anchors WHICH articles cover the post-WWII independence wave — Ghana, Algeria, Philippines — and `ZBw35Ze3bg8` "Latin American Revolutions" anchors Colombia and Brazil). Every video ID was verified by web search before embedding; no IDs are invented anywhere in this file.
 
