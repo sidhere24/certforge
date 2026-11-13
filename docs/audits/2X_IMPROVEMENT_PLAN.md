@@ -273,6 +273,21 @@ Two shipping bugs found by my own browser/header tests, both fixed:
 
 ---
 
+## 16. The Open Library (2026-11-13) — the free public road in
+
+Per owner direction: a Wikipedia-quality public library, completely free, no paywall, no account needed to read. Built as a new `/explore` section with a product decision tree:
+
+- **The Open Library** (`/explore`) — free, original writing, attribution-safe. Currently live:
+  - **How the Internet Works** — `explore:how-the-internet-works` — packet switching, DNS, TCP, TLS, submarine cables (full SVG + Commons map figure). Lab: traceroute/DNS/curl tour.
+  - **How Machines Learn** — `explore:how-machines-learn` — linear model → loss → gradient descent → neural nets, honest failure modes. Lab: build and weigh a tiny classifier by hand.
+  - **Photosynthesis** — `explore:photosynthesis` — the Z-scheme, light reactions, Calvin cycle. Lab: the floating-leaf-disk assay with light/distance comparisons.
+- Each article carries: inline Commons figures (attributed, CC BY-SA or public domain, CSP updated to allow `upload.wikimedia.org`), a curated video (HHMI/CrashCourse), and a hands-on lab framed against a real experiment. Every article exports to the exam-prep quiz ("check your understanding" flow → `/lessons/:id/quiz`) and a task checklist.
+- **Auto-enroll:** signed-in readers who visit an article are enrolled (silently, no buttons) so the quiz + notes affordances work. Zero authentication required for reading.
+- SEO: sitemap now advertises `/explore` and the articles; robots already allows indexing. Index/article both pass `pageMeta` with `index,follow`.
+- Validation: `seed/courses/open-library.json` passes strict `--strict` after an answer-position rebalance (answers were 96% option 1 → now even 25%); validator gained a whitelisted `exam: NONE` sentinel so this can never collide with the Microsoft exam catalog.
+
+**Architecture:** identical engine as exam prep (lessons, tasks, quizzes, labs, figures). Open Library is a course like any other but unmapped to an exam code; splash it via `seed/courses/open-library.json` and it grows organically. **222nd course, 24 new original questions, 3 new labs.**
+
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 
 1. Core 5 productization (audit, labs, blueprint ≥ 85%, badge with evidence).

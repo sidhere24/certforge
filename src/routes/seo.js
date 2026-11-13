@@ -17,6 +17,7 @@
 // login and is never written into the HTML for an anonymous visitor.
 
 import { indexableCourseSlugs } from '../queries.js';
+import { all } from '../db.js';
 
 // --- base URL ---------------------------------------------------------------
 
@@ -241,7 +242,7 @@ function sitemapXml(base) {
   // exam prep price" has to land on. The readiness page is indexable too: it
   // explains what the verdict is and which exams can be mocked. The practice
   // page is not - it is behind a sign-in and lists nothing a crawler can use.
-  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`, `${base}/pricing`, `${base}/readiness`];
+  const urls = [`${base}/`, `${base}/catalog`, `${base}/vendors`, `${base}/pricing`, `${base}/readiness`, `${base}/explore`];
 
   // Only pages we actually allow to be indexed. Listing a `noindex` URL in the
   // sitemap is a contradiction, and Search Console reports it as an error.
@@ -253,6 +254,14 @@ function sitemapXml(base) {
     slugs = [];
   }
   for (const slug of slugs) urls.push(`${base}/courses/${encodeURIComponent(slug)}`);
+
+  // The Open Library articles are public publications and must be discoverable.
+  try {
+    const articles = all("SELECT source_key FROM lessons WHERE source_key LIKE 'explore:%'").map((r) => String(r.source_key).replace(/^explore:/, ''));
+    for (const slug of articles) urls.push(`${base}/explore/${encodeURIComponent(slug)}`);
+  } catch {
+    // A locked database must not break the sitemap either.
+  }
 
   // Deliberately no <changefreq>, <priority> or <lastmod>. Google ignores the first
   // two, and a <lastmod> that is not genuinely accurate is worse than omitting it.

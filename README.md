@@ -270,6 +270,12 @@ Schedule it (for example with Windows Task Scheduler) and keep copies off the ma
 
 ## Features
 
+**Free public library** — `/explore`, "The Open Library": Wikipedia-depth articles rewritten to
+teach from zero, each with a curated video, Wikimedia-attributed figures, and a free hands-on
+lab. Signed-in learners get a quiz after every article; visitors read without an account.
+Currently live: How the Internet Works, How Machines Learn, Photosynthesis — more land regularly.
+Free forever; built on the same learning engine as the exam tracks.
+
 **Learners** — course catalog, enrollment, structured lesson player (overview, hands-on
 lab playbooks with expected output, embedded YouTube walkthrough, reference links), task
 checklists, personal notes per lesson, video-watch tracking, quizzes graded server-side with

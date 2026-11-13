@@ -417,16 +417,15 @@ function topUp() {
     {
       const have = new Set(all("SELECT exam_id || '|' || label AS k FROM exam_domains").map((r) => r.k));
       const perExam = new Map(all('SELECT exam_id, COUNT(*) AS n FROM exam_domains GROUP BY exam_id').map((r) => [r.exam_id, r.n]));
-      // An exam that already has weighted domains is using the blueprint of
-      // record (the vendor's published domains). The authored EXAM_DOMAINS
-      // file is a legacy module-title view for the case-study exams; layering
-      // it on top would show two competing domain sets, so it only fills
-      // exams that have no weighted rows yet.
-      const weighted = new Set(all('SELECT DISTINCT exam_id FROM exam_domains WHERE weight IS NOT NULL').map((r) => r.exam_id));
+      // An exam that already has ANY domain rows keeps them — the rebuilt
+      // blueprint sources (EXAM_CONTRACTS.*) produced different labels than
+      // this legacy file, and re-adding this file created a duplicate set.
+      // This legacy fallback only fills exams that have no domains at all.
+      const hasAny = new Set(all('SELECT DISTINCT exam_id FROM exam_domains').map((r) => r.exam_id));
       for (const d of EXAM_DOMAINS) {
         const examId = resolveExam(d.exam);
         if (!examId) continue;
-        if (weighted.has(examId)) continue;
+        if (hasAny.has(examId)) continue;
         if (have.has(`${examId}|${d.label}`)) continue;
         const pos = perExam.get(examId) || 0;
         perExam.set(examId, pos + 1);

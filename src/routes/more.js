@@ -19,6 +19,7 @@ export function registerMoreRoutes(router) {
     }
     const items = [
       { href: '/catalog', label: 'Library', note: 'Every exam bank in one list', ic: 'library' },
+      { href: '/explore', label: 'Open Library', note: 'Learn anything — free, Wikipedia-sized deep-dives', ic: 'book' },
       { href: '/readiness', label: 'Readiness mocks', note: 'A timed mock, scored against the real pass mark', ic: 'cap' },
       { href: '/flashcards', label: 'Recall', note: 'Spaced-repetition deck, built from the lessons', ic: 'recall' },
       { href: '/exam', label: 'Exam simulator', note: 'Timed case studies and the non-reversible drill', ic: 'exam' },
