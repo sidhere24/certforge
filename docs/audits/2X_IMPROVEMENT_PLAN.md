@@ -312,6 +312,18 @@ Live totals: **8 subjects, 64 original questions, 8 labs**, 8 signed-in-enrollme
 
 All 11 verified end-to-end: `validate-content --strict` green (after an option-length parity pass on the new questions), fresh `build-seed --force --reset` → 19 modules / 152 questions / 94 labs, live DB applied via `apply-course-file` (11 new modules, 11 lessons, 88 questions), 4 option-text-synced quiz rows in live DB, all `/explore/*` return 200, figures load (naturalWidth > 100), videos embed, sitemap/robots unchanged, smoke 121/121, security 15/15. **Complete-history roadmap: `docs/OPEN-LIBRARY-HISTORY-ROADMAP.md`** — Phase B (top ~30 by interest), Phase C (~160 remaining, region-grouped), Phase D (regional spines, i18n, analytics-driven prioritization).
 
+**Phase B wave (2026-11-13):** The Open Library now carries **46 articles** — Wave A plus 27 Phase-B country articles shipped in four waves (all same house structure: article + Commons figure with author/license attribution + verified video + lab + 8 original quiz items, strict-validator green after an option-length parity fix on wave-B1):
+- Wave 1: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia (`explore:history-of-nigeria` … `explore:history-of-indonesia`)
+- Wave 2: Pakistan, Bangladesh, Turkey, Spain, Italy, Poland (videos: CC WH #2 Indus Valley, Dhruv Rathee, CC WH #19 Venice & Ottomans, Historiq Spain, CC WH #10 Rome, Extra History Warsaw Uprising)
+- Wave 3: Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam (videos: CC European History #15 Dutch Golden Age, Extra History Great Northern War, Kings and Generals Ukraine, Extra History Zulu Empire/Diamonds, Mau Mau Uprising, Overly Sarcastic Productions Dien Bien Phu)
+- Wave 4: South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines (videos verified per article — Epimetheus Korea, CC WH #5 Persians & Greeks, Extra History House of Wisdom & Dividing the Middle East, CC WH #31 Latin American Revolutions, Extra History Bolívar, CC WH #40 Decolonization covers Ghana/Algeria/Philippines, all labeled accurately)
+
+Figures carry verified Commons author + license attribution (Mohenjo-daro CC BY-SA 3.0; Lalbagh Fort 1875 public domain; Hue 1932 aerial public domain; Cape Coast Castle CC BY-SA 4.0; Mayon CC BY-SA 4.0; Persepolis CC BY-SA 2.0; Kaaba 1886 public domain; Masada CC BY-SA 4.0 — every image credit re-encoded against the `upload.wikimedia.org` CSP).
+
+Thailand, Ethiopia, Morocco were held pending video verification (YouTube search quota exhausted 2026-11-13); article source keys and slugs verified live: `/explore/history-of-the-philippines`.
+
+Live totals after Phase B: **46 articles, 368 original questions**, sitemap auto-lists all articles (`/explore/*` SEO-indexable), smoke **121/121**, security **15/15**, fresh rebuild end-to-end green, live DB updated via `apply-course-file` for every wave (verified module counts 25 → 31 → 37 → 41 → 46). Roadmap doc updated with the full shipped table and the three held items.
+
 ## 15. Kill-switch checklist — if this plan only gets 5 things
 
 1. Core 5 productization (audit, labs, blueprint ≥ 85%, badge with evidence).

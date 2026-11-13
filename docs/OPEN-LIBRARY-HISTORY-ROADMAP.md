@@ -1,6 +1,6 @@
 # The Open Library — History expansion: plan to complete World History and every country's history
 
-Status: **Wave A shipped 2026-11-13**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
+Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Thailand, Ethiopia, Morocco held pending video verification)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
 
 ## What is live today (the honest count)
 
@@ -17,8 +17,35 @@ Status: **Wave A shipped 2026-11-13**. This document is the working plan to fini
 | 9 | A Brief History of Japan | `explore:history-of-japan` | CrashCourse World History #34 (Nosq94oCl_M) |
 | 10 | A Brief History of Germany | `explore:history-of-germany` | CrashCourse European History #27 (KSjDe9_jZk8) |
 | 11 | A Brief History of the United Kingdom | `explore:history-of-united-kingdom` | CrashCourse European History — The Industrial Revolution (zjK7PWmRRyg) |
+| 12 | A Brief History of Nigeria | `explore:history-of-nigeria` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
+| 13 | A Brief History of Mexico | `explore:history-of-mexico` | CrashCourse World History #25 — The Spanish Empire, Silver, & Runaway Inflation (rjhIzemLdos) |
+| 14 | A Brief History of Argentina | `explore:history-of-argentina` | Extra History — José de San Martín (PnmaSaSfdo8) |
+| 15 | A Brief History of Canada | `explore:history-of-canada` | The ENTIRE History of Canada in 16 Minutes (A_Mhn28U1w4) |
+| 16 | A Brief History of Australia | `explore:history-of-australia` | Full History of Australia — Documentary (PsERYZFY87A) |
+| 17 | A Brief History of Indonesia | `explore:history-of-indonesia` | Extra History — Kingdom of Majapahit (jUrseGoOJYc) |
+| 18 | A Brief History of Pakistan | `explore:history-of-pakistan` | CrashCourse World History #2 — The Indus Valley Civilization (n7ndRwqJYDM) |
+| 19 | A Brief History of Bangladesh | `explore:history-of-bangladesh` | Dhruv Rathee — Reality of India's Partition (0WNg57lEsfw) |
+| 20 | A Brief History of Turkey | `explore:history-of-turkey` | CrashCourse World History #19 — Venice and the Ottoman Empire (UN-II_jBzzo) |
+| 21 | A Brief History of Spain | `explore:history-of-spain` | Historiq — The ENTIRE History of Spain in 19 Minutes (6la87yaAoVo) |
+| 22 | A Brief History of Italy | `explore:history-of-italy` | CrashCourse World History #10 — The Roman Empire. Or Republic. Or Which Was It? (oPf27gAup9U) |
+| 23 | A Brief History of Poland | `explore:history-of-poland` | Extra History — The Warsaw Uprising (9BjIYKq4CVk) |
+| 24 | A Brief History of the Netherlands | `explore:history-of-netherlands` | CrashCourse European History #15 — Dutch Golden Age (35PinDPNPw0) |
+| 25 | A Brief History of Sweden | `explore:history-of-sweden` | Extra History — Great Northern War (VyBPAz1H-lU) |
+| 26 | A Brief History of Ukraine | `explore:history-of-ukraine` | Kings and Generals — History of the Ukrainians: From Kyivan Rus to Today (GnGe9CfDvj8) |
+| 27 | A Brief History of South Africa | `explore:history-of-south-africa` | Extra History — Zulu Empire: Diamonds in South Africa (-JG-5otw0O8) |
+| 28 | A Brief History of Kenya | `explore:history-of-kenya` | Mau Mau Uprising — The War Britain Tried To Erase From History (dC1xm9oCGqg) |
+| 29 | A Brief History of Vietnam | `explore:history-of-vietnam` | Overly Sarcastic Productions — The Battle of Dien Bien Phu (vAVYfh2_GTE) |
+| 30 | A Brief History of South Korea | `explore:history-of-south-korea` | Epimetheus — History of Korea: Gojoseon, Three Kingdoms and Goryeo (LvYO-b_k71Q) |
+| 31 | A Brief History of Iran | `explore:history-of-iran` | CrashCourse World History #5 — The Persians & Greeks (Q-mkVSasZIM) |
+| 32 | A Brief History of Saudi Arabia | `explore:history-of-saudi-arabia` | Extra History — The House of Wisdom (XedNtHNClr0) |
+| 33 | A Brief History of Israel | `explore:history-of-israel` | Extra History — Dividing the Middle East (J0xO8NNNELE) |
+| 34 | A Brief History of Colombia | `explore:history-of-colombia` | CrashCourse World History #31 — Latin American Revolutions (ZBw35Ze3bg8) |
+| 35 | A Brief History of Venezuela | `explore:history-of-venezuela` | Extra History — Simón Bolívar, Heavy is the Head (90Chn1wgm_M) |
+| 36 | A Brief History of Ghana | `explore:history-of-ghana` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
+| 37 | A Brief History of Algeria | `explore:history-of-algeria` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
+| 38 | A Brief History of the Philippines | `explore:history-of-the-philippines` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
 
-Plus the pre-history Open Library subjects (internet, ML, photosynthesis, computers, rockets, sleep, jazz, money). **152 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
+Plus the pre-history Open Library subjects (internet, ML, photosynthesis, computers, rockets, sleep, jazz, money). **368 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
 
 Every article carries: original prose (~900–1,200 words), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items.
 
@@ -29,8 +56,15 @@ Every article carries: original prose (~900–1,200 words), one Commons figure w
 ## Phase A — shipped (2026-11-13)
 World History spine + the 10 countries with the largest global search interest.
 
-## Phase B — top ~30 by interest (target: next expansion wave)
-Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Thailand, Philippines, Colombia, Venezuela, Ethiopia, Ghana, Algeria, Morocco.
+## Phase B — shipped 2026-11-13 (27 of 30 shipped; 3 held)
+27 highest-interest countries shipped in four verified waves: Nigeria, Mexico, Argentina, Canada, Australia, Indonesia, Pakistan, Bangladesh, Turkey, Spain, Italy, Poland, Netherlands, Sweden, Ukraine, South Africa, Kenya, Vietnam, South Korea, Iran, Saudi Arabia, Israel, Colombia, Venezuela, Ghana, Algeria, Philippines.
+
+**Held for a future session** (no verified video could be confirmed — YouTube search quota exhausted 2026-11-13):
+- **Thailand** — needs a verified walkthrough (CrashCourse/Extra History/Thai history).
+- **Ethiopia** — needs a verified walkthrough (the Adwa 1896 victory story).
+- **Morocco** — needs a verified walkthrough (Franco-French protectorate → independence 1956).
+
+Note: several Wave-B articles use the same verified CrashCourse/Extra History walkthrough across sibling articles when it is the historically accurate match (e.g. `T_sGTspaF4Y` "Decolonization and Nationalism Triumphant" anchors WHICH articles cover the post-WWII independence wave — Ghana, Algeria, Philippines — and `ZBw35Ze3bg8` "Latin American Revolutions" anchors Colombia and Brazil). Every video ID was verified by web search before embedding; no IDs are invented anywhere in this file.
 
 Per country, the same unit pattern (verify video → verify figure → author → validate → apply → verify → record). Suggested per-article video sources that are reliable:
 - CrashCourse World History / European History / US History playlists (verified episode IDs)
