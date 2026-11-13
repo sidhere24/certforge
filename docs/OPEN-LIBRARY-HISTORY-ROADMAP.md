@@ -1,6 +1,6 @@
 # The Open Library — History expansion: plan to complete World History and every country's history
 
-Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Thailand, Ethiopia, Morocco held pending video verification)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
+Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Thailand, Ethiopia, Morocco held pending video verification) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
 
 ## What is live today (the honest count)
 
@@ -44,8 +44,14 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (27 of 31; Th
 | 36 | A Brief History of Ghana | `explore:history-of-ghana` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
 | 37 | A Brief History of Algeria | `explore:history-of-algeria` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
 | 38 | A Brief History of the Philippines | `explore:history-of-the-philippines` | CrashCourse World History #40 — Decolonization and Nationalism Triumphant (T_sGTspaF4Y) |
+| 39 | How Mathematics Works | `explore:mathematics` | 3Blue1Brown — The Essence of Calculus (WUvTyaaNkzM) |
+| 40 | How Physics Works | `explore:physics` | CrashCourse Physics #1 — Motion in a Straight Line (ZM8ECpBuQYE) |
+| 41 | How Life Works | `explore:life-sciences` | CrashCourse Biology #1 — Introduction to Biology (dn7O_4zSjgg) |
+| 42 | How Chemistry Works | `explore:chemistry` | CrashCourse Chemistry #3 — The Creation of Chemistry (v1n-vNmt3uw) |
+| 43 | How Psychology Works | `explore:psychology` | CrashCourse Psychology #1 — Intro to Psychology (vo4pMVb0R6M) |
+| 44 | How Engineering Works | `explore:engineering` | CrashCourse Engineering Preview (ToC8rFFp88Y) |
 
-Plus the pre-history Open Library subjects (internet, ML, photosynthesis, computers, rockets, sleep, jazz, money). **368 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
+Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money). **416 original questions total, strict-validator green, 121/121 smoke, 15/15 security.**
 
 Every article carries: original prose (~900–1,200 words), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items.
 

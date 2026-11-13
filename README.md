@@ -273,7 +273,7 @@ Schedule it (for example with Windows Task Scheduler) and keep copies off the ma
 **Free public library** — `/explore`, "The Open Library": Wikipedia-depth articles rewritten to
 teach from zero, each with a curated video, Wikimedia-attributed figures, and a free hands-on
 lab. Signed-in learners get a quiz after every article; visitors read without an account.
-Currently live (46): How the Internet Works, How Machines Learn, Photosynthesis, How Computers
+Currently live (52): How the Internet Works, How Machines Learn, Photosynthesis, How Computers
 Work, How Rocket Engines Work, How Sleep Works, A Brief History of Jazz, How Money Works,
 A Brief History of the World, A Brief History of the United States, A Brief History of China,
 A Brief History of India, A Brief History of Egypt, A Brief History of Russia, A Brief History
@@ -286,7 +286,9 @@ A Brief History of the Netherlands, A Brief History of Sweden, A Brief History o
 A Brief History of South Africa, A Brief History of Kenya, A Brief History of Vietnam,
 A Brief History of South Korea, A Brief History of Iran, A Brief History of Saudi Arabia,
 A Brief History of Israel, A Brief History of Colombia, A Brief History of Venezuela,
-A Brief History of Ghana, A Brief History of Algeria, A Brief History of the Philippines — more land regularly. Free forever; built on the same
+A Brief History of Ghana, A Brief History of Algeria, A Brief History of the Philippines,
+How Mathematics Works, How Physics Works, How Life Works, How Chemistry Works, How Psychology Works,
+How Engineering Works — more land regularly. Free forever; built on the same
 learning engine as the exam tracks. See `docs/OPEN-LIBRARY-HISTORY-ROADMAP.md` for the plan to
 complete world history and every country's history (Thailand, Ethiopia and Morocco are the remaining Phase B items).
 
