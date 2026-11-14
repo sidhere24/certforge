@@ -53,8 +53,18 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — fu
 | 45 | A Brief History of Thailand | `explore:history-of-thailand` | The History of Thailand Explained in 5 minutes (OfOMEP_7AJM) |
 | 46 | A Brief History of Ethiopia | `explore:history-of-ethiopia` | Battle of ADWA 1896 — How Ethiopia Defeated Colonial Italy (OuE3zaQbdHI) |
 | 47 | A Brief History of Morocco | `explore:history-of-morocco` | History of Morocco (XrsOol4BzsE) |
+| 48 | How Philosophy Works | `explore:history-of-philosophy` | CrashCourse Philosophy #1 — What is Philosophy? (1A_CAkYt3GY) |
+| 49 | How Astronomy Works | `explore:how-astronomy-works` | CrashCourse Astronomy #1 — Introduction to Astronomy (0rHUDWjR5gg) |
+| 50 | How Geology Works | `explore:how-geology-works` | CrashCourse Geology #1 — Intro to Geology (ypH6dR7YGfU) |
+| 51 | How Evolution Works | `explore:how-evolution-works` | CrashCourse Biology #20 — Evolution: It's a Thing (P3GagfbA2vo) |
+| 52 | How Statistics Works | `explore:how-statistics-works` | CrashCourse Statistics #1 — What Is Statistics? (sxQaBpKfDRk) |
+| 53 | How Economics Works | `explore:how-economics-works` | CrashCourse Economics #1 — Intro to Economics (3ez10ADR_gM) |
+| 54 | How Government Works | `explore:how-government-works` | CrashCourse U.S. Government #1 — Introduction (lrk4oY7UxpQ) |
+| 55 | How Programming Works | `explore:how-programming-works` | CrashCourse Computer Science #12 — Programming Basics (l26oaHV7D40) |
+| 56 | How to Learn | `explore:how-to-learn` | CrashCourse Study Skills #7 — Studying for Exams (mLhwdITTrfE) |
+| 57 | A Brief History of Art | `explore:brief-history-of-art` | CrashCourse Art History #1 — Why We Study Art (t6Wc7OMks4U) |
 
-Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **440 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 55/55 verified Commons figures.**
+Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **520 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 65/65 verified Commons figures.**
 
 Every article carries: original prose (~1,300–1,800 words after the depth pass), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items, and a strict-validator green quiz bank.
 
