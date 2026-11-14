@@ -63,8 +63,17 @@ Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — fu
 | 55 | How Programming Works | `explore:how-programming-works` | CrashCourse Computer Science #12 — Programming Basics (l26oaHV7D40) |
 | 56 | How to Learn | `explore:how-to-learn` | CrashCourse Study Skills #7 — Studying for Exams (mLhwdITTrfE) |
 | 57 | A Brief History of Art | `explore:brief-history-of-art` | CrashCourse Art History #1 — Why We Study Art (t6Wc7OMks4U) |
+| 58 | How Mythology Works | `explore:how-mythology-works` | CrashCourse World Mythology #1 — What Is Myth? (HeX6CX5LEj0) |
+| 59 | How World Religions Work | `explore:how-world-religions-work` | CrashCourse Religions #1 — What Even IS a Religion? (2RVSmLxyDpM) |
+| 60 | A Brief History of Film | `explore:brief-history-of-film` | CrashCourse Film History #1 — Movies are Magic (vsnB4iBb78o) |
+| 61 | How Music Works | `explore:how-music-works` | Khan Academy Music basics — Note values & time signatures (wQHcz7U01M4) |
+| 62 | How Law Works | `explore:how-law-works` | CrashCourse Gov't #19 — Court System (IGyx5UEwgtA) |
+| 63 | How Personal Finance Works | `explore:how-personal-finance-works` | Khan Academy — Budget example (qQLLDPAEzT0) |
+| 64 | How Climate Works | `explore:how-climate-works` | CrashCourse Climate & Energy #1 — What is Climate Change? (9PFhrpyWV-w) |
+| 65 | How Computer Security Works | `explore:how-computer-security-works` | CrashCourse Computer Science #31 — Cybersecurity (bPVaOlJ6ln0) |
+| 66 | How Food Works | `explore:how-food-works` | CrashCourse A&P #36 — Metabolism & Nutrition (fR3NxCR9z2U) |
 
-Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **520 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 65/65 verified Commons figures.**
+Plus the pre-history Open Library subjects (internet, machines learn, photosynthesis, computers, rockets, sleep, jazz, money), all upgraded to the same end-to-end depth pass on 2026-11-13/14. **592 original questions total, strict-validator green, 121/121 smoke, 15/15 security, 74/74 verified Commons figures.**
 
 Every article carries: original prose (~1,300–1,800 words after the depth pass), one Commons figure with author/license attribution, a verified YouTube walkthrough, 5 hands-on tasks, a lab, 2 interview-style prompts, 8 original quiz items, and a strict-validator green quiz bank.
 
