@@ -43,7 +43,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const LABEL = /^(correct|right|true|wrong|incorrect|false)(?=\s*[:.\-–—]\s|\s*$)/i;
+// A label must be followed by a real separator. Without one, ordinary prose that
+// starts with "RIGHT JOIN ...", "False positives ..." or the compound
+// "Wrong-language input ..." is misread as a label. A hyphen counts only when
+// spaced, so "Correct, ..." and "Correct: ..." are labels but "Wrong-language" is not.
+const LABEL = /^(incorrect|correct|right|wrong|true|false)(?=\s*[:.,]\s|\s+[-–—]\s|\s*$)/i;
 const isCorrectLabel = (l) => l === 'correct' || l === 'right' || l === 'true';
 
 function labelOf(reason) {
