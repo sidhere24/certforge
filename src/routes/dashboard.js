@@ -7,7 +7,7 @@ import {
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
   lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
   dueQuizQueueCount,
-  weakestDomains, qodQuestionForDay, qodAnswer, qodStreak,
+  weakestDomains, qodQuestionForDay, qodAnswer, qodStreak, isEnrolled,
 } from '../queries.js';
 import { escapeHtml, redirect, relativeTime, sendHtml, truncate } from '../util.js';
 import { bandForRequest, formatPrice } from '../pricing.js';
@@ -614,6 +614,11 @@ function renderToday(req, res, user) {
   const mastered = domains.filter((d) => d.readiness >= 75).length;
   const pace = course ? pacing(user.id, course.id) : null;
   const steps = course ? nextSession(user.id, course.id, 3) : [];
+  // nextSession walks the course's modules without checking enrolment - the
+  // user-facing "Start now" must not offer a lesson the lesson page calls
+  // "Not enrolled". A learner with no enrolment gets the "start studying"
+  // card below instead.
+  const enrolled = course ? isEnrolled(user.id, course.id) : false;
   const weak = course ? weakestDomains(user.id, course.id, 3) : [];
   const prefs = getPrefs(user.id);
 
@@ -651,7 +656,7 @@ function renderToday(req, res, user) {
     prefs,
   }).panel;
 
-  const firstStep = steps.length ? steps[0] : null;
+  const firstStep = enrolled && steps.length ? steps[0] : null;
   // Goal gradient: nearest unmastered domain with incomplete lessons.
   let milestone = '';
   if (domains.length) {

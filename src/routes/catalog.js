@@ -152,7 +152,15 @@ function catalogToolbar(courses) {
 export function registerCatalogRoutes(router) {
   router.get('/catalog', (req, res) => {
     const user = currentUser(req);
-    const courses = listCourses();
+    // Retired exams are hidden from the default list (a learner hunting for
+    // "an exam to start" is served better by the exams still accepting
+    // registrations) but kept listed for people on legacy systems. The
+    // retired rows go in a details section below the main list.
+    const showRetired = new URL(req.url, 'http://localhost').searchParams.get('showRetired') === '1';
+    const allCourses = listCourses();
+    const retiredCourses = allCourses.filter((c) => c.exam_status === 'retired');
+    const retiredRows = showRetired ? '' : retiredCourses.map((c) => courseRow(c, null)).join('\n');
+    const courses = showRetired ? allCourses : allCourses.filter((c) => c.exam_status !== 'retired');
 
     // Progress is per signed-in learner, fetched once per course.
     //
@@ -184,6 +192,10 @@ export function registerCatalogRoutes(router) {
             <div class="catalog-list list-remainder" id="catalogRemainder">${rest}</div>
           </details>` : ''}
         </div>
+        ${retiredRows ? `<details class="list-more" id="retiredExams">
+          <summary>${retiredCourses.length} retired exam${retiredCourses.length === 1 ? '' : 's'} (can no longer be taken)</summary>
+          <div class="catalog-list list-remainder" id="retiredRows">${retiredRows}</div>
+        </details>` : ''}
       </div>
       <p class="muted small" id="catalogEmpty" hidden></p>
       <p class="muted small" style="margin-top:1rem">Starter templates for exams without a written question bank are listed too, but they are kept out of search results until their questions are real.</p>
