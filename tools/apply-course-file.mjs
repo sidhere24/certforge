@@ -384,7 +384,13 @@ tx(() => {
           throw new Error(`refusing to insert a question with an out-of-range answer index: "${prompt.slice(0, 60)}"`);
         }
         const reasons = Array.isArray(q.optionReasons) && q.optionReasons.length === options.length
-          ? JSON.stringify(q.optionReasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()))
+          // The review screen frames each reason under its own heading ("Why A is
+          // correct" / "Why the other options are wrong"), so the stored text must
+          // be plain prose. Strip EVERY label word - an earlier version stripped
+          // only CORRECT/WRONG, which left distractors prefixed "Incorrect:" while
+          // the answer kept none, and a learner could spot the key without thinking.
+          ? JSON.stringify(q.optionReasons.map((r) => String(r)
+            .replace(/^(?:correct|incorrect|right|wrong|true|false)\s*[:.\-–—]\s*/i, '').trim()))
           : '[]';
         // A multiple-response item ("select TWO") carries the whole set of
         // correct options; correct_index stays the first of them. Without

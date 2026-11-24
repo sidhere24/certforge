@@ -65,15 +65,21 @@ if (ALLOW_ANSWER_CHANGE && !ONLY.length) {
 }
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(RAW, `${name}.json`), 'utf8'));
+// The database stores plain prose. The review screen frames each reason under
+// its own heading ("Why A is correct" / "Why the other options are wrong"), so a
+// stored label is redundant - and a PARTIAL strip is worse than none: when the
+// answer keeps no label but distractors keep "Incorrect:", the key is visible
+// without answering. Every writer must therefore strip the full label set.
+const LABEL_PREFIX = /^(?:correct|incorrect|right|wrong|true|false)\s*[:.\-–—]\s*/i;
 const reasonText = (reasons, i) => {
   if (!Array.isArray(reasons)) return '';
   const v = reasons[i];
-  return typeof v === 'string' ? v.replace(/^CORRECT:\s*/i, '').trim() : '';
+  return typeof v === 'string' ? v.replace(LABEL_PREFIX, '').trim() : '';
 };
 // Same normalisation the seeder applies, so the two agree byte for byte.
 const reasonList = (reasons, optionCount) => {
   if (!Array.isArray(reasons) || reasons.length !== optionCount) return '[]';
-  return JSON.stringify(reasons.map((r) => String(r).replace(/^(?:CORRECT|WRONG):\s*/i, '').trim()));
+  return JSON.stringify(reasons.map((r) => String(r).replace(LABEL_PREFIX, '').trim()));
 };
 
 // prompt -> { options, correct, difficulty, explanation, optionReasons, where }
