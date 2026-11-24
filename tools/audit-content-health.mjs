@@ -1,6 +1,6 @@
 // Content audit: measurable health of the question bank, per course.
-const { DatabaseSync } = require("node:sqlite");
-const db = new DatabaseSync("C:\\CertForge\\data\\lms.db", { readOnly: true });
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync('C:\\CertForge\\data\\lms.db', { readOnly: true });
 
 const courses = db.prepare(`
   SELECT c.slug, c.title, c.exam_id, e.status AS exam_status, e.vendor,
