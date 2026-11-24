@@ -1,0 +1,14 @@
+const fs = require("fs");
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync("C:\\CertForge\\data\\lms.db", { readOnly: true });
+const course = db.prepare("SELECT slug, exam_id, title FROM courses WHERE slug LIKE '%cams%'").all();
+console.log("db course:", JSON.stringify(course));
+const target = course[0];
+const p = "C:\\CertForge\\incoming\\cams-pyq.json";
+const def = JSON.parse(fs.readFileSync(p, "utf8"));
+console.log("before:", def.slug, def.exam);
+def.slug = target.slug;
+def.exam = target.exam_id;
+def.title = target.title;
+fs.writeFileSync(p, JSON.stringify(def, null, 2) + "\n", "utf8");
+console.log("after:", def.slug, def.exam);
