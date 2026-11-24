@@ -1,0 +1,10 @@
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync("C:\\CertForge\\data\\lms.db", { readOnly: true });
+const cols = db.prepare("SELECT * FROM users LIMIT 1").all()[0];
+console.log("users columns:", Object.keys(cols).join(", "));
+console.log("user row:", JSON.stringify(cols).slice(0, 600));
+const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((t) => t.name);
+console.log("tables:", tables.join(", "));
+const sess = tables.includes("sessions") ? db.prepare("SELECT COUNT(*) n, COUNT(DISTINCT user_id) u FROM sessions").get() : null;
+console.log("sessions:", JSON.stringify(sess));
+db.close();
