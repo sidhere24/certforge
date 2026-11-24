@@ -41,6 +41,13 @@ function seedSelfConsistent(q) {
   if (!reasons.length) return { ok: true, why: 'no reasons to check' };
   const labels = reasons.map(labelOf);
   const marked = labels.map((l, i) => (isCorrectLabel(l) ? i : -1)).filter((i) => i >= 0);
+  const multi = Array.isArray(q.correctIndices) ? q.correctIndices.filter((n) => Number.isInteger(n)).sort((a, b) => a - b) : [];
+  // A multi-response item legitimately carries several Correct-labelled reasons.
+  // Treating that as a defect reported 40 phantom failures on 2026-11-24.
+  if (multi.length > 1) {
+    const same = marked.length === multi.length && marked.every((v, i) => v === multi[i]);
+    return same ? { ok: true, why: 'multi-answer, consistent' } : { ok: false, why: `correctIndices [${multi}] vs correct labels [${marked}]` };
+  }
   const key = Number.isInteger(q.correct) ? q.correct : Number(q.correct_index);
   if (!marked.length && !labels.some(Boolean)) return { ok: true, why: 'unlabelled prose' };
   if (marked.length !== 1) return { ok: false, why: `${marked.length} correct-labelled reasons` };
