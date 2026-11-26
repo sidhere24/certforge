@@ -83,7 +83,7 @@ function courseRow(c, prog) {
           <span class="cbar"><i style="width:${p.pct}%"></i></span>
           <span class="cpl${p.near ? ' near' : ''}">${escapeHtml(p.label)}</span>
         </span>`
-    : '<span class="cprog is-untracked"><span class="cpl">Open track <span aria-hidden="true">→</span></span></span>';
+    : '<span class="cprog is-untracked"><span class="cpl">View exam <span aria-hidden="true">→</span></span></span>';
 
   return `<a class="crow" data-vendor="${fam.group}" data-search="${escapeHtml(searchKey(c))}" href="/courses/${encodeURIComponent(c.slug)}">
         <span class="ccode">${escapeHtml(c.exam_code || 'Track')}${statusMark}</span>
@@ -264,7 +264,7 @@ export function registerCatalogRoutes(router) {
           </div>
         </div>
         <div id="catalogView" data-view="list">
-          <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Progress</span></div>
+          <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>${enrolledIds.size ? 'Progress' : 'Details'}</span></div>
           <div class="catalog-list list-cap" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
           ${rest ? `<details class="list-more" id="catalogMore">
             <summary>Show all ${allRows.length} exams <span class="list-count">${allRows.length - CAP} more</span></summary>

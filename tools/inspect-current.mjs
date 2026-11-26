@@ -180,5 +180,50 @@ for (const vp of viewports) {
 
 fs.writeFileSync(path.join(OUT, 'measurements.json'), JSON.stringify(results, null, 2));
 console.log('\nwrote', path.join(OUT, 'measurements.json'));
+
+// --- one functional pass over the catalogue's client-side filtering ---
+// The screenshots prove the static page; this proves that typing/filtering
+// actually changes it and never throws.
+await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await cdp.send('Network.clearBrowserCookies');
+await cdp.send('Network.setCookie', { name: 'lms_session', value: sessionValue, domain: '127.0.0.1', path: '/', httpOnly: true });
+const errors = [];
+cdp.events.set('Runtime.exceptionThrown', [(p) => errors.push(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'exception')]);
+cdp.events.set('Log.entryAdded', [(p) => { if (p.entry?.level === 'error') errors.push(p.entry.text); }]);
+const probeLoaded = cdp.once('Page.loadEventFired');
+await cdp.send('Page.navigate', { url: `${BASE}/catalog` });
+await probeLoaded;
+await sleep(500);
+const probe = await cdp.send('Runtime.evaluate', {
+  awaitPromise: true,
+  returnByValue: true,
+  expression: `(() => {
+    const status = document.getElementById('catalogStatus');
+    const empty = document.getElementById('catalogEmpty');
+    const reset = document.getElementById('catalogReset');
+    const rows = Array.from(document.querySelectorAll('#catalogGrid .crow'));
+    const visible = () => rows.filter((r) => !r.hidden).length;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    return (async () => {
+      const out = { initial: { status: status.textContent, visible: visible() } };
+      const s = document.getElementById('catalogSearch');
+      s.value = 'sc300';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(400);
+      out.search = { status: status.textContent, visible: visible(), resetHidden: reset.hidden, emptyHidden: empty.hidden };
+      const sel = document.getElementById('catalogVendor');
+      sel.value = 'aws';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait(300);
+      out.vendorAfterSearch = { status: status.textContent, visible: visible(), emptyHidden: empty.hidden, text: empty.textContent };
+      reset.click();
+      await wait(300);
+      out.reset = { status: status.textContent, visible: visible(), resetHidden: reset.hidden, searchValue: s.value, vendor: sel.value };
+      return out;
+    })();
+  })()`,
+});
+console.log('catalog js probe', JSON.stringify(probe.result.value, null, 2));
+console.log('console errors', errors.length ? errors : 'none');
 cdp.close();
 chrome.kill();

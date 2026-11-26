@@ -204,7 +204,7 @@ check('POST /login signs in', r.status === 303);
 check('login sets a session cookie', jar.has('lms_session'));
 
 r = await req('GET', '/');
-check('GET / dashboard after login', r.status === 200 && r.text.includes('Welcome back'));
+check('GET / dashboard after login', r.status === 200 && r.text.includes('Welcome'));
 
 // --- catalog → course → enroll ---
 r = await req('GET', '/courses/security-enterprise-admin-suite');

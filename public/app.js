@@ -1804,6 +1804,7 @@ function setupCatalog() {
   const reset = document.getElementById('catalogReset');
   const empty = document.getElementById('catalogEmpty');
   const firstPageCount = grid.querySelectorAll('.crow').length;
+  let autoOpenedMore = false;
 
   let vendor = 'all';
   let query = '';
@@ -1852,17 +1853,29 @@ function setupCatalog() {
     // disclosure, or the learner is told there is nothing when there is. When
     // every match is already on the first page, the disclosure has nothing
     // left to reveal and is hidden instead of offering a dead control.
+    //
+    // Clearing the filters has to undo both moves: the disclosure reappears
+    // and closes again, otherwise it stayed hidden for the rest of the visit
+    // and the page claimed to show 211 exams while showing 20.
     if (more) {
-      const inRemainder = remainder
-        ? Array.from(remainder.querySelectorAll('.crow')).some((r) => !r.hidden)
-        : false;
-      more.hidden = shown === 0 || !inRemainder;
-      more.open = inRemainder || more.open;
+      const remainderMatches = remainder
+        ? Array.from(remainder.querySelectorAll('.crow')).filter((r) => !r.hidden).length
+        : 0;
+      if (filtered) {
+        more.hidden = shown === 0 || remainderMatches === 0;
+        if (remainderMatches > 0) {
+          more.open = true;
+          autoOpenedMore = true;
+        }
+      } else {
+        more.hidden = false;
+        if (autoOpenedMore) {
+          more.open = false;
+          autoOpenedMore = false;
+        }
+      }
       const count = more.querySelector('.list-count');
       if (count) {
-        const remainderMatches = remainder
-          ? Array.from(remainder.querySelectorAll('.crow')).filter((r) => !r.hidden).length
-          : 0;
         count.textContent = filtered ? `${remainderMatches} more match${remainderMatches === 1 ? '' : 'es'}` : `${rows.length - firstPageCount} more`;
       }
     }
@@ -1874,7 +1887,11 @@ function setupCatalog() {
       status.textContent = rows.length === 0
         ? 'No exams available'
         : filtered
-          ? `${shown} of ${rows.length} exam${rows.length === 1 ? '' : 's'} match`
+          ? shown === 0
+            ? 'No exams match'
+            : shown === 1
+              ? '1 matching exam'
+              : `${shown} matching exams`
           : `Showing ${Math.min(firstPageCount, rows.length)} of ${rows.length} exams`;
     }
     if (reset) reset.hidden = !filtered;
@@ -1917,6 +1934,15 @@ function setupCatalog() {
       search.focus();
     });
   }
+
+  // Opening "Show all" reveals every row, so the count has to say so rather
+  // than keep claiming only the first page is on screen.
+  more?.addEventListener('toggle', () => {
+    if (!status || normalise(query) || vendor !== 'all') return;
+    status.textContent = more.open
+      ? `Showing all ${rows.length} exams`
+      : `Showing ${Math.min(firstPageCount, rows.length)} of ${rows.length} exams`;
+  });
 
   for (const btn of viewButtons) {
     btn.addEventListener('click', () => {
