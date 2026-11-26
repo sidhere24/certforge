@@ -71,7 +71,7 @@ function courseRow(c, prog) {
   const bits = [`<span class="census-item"><i class="fam f-${fam.id}" aria-hidden="true"></i>${escapeHtml(fam.label)}</span>`];
   if (c.lesson_count) bits.push(`<span class="census-item">${c.lesson_count} lesson${c.lesson_count === 1 ? '' : 's'}</span>`);
   if (c.question_count) bits.push(`<span class="census-item">${c.question_count} questions</span>`);
-  if (c.workload_hours) bits.push(`<span class="census-item">~${c.workload_hours}h</span>`);
+  if (c.workload_hours) bits.push(`<span class="census-item c-hours">~${c.workload_hours}h</span>`);
   const statusMark = examStatusMark(c);
 
   // Progress is only a fact for an exam this learner is enrolled in. Printing

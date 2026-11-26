@@ -144,7 +144,14 @@ const measure = `(() => {
     const name = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.getAttribute('title') || el.textContent.trim() || (el.labels && el.labels[0]?.textContent.trim()) || el.getAttribute('placeholder') || el.value;
     if (!name) noName.push({ tag: el.tagName.toLowerCase(), type: el.getAttribute('type'), id: el.id, cls: String(el.className || '').slice(0, 45) });
   }
-  return { vw, docW, scrollsX: docW > vw + 1, scrollHeight: document.documentElement.scrollHeight, title: document.title, h1: (document.querySelector('h1') || {}).textContent?.trim() || '', offenderCount: offenders.length, offenders: offenders.slice(0, 10), smallCount: small.length, small: small.slice(0, 12), noNameCount: noName.length, noName: noName.slice(0, 10) };
+  const wide = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (r.right > vw + 1) wide.push({ tag: el.tagName.toLowerCase(), cls: String(el.className || '').slice(0, 60), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), pos: getComputedStyle(el).position, overflow: getComputedStyle(el).overflowX });
+  }
+  wide.sort((a, b) => b.right - a.right);
+  return { vw, clientW: document.documentElement.clientWidth, docW, scrollsX: docW > vw + 1, scrollHeight: document.documentElement.scrollHeight, title: document.title, h1: (document.querySelector('h1') || {}).textContent?.trim() || '', offenderCount: offenders.length, offenders: offenders.slice(0, 10), wideCount: wide.length, wide: wide.slice(0, 12), smallCount: small.length, small: small.slice(0, 12), noNameCount: noName.length, noName: noName.slice(0, 10) };
 })()`;
 
 const results = [];
