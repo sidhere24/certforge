@@ -235,6 +235,13 @@ export function conceptDiagram(steps, caption = 'How this lesson fits together')
 }
 
 export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null, saved = null, flagged = null, resumeIndex = 0, mock = false }) {
+  // Inline per-option "why" feedback is the learning event the evidence points
+  // at (Cavanagh 2020, D=0.6): the reason each option is right or wrong, shown
+  // the moment the learner commits an answer. It is only wired up when the run
+  // is UNTIMED - a timed mock must never carry the answer in the page, or a
+  // learner could read it before submitting. So the data rides on the fieldset
+  // only when there is no clock and the content actually carries reasons.
+  const inlineEnabled = !mock && !(timedMinutes > 0);
   const items = questions.map((q, i) => {
     // A "select TWO" item is a different shape: checkboxes, and the learner
     // has to pick every one of the right options. The real exams have them,
@@ -246,8 +253,14 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
     // died; a saved answer that no longer matches an option is ignored.
     const chosen = saved?.[q.id] || [];
     const isFlagged = flagged ? flagged.has(q.id) : false;
+    const reasons = Array.isArray(q.optionReasons) && q.optionReasons.length === q.options.length
+      ? q.optionReasons
+      : null;
+    const feedbackAttr = inlineEnabled && reasons
+      ? ` data-inline-feedback='${escapeHtml(JSON.stringify({ reasons, correct: right }))}'`
+      : '';
     return `
-          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}">
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}"${feedbackAttr}>
             <div class="q-prompt" id="q-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</span> ${flagButton(q.id, isFlagged)}</div>
             <div class="options">
               ${q.options.map((opt, oi) => `

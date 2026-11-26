@@ -245,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupOptionStrikethrough();
   setupMistakeReflection();
   setupConfidenceCalibration();
+  setupInlineFeedback();
   setupOfflineBanner();
   setupCbtShortcutsModal();
   setupCommandPalette();
@@ -1515,6 +1516,53 @@ function setupConfidenceCalibration() {
       } else {
         localStorage.removeItem(`certforge_conf_${qId}`);
       }
+    });
+  });
+}
+
+// Inline per-option "why" feedback (Feature 1).
+//
+// The learning happens at the moment of feedback, not at the end of the run
+// (Cavanagh 2020, D=0.6 on far transfer). On an UNTIMED run the server marks
+// each fieldset that carries per-option reasons with data-inline-feedback; this
+// reveals the note under every option the instant the learner commits an
+// answer, and tags the right answer and their own pick. A timed mock never
+// carries the attribute, so nothing here runs on exam day.
+function setupInlineFeedback() {
+  const questions = document.querySelectorAll('.question[data-inline-feedback]');
+  if (!questions.length) return;
+
+  const reveal = (fieldset) => {
+    let data;
+    try { data = JSON.parse(fieldset.getAttribute('data-inline-feedback')); } catch { return; }
+    if (!data || !Array.isArray(data.reasons)) return;
+    const correct = Array.isArray(data.correct) ? data.correct : [];
+    const labels = fieldset.querySelectorAll('.option');
+    labels.forEach((label, oi) => {
+      if (label.querySelector('.option-why')) return; // reveal once
+      const reason = data.reasons[oi];
+      if (!reason) return;
+      const why = document.createElement('div');
+      why.className = 'option-why';
+      why.textContent = reason;
+      label.appendChild(why);
+      if (correct.includes(oi)) label.classList.add('is-answer');
+    });
+    // Mark the learner's own pick after the reasons are in place.
+    labels.forEach((label) => {
+      const input = label.querySelector('input[type="radio"], input[type="checkbox"]');
+      if (input && input.checked && !correct.includes(Number(input.value))) {
+        label.classList.add('is-chosen');
+      }
+    });
+    fieldset.classList.add('is-answered');
+  };
+
+  questions.forEach((fieldset) => {
+    // A single-select commits on one pick; a multi-select commits as soon as
+    // anything is ticked. Either way the feedback is the same.
+    fieldset.addEventListener('change', (e) => {
+      if (e.target.matches('input[type="radio"], input[type="checkbox"]')) reveal(fieldset);
     });
   });
 }
