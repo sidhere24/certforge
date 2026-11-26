@@ -718,6 +718,372 @@
           ]
         }
       ]
+    },
+    {
+      "title": "AWS ANS Depth (Part 1)",
+      "summary": "",
+      "lessons": [
+        {
+          "title": "ANS VPC (Depth 1)",
+          "overview": "Exam-style questions on VPC CIDR planning, route table evaluation, internet gateways versus NAT gateways, VPC peering transitivity, Transit Gateway hubs, and network ACLs versus security groups.",
+          "content": "This lesson drills the routing foundations an Advanced Networking candidate must reason about quickly: non-overlapping address-space design, longest-prefix-match behaviour, the difference between internet and NAT gateways, the non-transitive nature of VPC peering, the hub model of Transit Gateway, and how stateless network ACLs differ from stateful security groups.",
+          "est_minutes": 18,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A media company plans to launch 8 VPCs in one AWS Region. Each VPC must support up to 2,000 workload instances, and the on-premises network (192.168.0.0/16) will connect by VPN next quarter, so that range must remain unused in AWS. Which CIDR plan satisfies these requirements?",
+              "options": [
+                "Reuse 10.0.0.0/16 in all 8 VPCs because VPCs are isolated by default.",
+                "Assign each VPC a non-overlapping /21 block carved from 10.0.0.0/8, leaving 192.168.0.0/16 untouched.",
+                "Carve /21 blocks from 192.168.0.0/16 so on-premises and cloud share one range.",
+                "Assign all VPCs a single shared 10.0.0.0/16 and separate them with NAT gateways."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A /21 block provides 2,048 addresses, enough for 2,000 instances per VPC. Carving non-overlapping /21 blocks from 10.0.0.0/8 keeps all VPC CIDRs unique so peering and Transit Gateway routing work, and it leaves 192.168.0.0/16 entirely free for the future VPN.",
+              "optionReasons": [
+                "Incorrect: Reusing 10.0.0.0/16 in every VPC creates overlapping CIDRs that cannot be routed or peered.",
+                "Correct: Non-overlapping /21 blocks from 10.0.0.0/8 give each VPC a unique range while reserving 192.168.0.0/16 for on-premises.",
+                "Incorrect: Carving blocks from 192.168.0.0/16 would collide with the reserved on-premises range.",
+                "Incorrect: A single shared CIDR guarantees overlap and prevents VPC-to-VPC routing; NAT gateways do not create routing separation."
+              ]
+            },
+            {
+              "prompt": "A subnet route table contains a route for 172.16.0.0/12 pointing to a Transit Gateway and a more specific route for 172.20.0.0/16 pointing to a NAT Gateway. To which target is traffic destined for 172.20.5.7 sent?",
+              "options": [
+                "To the Transit Gateway because the /12 route covers the destination address.",
+                "The traffic is dropped because overlapping routes conflict.",
+                "To the NAT Gateway because the /16 route is the longest prefix match.",
+                "To the internet gateway as the default route."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Route evaluation uses longest-prefix match. 172.20.5.7 falls inside 172.20.0.0/16, which is more specific than 172.16.0.0/12, so the packet is forwarded to the NAT Gateway.",
+              "optionReasons": [
+                "Incorrect: The broader /12 route is used only when no more specific route matches.",
+                "Incorrect: Overlapping routes are valid; AWS simply prefers the most specific prefix.",
+                "Correct: Longest-prefix match selects 172.20.0.0/16 over the broader 172.16.0.0/12, sending the packet to the NAT Gateway.",
+                "Incorrect: No internet gateway default route is involved because a more specific route already matches."
+              ]
+            },
+            {
+              "prompt": "A three-tier application has web servers in public subnets that must accept inbound HTTPS from the internet, and application servers in private subnets with no public IP that must download patches from the internet. Which gateway configuration is correct?",
+              "options": [
+                "Both public and private subnets route 0.0.0.0/0 to the internet gateway.",
+                "Both public and private subnets route 0.0.0.0/0 to a NAT gateway.",
+                "Private subnets route 0.0.0.0/0 to the internet gateway using private IP addresses only.",
+                "Public subnets route 0.0.0.0/0 to the internet gateway; private subnets route 0.0.0.0/0 to a NAT gateway in a public subnet."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "An internet gateway gives two-way internet access to resources with public IPs (public subnets), while a NAT gateway provides outbound-only internet access for private instances without public IPs.",
+              "optionReasons": [
+                "Incorrect: Instances without public IPs cannot use the internet gateway for inbound or outbound traffic.",
+                "Incorrect: Web servers in public subnets need the internet gateway to accept inbound HTTPS; a NAT gateway is outbound-only.",
+                "Incorrect: An internet gateway requires a public IP on the ENI and does not make private-subnet traffic reachable.",
+                "Correct: Internet gateways serve public-subnet resources bidirectionally; NAT gateways give private subnets outbound-only access via source translation."
+              ]
+            },
+            {
+              "prompt": "VPC-A is peered with VPC-B, and VPC-B is peered with VPC-C. An administrator expects VPC-A to reach VPC-C by routing through VPC-B, but the packets are dropped. Why does this fail?",
+              "options": [
+                "VPC peering is not transitive, so VPC-A cannot route through VPC-B to reach VPC-C.",
+                "VPC peering supports transitive routing only within the same Availability Zone.",
+                "VPC-B needs an internet gateway attached to forward traffic between VPC-A and VPC-C.",
+                "A VPC can be peered with only one other VPC at a time."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "VPC peering is a one-to-one, non-transitive relationship. Traffic cannot chain A to B to C; VPC-A and VPC-C need their own peering connection or a Transit Gateway.",
+              "optionReasons": [
+                "Correct: Peering is non-transitive, so traffic cannot flow from VPC-A through VPC-B to VPC-C.",
+                "Incorrect: The limitation is transitivity, not Availability Zone placement.",
+                "Incorrect: An internet gateway does not create a private path between peered VPCs.",
+                "Incorrect: A VPC can have multiple peering connections, up to the service quota."
+              ]
+            },
+            {
+              "prompt": "An enterprise runs 12 VPCs across two Regions and wants to replace its full mesh of VPC peering connections while also attaching its on-premises Direct Connect link. Which solution best meets this goal?",
+              "options": [
+                "A second internet gateway in each VPC to handle inter-VPC traffic over the public internet.",
+                "A Transit Gateway acting as a regional hub, with each VPC and the Direct Connect gateway attached as a single connection.",
+                "VPC peering connections between every pair of VPCs, with static blackhole routes for unused paths.",
+                "One NAT gateway per VPC to centralize all inter-VPC and on-premises traffic."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Transit Gateway is a regional transit hub that replaces an N-squared peering mesh with one attachment per network, and it can attach VPN or Direct Connect gateways for on-premises connectivity.",
+              "optionReasons": [
+                "Incorrect: Sending inter-VPC traffic over the internet via internet gateways is not private and does not scale.",
+                "Correct: A central Transit Gateway collapses the full mesh into one attachment per network and supports hybrid attachments.",
+                "Incorrect: A full N-squared peering mesh is exactly the operational burden the enterprise wants to remove.",
+                "Incorrect: NAT gateways are for outbound internet access, not inter-VPC routing."
+              ]
+            },
+            {
+              "prompt": "An administrator tries to SSH into an instance in a private subnet from a corporate IP. The subnet network ACL has an inbound deny rule for port 22 from that IP, while the instance security group has an inbound allow rule for port 22 from the same IP. The connection is dropped. Why?",
+              "options": [
+                "Security groups are stateless and network ACLs are stateful, so the allow rule is ignored.",
+                "Security groups are evaluated before network ACLs for inbound traffic, so the allow rule wins.",
+                "Network ACLs are stateless subnet-level filters evaluated before security groups, so the ACL deny rule drops the packet.",
+                "Network ACL deny rules apply only to outbound traffic, so the security group allow should have worked."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "For inbound traffic, the network ACL is evaluated at the subnet boundary before the security group. Because ACLs are stateless and support deny rules, the inbound deny rule drops the packet before the security group is ever consulted.",
+              "optionReasons": [
+                "Incorrect: This reverses the two; security groups are stateful and network ACLs are stateless.",
+                "Incorrect: For inbound traffic the network ACL is evaluated before the security group.",
+                "Correct: Network ACLs are stateless, subnet-scoped, evaluated before security groups, and support deny rules.",
+                "Incorrect: Network ACL deny rules apply to both inbound and outbound traffic."
+              ]
+            }
+          ]
+        },
+        {
+          "title": "ANS Connectivity (Depth 1)",
+          "overview": "Exam-style questions on AWS Direct Connect components, Site-to-Site VPN termination, hybrid primary/backup design, Route 53 routing policies, private hosted zones, and VPC DNS resolution order.",
+          "content": "This lesson covers the connectivity and name-resolution layer: the physical and logical building blocks of Direct Connect, how Site-to-Site VPN terminates in AWS, how to combine Direct Connect and VPN for resilient hybrid links, the Route 53 routing policies, the VPC scope of private hosted zones, and the order in which a VPC resolves names.",
+          "est_minutes": 18,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A company orders a dedicated 1 Gbps AWS Direct Connect connection at a colocation facility. Before customer traffic can flow over the physical circuit, which component must be physically installed at the Direct Connect location?",
+              "options": [
+                "A virtual interface (VIF) configured with the customer's VLAN.",
+                "A Direct Connect gateway associated with the connection.",
+                "A transit virtual interface attached to a Transit Gateway.",
+                "A cross-connect terminating the customer's circuit to the AWS Direct Connect port."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The cross-connect is the physical fiber patch at the Direct Connect location that links the customer's router to the AWS port; virtual interfaces and gateways are logical layers built on top of it.",
+              "optionReasons": [
+                "Incorrect: A virtual interface is a logical VLAN-based configuration, not the physical circuit.",
+                "Incorrect: A Direct Connect gateway aggregates logical interfaces; it is not the physical termination.",
+                "Incorrect: A transit virtual interface is logical and used with a Direct Connect gateway, not the physical link.",
+                "Correct: The cross-connect is the physical layer-1 circuit at the Direct Connect location."
+              ]
+            },
+            {
+              "prompt": "A company needs two redundant IPsec VPN tunnels from its on-premises router to a VPC over the public internet. Which AWS resource terminates the VPN tunnels on the AWS side?",
+              "options": [
+                "A virtual private gateway attached to the VPC (or a Transit Gateway).",
+                "An internet gateway attached to the VPC.",
+                "A NAT gateway in a public subnet.",
+                "A Direct Connect gateway at the nearest Direct Connect location."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "AWS Site-to-Site VPN terminates IPsec tunnels on a virtual private gateway attached to a VPC or on a Transit Gateway, and it provisions two tunnels for high availability.",
+              "optionReasons": [
+                "Correct: A virtual private gateway or Transit Gateway terminates the IPsec tunnels for a Site-to-Site VPN.",
+                "Incorrect: An internet gateway routes internet traffic but does not terminate VPN tunnels.",
+                "Incorrect: A NAT gateway provides outbound internet access and does not terminate VPNs.",
+                "Incorrect: A Direct Connect gateway is used with Direct Connect, not internet-based VPN termination."
+              ]
+            },
+            {
+              "prompt": "A financial firm needs dedicated, private, low-latency bandwidth between its data center and AWS for real-time market data, with automatic failover over the public internet if the private circuit is cut. Which design meets this requirement?",
+              "options": [
+                "A Site-to-Site VPN as the primary link with Direct Connect as the backup.",
+                "AWS Direct Connect as the primary private link with an AWS Site-to-Site VPN configured as backup.",
+                "Two Site-to-Site VPN tunnels over the public internet for redundancy.",
+                "A VPC peering connection from the VPC to the on-premises router."
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Direct Connect provides private, dedicated, low-latency bandwidth that avoids the public internet, while a Site-to-Site VPN is the standard cost-effective failover path when the primary circuit fails.",
+              "optionReasons": [
+                "Incorrect: A VPN over the internet cannot provide the dedicated private bandwidth required as the primary link.",
+                "Correct: Direct Connect provides the private primary path and the VPN provides internet-based failover.",
+                "Incorrect: Two internet VPNs still traverse the public internet and lack dedicated private bandwidth.",
+                "Incorrect: VPC peering only connects VPCs within AWS and cannot reach an on-premises router."
+              ]
+            },
+            {
+              "prompt": "A company runs the same application in us-east-1, eu-west-1, and ap-southeast-2 and wants Route 53 to send each user to the endpoint that provides the lowest network latency. Which routing policy should be used?",
+              "options": [
+                "Weighted routing.",
+                "Failover routing.",
+                "Latency-based routing.",
+                "Simple routing."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Latency-based routing directs each client to the AWS Region that gives the lowest measured network latency for that user.",
+              "optionReasons": [
+                "Incorrect: Weighted routing distributes traffic by assigned proportions, not measured latency.",
+                "Incorrect: Failover routing targets an active/passive pair, not multi-Region latency optimization.",
+                "Correct: Latency-based routing sends users to the lowest-latency Region endpoint.",
+                "Incorrect: Simple routing returns a fixed set of values without any latency awareness."
+              ]
+            },
+            {
+              "prompt": "A Route 53 Private Hosted Zone for apps.internal is associated with VPC-A and VPC-B. An on-premises server connected over Direct Connect cannot resolve apps.internal records. What is required?",
+              "options": [
+                "The Private Hosted Zone must be made public so on-premises DNS can reach it.",
+                "VPC peering between VPC-A and VPC-B is required before on-premises hosts can resolve.",
+                "The on-premises server must use Google Public DNS instead of its local resolver.",
+                "Route 53 Resolver Inbound Endpoints in the VPCs so on-premises DNS servers can query the Private Hosted Zone over Direct Connect."
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "Private hosted zone records resolve only from within the associated VPCs using the Amazon-provided DNS resolver. On-premises hosts need a Route 53 Resolver Inbound Endpoint to query those records over Direct Connect.",
+              "optionReasons": [
+                "Incorrect: Making the zone public would expose internal hostnames to the internet.",
+                "Incorrect: VPC peering is not a prerequisite for Private Hosted Zone resolution.",
+                "Incorrect: Public DNS resolvers cannot answer records in a private hosted zone.",
+                "Correct: Private hosted zones are VPC-scoped; on-premises resolution requires Resolver Inbound Endpoints."
+              ]
+            },
+            {
+              "prompt": "An EC2 instance in a VPC using default DNS settings (AmazonProvidedDNS) queries the name www.internal, which exists in a Private Hosted Zone associated with the VPC. Which sequence describes the resolution?",
+              "options": [
+                "The instance queries the Amazon-provided DNS resolver (VPC base address plus two), which answers from the Private Hosted Zone without consulting public DNS.",
+                "The instance queries public DNS first and falls back to the VPC resolver only on failure.",
+                "The instance queries its security group for name-to-address mappings.",
+                "The instance queries the subnet network ACL before contacting any DNS server."
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "With AmazonProvidedDNS, the instance sends queries to the VPC resolver at the base address plus two, which checks associated Private Hosted Zones and Resolver rules before falling back to public DNS.",
+              "optionReasons": [
+                "Correct: The VPC resolver at base+2 checks Private Hosted Zones first and answers from the zone.",
+                "Incorrect: The VPC resolver is queried first, not public DNS.",
+                "Incorrect: Security groups filter traffic and do not store DNS mappings.",
+                "Incorrect: Network ACLs filter packets and play no role in DNS name resolution."
+              ]
+            }
+          ]
+        },
+        {
+          "title": "ANS Security (Depth 1)",
+          "overview": "Exam-style questions on VPC Flow Logs, Traffic Mirroring, AWS Network Firewall, AWS WAF placement, NAT gateway CloudWatch metrics, and inter-AZ data transfer costs.",
+          "content": "This lesson addresses the operational and security tooling an Advanced Networking specialist must select correctly: flow-log capture for accepted and rejected IP traffic, out-of-band traffic mirroring, stateful managed network firewalling with intrusion prevention, where WAF web ACLs can attach, which NAT gateway metrics reveal drops from resource limits, and how to cut inter-AZ data transfer charges.",
+          "est_minutes": 18,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A network engineer must record accepted and rejected traffic at the network interface level for a security investigation, capturing source and destination IPs, ports, and packet counts. Which feature should be enabled?",
+              "options": [
+                "AWS WAF.",
+                "VPC Flow Logs.",
+                "Route 53 Resolver Query Logging.",
+                "Amazon CloudWatch alarms."
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "VPC Flow Logs capture IP traffic metadata including source, destination, ports, packet counts, and accept/reject status for network interfaces, subnets, or an entire VPC.",
+              "optionReasons": [
+                "Incorrect: AWS WAF inspects HTTP/HTTPS web requests, not raw IP flow records.",
+                "Correct: VPC Flow Logs record per-interface IP traffic metadata including accept and reject actions.",
+                "Incorrect: Resolver Query Logging records DNS queries, not general IP traffic.",
+                "Incorrect: CloudWatch alarms react to metrics and do not capture flow records."
+              ]
+            },
+            {
+              "prompt": "A security team wants to send a copy of traffic from an EC2 instance's elastic network interface to an out-of-band intrusion detection appliance for analysis, without affecting the original traffic. Which feature provides this?",
+              "options": [
+                "VPC Flow Logs.",
+                "AWS Network Firewall.",
+                "VPC Traffic Mirroring.",
+                "A NAT gateway."
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "VPC Traffic Mirroring duplicates packets from a source ENI to a mirror target for out-of-band inspection while the original traffic continues unaffected.",
+              "optionReasons": [
+                "Incorrect: Flow Logs export metadata, not a copy of the packets themselves.",
+                "Incorrect: Network Firewall filters traffic inline rather than mirroring a copy out of band.",
+                "Correct: Traffic Mirroring copies ENI traffic to a target appliance for analysis without altering the flow.",
+                "Incorrect: A NAT gateway provides outbound internet access and does not mirror traffic."
+              ]
+            },
+            {
+              "prompt": "A company needs a managed, stateful firewall service that inspects traffic entering and leaving its subnets, including east-west traffic between VPCs, with intrusion-prevention rule groups. Which AWS service meets this need?",
+              "options": [
+                "AWS WAF.",
+                "VPC security groups.",
+                "Network ACLs.",
+                "AWS Network Firewall."
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "AWS Network Firewall is a managed, stateful service that inspects and filters VPC traffic with stateful rule groups and intrusion-prevention engines, including east-west and egress flows.",
+              "optionReasons": [
+                "Incorrect: AWS WAF filters HTTP/HTTPS at supported web endpoints, not general VPC network traffic.",
+                "Incorrect: Security groups are basic stateful instance-level filters without deep inspection or IPS.",
+                "Incorrect: Network ACLs are stateless subnet filters and do not provide intrusion prevention.",
+                "Correct: AWS Network Firewall provides stateful, managed network-layer filtering with IPS for VPC traffic."
+              ]
+            },
+            {
+              "prompt": "A security team wants one WAF web ACL to inspect and block malicious HTTP/HTTPS requests before they reach its application workloads. On which AWS resources can the web ACL be associated?",
+              "options": [
+                "On CloudFront distributions, Application Load Balancers, API Gateway stages, and AppSync APIs.",
+                "On network load balancers and NAT gateways.",
+                "Directly on EC2 instances through their security groups.",
+                "On Route 53 private hosted zones."
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "AWS WAF web ACLs attach to CloudFront, Application Load Balancers, API Gateway stages, and AppSync APIs, all of which terminate HTTP/HTTPS requests.",
+              "optionReasons": [
+                "Correct: WAF attaches to CloudFront, ALBs, API Gateway stages, and AppSync APIs.",
+                "Incorrect: Network load balancers and NAT gateways operate at layer 3/4 and do not terminate HTTP.",
+                "Incorrect: WAF does not attach to EC2 security groups.",
+                "Incorrect: Route 53 private hosted zones provide DNS, not HTTP inspection."
+              ]
+            },
+            {
+              "prompt": "A company's NAT gateway is failing connections and CloudWatch shows it has reached a resource limit. Which pair of NAT gateway metrics indicates packets are being dropped because of that limit?",
+              "options": [
+                "ActiveConnectionCount and HealthyHostCount.",
+                "ErrorPortAllocation and PacketsDropCount.",
+                "NetworkPacketsPerSecond and NetworkIn.",
+                "ClientTLSNegotiationErrorCount and HTTPCode_Target_5XXCount."
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "A NAT gateway emits ErrorPortAllocation when it exhausts available source ports and PacketsDropCount when packets are dropped, both signalling the gateway has hit a limit.",
+              "optionReasons": [
+                "Incorrect: HealthyHostCount is a load-balancer target metric, not a NAT gateway metric.",
+                "Correct: ErrorPortAllocation and PacketsDropCount show a NAT gateway reaching port or capacity limits.",
+                "Incorrect: These are generic ENI traffic counters and do not indicate dropped packets from limits.",
+                "Incorrect: These are load-balancer and TLS metrics, not NAT gateway drop indicators."
+              ]
+            },
+            {
+              "prompt": "A company is charged significant inter-Availability-Zone data transfer fees between its application tier and database tier, both running in the same VPC. Which design change most directly reduces these charges?",
+              "options": [
+                "Move the database tier to a different AWS Region.",
+                "Route the traffic through a NAT gateway.",
+                "Co-locate the application and database instances in the same Availability Zone.",
+                "Create a VPC peering connection between the subnets."
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Traffic between resources in the same Availability Zone is not charged as inter-AZ transfer, so co-locating the two tiers in one AZ removes the cross-AZ data transfer fees.",
+              "optionReasons": [
+                "Incorrect: Moving to another Region adds cross-Region transfer and latency rather than reducing cost.",
+                "Incorrect: Routing through a NAT gateway adds data processing charges.",
+                "Correct: Same-AZ traffic avoids inter-AZ data transfer charges.",
+                "Incorrect: VPC peering does not change the AZ-based transfer charging between the tiers."
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
