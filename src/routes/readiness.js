@@ -23,16 +23,16 @@ import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, logEvent, tx } from '../db.js';
 import {
   completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
-  getPracticeAttempt, listExams, markSessionPaidCredit, openPracticeSession, practiceQuestionsByIds,
+  getPracticeAttempt, listExams, markSessionPaidCredit, mockCohortComparison, mockHistoryForExam, openPracticeSession, practiceQuestionsByIds,
   questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
-import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
+import { domainBreakdown, passMark, readinessVerdict, readinessProbability } from '../readiness.js';
 import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
 import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
-import { singleQuizForm, quizStickyHeader, honestLine } from '../components.js';
+import { singleQuizForm, quizStickyHeader, quizPalette, honestLine } from '../components.js';
 import { pageMeta } from './seo.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 import { feedbackForm } from '../components.js';
@@ -428,6 +428,12 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         ${escapeHtml(mark.note)}
         ${exam.item_count ? `<br>The real exam has ${exam.item_count} items in ${exam.duration_minutes} minutes; this mock is the same shape.` : ''}
       </div>
+      ${quizStickyHeader(questions.length, minutes, remainSeconds)}
+      <div class="mock-toolbar">
+        <span class="mock-section-label">Section 1 of 1 · ${questions.length} questions</span>
+        <button type="button" class="mock-lang-toggle" id="mockLangToggle" aria-pressed="false" title="Language toggle (preview)">🌐 English ▾</button>
+      </div>
+      ${quizPalette(questions, savedFlags)}
       ${singleQuizForm({
         action: `/mock/${encodeURIComponent(exam.id)}`,
         questions,
@@ -584,6 +590,33 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const course = courseFor(exam.id);
     const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
 
+    // Peer comparison: where this sitting lands against every timed mock taken
+    // on this exam. The verdict is the product; the percentile is what makes it
+    // legible next to what other learners scored (the rank/percentile the
+    // Indian platforms treat as table stakes).
+    const cohort = mockCohortComparison(exam.id, pct);
+    const cohortPanel = cohort ? (() => {
+      const gap = cohort.gapToMean;
+      const gapLine = gap === 0
+        ? 'Right on the cohort average.'
+        : gap > 0
+          ? `${gap} point${gap === 1 ? '' : 's'} above the cohort average.`
+          : `${Math.abs(gap)} point${Math.abs(gap) === 1 ? '' : 's'} below the cohort average.`;
+      const peerNote = cohort.learners > 1
+        ? `Across ${cohort.learners} learner${cohort.learners === 1 ? '' : 's'} and ${cohort.cohortSize} timed mock${cohort.cohortSize === 1 ? '' : 's'} on this exam.`
+        : 'Only your own timed mocks are on this exam so far, so this compares you with your own sittings - a wider field appears as more learners take it.';
+      return `<section class="panel cohort-panel">
+        <h2>How you compare</h2>
+        <div class="cohort-stats">
+          <div class="cohort-stat"><span class="cohort-stat-value">${cohort.percentile}<span>%</span></span><span class="cohort-stat-label">percentile</span></div>
+          <div class="cohort-stat"><span class="cohort-stat-value">${cohort.meanPct}<span>%</span></span><span class="cohort-stat-label">cohort average</span></div>
+          <div class="cohort-stat"><span class="cohort-stat-value">${cohort.medianPct}<span>%</span></span><span class="cohort-stat-label">cohort median</span></div>
+          <div class="cohort-stat is-you"><span class="cohort-stat-value">${cohort.yourPct}<span>%</span></span><span class="cohort-stat-label">your score</span></div>
+        </div>
+        <p class="muted small">${peerNote} ${gapLine}</p>
+      </section>`;
+    })() : '';
+
     // The exam date, if the learner has set one. It turns "you are 12 points
     // short" into "you are 12 points short and the exam is in nine days",
     // which is the difference between a score and a plan.
@@ -636,6 +669,8 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           ${progressBar(pct)}
         </div>
       </div>
+
+      ${cohortPanel}
 
       <section class="panel">
         <h2>Where the marks are</h2>
@@ -786,6 +821,24 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       const verdict = best ? readinessVerdict({ pct: best.pct, passPct: mark.pct, domains: best.domains }) : null;
       const level = verdict ? verdict.level : 'none';
       const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+      // The probability + confidence band: a number from the mock history, the
+      // recency/consistency/domain-balance model in readiness.js. Only shown
+      // once there is a mock to base it on.
+      const prob = best
+        ? readinessProbability({ history: mockHistoryForExam(user.id, exam.id), passPct: mark.pct, domains: best.domains })
+        : null;
+      const probBlock = prob
+        ? `<div class="prob-block">
+             <div class="prob-head"><span class="prob-value">${prob.probability}%</span> <span class="muted small">estimated chance of passing${prob.provisional ? ' (provisional — one mock so far)' : ''}</span></div>
+             <div class="prob-band" role="img" aria-label="Estimated pass probability ${prob.probability} percent, confidence band ${prob.low} to ${prob.high} percent">
+               <div class="prob-band-track">
+                 <div class="prob-band-range" style="left:${prob.low}%;width:${Math.max(2, prob.high - prob.low)}%"></div>
+                 <div class="prob-band-mark" style="left:${prob.probability}%"></div>
+               </div>
+               <span class="muted small">likely range ${prob.low}–${prob.high}%</span>
+             </div>
+           </div>`
+        : '';
       // The verdict goes stale when the learner studies after taking it: the
       // card says so and names how much studying happened since, so the
       // readiness story is refreshed instead of remembered.
@@ -816,6 +869,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           <span class="muted small">${pool} questions</span></div>
         <h3>${escapeHtml(exam.name || exam.id)}</h3>
         ${verdictBlock}
+        ${probBlock}
         <div class="card-actions">
           <a class="btn btn-primary btn-sm" href="/mock/${encodeURIComponent(exam.id)}">${verdict ? 'Another mock' : 'Take the mock'}</a>
           ${best && verdict && certificateEligible(verdict) && entitled ? `<a class="btn btn-ghost btn-sm" href="/certificate/${best.attempt.id}">Certificate</a>` : ''}

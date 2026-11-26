@@ -526,6 +526,15 @@ export function registerAdminRoutes(router) {
             <label>Correct option
               <select name="correct"><option value="0">A</option><option value="1">B</option><option value="2">C</option><option value="3">D</option></select>
             </label>
+            <div class="row">
+              <label>Why A is right/wrong<input name="reason_a" required></label>
+              <label>Why B is right/wrong<input name="reason_b" required></label>
+            </div>
+            <div class="row">
+              <label>Why C (if used)<input name="reason_c"></label>
+              <label>Why D (if used)<input name="reason_d"></label>
+            </div>
+            <p class="muted small">One note per option is required: the inline feedback a learner sees after answering is the whole point of the question. A note for A and B is mandatory; C and D are needed only when you fill those options in.</p>
             <label>Explanation<textarea name="explanation" rows="2"></textarea></label>
             <button class="btn btn-primary" type="submit">Add question</button>
           </form>
@@ -576,16 +585,32 @@ export function registerAdminRoutes(router) {
   router.post('/admin/lessons/:id/questions', (req, res, { params, body }) => {
     const user = requireAdmin(req, res);
     if (!user) return;
-    const options = ['option_a', 'option_b', 'option_c', 'option_d']
-      .map((k) => String(body[k] || '').trim())
-      .filter(Boolean);
+    // Options and their per-option reasons are collected together so the stored
+    // reason list stays position-aligned with the option list - the inline
+    // feedback is only correct when "why B" still sits under option B.
+    const keys = ['option_a', 'option_b', 'option_c', 'option_d'];
+    const reasonKeys = ['reason_a', 'reason_b', 'reason_c', 'reason_d'];
+    const options = [];
+    const reasons = [];
+    for (let i = 0; i < keys.length; i += 1) {
+      const opt = String(body[keys[i]] || '').trim();
+      if (!opt) continue;
+      options.push(opt);
+      reasons.push(String(body[reasonKeys[i]] || '').trim());
+    }
     if (!options.length || !String(body.prompt || '').trim()) return redirect(res, `/admin/lessons/${Number(params.id)}`);
+    // Every provided option needs its note: this is the field that makes the
+    // question teach, and the inline feedback renders nothing without it. A
+    // missing note is an authoring error, not a silent gap.
+    if (reasons.some((r) => !r)) {
+      return redirect(res, `/admin/lessons/${Number(params.id)}?err=${encodeURIComponent('Every option needs a “why” note before the question can be added.')}`);
+    }
     const correct = Math.min(Math.max(0, Number(body.correct) || 0), options.length - 1);
     run(
-      `INSERT INTO questions(lesson_id, prompt, options, correct_index, explanation, position, source)
-       VALUES(?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM questions WHERE lesson_id = ?), 'admin')`,
+      `INSERT INTO questions(lesson_id, prompt, options, correct_index, explanation, option_reasons, position, source)
+       VALUES(?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM questions WHERE lesson_id = ?), 'admin')`,
       Number(params.id), String(body.prompt).trim(), JSON.stringify(options), correct,
-      String(body.explanation || ''), Number(params.id),
+      String(body.explanation || ''), JSON.stringify(reasons), Number(params.id),
     );
     redirect(res, `/admin/lessons/${Number(params.id)}`);
   });

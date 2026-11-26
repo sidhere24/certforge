@@ -1287,6 +1287,61 @@ export function percentileForLesson(lessonId, pct) {
   return Math.round((belowOrEqual / rows.length) * 100);
 }
 
+// The cohort a timed mock is compared against, for the result screen.
+//
+// A raw score answers "how many did I get right"; a learner also wants "and how
+// does that compare?" - the percentile and the peer average the Indian test
+// platforms put on every result (NextMock, Testbook, Oliveboard). The cohort is
+// every TIMED mock attempt for this exam (kind='mock'), because that is the
+// sitting the verdict is about; practice draws are a different, untimed thing
+// and folding them in would flatter the number.
+//
+// Honest about a small cohort: if the only attempts are the learner's own, the
+// percentile is 100% (they are the whole cohort) and `peers` says so, so the
+// page can show the comparison as "you vs your own sittings" rather than
+// inventing a national field that does not exist on a self-hosted install.
+export function mockCohortComparison(examId, pct) {
+  const rows = all(
+    `SELECT user_id, score, total FROM practice_attempts
+      WHERE exam_id = ? AND kind = 'mock' AND total > 0`,
+    examId,
+  );
+  if (!rows.length) return null;
+  const pcts = rows.map((r) => (r.score / r.total) * 100);
+  const belowOrEqual = pcts.filter((p) => p <= pct).length;
+  const percentile = Math.round((belowOrEqual / pcts.length) * 100);
+  const mean = pcts.reduce((a, b) => a + b, 0) / pcts.length;
+  const sorted = [...pcts].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+  const learners = new Set(rows.map((r) => r.user_id)).size;
+  return {
+    cohortSize: rows.length,
+    learners,
+    percentile,
+    meanPct: Math.round(mean),
+    medianPct: Math.round(median),
+    yourPct: Math.round(pct),
+    // Positive = above the cohort average, negative = below it.
+    gapToMean: Math.round(pct - mean),
+  };
+}
+
+// The learner's timed-mock history for an exam, newest first - the raw material
+// the readiness probability is computed from (recency, domain balance and
+// consistency all need more than the single latest sitting).
+export function mockHistoryForExam(userId, examId, limit = 8) {
+  return all(
+    `SELECT id, score, total, answers, created_at
+       FROM practice_attempts
+      WHERE user_id = ? AND exam_id = ? AND kind = 'mock' AND total > 0
+      ORDER BY id DESC LIMIT ?`,
+    userId, examId, limit,
+  );
+}
+
 export function savePracticeAttempt(userId, examId, sessionId, score, total, answers, kind = 'practice') {
   const info = run(
     'INSERT INTO practice_attempts(user_id, exam_id, session_id, score, total, answers, kind) VALUES(?, ?, ?, ?, ?, ?, ?)',

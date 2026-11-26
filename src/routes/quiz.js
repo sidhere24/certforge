@@ -105,8 +105,16 @@ export function registerQuizRoutes(router) {
           // one of the right options. The real exams have them.
           const right = correctOptions(q);
           const multi = right.length > 1;
+          // The lesson knowledge check is untimed, so it carries the per-option
+          // "why" for inline feedback the moment an answer is committed.
+          const reasons = Array.isArray(q.optionReasons) && q.optionReasons.length === q.options.length
+            ? q.optionReasons
+            : null;
+          const feedbackAttr = reasons
+            ? ` data-inline-feedback='${escapeHtml(JSON.stringify({ reasons, correct: right }))}'`
+            : '';
           return `
-          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}">
+          <fieldset class="question${multi ? ' is-multi' : ''}" data-question="${q.id}" data-question-index="${i}" id="q${i}" aria-labelledby="q-prompt-${i}"${feedbackAttr}>
             <div class="q-prompt" id="q-prompt-${i}"><span class="q-index">Q${i + 1}</span> <span class="prompt-text">${escapeHtml(q.prompt)} ${multi ? `<span class="pick-hint">Select ${right.length}</span>` : ''}</span> ${flagButton(q.id, flagged.has(q.id))}</div>
             <div class="options">
               ${q.options.map((opt, oi) => `

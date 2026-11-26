@@ -245,3 +245,89 @@ export function bestMock(userId, examId) {
   const answers = JSON.parse(row.answers || '[]');
   return { attempt: row, answers, pct: row.total ? (row.score / row.total) * 100 : 0 };
 }
+
+// The readiness probability, with a confidence band.
+//
+// A categorical verdict ("close") hides how close. Leaders (AMBOSS, Blueprint,
+// Pocket Prep) give a number: "82% likely to pass, give or take 6". This turns
+// the mock history into that number from three signals the research names:
+//
+//   recency       - a mock from last week counts for more than one from three
+//                   months ago; the most recent sitting anchors the estimate.
+//   consistency   - a learner who scores 70/72/71 is a surer thing than one who
+//                   scores 55/85/60; the spread sets the width of the band.
+//   domain balance- a score carried by one strong domain while another is far
+//                   below the mark is less safe than an even spread, so the
+//                   weakest domain pulls the probability down.
+//
+// The maths is deliberately simple and explainable - a recency-weighted mean,
+// a spread-based band, and a logistic squash to a 0-100 probability - because a
+// number a learner cannot see the reasoning behind is no better than the
+// verdict it replaced. Honest about a single sitting: with one mock the band is
+// wide and the copy says the estimate is provisional.
+export function readinessProbability({ history, passPct, domains }) {
+  const rows = Array.isArray(history) ? history.filter((h) => h && h.total > 0) : [];
+  if (!rows.length) return null;
+
+  // Recency-weighted mean of the percentage scores, newest first. The weight
+  // halves roughly every three sittings, so the latest mock dominates without
+  // erasing the trend.
+  const pcts = rows.map((h) => (h.score / h.total) * 100);
+  let weightSum = 0;
+  let weighted = 0;
+  const decay = 0.7;
+  pcts.forEach((p, i) => {
+    const w = Math.pow(decay, i);
+    weightSum += w;
+    weighted += p * w;
+  });
+  const mean = weighted / weightSum;
+
+  // Consistency: the standard deviation of the recent scores. A single sitting
+  // has no spread, so it is treated as the widest uncertainty.
+  let spread;
+  if (pcts.length < 2) {
+    spread = 12;
+  } else {
+    const variance = pcts.reduce((a, p) => a + (p - mean) * (p - mean), 0) / pcts.length;
+    spread = Math.sqrt(variance);
+  }
+
+  // Domain balance: the weakest domain relative to the mark. A domain far below
+  // the bar is the thing most likely to fail the real exam, so it drags the
+  // estimate toward it in proportion to how far short it is.
+  let balancePenalty = 0;
+  const list = Array.isArray(domains) ? domains.filter((d) => d && Number.isFinite(d.pct)) : [];
+  if (list.length) {
+    const weakest = list.reduce((a, b) => (a.pct <= b.pct ? a : b));
+    balancePenalty = Math.max(0, passPct - weakest.pct) * 0.35;
+  }
+  const estimate = Math.max(0, Math.min(100, mean - balancePenalty));
+
+  // The band widens with the spread and with a thin history. 95%-ish: about two
+  // standard errors, floored so a single mock still shows a visible range.
+  const sampleFactor = pcts.length < 2 ? 1 : 1 / Math.sqrt(pcts.length);
+  const band = Math.max(4, Math.round(spread * 1.96 * sampleFactor));
+  const low = Math.max(0, Math.round(estimate - band));
+  const high = Math.min(100, Math.round(estimate + band));
+
+  // Logistic squash: how far the estimate sits above the mark, scaled by the
+  // spread (a sure thing and a coin-toss should not read the same). 50% at the
+  // mark, rising as the estimate clears it.
+  const scale = Math.max(6, spread);
+  const probability = Math.round((1 / (1 + Math.exp(-(estimate - passPct) / scale))) * 100);
+
+  return {
+    probability,
+    low,
+    high,
+    estimate: Math.round(estimate),
+    passPct,
+    spread: Math.round(spread),
+    sittings: pcts.length,
+    provisional: pcts.length < 2,
+    weakestDomain: list.length
+      ? list.reduce((a, b) => (a.pct <= b.pct ? a : b)).label
+      : null,
+  };
+}
