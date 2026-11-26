@@ -246,6 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupMistakeReflection();
   setupConfidenceCalibration();
   setupInlineFeedback();
+  setupMockLangToggle();
   setupOfflineBanner();
   setupCbtShortcutsModal();
   setupCommandPalette();
@@ -1564,6 +1565,23 @@ function setupInlineFeedback() {
     fieldset.addEventListener('change', (e) => {
       if (e.target.matches('input[type="radio"], input[type="checkbox"]')) reveal(fieldset);
     });
+  });
+}
+
+// Language toggle stub (Feature 5). The real-exam interface has a
+// bilingual EN/HI toggle; the banks are English-only today, so this is an
+// honest stub - it flips the label and says the second language is coming,
+// rather than pretending to translate. It is the seat the toggle will occupy.
+function setupMockLangToggle() {
+  const btn = document.getElementById('mockLangToggle');
+  if (!btn) return;
+  let hi = false;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    hi = !hi;
+    btn.setAttribute('aria-pressed', String(hi));
+    btn.textContent = hi ? '🌐 हिन्दी ▾' : '🌐 English ▾';
+    if (hi) toast('हिन्दी में यह मॉक जल्द आ रहा है — this mock is English-only for now.');
   });
 }
 

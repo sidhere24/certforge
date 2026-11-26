@@ -9,6 +9,9 @@ const DATA_DIR = process.env.LMS_DATA_DIR || path.resolve(process.cwd(), 'data')
 export const DB_PATH = process.env.LMS_DB_PATH || path.join(DATA_DIR, 'lms.db');
 
 let db;
+// Nesting depth of tx() calls on this process, so an inner tx() joins the
+// outer one instead of issuing a second BEGIN (which SQLite rejects).
+let txDepth = 0;
 
 export function getDb() {
   if (db) return db;
@@ -794,19 +797,25 @@ export function run(sql, ...params) {
 }
 export function tx(fn) {
   const database = getDb();
-  // BEGIN IMMEDIATE, not BEGIN. A deferred transaction takes the write lock
-  // when it first writes, and if another connection has taken it in the
-  // meantime SQLite fails the whole transaction at once with
-  // SQLITE_BUSY_SNAPSHOT (517) - a failure that ignores busy_timeout, so the
-  // ten seconds of patience above never applies. Taking the write lock up
-  // front makes the transaction wait instead of failing.
+  // A nested call joins the transaction already open rather than starting a
+  // second one - SQLite has no nested transactions, so BEGIN inside BEGIN threw
+  // "cannot start a transaction within a transaction". That blocked any caller
+  // that wrapped a helper which opens its own tx (submitMock -> recordQuestionsSeen).
+  // The outermost call owns the COMMIT/ROLLBACK; inner calls just run.
+  if (txDepth > 0) {
+    txDepth += 1;
+    try { return fn(); } finally { txDepth -= 1; }
+  }
   database.exec('BEGIN IMMEDIATE');
+  txDepth = 1;
   try {
     const result = fn();
     database.exec('COMMIT');
+    txDepth = 0;
     return result;
   } catch (err) {
     try { database.exec('ROLLBACK'); } catch { /* the transaction was already gone */ }
+    txDepth = 0;
     throw err;
   }
 }

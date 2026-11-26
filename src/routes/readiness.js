@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, logEvent, tx } from '../db.js';
 import {
-  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, examPool, getPrefs,
+  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, enqueueMissedQuizQuestions, examPool, getPrefs,
   getPracticeAttempt, listExams, markSessionPaidCredit, mockCohortComparison, mockHistoryForExam, openPracticeSession, practiceQuestionsByIds,
   questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
@@ -428,7 +428,6 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         ${escapeHtml(mark.note)}
         ${exam.item_count ? `<br>The real exam has ${exam.item_count} items in ${exam.duration_minutes} minutes; this mock is the same shape.` : ''}
       </div>
-      ${quizStickyHeader(questions.length, minutes, remainSeconds)}
       <div class="mock-toolbar">
         <span class="mock-section-label">Section 1 of 1 · ${questions.length} questions</span>
         <button type="button" class="mock-lang-toggle" id="mockLangToggle" aria-pressed="false" title="Language toggle (preview)">🌐 English ▾</button>
@@ -511,6 +510,11 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         return null;
       }
       recordQuestionsSeen(user.id, answers.map((a) => ({ questionId: a.questionId, correct: isAnswerRight(a, a.chosen) })));
+      // Missed mock questions join the same cross-exam spaced-repetition queue
+      // the lesson quiz and practice draws feed (/practice/due): a miss on a
+      // timed mock is exactly the thing worth resurfacing a few days later.
+      enqueueMissedQuizQuestions(user.id,
+        answers.filter((a) => !isAnswerRight(a, a.chosen)).map((a) => a.questionId));
       const id = savePracticeAttempt(user.id, exam.id, session.id, score, questions.length, answers, 'mock');
       completePracticeSession(session.id);
       return id;
