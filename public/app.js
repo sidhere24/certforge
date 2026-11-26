@@ -1797,8 +1797,13 @@ function setupCatalog() {
   if (!rows.length) return;
 
   const chips = Array.from(document.querySelectorAll('.catalog-tools .chip[data-vendor]'));
+  const vendorSelect = document.getElementById('catalogVendor');
   const viewButtons = Array.from(document.querySelectorAll('.catalog-view button[data-view]'));
   const view = document.getElementById('catalogView');
+  const status = document.getElementById('catalogStatus');
+  const reset = document.getElementById('catalogReset');
+  const empty = document.getElementById('catalogEmpty');
+  const firstPageCount = grid.querySelectorAll('.crow').length;
 
   let vendor = 'all';
   let query = '';
@@ -1812,10 +1817,29 @@ function setupCatalog() {
   const normalise = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const rowSearch = (row) => row.dataset.search || normalise(row.textContent);
 
+  const vendorLabel = () => {
+    const option = vendorSelect?.selectedOptions?.[0];
+    if (vendor === 'all') return '';
+    return option ? option.textContent.replace(/\s*\(\d+\)\s*$/, '') : '';
+  };
+
+  const setVendor = (next) => {
+    // A vendor that no row belongs to must not wipe the list. Fall back to
+    // showing everything rather than an empty page with no reason.
+    vendor = (next === 'all' || rows.some((r) => r.dataset.vendor === next)) ? next : 'all';
+    for (const c of chips) {
+      const on = c.dataset.vendor === vendor;
+      c.classList.toggle('is-active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    if (vendorSelect && vendorSelect.value !== vendor) vendorSelect.value = vendor;
+  };
+
   // Filtering is a pure function of (query, vendor), so the two controls can never
   // fight each other — the old code let a search result and a chip result disagree.
   const apply = () => {
     const q = normalise(query);
+    const filtered = Boolean(q) || vendor !== 'all';
     let shown = 0;
     for (const row of rows) {
       const matchesVendor = vendor === 'all' || row.dataset.vendor === vendor;
@@ -1823,24 +1847,44 @@ function setupCatalog() {
       row.hidden = !(matchesVendor && matchesQuery);
       if (!row.hidden) shown += 1;
     }
+
     // A search that matches rows in the hidden half has to open the
-    // disclosure, or the learner is told there is nothing when there is.
+    // disclosure, or the learner is told there is nothing when there is. When
+    // every match is already on the first page, the disclosure has nothing
+    // left to reveal and is hidden instead of offering a dead control.
     if (more) {
       const inRemainder = remainder
         ? Array.from(remainder.querySelectorAll('.crow')).some((r) => !r.hidden)
         : false;
-      more.hidden = shown === 0;
+      more.hidden = shown === 0 || !inRemainder;
       more.open = inRemainder || more.open;
       const count = more.querySelector('.list-count');
-      if (count) count.textContent = `${shown} shown`;
+      if (count) {
+        const remainderMatches = remainder
+          ? Array.from(remainder.querySelectorAll('.crow')).filter((r) => !r.hidden).length
+          : 0;
+        count.textContent = filtered ? `${remainderMatches} more match${remainderMatches === 1 ? '' : 'es'}` : `${rows.length - firstPageCount} more`;
+      }
     }
+
+    // The count is the accessible version of "did my search work?". It is a
+    // live region, so a screen-reader user hears the result change without
+    // having to go looking for the empty-state paragraph.
+    if (status) {
+      status.textContent = rows.length === 0
+        ? 'No exams available'
+        : filtered
+          ? `${shown} of ${rows.length} exam${rows.length === 1 ? '' : 's'} match`
+          : `Showing ${Math.min(firstPageCount, rows.length)} of ${rows.length} exams`;
+    }
+    if (reset) reset.hidden = !filtered;
+
     // Never leave the learner staring at an empty list with no explanation.
-    const empty = document.getElementById('catalogEmpty');
     if (empty) {
       empty.hidden = shown !== 0;
       if (shown === 0) {
-        const what = vendor === 'all' ? '' : ' in this vendor';
-        empty.textContent = 'No course matches that search' + what + '. Try the exam code without spaces, e.g. SC-300.';
+        const what = vendor === 'all' ? '' : ` in ${vendorLabel()}`;
+        empty.textContent = `No exam matches that search${what}. Try the code without spaces, e.g. SC-300, or clear the filters.`;
       }
     }
     return shown;
@@ -1854,16 +1898,23 @@ function setupCatalog() {
 
   for (const chip of chips) {
     chip.addEventListener('click', () => {
-      const wanted = chip.dataset.vendor || 'all';
-      // A chip that no row belongs to must not wipe the list. Fall back to
-      // showing everything rather than an empty page with no reason.
-      vendor = (wanted === 'all' || rows.some((r) => r.dataset.vendor === wanted)) ? wanted : 'all';
-      for (const c of chips) {
-        const on = c === chip && vendor === wanted;
-        c.classList.toggle('is-active', on);
-        c.setAttribute('aria-pressed', on ? 'true' : 'false');
-      }
+      setVendor(chip.dataset.vendor || 'all');
       apply();
+    });
+  }
+
+  vendorSelect?.addEventListener('change', () => {
+    setVendor(vendorSelect.value || 'all');
+    apply();
+  });
+
+  if (reset) {
+    reset.addEventListener('click', () => {
+      query = '';
+      search.value = '';
+      setVendor('all');
+      apply();
+      search.focus();
     });
   }
 

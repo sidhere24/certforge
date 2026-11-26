@@ -598,8 +598,76 @@ function renderLanding(req, res) {
   }));
 }
 
+// A brand-new account used to land on the full dashboard: a 0% readiness ring,
+// five empty habits, an empty activity chart and "No domain mapping for this
+// course yet" — all before it had chosen an exam. The first decision is the
+// exam, so the page asks for that and nothing else. The dashboard appears as
+// soon as there is a course (or real practice history) to put on it.
+function renderFirstRun(req, res, user) {
+  const courses = listCourses();
+  const totalLessons = courses.reduce((a, c) => a + (c.lesson_count || 0), 0);
+  const totalQuestions = courses.reduce((a, c) => a + (c.question_count || 0), 0);
+
+  const content = `
+    ${pageHeader(`Welcome back, ${user.name || user.email}`, 'First, choose the exam you are preparing for.')}
+    <section class="start-board" aria-labelledby="start-heading">
+      <div>
+        <p class="eyebrow">Start here · free for life</p>
+        <h2 id="start-heading">Choose the exam you are preparing for.</h2>
+        <p class="lead">Pick a track and this page becomes your daily plan: the next lesson, your weakest domains, the recall deck and the readiness mock.</p>
+        <form class="landing-search" action="/catalog" method="get" role="search">
+          <label class="sr-only" for="start-exam-q">Find your exam</label>
+          <input id="start-exam-q" type="search" name="q" placeholder="Exam code or name — SC-300, AWS SAA, Security+…" autocomplete="off">
+          <button class="btn btn-primary" type="submit">Find my exam</button>
+        </form>
+        <p class="start-help">Know the vendor, not the code? <a href="/vendors">Browse by vendor</a>. Comparing options? <a href="/book">See exam details</a>.</p>
+      </div>
+      <div class="start-facts" role="group" aria-label="What is in the library">
+        <div class="start-fact"><strong>${courses.length} exam tracks</strong><span>Every published track in the library.</span></div>
+        <div class="start-fact"><strong>${totalLessons.toLocaleString('en-US')} lessons</strong><span>Written in plain English, with hands-on labs.</span></div>
+        <div class="start-fact"><strong>${totalQuestions.toLocaleString('en-US')} practice questions</strong><span>Each with an explanation of every option.</span></div>
+      </div>
+    </section>
+
+    <ol class="start-steps" aria-label="How to start">
+      <li>
+        <span class="start-step-n" aria-hidden="true">1</span>
+        <div><strong>Pick your track</strong><p>Search by code or name. The library explains what each exam covers before you commit.</p></div>
+      </li>
+      <li>
+        <span class="start-step-n" aria-hidden="true">2</span>
+        <div><strong>Set a target date — optional</strong><p>If you have a date, the daily plan will pace the work around it. If not, leave it blank.</p></div>
+      </li>
+      <li>
+        <span class="start-step-n" aria-hidden="true">3</span>
+        <div><strong>Start lesson one</strong><p>Read, try the lab, then take the check. Your progress and habit streak begin there.</p></div>
+      </li>
+    </ol>
+
+    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+
+  sendHtml(res, layout({
+    title: 'Today', user, active: 'today', content,
+    meta: pageMeta(req, {
+      path: '/',
+      robots: 'noindex,follow',
+      description: 'Choose your certification exam to start a daily study plan.',
+    }),
+  }));
+}
+
 function renderToday(req, res, user) {
   const url = new URL(req.url, 'http://localhost');
+
+  // No enrolment and no practice history means this is a first run. A learner
+  // who has practised without enrolling still has results worth showing, so
+  // the full dashboard is kept for them.
+  const enrolledCourses = enrollmentsFor(user.id);
+  const practiceCount = get('SELECT COUNT(*) AS n FROM practice_attempts WHERE user_id = ?', user.id)?.n || 0;
+  if (!enrolledCourses.length && practiceCount === 0) {
+    return renderFirstRun(req, res, user);
+  }
+
   const course = primaryCourse(user);
   const s = lessonStats(user.id, course?.id);
   const today = todayMinutes(user.id);
