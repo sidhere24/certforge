@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+const p = 'incoming/gate-ma-depth3.json';
+const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+const all = [];
+for (const m of j.modules) for (const l of m.lessons) for (const q of l.questions) all.push(q);
+function rep(pre, obj) { const q = all.find((x) => x.prompt.startsWith(pre)); if (q) Object.assign(q, obj); else console.log('NF', pre); }
+rep("The general solution of y'' + 4y = 0", { prompt: "The general solution of y'' + 9y = 0 is:", options: ['y = C1 cos 3x + C2 sin 3x', 'y = C1 e^{3x} + C2 e^{-3x}', 'y = C1 + C2 x', 'y = C1 e^x'], correct: 0, difficulty: 2, explanation: 'Roots ±3i give cos 3x and sin 3x.', optionReasons: ['Correct: cos3x, sin3x.', 'Incorrect: Real roots.', 'Incorrect: Repeated.', 'Incorrect: First-order.'] });
+rep("The general solution of y' + 2y = 0", { prompt: "The general solution of y' + 3y = 0 is:", options: ['y = C e^{-3x}', 'y = C e^{3x}', 'y = C', 'y = Cx'], correct: 0, difficulty: 1, explanation: 'Separable: y = C e^{-3x}.', optionReasons: ['Correct: C e^{-3x}.', 'Incorrect: Sign wrong.', 'Incorrect: Not constant.', 'Incorrect: Not linear.'] });
+rep("The boundary value problem y'' + y = 0", { prompt: "The boundary value problem y'' = 0, y(0)=0, y(1)=0 has:", options: ['Only the trivial solution y=0', 'Infinitely many solutions', 'No solution', 'A unique nonzero solution'], correct: 0, difficulty: 3, explanation: 'y = A + Bx; y(0)=0 and y(1)=0 give A=B=0, only trivial.', optionReasons: ['Correct: Only trivial.', 'Incorrect: Not infinite.', 'Incorrect: A solution exists.', 'Incorrect: Not nonzero.'] });
+rep("The general solution of y'' - 4y' + 4y = 0", { prompt: "The general solution of y'' - 6y' + 9y = 0 is:", options: ['y = (C1 + C2 x) e^{3x}', 'y = C1 e^{3x} + C2 e^{-3x}', 'y = C1 cos 3x + C2 sin 3x', 'y = C1 + C2 x'], correct: 0, difficulty: 2, explanation: 'Repeated root 3 gives (C1 + C2 x)e^{3x}.', optionReasons: ['Correct: (C1+C2 x)e^{3x}.', 'Incorrect: Distinct roots.', 'Incorrect: Complex roots.', 'Incorrect: Not repeated.'] });
+rep("The general solution of y' + y = e^x", { prompt: "The general solution of y' - y = e^x is:", options: ['y = (x + C) e^x', 'y = (1/2)e^x + C e^{x}', 'y = C e^{x}', 'y = (1/2)e^{-x} + C e^{x}'], correct: 0, difficulty: 3, explanation: 'IF e^{-x}: (y e^{-x})\' = 1, so y = (x + C)e^x.', optionReasons: ['Correct: (x+C)e^x.', 'Incorrect: Wrong form.', 'Incorrect: Missing particular.', 'Incorrect: Wrong signs.'] });
+rep("The word 'ephemeral' most nearly means", { prompt: "The word 'transient' most nearly means:", options: ['permanent', 'temporary', 'huge', 'strong'], correct: 1, difficulty: 1, explanation: 'Transient means temporary.', optionReasons: ['Incorrect: Permanent is the opposite.', 'Correct: Temporary.', 'Incorrect: Huge is unrelated.', 'Incorrect: Strong is unrelated.'] });
+fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
+console.log('replaced 6');
