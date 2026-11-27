@@ -2289,6 +2289,8 @@ function setupCommandPalette() {
     { title: 'Settings & Appearance Preferences', category: 'Account', icon: '⚙️', url: '/settings' },
     { title: 'Theme: Switch to Studio Dark', category: 'Theme', icon: '🌙', action: () => switchTheme('studio-dark') },
     { title: 'Theme: Switch to Studio Light', category: 'Theme', icon: '☀️', action: () => switchTheme('studio-light') },
+      { title: 'Theme: Switch to Circadian (day/night)', category: 'Theme', icon: 'â¤ï¸', action: () => 
+switchTheme('circadian') },
     { title: 'Theme: Switch to Pro (Enterprise)', category: 'Theme', icon: '💼', action: () => switchTheme('pro') },
     { title: 'Theme: Switch to Campus (Warm Lilac)', category: 'Theme', icon: '🎓', action: () => switchTheme('campus') },
     { title: 'Theme: Switch to Arcade (Cyber Dark)', category: 'Theme', icon: '👾', action: () => switchTheme('arcade') },

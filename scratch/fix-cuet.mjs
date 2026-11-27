@@ -1,0 +1,26 @@
+import fs from 'node:fs';
+const p = 'incoming/cuet-ug-depth4.json';
+const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+function find(pre) { for (const m of j.modules) for (const l of m.lessons) for (const q of l.questions || []) if (q.prompt.startsWith(pre)) return q; }
+let q = find("Choose the word closest in meaning to 'reluctant'");
+Object.assign(q, { prompt: "Choose the word closest in meaning to 'hesitant'.", options: ['confident', 'unsure', 'angry', 'certain'], correct: 1, difficulty: 1, explanation: 'Hesitant means unsure.', optionReasons: ['Incorrect: Confident is the opposite.', 'Correct: Unsure.', 'Incorrect: Angry is unrelated.', 'Incorrect: Certain is the opposite.'] });
+q = find('Choose the correct preposition: She is senior');
+Object.assign(q, { prompt: 'Choose the correct preposition: She is junior ___ me.', options: ['to', 'than', 'of', 'with'], correct: 0, difficulty: 1, explanation: "'Junior to' is correct.", optionReasons: ['Correct: To.', 'Incorrect: Not than.', 'Incorrect: Not of.', 'Incorrect: Not with.'] });
+q = find('Choose the correct preposition: He is indifferent');
+Object.assign(q, { prompt: 'Choose the correct preposition: He is averse ___ risk.', options: ['to', 'at', 'on', 'for'], correct: 0, difficulty: 1, explanation: "'Averse to' is the idiom.", optionReasons: ['Correct: To.', 'Incorrect: Not at.', 'Incorrect: Not on.', 'Incorrect: Not for.'] });
+q = find('Choose the grammatically correct sentence.');
+Object.assign(q, { prompt: 'Choose the sentence with the correct verb tense.', options: ['She has completed the task yesterday.', 'She completed the task yesterday.', 'She completes the task yesterday.', 'She is complete the task yesterday.'], correct: 1, difficulty: 1, explanation: "'Yesterday' takes the simple past 'completed'.", optionReasons: ["Incorrect: Present perfect doesn't take 'yesterday'.", "Correct: 'Completed'.", "Incorrect: Present simple is wrong.", "Incorrect: 'Is complete' is wrong."] });
+q = find("Choose the word closest in meaning to 'abundant'");
+Object.assign(q, { prompt: "Choose the word closest in meaning to 'scarce'.", options: ['plentiful', 'limited', 'huge', 'wide'], correct: 1, difficulty: 1, explanation: 'Scarce means limited.', optionReasons: ['Incorrect: Plentiful is the opposite.', 'Correct: Limited.', 'Incorrect: Huge is unrelated.', 'Incorrect: Wide is unrelated.'] });
+q = find('Which is the largest ocean');
+Object.assign(q, { prompt: 'Which is the smallest ocean by area?', options: ['Atlantic', 'Indian', 'Pacific', 'Arctic'], correct: 3, difficulty: 1, explanation: 'The Arctic is the smallest ocean.', optionReasons: ['Incorrect: Atlantic is larger.', 'Incorrect: Indian is larger.', 'Incorrect: Pacific is largest.', 'Correct: Arctic.'] });
+q = find('Which planet is known as the Red Planet');
+Object.assign(q, { prompt: 'Which planet is known as the Morning Star?', options: ['Venus', 'Mars', 'Jupiter', 'Saturn'], correct: 0, difficulty: 1, explanation: 'Venus is the Morning Star.', optionReasons: ['Correct: Venus.', 'Incorrect: Mars is the Red Planet.', 'Incorrect: Jupiter is largest.', 'Incorrect: Saturn has rings.'] });
+q = find("Which element has the chemical symbol 'K'");
+Object.assign(q, { prompt: "Which element has the chemical symbol 'Na'?", options: ['Nitrogen', 'Sodium', 'Neon', 'Nickel'], correct: 1, difficulty: 1, explanation: 'Na is sodium.', optionReasons: ['Incorrect: Nitrogen is N.', 'Correct: Sodium.', 'Incorrect: Neon is Ne.', 'Incorrect: Nickel is Ni.'] });
+q = find('Complete the analogy: Book is to Reading');
+Object.assign(q, { prompt: 'Complete the analogy: Pen is to Writing as Knife is to:', options: ['Cutting', 'Cooking', 'Serving', 'Storing'], correct: 0, difficulty: 1, explanation: "A knife is used for cutting.", optionReasons: ['Correct: Cutting.', 'Incorrect: Not cooking.', 'Incorrect: Not serving.', 'Incorrect: Not storing.'] });
+q = find('Which of the following is a vector quantity');
+Object.assign(q, { prompt: 'Which of the following is a scalar quantity?', options: ['Velocity', 'Speed', 'Force', 'Displacement'], correct: 1, difficulty: 1, explanation: 'Speed is scalar.', optionReasons: ['Incorrect: Velocity is vector.', 'Correct: Speed.', 'Incorrect: Force is vector.', 'Incorrect: Displacement is vector.'] });
+fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
+console.log('replaced 10');
