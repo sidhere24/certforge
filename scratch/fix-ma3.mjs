@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+const p = 'incoming/gate-ma-depth3.json';
+const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+const de = j.modules[0].lessons[2];
+de.questions = [
+  { prompt: "The general solution of y'' - 5y' + 6y = 0 is:", options: ['y = C1 e^{2x} + C2 e^{3x}', 'y = C1 cos 2x + C2 sin 2x', 'y = (C1 + C2 x)e^{2x}', 'y = C1 + C2 x'], correct: 0, difficulty: 2, explanation: 'Roots 2 and 3 give C1 e^{2x} + C2 e^{3x}.', optionReasons: ['Correct: e^{2x}, e^{3x}.', 'Incorrect: Complex roots.', 'Incorrect: Repeated root.', 'Incorrect: Not linear.'] },
+  { prompt: "The general solution of y'' + 16y = 0 is:", options: ['y = C1 cos 4x + C2 sin 4x', 'y = C1 e^{4x} + C2 e^{-4x}', 'y = C1 + C2 x', 'y = C1 e^x'], correct: 0, difficulty: 2, explanation: 'Roots ±4i give cos 4x and sin 4x.', optionReasons: ['Correct: cos4x, sin4x.', 'Incorrect: Real roots.', 'Incorrect: Repeated.', 'Incorrect: First-order.'] },
+  { prompt: "The general solution of y' + 5y = 0 is:", options: ['y = C e^{-5x}', 'y = C e^{5x}', 'y = C', 'y = Cx'], correct: 0, difficulty: 1, explanation: 'Separable: y = C e^{-5x}.', optionReasons: ['Correct: C e^{-5x}.', 'Incorrect: Sign wrong.', 'Incorrect: Not constant.', 'Incorrect: Not linear.'] },
+  { prompt: "The boundary value problem y'' = 0, y(0)=2, y(1)=5 has the solution:", options: ['y = 2 + 3x', 'y = 5x', 'y = 2', 'No solution'], correct: 0, difficulty: 2, explanation: 'y = A + Bx; y(0)=2, y(1)=5 gives A=2, B=3.', optionReasons: ['Correct: 2 + 3x.', 'Incorrect: y(0) fails.', 'Incorrect: y(1) fails.', 'Incorrect: A solution exists.'] },
+  { prompt: "The Laplace transform L{t^2} is:", options: ['2/s^3', '1/s^2', '2/s', '1/s^3'], correct: 0, difficulty: 2, explanation: 'L{t^n} = n!/s^{n+1}; L{t^2} = 2/s^3.', optionReasons: ['Correct: 2/s^3.', 'Incorrect: That is L{t}.', 'Incorrect: Not 2/s.', 'Incorrect: Not 1/s^3.'] },
+  { prompt: "The general solution of y'' - 2y' - 8y = 0 is:", options: ['y = C1 e^{4x} + C2 e^{-2x}', 'y = C1 cos 4x + C2 sin 4x', 'y = (C1 + C2 x)e^{2x}', 'y = C1 + C2 x'], correct: 0, difficulty: 2, explanation: 'Roots 4 and -2 give C1 e^{4x} + C2 e^{-2x}.', optionReasons: ['Correct: e^{4x}, e^{-2x}.', 'Incorrect: Complex.', 'Incorrect: Repeated.', 'Incorrect: Not linear.'] },
+  { prompt: "The general solution of y' + 2y = e^{2x} is:", options: ['y = (1/4)e^{2x} + C e^{-2x}', 'y = e^{2x} + C e^{2x}', 'y = C e^{2x}', 'y = (1/2)e^{-2x} + C e^{2x}'], correct: 0, difficulty: 3, explanation: 'IF e^{2x}: (y e^{2x})\' = e^{4x}; y = (1/4)e^{2x} + C e^{-2x}.', optionReasons: ['Correct: (1/4)e^{2x} + C e^{-2x}.', 'Incorrect: Wrong form.', 'Incorrect: Missing particular.', 'Incorrect: Wrong.'] },
+  { prompt: "The boundary value problem y'' + y = 0, y(0)=0, y(pi/2)=0 has:", options: ['Only the trivial solution', 'Infinitely many solutions', 'No solution', 'A unique nonzero solution'], correct: 0, difficulty: 3, explanation: 'y = C sin x; y(pi/2)=C=0, so only trivial.', optionReasons: ['Correct: Only trivial.', 'Incorrect: Not infinite.', 'Incorrect: A solution exists.', 'Incorrect: Not nonzero.'] },
+];
+fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
+console.log('replaced DE lesson');
