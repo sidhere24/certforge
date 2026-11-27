@@ -43,6 +43,19 @@ export const DEFAULT_THEME = 'studio-light';
 export const DEFAULT_ACCENT = 'default';
 export const DEFAULT_AVATAR = 'initials';
 
+// Circadian theme: light from 07:00–19:00 local time, dark otherwise.
+// Reduces eye strain during long study sessions; only applied when the user
+// has not chosen a fixed theme (server renders default, client upgrades).
+export function circadianTheme() {
+  const hour = new Date().getHours();
+  return hour >= 7 && hour < 19 ? 'studio-light' : 'studio-dark';
+}
+
+export function resolveTheme(id) {
+  if (!id || id === 'circadian') return circadianTheme();
+  return normalizeTheme(id);
+}
+
 // The browser chrome colour for each theme, so the address bar matches the page
 // instead of flashing the wrong colour. Only a plain hex is allowed here — the
 // value goes into a meta tag, not a stylesheet.

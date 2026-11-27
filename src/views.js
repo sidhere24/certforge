@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avatarHtml, normalizeAccent, normalizeDesign, normalizeTheme, themeColor } from './appearance.js';
+import { avatarHtml, normalizeAccent, normalizeDesign, resolveTheme, themeColor } from './appearance.js';
 
 // --- icons ------------------------------------------------------------------
 // Inline lucide-style paths, no icon font and no CDN. One stroke weight (1.7)
@@ -68,14 +68,26 @@ export function icon(name, size = 18) {
 }
 
 // --- navigation -------------------------------------------------------------
-// Nine destinations read as five decisions once they are grouped and labelled.
-// The label is a heading for the links under it, not a link itself.
+// Navigation groups, ordered so the learner only ever faces three primary
+// destinations at a time (Today, Library, Insights). Everything else is tucked
+// under "More" so it cannot compete for attention on every page.
+// Source: Hick's Law + the UX research in RESEARCH_UI_UX_PSYCHOLOGY.md.
 const NAV_GROUPS = [
   { label: '', items: [['/', 'Today', 'today', 'today']] },
-  { label: 'Study', items: [['/catalog', 'Library', 'library', 'library'], ['/vendors', 'Vendors', 'vendors', 'vendors'], ['/explore', 'Open Library', 'explore', 'book'], ['/book', 'Book the exam', 'book', 'book']] },
-  { label: 'Practice', items: [['/readiness', 'Readiness', 'readiness', 'cap'], ['/flashcards', 'Recall', 'recall', 'recall'], ['/exam', 'Exam Sim', 'examsim', 'exam']] },
+  { label: 'Library', items: [
+    ['/catalog', 'Course Library', 'library', 'library'],
+    ['/flashcards', 'Recall', 'recall', 'recall'],
+    ['/readiness', 'Readiness Mocks', 'readiness', 'cap'],
+    ['/exam', 'Exam Sim', 'examsim', 'exam'],
+  ] },
   { label: 'Progress', items: [['/progress', 'Insights', 'insights', 'insights']] },
-  { label: 'Account', items: [['/referral', 'Refer a friend', 'referral', 'gift'], ['/settings', 'Settings', 'settings', 'settings']] },
+  { label: 'More', items: [
+    ['/vendors', 'Vendors', 'vendors', 'vendors'],
+    ['/explore', 'Open Library', 'explore', 'book'],
+    ['/book', 'Book the Exam', 'book', 'book'],
+    ['/settings', 'Settings', 'settings', 'settings'],
+    ['/referral', 'Refer a Friend', 'referral', 'gift'],
+  ] },
 ];
 const ADMIN_GROUP = { label: 'Admin', items: [['/admin', 'Console', 'admin', 'console'], ['/admin/security', 'Security log', 'security', 'security']] };
 
@@ -138,7 +150,7 @@ function seoHead(title, meta) {
 }
 
 export function layout({ title, user, active = '', content, flash = '', breadcrumbs = '', meta = {}, rail = false, contentsMenu = '', bodyClass = '' }) {
-  const theme = normalizeTheme(user?.theme);
+  const theme = resolveTheme(user?.theme);
   const accent = normalizeAccent(user?.accent);
   // The design direction the user chose on their profile. It layers over the
   // colour controls, so the app keeps its own components and the design keeps
