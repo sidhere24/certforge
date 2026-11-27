@@ -1805,12 +1805,14 @@ function setupCatalog() {
 
   const chips = Array.from(document.querySelectorAll('.catalog-tools .chip[data-vendor]'));
   const vendorSelect = document.getElementById('catalogVendor');
+  const sortSelect = document.getElementById('catalogSort');
   const viewButtons = Array.from(document.querySelectorAll('.catalog-view button[data-view]'));
   const view = document.getElementById('catalogView');
   const status = document.getElementById('catalogStatus');
   const reset = document.getElementById('catalogReset');
   const empty = document.getElementById('catalogEmpty');
   const firstPageCount = grid.querySelectorAll('.crow').length;
+  const originalRows = rows.slice();
   let autoOpenedMore = false;
 
   let vendor = 'all';
@@ -1976,6 +1978,31 @@ function setupCatalog() {
       }
     });
   }
+
+  // Sorting reorders the rows the server already rendered — it does not fetch
+  // a new page, so search and vendor selection stay intact. The cap stays the
+  // same: the first N sorted rows are on screen, the rest in the disclosure.
+  const titleOf = (row) => (row.dataset.title || row.textContent || '').trim().toLocaleLowerCase();
+  const comparators = {
+    default: null,
+    shortest: (a, b) => (Number(a.dataset.hours) || 0) - (Number(b.dataset.hours) || 0) || titleOf(a).localeCompare(titleOf(b)),
+    questions: (a, b) => (Number(b.dataset.questions) || 0) - (Number(a.dataset.questions) || 0) || titleOf(a).localeCompare(titleOf(b)),
+    az: (a, b) => titleOf(a).localeCompare(titleOf(b)),
+  };
+  sortSelect?.addEventListener('change', () => {
+    const cmp = comparators[sortSelect.value] || comparators.default;
+    const ordered = (cmp ? originalRows.slice().sort(cmp) : originalRows.slice());
+    const first = document.createDocumentFragment();
+    for (const row of ordered.slice(0, firstPageCount)) first.appendChild(row);
+    grid.appendChild(first);
+    if (remainder) {
+      const rest = document.createDocumentFragment();
+      for (const row of ordered.slice(firstPageCount)) rest.appendChild(row);
+      remainder.appendChild(rest);
+    }
+    apply();
+    trackEvent('catalog_sort', { sort: sortSelect.value });
+  });
 
   // A search that arrives in the URL — from the landing page's "find your
   // exam" box, or a shared link — has to filter the list, not sit in the box

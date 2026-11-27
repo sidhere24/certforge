@@ -18,7 +18,7 @@ import { baseUrl, breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } 
 // allowlist of named actions, never free-form metadata, and a small per-IP
 // throttle so a page left open in a tab cannot fill the database. Metrics are
 // best effort: they must never break the page that emits them.
-const CLIENT_EVENTS = new Set(['catalog_search', 'catalog_vendor', 'catalog_reset', 'catalog_show_all']);
+const CLIENT_EVENTS = new Set(['catalog_search', 'catalog_vendor', 'catalog_reset', 'catalog_show_all', 'catalog_sort']);
 const eventWindows = new Map();
 
 // The text a search has to be able to hit: the exam code, the course title and
@@ -94,7 +94,11 @@ function courseRow(c, prog) {
         </span>`
     : '<span class="cprog is-untracked"><span class="cpl">View exam <span aria-hidden="true">→</span></span></span>';
 
-  return `<a class="crow" data-vendor="${fam.group}" data-search="${escapeHtml(searchKey(c))}" href="/courses/${encodeURIComponent(c.slug)}">
+  // Sort keys are facts already printed in the row: the workload estimate and
+  // the question-bank size. No invented "popularity" score is involved.
+  return `<a class="crow" data-vendor="${fam.group}" data-search="${escapeHtml(searchKey(c))}"
+      data-hours="${Number(c.workload_hours) || 0}" data-questions="${Number(c.question_count) || 0}"
+      data-title="${escapeHtml(c.title)}" href="/courses/${encodeURIComponent(c.slug)}">
         <span class="ccode">${escapeHtml(c.exam_code || 'Track')}${statusMark}</span>
         <span class="ctext">
           <span class="ctitle">${escapeHtml(c.title)}</span>
@@ -203,6 +207,15 @@ function catalogToolbar(courses) {
       <div class="catalog-vendor-select">
         <label for="catalogVendor">Vendor</label>
         <select id="catalogVendor">${options}</select>
+      </div>
+      <div class="catalog-sort">
+        <label for="catalogSort">Sort</label>
+        <select id="catalogSort">
+          <option value="default">Recommended</option>
+          <option value="shortest">Shortest first</option>
+          <option value="questions">Largest question bank</option>
+          <option value="az">Name A–Z</option>
+        </select>
       </div>
       <div class="catalog-tools" role="group" aria-label="Filter by vendor">
         ${chips}
