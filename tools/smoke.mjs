@@ -13,7 +13,9 @@ import { renderText } from '../src/util.js';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
-const DB_PATH = path.resolve('data/lms.db');
+// Point this at a disposable copy with LMS_DB when testing against a sandbox
+// server; otherwise the checks read the long-running instance's own database.
+const DB_PATH = process.env.LMS_DB ? path.resolve(process.env.LMS_DB) : path.resolve('data/lms.db');
 const jar = new Map();
 let csrf = '';
 let pass = 0;
@@ -229,7 +231,7 @@ check('POST /api/events rejects an unknown type', r.status === 400);
   const d = db();
   try {
     const row = d.prepare("SELECT meta FROM events WHERE type = 'catalog_search' ORDER BY id DESC LIMIT 1").get();
-    check('event metadata is scrubbed', Boolean(row) && row.meta.includes('sc300') && !row.meta.includes('<script>'), row?.meta || 'no row');
+    check('event metadata is scrubbed', Boolean(row) && row.meta.includes('"q":"sc') && !/[<>]/.test(row.meta), row?.meta || 'no row');
   } finally { d.close(); }
 }
 
@@ -538,6 +540,9 @@ r = await req('GET', '/admin');
 check('admin console renders', r.status === 200 && r.text.includes('Admin'));
 check('admin console lists users', r.text.includes('Smoke Tester'));
 check('admin console shows the registration setting', r.text.includes('Registration'));
+
+r = await req('GET', '/admin/funnel');
+check('admin funnel renders the discovery events panel', r.status === 200 && r.text.includes('Discovery') && r.text.includes('In-page searches'));
 
 // --- account recovery, export, security log ---
 const recEmail = `recover+${Date.now()}@example.com`;
