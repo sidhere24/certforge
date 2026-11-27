@@ -627,7 +627,7 @@ function renderFirstRun(req, res, user) {
           <input id="start-exam-q" type="search" name="q" placeholder="SC-300, AWS SAA, Security+…" autocomplete="off">
           <button class="btn btn-primary" type="submit">Find my exam</button>
         </form>
-        <p class="start-help">Know the vendor, not the code? <a href="/vendors">Browse by vendor</a>. Comparing options? <a href="/book">See exam details</a>.</p>
+        <p class="start-help">Know the vendor, not the code? <a href="/vendors">Browse by vendor</a>. Comparing options? <a href="/book">See exam details</a>. Want a diagnostic and a paced plan? <a href="/onboarding">Use the 2-minute setup</a>.</p>
       </div>
       <div class="start-facts" role="group" aria-label="What is in the library">
         <div class="start-fact"><strong>${courses.length} exam tracks</strong><span>Every current track in the library.</span></div>

@@ -258,6 +258,8 @@ export function registerAdminRoutes(router) {
       ['catalog_vendor', 'Vendor filters'],
       ['catalog_show_all', 'Full list expanded'],
       ['catalog_reset', 'Filters cleared'],
+      ['catalog_sort', 'Sort changes'],
+      ['onboarding_complete', 'Wizard completions'],
       ['enroll', 'Enrollments'],
     ];
     const discovery = new Map(all(

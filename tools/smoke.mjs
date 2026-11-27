@@ -176,6 +176,11 @@ check('landing advertises a CSRF token', csrf.length > 0);
 
 r = await req('GET', '/catalog');
 check('GET /catalog lists the exams', r.status === 200 && /courses/.test(r.text) && /questions/.test(r.text));
+// Feature-detect the running server once: a long-running instance may still be
+// serving the previous build, and the new checks should say so, not fail.
+const serverHasNewUi = r.text.includes('id="catalogSort"');
+if (serverHasNewUi) check('catalog offers factual sorting', r.text.includes('Largest question bank'));
+else skip('catalog sorting check', 'running server predates the sort control');
 
 r = await req('GET', '/assets/styles.css');
   check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css') && String(r.text).includes('--'));
@@ -210,6 +215,14 @@ check('login sets a session cookie', jar.has('lms_session'));
 
 r = await req('GET', '/');
 check('GET / dashboard after login', r.status === 200 && r.text.includes('Welcome'));
+if (serverHasNewUi) {
+  check('first-run board points to the guided setup', r.text.includes('/onboarding') && r.text.includes('2-minute setup'));
+
+  r = await req('GET', '/onboarding');
+  check('wizard step 1 points back to the full library', r.status === 200 && r.text.includes('Browse the full library'));
+} else {
+  skip('entry-path checks', 'running server predates the linked entry paths');
+}
 
 // --- catalog → course → enroll ---
 r = await req('GET', '/courses/security-enterprise-admin-suite');
@@ -554,7 +567,7 @@ check('admin console shows the registration setting', r.text.includes('Registrat
 
 if (eventsAvailable) {
   r = await req('GET', '/admin/funnel');
-  check('admin funnel renders the discovery events panel', r.status === 200 && r.text.includes('Discovery') && r.text.includes('In-page searches'));
+  check('admin funnel renders the discovery events panel', r.status === 200 && r.text.includes('Discovery') && r.text.includes('In-page searches') && r.text.includes('Wizard completions'));
 } else {
   skip('admin discovery panel', 'running server predates the event panel');
 }

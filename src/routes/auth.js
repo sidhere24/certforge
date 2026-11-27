@@ -15,7 +15,7 @@ import {
   recordLoginFailure, registerUser, requireUser, SESSION_COOKIE, setPassword, upsertGoogleUser,
   verifyGoogleCredential, verifyPassword,
 } from '../auth.js';
-import { all, get, logAudit } from '../db.js';
+import { all, get, logAudit, logEvent } from '../db.js';
 import { clientIp, LIMITS, rateLimit, resetLimit } from '../ratelimit.js';
 import { absoluteUrl, devMailLinksMayBeShown, mailIsDevOutbox, sendMail } from '../mail.js';
 import { getRegistrationMode } from '../settings.js';
@@ -733,6 +733,7 @@ export function registerAuthRoutes(router) {
         <div class="step-card">
           <h2>Step 1: Choose your certification track</h2>
           <p class="muted">Select the exam you're preparing for. Search for it if it is not in the first few.</p>
+          <p class="muted small">Already know your track? <a href="/catalog">Browse the full library</a> instead — you can skip the diagnostic.</p>
           <div class="onboarding-search">
             <input type="search" id="onboardingSearch" placeholder="Search exams…" aria-label="Search exams">
           </div>
@@ -918,6 +919,10 @@ export function registerAuthRoutes(router) {
       const course = get('SELECT id FROM courses WHERE exam_id = ? LIMIT 1', examId);
       if (course) enroll(user.id, course.id);
     }
+    // The other side of the first-run funnel: a learner can arrive at the
+    // choose-an-exam board without going through the wizard, so both entry
+    // paths need a step recorded here to be comparable.
+    logEvent(user.id, 'onboarding_complete', { examId });
     redirect(res, '/?ok=' + encodeURIComponent('Onboarding complete!'));
   });
 

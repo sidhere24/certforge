@@ -90,6 +90,8 @@ const discovery = [
   ['Vendor filters', 'catalog_vendor'],
   ['Full list expanded', 'catalog_show_all'],
   ['Filters cleared', 'catalog_reset'],
+  ['Sort changes', 'catalog_sort'],
+  ['Wizard completions', 'onboarding_complete'],
   ['Enrollments', 'enroll'],
 ];
 const eventCount = (type) => q(
