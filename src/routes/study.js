@@ -102,12 +102,29 @@ export function registerStudyRoutes(router) {
     const allThemes = themes();
     const colourThemes = allThemes.filter((t) => !designIds.has(t.id));
 
+    // Light/dark is judged from the theme's background luminance so the
+    // settings page can label each theme instead of making the learner guess.
+    const themeKind = (id) => {
+      const t = allThemes.find((x) => x.id === id);
+      if (!t) return 'light';
+      const s = t.swatches || [];
+      const hex = (s[0] || '#ffffff').replace('#', '');
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      return lum > 155 ? 'light' : 'dark';
+    };
+
     const renderThemeCard = (t) => {
       const s = t.swatches || [];
       const shot = { bg: s[0] || '#f8f7f4', surface: s[1] || '#fff', line: s[2] || '#e5e2da', ink: s[3] || '#1b1d1a', accent: s[4] || '#4338ca' };
       const swatches = s.map((c) => `<span class="swatch" style="background:${escapeHtml(c)}"></span>`).join('');
-      return `<label class="skin-option theme-option${prefs.theme === t.id ? ' is-selected' : ''}">
-        <input type="radio" name="theme" value="${escapeHtml(t.id)}" ${prefs.theme === t.id ? 'checked' : ''}>
+      const kind = themeKind(t.id);
+      const isSelected = prefs.theme === t.id;
+      return `<label class="skin-option theme-option${isSelected ? ' is-selected' : ''} theme-${kind}"
+             data-theme-kind="${kind}">
+        <input type="radio" name="theme" value="${escapeHtml(t.id)}" ${isSelected ? 'checked' : ''}>
         <span class="theme-shot" aria-hidden="true"
               style="--shot-bg:${escapeHtml(shot.bg)};--shot-surface:${escapeHtml(shot.surface)};--shot-line:${escapeHtml(shot.line)};--shot-ink:${escapeHtml(shot.ink)};--shot-accent:${escapeHtml(shot.accent)}">
           <span class="shot-bar"><span class="shot-dot"></span><span class="shot-dot"></span><span class="shot-dot"></span></span>
@@ -117,7 +134,10 @@ export function registerStudyRoutes(router) {
           </span>
         </span>
         <span class="skin-name">${escapeHtml(t.name)}</span>
+        ${t.badge ? `<span class="theme-badge theme-badge-${kind}">${escapeHtml(t.badge)}</span>` : ''}
+        ${t.desc ? `<span class="theme-desc">${escapeHtml(t.desc)}</span>` : ''}
         <span class="swatches">${swatches}</span>
+        <span class="theme-type">${kind === 'light' ? 'Light' : 'Dark'}</span>
       </label>`;
     };
     const themeCards = colourThemes.map(renderThemeCard).join('\n');
@@ -212,13 +232,13 @@ export function registerStudyRoutes(router) {
 
         <section class="panel">
           <h2>Design</h2>
-          <p class="muted small">Six directions, each drawn as a complete design - the shape, the spacing and the type. Pick one; it is saved to your account and applied on every device.</p>
+          <p class="muted small">The shape: corner radius, spacing and type voice. Each design is a complete look, not a colour swap. Pick one; it is saved to your account and applied on every device.</p>
           <div class="design-grid">${designCards}</div>
         </section>
 
         <section class="panel">
           <h2>Colour theme</h2>
-          <p class="muted small">The palette. It works with any design above - a dark theme with a light design, or the other way round.</p>
+          <p class="muted small">The palette and whether the screen is light or dark. It works with any design above - a dark theme with a light design, or the other way round. Choose Circadian to follow the sun automatically.</p>
           <div class="theme-grid">${themeCards}</div>
           <h2 style="margin-top:1.2rem">Accent</h2>
           <p class="muted small">The highlight colour: buttons, links, the active state.</p>
