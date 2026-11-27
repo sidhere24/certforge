@@ -213,6 +213,26 @@ check('course page shows curriculum', r.status === 200 && r.text.includes('Day 1
 r = await req('POST', '/courses/1/enroll', { form: { next: '/courses/security-enterprise-admin-suite' } });
 check('POST enroll redirects to course', r.status === 303 && String(r.location).includes('security-enterprise-admin-suite'));
 
+// --- first-party discovery events ---------------------------------------------
+{
+  const d = db();
+  try {
+    check('first-run view is recorded', d.prepare("SELECT COUNT(*) n FROM events WHERE type = 'first_run_view'").get().n >= 1);
+    check('enroll is recorded as a funnel step', d.prepare("SELECT COUNT(*) n FROM events WHERE type = 'enroll'").get().n >= 1);
+  } finally { d.close(); }
+}
+r = await req('POST', '/api/events', { json: { type: 'catalog_search', q: 'SC-300<script>', n: 7 } });
+check('POST /api/events accepts a known event', r.status === 204);
+r = await req('POST', '/api/events', { json: { type: 'delete_everything', q: 'x' } });
+check('POST /api/events rejects an unknown type', r.status === 400);
+{
+  const d = db();
+  try {
+    const row = d.prepare("SELECT meta FROM events WHERE type = 'catalog_search' ORDER BY id DESC LIMIT 1").get();
+    check('event metadata is scrubbed', Boolean(row) && row.meta.includes('sc300') && !row.meta.includes('<script>'), row?.meta || 'no row');
+  } finally { d.close(); }
+}
+
 // --- lesson ---
 r = await req('GET', '/lessons/1');
 check('lesson page renders content', r.status === 200 && r.text.includes('Microsoft Entra'));

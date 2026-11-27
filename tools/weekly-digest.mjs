@@ -79,4 +79,38 @@ const paid = q("SELECT COUNT(*) n FROM orders WHERE status = 'paid'")?.n || 0;
 const pending = q("SELECT COUNT(*) n FROM orders WHERE status = 'pending'")?.n || 0;
 console.log(`  Paid orders (all time): ${fmt(paid)} · Pending: ${fmt(pending)}`);
 
+// --- discovery funnel --------------------------------------------------------
+// The event stream is first-party and append-only. Read it here so the
+// search/resume changes can be judged by counts instead of opinions.
+console.log('\nExam discovery (events)');
+const discovery = [
+  ['Choose-an-exam screens', 'first_run_view'],
+  ['Search arrivals', 'catalog_landing_query'],
+  ['In-page searches', 'catalog_search'],
+  ['Vendor filters', 'catalog_vendor'],
+  ['Full list expanded', 'catalog_show_all'],
+  ['Filters cleared', 'catalog_reset'],
+  ['Enrollments', 'enroll'],
+];
+const eventCount = (type) => q(
+  `SELECT COUNT(*) n FROM events WHERE type = ? AND created_at >= datetime('now', ?)`,
+  type, `-${days} days`,
+)?.n || 0;
+for (const [label, type] of discovery) {
+  console.log(`  ${label.padEnd(24)} ${fmt(eventCount(type))}`);
+}
+const firstRunViews = eventCount('first_run_view');
+const enrolls = eventCount('enroll');
+console.log(`  First-run → enroll:      ${firstRunViews ? `${((enrolls / firstRunViews) * 100).toFixed(0)}%` : 'n/a'}`);
+let topQueries = [];
+try {
+  topQueries = db.prepare(
+    `SELECT json_extract(meta, '$.q') AS q, COUNT(*) AS n FROM events
+      WHERE type = 'catalog_search' AND created_at >= datetime('now', ?)
+        AND json_extract(meta, '$.q') IS NOT NULL
+      GROUP BY q ORDER BY n DESC LIMIT 5`,
+  ).all(`-${days} days`);
+} catch { /* counts above still work without JSON1 */ }
+console.log(`  Top searches:            ${topQueries.length ? topQueries.map((r) => `${r.q} (${r.n})`).join(', ') : '(none)'}`);
+
 console.log(`\nDB: ${DB_PATH}\n`);

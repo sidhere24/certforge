@@ -81,6 +81,13 @@ async function postJson(url, payload) {
   return res.json().catch(() => ({ ok: res.ok }));
 }
 
+// First-party, best-effort funnel events. The server allowlists the type and
+// scrubs the fields, so this is only a courier: no PII, no free-form strings
+// beyond a short query, and a failure here must never affect the learner.
+function trackEvent(type, meta = {}) {
+  try { void postJson('/api/events', { type, ...meta }).catch(() => {}); } catch { /* metrics are not the product */ }
+}
+
 // Lab practice sandbox: a self-contained terminal that recognises the commands
 // in the lesson's lab playbook and shows the expected output. It runs nothing
 // and connects nowhere — it exists so a learner can rehearse the rhythm of a
@@ -1910,19 +1917,31 @@ function setupCatalog() {
   let debounceTimer;
   search.addEventListener('input', () => {
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => { query = search.value; apply(); }, 160);
+    debounceTimer = setTimeout(() => {
+      query = search.value;
+      const shown = apply();
+      // One event per committed query, not one per keystroke. The normalised
+      // text is short and shaped like an exam code; the count tells us whether
+      // learners find anything without reading their raw input.
+      const q = normalise(query);
+      if (q.length >= 2) trackEvent('catalog_search', { q, n: shown });
+    }, 160);
   });
 
   for (const chip of chips) {
     chip.addEventListener('click', () => {
+      const before = vendor;
       setVendor(chip.dataset.vendor || 'all');
       apply();
+      if (vendor !== before) trackEvent('catalog_vendor', { vendor });
     });
   }
 
   vendorSelect?.addEventListener('change', () => {
+    const before = vendor;
     setVendor(vendorSelect.value || 'all');
     apply();
+    if (vendor !== before) trackEvent('catalog_vendor', { vendor });
   });
 
   if (reset) {
@@ -1931,6 +1950,7 @@ function setupCatalog() {
       search.value = '';
       setVendor('all');
       apply();
+      trackEvent('catalog_reset');
       search.focus();
     });
   }
@@ -1939,6 +1959,7 @@ function setupCatalog() {
   // than keep claiming only the first page is on screen.
   more?.addEventListener('toggle', () => {
     if (!status || normalise(query) || vendor !== 'all') return;
+    if (more.open) trackEvent('catalog_show_all');
     status.textContent = more.open
       ? `Showing all ${rows.length} exams`
       : `Showing ${Math.min(firstPageCount, rows.length)} of ${rows.length} exams`;

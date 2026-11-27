@@ -248,6 +248,41 @@ export function registerAdminRoutes(router) {
         <td>${revenue.get(week)?.n || 0}</td>
         <td class="mono">${((revenue.get(week)?.total || 0) / 100).toFixed(2)}</td>
       </tr>`).join('\n');
+
+    // Discovery events come from the same first-party table the rest of the
+    // app writes to. No vendor pixel and no second dashboard to maintain.
+    const discoveryTypes = [
+      ['first_run_view', 'Choose-an-exam screens'],
+      ['catalog_landing_query', 'Search arrivals'],
+      ['catalog_search', 'In-page searches'],
+      ['catalog_vendor', 'Vendor filters'],
+      ['catalog_show_all', 'Full list expanded'],
+      ['catalog_reset', 'Filters cleared'],
+      ['enroll', 'Enrollments'],
+    ];
+    const discovery = new Map(all(
+      `SELECT type, COUNT(*) AS all_time,
+              SUM(CASE WHEN created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS week
+         FROM events WHERE type IN (${discoveryTypes.map(() => '?').join(',')}) GROUP BY type`,
+      ...discoveryTypes.map(([type]) => type),
+    ).map((r) => [r.type, r]));
+    let topQueries = [];
+    try {
+      topQueries = all(
+        `SELECT json_extract(meta, '$.q') AS q, COUNT(*) AS n FROM events
+          WHERE type = 'catalog_search' AND created_at >= datetime('now', '-7 days')
+            AND json_extract(meta, '$.q') IS NOT NULL
+          GROUP BY q ORDER BY n DESC LIMIT 6`,
+      );
+    } catch { /* JSON1 is not guaranteed in every SQLite build; counts still work */ }
+    const discoveryRows = discoveryTypes.map(([type, label]) => {
+      const r = discovery.get(type) || {};
+      return `<tr><td>${escapeHtml(label)}</td><td class="mono">${r.week || 0}</td><td class="mono">${r.all_time || 0}</td></tr>`;
+    }).join('\n');
+    const queryLine = topQueries.length
+      ? topQueries.map((r) => `${escapeHtml(String(r.q))} (${r.n})`).join(' · ')
+      : 'No searches recorded yet.';
+
     const content = `
       <div class="breadcrumb"><a href="/admin">← Admin</a></div>
       ${pageHeader('Learning funnel', 'Signups → enrollments → quiz takers → practice runs → paid orders, per ISO week.')}
@@ -267,6 +302,13 @@ export function registerAdminRoutes(router) {
         <table class="table compact"><thead><tr><th>Week</th><th>Signups</th><th>Enrolls</th><th>Quiz takers</th><th>Practice runs</th><th>Paid</th><th>Revenue</th></tr></thead>
         <tbody>${rows}</tbody></table>
         <p class="muted small">Quiz takers counts distinct users with ≥1 quiz attempt that week. Revenue is the paid-order total in major units. Empty weeks are real zeros, not missing data.</p>
+      </section>
+      <section class="panel">
+        <h2>Discovery · first-party events</h2>
+        <table class="table compact"><thead><tr><th>Step</th><th>7 days</th><th>All time</th></tr></thead>
+          <tbody>${discoveryRows}</tbody></table>
+        <p class="muted small">Top searches, last 7 days: ${queryLine}</p>
+        <p class="muted small">Written to the local events table only — no third-party tracker, no raw keystrokes. Use these counts to judge whether the search and resume changes earn their space.</p>
       </section>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
     adminShell(res, req, user, 'Learning funnel', content);

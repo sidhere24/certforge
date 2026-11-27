@@ -2,6 +2,7 @@
 
 import { countUsers, currentUser } from '../auth.js';
 import { feedbackForm } from '../components.js';
+import { logEvent } from '../db.js';
 import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll, enrollmentsFor,
   examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, listCourses, nextLesson, sampleQuestions,
@@ -11,6 +12,14 @@ import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } f
 import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
 import { publicAccessNote, publicBookingSection, publicExamSections } from '../publicExam.js';
 import { baseUrl, breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
+
+// A first-party event endpoint for discovery only. The events table is already
+// the operator's funnel history; this is its browser-side door. It accepts an
+// allowlist of named actions, never free-form metadata, and a small per-IP
+// throttle so a page left open in a tab cannot fill the database. Metrics are
+// best effort: they must never break the page that emits them.
+const CLIENT_EVENTS = new Set(['catalog_search', 'catalog_vendor', 'catalog_reset', 'catalog_show_all']);
+const eventWindows = new Map();
 
 // The text a search has to be able to hit: the exam code, the course title and
 // the vendor, reduced to letters and digits. "SC - 300", "sc 300" and "sc300"
@@ -212,7 +221,15 @@ export function registerCatalogRoutes(router) {
     // "an exam to start" is served better by the exams still accepting
     // registrations) but kept listed for people on legacy systems. The
     // retired rows go in a details section below the main list.
-    const showRetired = new URL(req.url, 'http://localhost').searchParams.get('showRetired') === '1';
+    const params = new URL(req.url, 'http://localhost').searchParams;
+    const showRetired = params.get('showRetired') === '1';
+    // A search forged into the URL (the first-run board's "Find my exam") is a
+    // funnel step too; the browser never fires an input event for a prefilled
+    // box. Keep the value short and shaped like a query before recording it.
+    const landingQuery = String(params.get('q') || '').trim();
+    if (/^[a-z0-9 -]{1,40}$/i.test(landingQuery)) {
+      logEvent(user?.id ?? null, 'catalog_landing_query', { q: landingQuery.toLowerCase() });
+    }
     const allCourses = listCourses();
 
     // Progress is per signed-in learner and only exists for an enrolled exam.
@@ -264,7 +281,7 @@ export function registerCatalogRoutes(router) {
           </div>
         </div>
         <div id="catalogView" data-view="list">
-          <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>${enrolledIds.size ? 'Progress' : 'Details'}</span></div>
+          <div class="catalog-head" aria-hidden="true"><span>Exam</span><span>Course</span><span>Details</span></div>
           <div class="catalog-list list-cap" id="catalogGrid">${rows || emptyState('No courses yet', 'An administrator needs to create a course first.')}</div>
           ${rest ? `<details class="list-more" id="catalogMore">
             <summary>Show all ${allRows.length} exams <span class="list-count">${allRows.length - CAP} more</span></summary>
@@ -486,6 +503,35 @@ export function registerCatalogRoutes(router) {
     }));
   });
 
+  // Browser-side discovery events. POST means the shared CSRF check in the
+  // server applies; the allowlist and field scrubbing mean a form crafted on
+  // another page cannot write arbitrary rows even with a valid token.
+  router.post('/api/events', (req, res, { body }) => {
+    const type = String(body?.type || '');
+    if (!CLIENT_EVENTS.has(type)) {
+      return res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('Unknown event type.');
+    }
+    const key = String(req.socket?.remoteAddress || 'unknown');
+    const now = Date.now();
+    const hits = (eventWindows.get(key) || []).filter((at) => now - at < 60_000);
+    if (hits.length >= 60) {
+      return res.writeHead(429, { 'content-type': 'text/plain; charset=utf-8' }).end('Too many events.');
+    }
+    hits.push(now);
+    if (hits.length) eventWindows.set(key, hits);
+
+    const meta = {};
+    const q = String(body?.q ?? '').toLowerCase().replace(/[^a-z0-9 -]/g, '').slice(0, 40).trim();
+    if (q) meta.q = q;
+    const vendor = String(body?.vendor ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
+    if (vendor) meta.vendor = vendor;
+    const n = Number(body?.n);
+    if (Number.isInteger(n) && n >= 0 && n < 100000) meta.n = n;
+
+    logEvent(currentUser(req)?.id ?? null, type, meta);
+    res.writeHead(204, { 'cache-control': 'no-store' }).end();
+  });
+
   router.get('/api/quick-search', (req, res) => {
     const courses = listCourses();
     const data = courses.map((c) => ({
@@ -507,7 +553,12 @@ export function registerCatalogRoutes(router) {
   router.post('/courses/:id/enroll', (req, res, { params, body }) => {
     const user = currentUser(req);
     if (!user) return redirect(res, '/login');
-    enroll(user.id, Number(params.id));
+    const courseId = Number(params.id);
+    enroll(user.id, courseId);
+    // The step after "first_run_view" and "catalog_landing_query". Without it
+    // the discovery page is a black box: we could see searches but never know
+    // whether one turned into a learner.
+    logEvent(user.id, 'enroll', { courseId });
     redirect(res, safeNext(body.next, '/catalog'));
   });
 }

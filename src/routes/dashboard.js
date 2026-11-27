@@ -1,7 +1,7 @@
 // Home ("Today") bento dashboard, plus the detailed "Insights" study-core page.
 
 import { countUsers, currentUser } from '../auth.js';
-import { all, get } from '../db.js';
+import { all, get, logEvent } from '../db.js';
 import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
@@ -604,6 +604,11 @@ function renderLanding(req, res) {
 // exam, so the page asks for that and nothing else. The dashboard appears as
 // soon as there is a course (or real practice history) to put on it.
 function renderFirstRun(req, res, user) {
+  // A view is a funnel step, not a page impression metric: it tells us how
+  // many accounts actually reached the choose-an-exam decision. The events
+  // table is first-party and append-only, and logEvent never throws.
+  logEvent(user.id, 'first_run_view');
+
   // Retired exams stay out of this count so the "what's in the library"
   // numbers agree with the catalogue, which hides them by default.
   const courses = listCourses().filter((c) => c.exam_status !== 'retired');
