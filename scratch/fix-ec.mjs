@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+const p = 'incoming/gate-ec-depth3.json';
+const j = JSON.parse(fs.readFileSync(p, 'utf8'));
+const all = [];
+for (const m of j.modules) for (const l of m.lessons) for (const q of l.questions) all.push(q);
+let q = all.find((x) => x.prompt.startsWith('A receiver with input SNR'));
+Object.assign(q, { options: ['10 dB', '70 dB', '1.33 dB', '0.5 dB'], correct: 0, optionReasons: ['Correct: 10 dB.', 'Incorrect: 70 is the sum.', 'Incorrect: 1.33 is wrong.', 'Incorrect: 0.5 is low.'] });
+q = all.find((x) => x.prompt.startsWith('The intrinsic impedance'));
+Object.assign(q, { options: ['377 ohm', '50 ohm', '300 ohm', '120 ohm'], correct: 0, optionReasons: ['Correct: 377 ohm.', 'Incorrect: 50 is coax.', 'Incorrect: 300 is close but low.', 'Incorrect: 120 is low.'] });
+q = all.find((x) => x.prompt.includes("'abate'"));
+Object.assign(q, { prompt: "Choose the word closest in meaning to 'diminish'.", options: ['increase', 'lessen', 'create', 'ignore'], correct: 1, difficulty: 1, explanation: 'Diminish means to lessen.', optionReasons: ['Incorrect: Increase is the opposite.', 'Correct: Lessen.', 'Incorrect: Create is unrelated.', 'Incorrect: Ignore is unrelated.'] });
+fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
+console.log('fixed 3');
