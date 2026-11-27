@@ -3678,6 +3678,520 @@
           "source_key": "d3s3"
         }
       ]
+    },
+    {
+      "title": "DP-420 Depth (Part 2)",
+      "summary": "A second authored set of expert-depth DP-420 questions spanning lakehouse and warehouse design, pipelines and ingestion, modelling and SQL, and governance and optimisation.",
+      "lessons": [
+        {
+          "title": "Lakehouse and Warehouse Design",
+          "overview": "Delta table and liquid clustering design, materialized lake views, warehouse scaling and caching, and the SQL analytics endpoint over mirrored data.",
+          "content": "Design decisions that decide how analytical data is laid out, clustered, refreshed and served in a lakehouse or warehouse without competing with the transactional store.",
+          "est_minutes": 24,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A Fabric lakehouse stores a Delta table that is filtered by date and region and frequently aggregated by product category. The engineering lead wants clustering that adapts as new columns are added to the filter set without rebuilding the table. Which layout should the team adopt?",
+              "options": [
+                "Liquid clustering on date, region and product category",
+                "A single partition column on date with no clustering",
+                "A Z-ORDER index fixed to the region column only",
+                "A hash partition on product category with 512 buckets"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Liquid clustering automatically maintains clustering columns and lets you add or remove them without rewriting the whole table, which matches a filter set that keeps changing. Static partitioning or a fixed Z-ORDER would require a full rewrite to change, and hash bucketing on one column does not serve the multi-column filters.",
+              "optionReasons": [
+                "Correct: Liquid clustering adapts the clustering set incrementally without a full table rebuild.",
+                "Incorrect: A single date partition leaves region and category filters unclustered and still needs a rewrite to add columns.",
+                "Incorrect: A Z-ORDER fixed to region cannot evolve as new filter columns are introduced without a rewrite.",
+                "Incorrect: Hash bucketing on one column does not support the multi-column filter pattern described."
+              ],
+              "source": "Microsoft Learn: Delta Lake liquid clustering in Microsoft Fabric"
+            },
+            {
+              "prompt": "A reporting team queries a lakehouse table through a materialized lake view that joins a slowly changing dimension to a large fact table. The results must stay fresh within minutes while keeping warehouse cost low. Which refresh approach fits best?",
+              "options": [
+                "A full refresh of the materialized lake view every five minutes",
+                "No refresh, relying on the underlying table metadata only",
+                "A scheduled refresh aligned to the source change cadence",
+                "A manual refresh triggered only when an analyst complains"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Aligning the materialized lake view refresh to the source change cadence keeps the data fresh within the required window without running an expensive full rebuild more often than needed. A fixed five-minute full refresh wastes compute, no refresh leaves the view stale, and a complaint-driven manual refresh cannot meet a freshness target.",
+              "optionReasons": [
+                "Incorrect: A fixed five-minute full refresh over-provisions compute and still may lag the source.",
+                "Incorrect: Without a refresh the materialized view does not reflect new source data.",
+                "Correct: Scheduling the refresh to the source change cadence balances freshness and cost.",
+                "Incorrect: A manual, complaint-driven refresh cannot guarantee the freshness objective."
+              ],
+              "source": "Microsoft Learn: Materialized lake views in Microsoft Fabric"
+            },
+            {
+              "prompt": "A Fabric warehouse serves a dashboard that runs many small concurrent queries during business hours and large batch aggregations overnight. The team wants predictable query performance without paying for idle capacity all night. Which approach meets both needs?",
+              "options": [
+                "Keep one large warehouse running at full capacity around the clock",
+                "Pause the warehouse overnight and use a smaller capacity during the day",
+                "Run every query on a serverless endpoint with no warehouse",
+                "Scale the warehouse up only during the day and pause it overnight"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Scaling up during business hours gives the concurrency the dashboard needs, and pausing overnight removes the idle charge while the batch work can run on a separate scaled window. Running full capacity around the clock wastes money, a smaller daytime capacity under-serves the dashboard, and forcing all queries onto a serverless endpoint gives up control over the batch workload.",
+              "optionReasons": [
+                "Incorrect: Running full capacity all night pays for capacity the workload does not use.",
+                "Incorrect: A smaller daytime capacity would throttle the concurrent dashboard queries.",
+                "Incorrect: A serverless-only endpoint gives up the controlled scaling the batch workload needs.",
+                "Correct: Scaling up by day and pausing overnight matches the two demand patterns."
+              ],
+              "source": "Microsoft Learn: Fabric warehouse capacity scaling and pausing"
+            },
+            {
+              "prompt": "An analyst runs the same set of dashboard queries repeatedly against a Fabric warehouse and the team wants to reduce repeated compute without changing the queries. Which feature should they enable?",
+              "options": [
+                "Query result cache",
+                "A new materialized lake view per query",
+                "A higher warehouse capacity during the day",
+                "Column-level encryption on the fact table"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The warehouse query result cache stores the results of repeated queries so identical reads are served from cache instead of recomputing, which lowers cost without rewriting the queries. Creating a view per query adds objects without addressing reuse, more capacity speeds execution but does not avoid recomputation, and encryption protects data without affecting reuse.",
+              "optionReasons": [
+                "Correct: The query result cache serves repeated identical queries from stored results.",
+                "Incorrect: A per-query view adds management overhead and does not reuse prior results.",
+                "Incorrect: More capacity makes each run faster but still recomputes the same results.",
+                "Incorrect: Column encryption protects data at rest and does nothing for query reuse."
+              ],
+              "source": "Microsoft Learn: Fabric warehouse query result cache"
+            },
+            {
+              "prompt": "A team queries a mirrored Cosmos DB container through the OneLake SQL analytics endpoint and notices the results lag the latest writes by a small, variable interval. The data is read-only and the team cannot add load to the source. Which characteristic explains what they observe?",
+              "options": [
+                "The endpoint provides transactional, synchronous reads",
+                "Mirroring is near real-time and the endpoint is read-only",
+                "The endpoint writes back to the source container",
+                "Mirroring requires multi-region writes to stay current"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Fabric mirroring replicates continuously with near-real-time rather than transactional latency, and the SQL analytics endpoint exposes a read-only Delta copy, which is exactly the small lag and read-only behaviour described. It is not synchronous, it cannot write back, and mirroring requires a single-write topology rather than multi-region writes.",
+              "optionReasons": [
+                "Incorrect: The endpoint is not transactional or synchronous, so a small lag is expected.",
+                "Correct: Mirroring is near real-time and the SQL analytics endpoint is read-only.",
+                "Incorrect: The analytics endpoint cannot write back to the source container.",
+                "Incorrect: Mirroring requires a single write region, not multi-region writes."
+              ],
+              "source": "Microsoft Learn: Mirror Azure Cosmos DB in Microsoft Fabric"
+            },
+            {
+              "prompt": "A lakehouse has grown to several terabytes of small Parquet files, and query latency has risen because each scan opens many files. The team wants to reduce file count while keeping the table queryable and ACID-compliant. What should they run?",
+              "options": [
+                "A one-time CSV export followed by a reload",
+                "A drop and recreate of the table with more partitions",
+                "A Delta OPTIMIZE (compaction) operation to combine small files",
+                "An index rebuild on the SQL analytics endpoint"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "OPTIMIZE compacts many small Delta files into fewer larger ones, which cuts the per-query file overhead while preserving ACID transactions and queryability. A CSV export loses Delta guarantees, dropping and recreating the table discards data, and the read-only analytics endpoint has no index to rebuild.",
+              "optionReasons": [
+                "Incorrect: A CSV export and reload loses the Delta table's ACID and time-travel guarantees.",
+                "Incorrect: Dropping and recreating the table would discard the existing data.",
+                "Correct: OPTIMIZE compacts small files into fewer larger ones while keeping the table queryable.",
+                "Incorrect: The read-only SQL analytics endpoint has no index to rebuild."
+              ],
+              "source": "Microsoft Learn: Delta Lake optimize and compaction"
+            }
+          ],
+          "source_key": "d2p2s1"
+        },
+        {
+          "title": "Pipelines and Ingestion",
+          "overview": "Eventstream and Event Hubs ingestion, Copy job incremental loads, Data Factory CDC, real-time dashboard tiles, and medallion orchestration with alerts.",
+          "content": "Build and operate ingestion that lands data reliably, incrementally and observably, from streaming event capture through batch copy and change-data-capture into curated layers.",
+          "est_minutes": 24,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A Fabric Eventstream ingests sensor telemetry from an Event Hubs namespace and must land the raw events in a lakehouse Bronze table with the lowest possible end-to-end latency. Which destination and mode should the stream use?",
+              "options": [
+                "A lakehouse destination in batch mode with hourly tumbling windows",
+                "A KQL database destination queried once a day",
+                "A warehouse table loaded by a scheduled Copy job",
+                "A lakehouse destination in streaming mode"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A lakehouse destination in streaming mode writes events continuously with low latency, which is the right fit for raw telemetry capture. Batch windows add delay, a once-a-day KQL query is far too slow, and a scheduled Copy job introduces batch latency.",
+              "optionReasons": [
+                "Incorrect: Hourly batch windows add latency the telemetry path does not need.",
+                "Incorrect: Querying a KQL database once a day cannot meet a low-latency goal.",
+                "Incorrect: A scheduled Copy job is batch-oriented and adds ingestion delay.",
+                "Correct: A lakehouse destination in streaming mode lands events with minimal latency."
+              ],
+              "source": "Microsoft Learn: Eventstreams in Microsoft Fabric"
+            },
+            {
+              "prompt": "A Copy job in a Fabric pipeline must load only rows added or changed since the previous run, using a watermark that the pipeline stores between runs. Which configuration enables this incremental behaviour?",
+              "options": [
+                "A watermark-based incremental load with a high-water mark column",
+                "A full overwrite of the destination table on every run",
+                "A one-time snapshot copy with no state",
+                "A manual trigger that reloads the entire source each time"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "An incremental Copy job persists a high-water mark and selects only rows newer than it, which avoids reloading unchanged data. A full overwrite reprocesses everything, a stateless snapshot cannot resume, and a manual full reload repeats the same expensive work.",
+              "optionReasons": [
+                "Correct: A watermark-based incremental load selects only new or changed rows.",
+                "Incorrect: A full overwrite reprocesses the entire source on every run.",
+                "Incorrect: A stateless one-time snapshot cannot track progress between runs.",
+                "Incorrect: A manual full reload repeats the whole load each time."
+              ],
+              "source": "Microsoft Learn: Copy job incremental loading in Fabric"
+            },
+            {
+              "prompt": "A Data Factory pipeline in Fabric must capture inserts and updates from a source database and apply them to a lakehouse table without a full reload. Which activity pattern should the pipeline use?",
+              "options": [
+                "A stored procedure that deletes and reinserts the whole table",
+                "A change data capture (CDC) source feeding the incremental load",
+                "A nightly full table copy with truncate and reload",
+                "A manual export to CSV followed by an append"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "A CDC source emits only the changed rows, which the pipeline applies incrementally, avoiding a full reload. Delete-and-reinsert, truncate-and-reload and manual CSV appends all reprocess or mishandle existing data and do not scale.",
+              "optionReasons": [
+                "Incorrect: Delete-and-reinsert rewrites the whole table and is not incremental.",
+                "Correct: A CDC source feeds only changed rows into the incremental load.",
+                "Incorrect: A nightly truncate and reload reprocesses the entire table.",
+                "Incorrect: A manual CSV append is error-prone and does not capture updates reliably."
+              ],
+              "source": "Microsoft Learn: Change data capture in Fabric Data Factory"
+            },
+            {
+              "prompt": "A real-time dashboard in Fabric must show live event counts that update automatically as new events arrive, without the viewer refreshing the page. Which item should the team build on top of the Eventstream?",
+              "options": [
+                "A Power BI report on a once-daily refreshed semantic model",
+                "A warehouse view refreshed by a weekly scheduled job",
+                "A real-time dashboard connected to the streaming source",
+                "A static CSV export emailed each morning"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "A real-time dashboard binds directly to the streaming source and refreshes tiles automatically as events arrive, which matches the live-count requirement. A daily semantic model, a weekly warehouse view and a morning CSV are all batch patterns that cannot update live.",
+              "optionReasons": [
+                "Incorrect: A daily-refreshed semantic model cannot update counts live.",
+                "Incorrect: A weekly warehouse refresh is far too slow for live counts.",
+                "Correct: A real-time dashboard streams tile updates as events arrive.",
+                "Incorrect: A morning CSV export is a static batch artefact."
+              ],
+              "source": "Microsoft Learn: Real-time dashboards in Microsoft Fabric"
+            },
+            {
+              "prompt": "A medallion pipeline promotes Bronze to Silver to Gold through a series of notebook activities, and the team must be notified if any Silver transformation fails so the Gold step does not run on bad data. Which orchestration behaviour provides this?",
+              "options": [
+                "Running all three layers in parallel with no dependencies",
+                "A single notebook that ignores errors and continues",
+                "A scheduled rerun that overwrites Gold regardless of Silver status",
+                "A pipeline dependency with a failure alert on the Silver activity"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A dependency that gates Gold on Silver success, plus a failure alert, stops bad data from flowing forward and notifies the team. Parallel execution with no dependencies, an error-ignoring notebook, and a blind scheduled rerun all allow corrupt data to reach Gold.",
+              "optionReasons": [
+                "Incorrect: Parallel layers with no dependencies let Gold run on failed Silver output.",
+                "Incorrect: Ignoring errors lets the pipeline continue with bad data.",
+                "Incorrect: A blind rerun overwrites Gold regardless of Silver quality.",
+                "Correct: A dependency plus a failure alert gates Gold on Silver success."
+              ],
+              "source": "Microsoft Learn: Pipeline orchestration and alerting in Fabric"
+            },
+            {
+              "prompt": "An Eventstream must land events into a Bronze table exactly once even though the upstream Event Hubs may redeliver an event after a transient failure. Which property should the team rely on to avoid duplicate rows?",
+              "options": [
+                "A deterministic event id used as the table key with upsert semantics",
+                "A random identifier generated on each delivery attempt",
+                "Disabling all checkpointing on the stream",
+                "Appending every delivery without any key"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "A deterministic id with upsert semantics makes a redelivered event overwrite itself rather than create a duplicate, which gives effectively-once behaviour. A random id creates a new row per attempt, disabled checkpointing worsens duplicates, and a keyless append keeps every duplicate.",
+              "optionReasons": [
+                "Correct: A deterministic id with upsert collapses redeliveries into one row.",
+                "Incorrect: A random id per attempt inserts a fresh row on every redelivery.",
+                "Incorrect: Disabling checkpointing removes the stream's recovery position and increases duplicates.",
+                "Incorrect: A keyless append preserves every duplicate delivery."
+              ],
+              "source": "Microsoft Learn: Eventstreams delivery and idempotency in Fabric"
+            }
+          ],
+          "source_key": "d2p2s2"
+        },
+        {
+          "title": "Modelling and SQL",
+          "overview": "Star and snowflake schemas, SCD2, window functions, CTEs, dynamic management views, and resource governance with workload management groups.",
+          "content": "Model analytical data for clear, correct SQL and govern the warehouse so that ranked, windowed and repeated queries stay accurate and isolated by workload.",
+          "est_minutes": 24,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A Fabric warehouse model must support slice-and-dice reporting with fast aggregations and a single clear fact table. Which schema design should the team choose?",
+              "options": [
+                "A snowflake schema with heavily normalized dimensions",
+                "A star schema with one fact table and conformed dimension tables",
+                "A single flat table with all attributes denormalized together",
+                "A key-value schema with generic attribute columns"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A star schema keeps one fact table joined to denormalized conformed dimensions, which is the simplest layout for fast slice-and-dice aggregation. A snowflake adds joins, a single flat table loses reusability and clarity, and a key-value schema is hard to query analytically.",
+              "optionReasons": [
+                "Incorrect: A snowflake normalizes dimensions and adds joins that slow aggregation.",
+                "Correct: A star schema pairs one fact table with conformed dimensions for fast slicing.",
+                "Incorrect: A single denormalized table hurts reusability and clarity across reports.",
+                "Incorrect: A key-value schema is awkward to query with analytical SQL."
+              ],
+              "source": "Microsoft Learn: Star schema modelling in Fabric warehouses"
+            },
+            {
+              "prompt": "A customer dimension must track historical changes to a customer's segment so that past facts join to the segment that was valid at the time of the sale. Which SCD technique should the dimension use?",
+              "options": [
+                "Type 1 overwrite of the segment column",
+                "A view that always returns the current segment",
+                "Type 2 with effective and expiry dates and a surrogate key",
+                "Dropping the segment column entirely"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Type 2 slowly changing dimension keeps a new versioned row with effective and expiry dates and a surrogate key, so historical facts resolve to the segment valid at sale time. Type 1 overwrite loses history, a current-only view cannot reconstruct the past, and dropping the column removes the attribute.",
+              "optionReasons": [
+                "Incorrect: Type 1 overwrites the segment and destroys the history needed for past facts.",
+                "Incorrect: A current-only view cannot show the segment that applied at sale time.",
+                "Correct: Type 2 versions rows with effective dates and a surrogate key.",
+                "Incorrect: Dropping the column removes the attribute entirely."
+              ],
+              "source": "Microsoft Learn: Slowly changing dimensions in Fabric"
+            },
+            {
+              "prompt": "A query must return each customer's most recent order using a single statement that ranks orders by date within each customer. Which SQL construct should the team use?",
+              "options": [
+                "A GROUP BY with a MIN on the order id",
+                "A self-join without any ordering",
+                "A DISTINCT on the order date column",
+                "A window function such as ROW_NUMBER with PARTITION BY customer"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "ROW_NUMBER partitioned by customer and ordered by date assigns a rank within each customer, so filtering to rank 1 yields the latest order. GROUP BY with MIN on id does not rank by date, an unordered self-join cannot pick the latest, and DISTINCT on date does not select one row per customer.",
+              "optionReasons": [
+                "Incorrect: GROUP BY with MIN on id does not order rows by recency.",
+                "Incorrect: An unordered self-join cannot reliably identify the most recent order.",
+                "Incorrect: DISTINCT on date does not return one row per customer.",
+                "Correct: ROW_NUMBER partitioned by customer and ordered by date ranks each customer's orders."
+              ],
+              "source": "Microsoft Learn: Window functions in Fabric warehouse SQL"
+            },
+            {
+              "prompt": "A complex warehouse query defines an intermediate result that is referenced twice and the team wants it named once for readability without creating a permanent object. Which construct fits?",
+              "options": [
+                "A common table expression (CTE)",
+                "A permanent table created for the run",
+                "A view stored in the lakehouse",
+                "A temporary global table shared across sessions"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A CTE names a subquery within the statement, improving readability without creating any persistent object. A permanent table or stored view leaves an object behind, and a global temporary table adds cross-session scope the query does not need.",
+              "optionReasons": [
+                "Correct: A CTE names an intermediate result within the statement only.",
+                "Incorrect: A permanent table leaves an object behind after the query.",
+                "Incorrect: A stored view persists as a lakehouse object.",
+                "Incorrect: A global temporary table adds unnecessary cross-session scope."
+              ],
+              "source": "Microsoft Learn: Common table expressions in T-SQL"
+            },
+            {
+              "prompt": "A warehouse query is slow and the team wants to see which operators consumed the most rows and time from inside the warehouse itself. Which dynamic management view should they inspect?",
+              "options": [
+                "sys.tables",
+                "sys.dm_exec_query_stats",
+                "sys.schemas",
+                "sys.database_files"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "sys.dm_exec_query_stats exposes per-query execution statistics such as rows and time, which pinpoints the costly operators. sys.tables and sys.schemas list metadata objects, and sys.database_files reports file layout, none of which show query performance.",
+              "optionReasons": [
+                "Incorrect: sys.tables lists table metadata, not query performance.",
+                "Correct: sys.dm_exec_query_stats reports per-query execution statistics.",
+                "Incorrect: sys.schemas lists schema metadata only.",
+                "Incorrect: sys.database_files reports file layout, not query cost."
+              ],
+              "source": "Microsoft Learn: Monitoring warehouse queries with dynamic management views"
+            },
+            {
+              "prompt": "A Fabric warehouse serves both an executive dashboard and a large ad hoc analyst workload, and the team must prevent the analysts from starving the dashboard of resources. Which governance feature should they configure?",
+              "options": [
+                "A single default resource class for all users",
+                "A higher result-cache TTL for everyone",
+                "Workload management groups with resource classes and isolation",
+                "Disabling the query result cache"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Workload management groups assign resource classes and isolation so the dashboard workload is protected from the ad hoc analyst workload. A single default class gives no isolation, a cache TTL change does not isolate workloads, and disabling the cache removes a performance benefit without governing contention.",
+              "optionReasons": [
+                "Incorrect: A single default resource class provides no isolation between workloads.",
+                "Incorrect: A cache TTL change does not separate competing workloads.",
+                "Correct: Workload management groups isolate the dashboard from ad hoc queries.",
+                "Incorrect: Disabling the result cache removes a benefit without isolating workloads."
+              ],
+              "source": "Microsoft Learn: Workload management in Fabric warehouses"
+            }
+          ],
+          "source_key": "d2p2s3"
+        },
+        {
+          "title": "Governance and Optimisation",
+          "overview": "OneLake security roles, dynamic data masking, sensitivity labels, lineage and impact analysis, DirectQuery and dual storage mode, and capacity metrics.",
+          "content": "Protect and observe analytical data across the estate, choosing storage and query modes deliberately and using capacity and lineage evidence to govern cost and change.",
+          "est_minutes": 24,
+          "tasks": [
+            "Attempt each question, then verify against the explanation",
+            "For a wrong answer, state why each distractor is wrong"
+          ],
+          "questions": [
+            {
+              "prompt": "A lakehouse contains several tables that different teams may read, and the workspace administrator must grant one group access to only a subset of tables without giving workspace-wide access. Which OneLake feature should they use?",
+              "options": [
+                "A workspace Contributor role for the group",
+                "A shared capacity license for the group",
+                "A sensitivity label applied to the lakehouse",
+                "OneLake data access roles scoped to specific tables"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "OneLake data access roles grant table-level read access to a group without exposing the whole workspace, which matches the least-privilege requirement. A workspace Contributor role is far too broad, a capacity license governs compute not access, and a sensitivity label classifies data rather than granting table scope.",
+              "optionReasons": [
+                "Incorrect: A workspace Contributor role grants far more than table read access.",
+                "Incorrect: A capacity license governs compute, not data access.",
+                "Incorrect: A sensitivity label classifies data but does not grant table-scoped access.",
+                "Correct: OneLake data access roles scope read access to specific tables."
+              ],
+              "source": "Microsoft Learn: OneLake security and data access roles"
+            },
+            {
+              "prompt": "A Power BI semantic model over a lakehouse must show a masked email column to viewers who lack permission to see the raw value, while the stored data stays unchanged. Which feature provides this in Fabric?",
+              "options": [
+                "Dynamic data masking on the column",
+                "Row-level security on the table",
+                "A sensitivity label on the report",
+                "A materialized view of the raw column"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Dynamic data masking transforms the column value in results for identities without the unmask permission while leaving the stored value intact, which is exactly the presentation control required. Row-level security filters rows rather than masking a column, a sensitivity label classifies the report, and a materialized view of the raw column would expose the value.",
+              "optionReasons": [
+                "Correct: Dynamic data masking hides the value in results without changing stored data.",
+                "Incorrect: Row-level security filters rows, it does not mask a column value.",
+                "Incorrect: A sensitivity label classifies the report but does not mask the column.",
+                "Incorrect: A view of the raw column would expose the unmasked value."
+              ],
+              "source": "Microsoft Learn: Dynamic data masking in Fabric"
+            },
+            {
+              "prompt": "A lakehouse holds customer data that must be classified so downstream Fabric items inherit a handling policy automatically. Which governance feature should the team apply at the source?",
+              "options": [
+                "A capacity autoscale setting",
+                "A sensitivity label on the lakehouse",
+                "A workload management group",
+                "A liquid clustering key"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Sensitivity labels classify data and propagate handling guidance to downstream items, which is the governance control described. Capacity autoscale governs compute, a workload group isolates queries, and a clustering key affects layout, none of which classify data.",
+              "optionReasons": [
+                "Incorrect: Capacity autoscale governs compute, not data classification.",
+                "Correct: A sensitivity label classifies the lakehouse and propagates handling policy.",
+                "Incorrect: A workload management group isolates query workloads.",
+                "Incorrect: A clustering key affects table layout, not classification."
+              ],
+              "source": "Microsoft Learn: Sensitivity labels in Microsoft Fabric"
+            },
+            {
+              "prompt": "An analyst must understand the full upstream and downstream flow of a Gold table before a schema change, including which reports and pipelines depend on it. Which Fabric capability provides this view?",
+              "options": [
+                "The query result cache",
+                "Capacity metrics",
+                "Lineage and impact analysis",
+                "A materialized lake view"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Lineage and impact analysis shows how data flows across items so the analyst can see every upstream source and downstream consumer before changing the table. The result cache, capacity metrics and a materialized view do not map dependencies across items.",
+              "optionReasons": [
+                "Incorrect: The result cache stores query results, not dependency relationships.",
+                "Incorrect: Capacity metrics report compute usage, not data flow.",
+                "Correct: Lineage and impact analysis maps upstream and downstream dependencies.",
+                "Incorrect: A materialized lake view is a data object, not a dependency map."
+              ],
+              "source": "Microsoft Learn: Lineage and impact analysis in Fabric"
+            },
+            {
+              "prompt": "A Power BI semantic model combines a large fact table that must stay current with a small dimension that is queried constantly. The team wants the dimension reads to hit the lakehouse directly while the fact data stays in memory for speed. Which table storage mode should the dimension use?",
+              "options": [
+                "Import for both tables",
+                "DirectQuery for both tables",
+                "Dual storage only on the fact table with Import on the dimension",
+                "DirectQuery for the dimension and Import for the fact table"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "DirectQuery on the small, frequently queried dimension keeps it current against the lakehouse, while Import holds the large fact table in memory for fast aggregation, which matches the stated goals. Importing both loses the live dimension, DirectQuery on both makes the large fact slow, and Dual on the fact with Import on the dimension reverses the intent.",
+              "optionReasons": [
+                "Incorrect: Import on both tables loses the live connection to the dimension.",
+                "Incorrect: DirectQuery on both makes the large fact table slow to query.",
+                "Incorrect: Dual on the fact with Import on the dimension reverses the intended modes.",
+                "Correct: DirectQuery on the dimension and Import on the fact matches the goals."
+              ],
+              "source": "Microsoft Learn: Storage modes and dual storage in Power BI semantic models"
+            },
+            {
+              "prompt": "A Fabric capacity shows slow interactive query performance during peak hours, and the team wants to confirm whether compute or background workloads are the bottleneck before scaling. Which tool should they examine?",
+              "options": [
+                "Capacity metrics in the Fabric admin monitoring app",
+                "The lakehouse file listing",
+                "The OneLake data access roles",
+                "A sensitivity label report"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Capacity metrics report compute usage, throttling and the split between interactive and background workloads, which shows whether capacity is the constraint before a scale decision. A file listing, access roles and a label report carry no compute or throttling signal.",
+              "optionReasons": [
+                "Correct: Capacity metrics report compute, throttling and workload split.",
+                "Incorrect: A lakehouse file listing shows files, not compute pressure.",
+                "Incorrect: Data access roles describe permissions, not capacity usage.",
+                "Incorrect: A sensitivity label report describes classification, not performance."
+              ],
+              "source": "Microsoft Learn: Capacity metrics and monitoring in Fabric"
+            }
+          ],
+          "source_key": "d2p2s4"
+        }
+      ]
     }
   ],
   "position": 174,
