@@ -1,0 +1,12 @@
+const { DatabaseSync } = require('node:sqlite');
+const d = new DatabaseSync('data/lms.db');
+console.log('--- SC-900 exam_domains ---');
+const domains = d.prepare("SELECT id, label, weight, sections FROM exam_domains WHERE exam_id='SC-900' ORDER BY position").all();
+for (const dom of domains) console.log(dom.id, '|', dom.label, '| weight=', dom.weight, '| sections=', dom.sections);
+console.log('\n--- SC-900 lesson source_keys (distinct) ---');
+const keys = d.prepare("SELECT l.source_key, COUNT(*) n FROM lessons l JOIN modules m ON m.id=l.module_id JOIN courses c ON c.id=m.course_id WHERE c.slug='sc-900-security-compliance-identity-fundamentals' GROUP BY l.source_key ORDER BY l.source_key").all();
+for (const k of keys) console.log(JSON.stringify(k.source_key), '| count=', k.n);
+console.log('\n--- lessons with NULL source_key ---');
+const nulls = d.prepare("SELECT l.id, l.title, m.title AS module FROM lessons l JOIN modules m ON m.id=l.module_id JOIN courses c ON c.id=m.course_id WHERE c.slug='sc-900-security-compliance-identity-fundamentals' AND l.source_key IS NULL ORDER BY m.position, l.position").all();
+for (const n of nulls) console.log(n.id, '|', n.module, '|', n.title);
+d.close();
