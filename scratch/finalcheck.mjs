@@ -1,0 +1,12 @@
+import { DatabaseSync } from 'node:sqlite';
+const DB = process.env.TEMP + '\\finaltest\\lms.db';
+const d = new DatabaseSync(DB);
+console.log('--- domain counts ---');
+const r = d.prepare("SELECT exam_id, COUNT(*) n FROM exam_domains GROUP BY exam_id ORDER BY exam_id").all();
+for (const x of r) console.log(x.exam_id + ':' + x.n);
+console.log('--- SC-900 lessons keyed/missing ---');
+const base = "FROM lessons l JOIN modules m ON m.id=l.module_id JOIN courses c ON c.id=m.course_id WHERE c.slug='sc-900-security-compliance-identity-fundamentals'";
+const k = d.prepare("SELECT COUNT(*) n " + base + " AND l.source_key IS NOT NULL").get().n;
+const nk = d.prepare("SELECT COUNT(*) n " + base + " AND l.source_key IS NULL").get().n;
+console.log('keyed=' + k + ' missing=' + nk);
+d.close();
