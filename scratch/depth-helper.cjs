@@ -16,6 +16,7 @@ function eachQ(d, fn) {
       for (const q of l.questions || []) fn(q, l, m);
 }
 
+const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 if (cmd === 'info') {
   let max = 0;
   for (const m of def.modules) {
@@ -34,13 +35,13 @@ if (cmd === 'info') {
   eachQ(def, (q) => console.log(q.prompt));
 } else if (cmd === 'dupes') {
   const existing = new Set();
-  eachQ(def, (q) => existing.add(q.prompt.toLowerCase().trim()));
+  eachQ(def, (q) => existing.add(norm(q.prompt)));
   const neu = JSON.parse(fs.readFileSync(incoming, 'utf8'));
   const seen = new Set();
   let total = 0, vsSeed = 0, internal = 0;
   eachQ(neu, (q) => {
     total++;
-    const k = q.prompt.toLowerCase().trim();
+    const k = norm(q.prompt);
     if (existing.has(k)) { vsSeed++; console.log('DUP(vs seed): ' + q.prompt); }
     if (seen.has(k)) { internal++; console.log('DUP(internal): ' + q.prompt); }
     seen.add(k);
