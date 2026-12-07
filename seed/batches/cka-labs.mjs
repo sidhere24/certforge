@@ -169,15 +169,21 @@ kubectl top pods -l app=api
 `,
     output: `
 deployment.apps/api created
-deployment.apps/api resources resized
-horizontalpodautoscaler.autoscaling/api created
-NAME   REFERENCE        TARGETS   MINPODS   MAXPODS   REPLICAS   AGE
-api    Deployment/api   62%/70%   2         10        2          35s
+
+deployment.apps/api resource requirements updated
+
+horizontalpodautoscaler.autoscaling/api autoscaled
+
+NAME   REFERENCE         TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+api    Deployment/api    cpu: 62%/70%    2         10        2          35s
+
 100m
+
 2-10 replicas, target 70%
+
 NAME                    CPU(cores)   MEMORY(bytes)
-api-5c7d8f6b9-k2m4p     4m           11Mi
-api-5c7d8f6b9-x7vqz     3m           11Mi
+api-5c7d8f6b9-k2m4p     62m          11Mi
+api-5c7d8f6b9-x7vqz     61m          11Mi
 `,
   },
   "CKA-d2s1": {
@@ -208,14 +214,21 @@ kubectl get deployment web -o jsonpath='{.spec.template.spec.containers[0].image
 `,
     output: `
 deployment.apps/web created
+
 deployment "web" successfully rolled out
+
 deployment.apps/web annotated
+
 deployment.apps/web image updated
+
 deployment "web" successfully rolled out
+
 REVISION  CHANGE-CAUSE
 1         <none>
 2         nginx 1.25 -> 1.26
+
 deployment.apps/web rolled back
+
 nginx:1.25
 `,
   },
@@ -262,7 +275,8 @@ spec:
 YAML
 
 # 2. Confirm admission objects took effect and the enforce label stuck
-kubectl get resourcequota,limitrange -n team-a
+kubectl get resourcequota -n team-a
+kubectl get limitrange -n team-a
 kubectl get namespace team-a -o jsonpath='{.metadata.labels.pod-security\\.kubernetes\\.io/enforce}{"\\n"}'
 
 # 3. Run a restricted-compliant Pod with equal requests and limits
@@ -301,16 +315,24 @@ kubectl describe node control-plane | grep -E "Taints:|Unschedulable:"
 `,
     output: `
 namespace/team-a created
+
 namespace/team-a labeled
+
 resourcequota.compute-quota created
 limitrange.container-defaults created
-NAME               AGE
-compute-quota      4s
-NAME               AGE
-container-defaults 4s
+
+NAME            AGE   REQUEST                                                 LIMIT
+compute-quota   30s   pods: 0/10, requests.cpu: 0/2, requests.memory: 0/2Gi   limits.cpu: 0/4
+
+NAME                 CREATED AT
+container-defaults   2026-12-07T22:50:00Z
+
 restricted
+
 pod/guaranteed created
+
 Guaranteed
+
 Taints:             node-role.kubernetes.io/control-plane:NoSchedule
 Unschedulable:      false
 `,
@@ -357,30 +379,37 @@ kubectl get ingress web -o jsonpath='{.spec.rules[0].http.paths[0].path}{" "}{.s
 
 # 3. Check the Gateway API objects the cluster exposes
 kubectl get gatewayclass
-kubectl get gateway,httproute
+kubectl get gateway
+kubectl get httproute
 
 # 4. Verify cluster DNS resolves a Service name from inside the cluster
 kubectl get configmap coredns -n kube-system
-kubectl run dns-check --image=busybox:1.36 --restart=Never --command -- nslookup kubernetes.default
+kubectl run dns-check --image=busybox:1.36 --restart=Never --command -- sh -c 'nslookup kubernetes.default | tail -n 2'
 kubectl logs dns-check
 `,
     output: `
-NAME   CONTROLLER
-nginx  nginx.ingress.kubernetes.io
+NAME    CONTROLLER             PARAMETERS   AGE
+nginx   k8s.io/ingress-nginx   <none>       6d
+
 true
+
 ingress.networking.k8s.io/web created
+
 /checkout Prefix
-NAME      CONTROLLER                  AGE
-nginx     gateway.nginx.org/controller  6d
-NAME             CLASS   ADDRESSES        PROGRAMMED   AGE
-gateway/web      nginx   192.168.10.2     True         6d
-NAME           HOSTNAMES              AGE
-httproute/api api.example.com         6d
+
+NAME    CONTROLLER                   AGE
+nginx   gateway.nginx.org/controller   6d
+
+NAME          CLASS   ADDRESSES       PROGRAMMED   AGE
+gateway/web   nginx   192.168.10.2    True         6d
+
+NAME            HOSTNAMES          AGE
+httproute/api   api.example.com    6d
+
 NAME      DATA   AGE
-coredns   2      12d
+coredns   1      12d
+
 pod/dns-check created
-Server:    10.96.0.10
-Address 1: 10.96.0.10 kube-dns.kube-system.svc.cluster.local
 
 Name:      kubernetes.default
 Address 1: 10.96.0.1 kubernetes.default.svc.cluster.local
@@ -451,14 +480,19 @@ kubectl patch pvc app-data -p '{"spec":{"resources":{"requests":{"storage":"2Gi"
 kubectl get pvc app-data -o jsonpath='{.status.capacity.storage}{"\\n"}'
 `,
     output: `
-NAME            PROVISIONER       RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
-ebs-csi (default) ebs.csi.aws.com Delete          Immediate              true                   6d
+NAME              PROVISIONER      RECLAIMPOLICY   VOLUMEBINDINGMODE   ALLOWVOLUMEEXPANSION   AGE
+ebs-csi (default) ebs.csi.aws.com  Delete          Immediate           true                   6d
+
 storageclass.storage.k8s.io/fast created
+
 persistentvolumeclaim/app-data created
 pod/data-user created
-NAME        STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
-app-data    Bound    pvc-7c9b4e21-4a1f-4c2e-9b60-2d5f8e1a7c33   1Gi        RWO            fast           25s
+
+NAME       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
+app-data   Bound    pvc-7c9b4e21-4a1f-4c2e-9b60-2d5f8e1a7c33   1Gi        RWO            fast           25s
+
 persistentvolumeclaim/app-data patched
+
 2Gi
 `,
   },
@@ -517,12 +551,18 @@ kubectl get pv lab-pv -o jsonpath='{.spec.persistentVolumeReclaimPolicy}{"\\n"}'
     output: `
 persistentvolume/lab-pv created
 persistentvolumeclaim/lab-data created
-NAME       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM            STORAGECLASS   AGE
-lab-pv     5Gi        RWO            Delete           Bound    default/lab-data manual         20s
+
+NAME     CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM              STORAGECLASS   AGE
+lab-pv   5Gi        RWO            Delete           Bound    default/lab-data   manual         20s
+
 Bound  policy=Delete  mode=RWO  claim=lab-data
+
 [kubernetes.io/pvc-protection]
+
 [kubernetes.io/pv-protection]
+
 persistentvolume/lab-pv patched
+
 Retain
 `,
   },
