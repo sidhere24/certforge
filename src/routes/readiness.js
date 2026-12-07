@@ -680,7 +680,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     });
     const pacingPanel = pacing.totalSeconds > 0 ? `<section class="panel">
       <h2>Where the clock went</h2>
-      <p class="muted small">The exam's own pace is about ${pacing.targetSecondsPerItem}s a question${exam.duration_minutes ? ` (${exam.duration_minutes} minutes for ${exam.item_count || questions.length} items)` : ''}. A domain more than 25% over that is a time sink - it is where the clock runs out on exam day, whatever the score says.</p>
+      <p class="muted small">The exam's own pace is about ${pacing.targetSecondsPerItem}s a question${exam.duration_minutes ? ` (${exam.duration_minutes} minutes for ${exam.item_count || answers.length} items)` : ''}. A domain more than 25% over that is a time sink - it is where the clock runs out on exam day, whatever the score says.</p>
       <table class="verdict-table">
         <thead><tr><th>Domain</th><th>Average</th><th>Questions</th><th>Total</th></tr></thead>
         <tbody>${pacing.domains.map((d) => `<tr>

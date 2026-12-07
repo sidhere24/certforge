@@ -534,11 +534,27 @@ if (mockSession && mockQids.length) {
   const times = Object.fromEntries(mockQids.slice(0, 3).map((id, i) => [id, 60 + i * 90]));
   r = await req('POST', '/mock/SC-900/save', { json: { session: Number(mockSession), answers: {}, flagged: [], times } });
   check('mock autosave accepts per-question times', r.status === 200 && JSON.parse(r.text).ok === true, r.text);
+  {
+    const d = db();
+    try {
+      const saved = JSON.parse(d.prepare('SELECT times FROM practice_sessions WHERE id = ?').get(Number(mockSession))?.times || '{}');
+      check('the session kept the times', Object.keys(saved).length === Object.keys(times).length, JSON.stringify(saved));
+    } finally { d.close(); }
+  }
   r = await req('POST', '/mock/SC-900', { form: { session: mockSession } });
   check('mock submits to a verdict', r.status === 303 && String(r.location).startsWith('/mock/review/'), `${r.status} ${r.location}`);
   if (String(r.location || '').startsWith('/mock/review/')) {
+    {
+      const d = db();
+      try {
+        const row = d.prepare("SELECT answers FROM practice_attempts WHERE kind = 'mock' ORDER BY id DESC LIMIT 1").get();
+        const kept = row ? JSON.parse(row.answers).filter((a) => a.seconds > 0).length : -1;
+        check('the attempt kept the per-question times', kept > 0, `kept ${kept}`);
+      } finally { d.close(); }
+    }
     const verdictPage = await req('GET', r.location);
-    check('verdict says where the clock went', verdictPage.status === 200 && verdictPage.text.includes('Where the clock went'));
+    check('verdict says where the clock went', verdictPage.status === 200 && verdictPage.text.includes('Where the clock went'),
+      `status ${verdictPage.status} loc ${verdictPage.location || ''} marks ${verdictPage.text.includes('Where the marks are')}`);
     check('verdict flags the exam pace', /s a question/.test(verdictPage.text));
   }
 }
@@ -558,6 +574,12 @@ const sc900Id = (() => {
 // it that earlier check would pass even if the panel never rendered for anyone.
 r = await req('POST', `/courses/${sc900Id}/enroll`, { form: { next: '/progress' } });
 check('enrolling in the SC-900 course succeeds', r.status === 303);
+
+// The week plan is built from the enrolled course's domains, remaining
+// lessons, due reviews and the exam date. It must render on the dashboard,
+// not just be computable.
+r = await req('GET', '/');
+check('dashboard shows the week plan', r.text.includes('The week ahead') && r.text.includes('Today'));
 
 r = await req('GET', '/progress');
 {
