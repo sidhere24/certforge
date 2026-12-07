@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { all, get, getDb, run, setMeta, tx } from '../src/db.js';
+import { deriveFlashcards } from './derive-flashcards.js';
 
 const SEED_DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.join(SEED_DIR, 'raw');
@@ -348,6 +349,34 @@ export function seedDatabase({ force = false } = {}) {
       });
     }
 
+    // ---- domains for exams that have no authored blueprint rows ----
+    // Without a domain row the readiness verdict has no breakdown and the
+    // domain bars are empty - for most of the catalogue. A course's modules are
+    // its study structure, so one domain per module (skipping a module whose
+    // lessons only repeat keys an earlier module already covers, like a
+    // "Depth (Part 2)" companion) is an honest fallback. The weight stays null:
+    // an even split would pretend to be the vendor's blueprint.
+    {
+      const have = new Set(all('SELECT DISTINCT exam_id FROM exam_domains').map((r) => r.exam_id));
+      for (const course of all('SELECT id, exam_id FROM courses WHERE exam_id IS NOT NULL AND published = 1 ORDER BY id')) {
+        if (have.has(course.exam_id)) continue;
+        const modules = all('SELECT id, title FROM modules WHERE course_id = ? ORDER BY position, id', course.id);
+        const usedKeys = new Set();
+        let position = 0;
+        for (const m of modules) {
+          const keys = all('SELECT source_key FROM lessons WHERE module_id = ? AND source_key IS NOT NULL ORDER BY position, id', m.id)
+            .map((r) => r.source_key);
+          const fresh = [...new Set(keys.filter((k) => !usedKeys.has(k)))];
+          if (!fresh.length) continue;
+          for (const k of fresh) usedKeys.add(k);
+          run('INSERT INTO exam_domains(exam_id, label, weight, sections, position) VALUES(?, ?, NULL, ?, ?)',
+            course.exam_id, m.title, JSON.stringify(fresh), position);
+          position += 1;
+        }
+        if (position) have.add(course.exam_id);
+      }
+    }
+
     // ---- daily habits (retention rituals that feed the streak chart) ----
     HABITS.forEach((h, i) => {
       run('INSERT OR REPLACE INTO habits(id, name, description, position) VALUES(?, ?, ?, ?)',
@@ -355,9 +384,21 @@ export function seedDatabase({ force = false } = {}) {
     });
 
     // ---- flashcards ----
-    for (const f of FLASHCARDS) {
-      run('INSERT INTO flashcards(exam_id, category, front, back) VALUES(?, ?, ?, ?)',
-        resolveExam(f.exam), f.category || '', f.q || f.front || '', f.a || f.back || '');
+    // The curated traps first, then the cards derived from every lesson's Key
+    // terms / Common mistakes sections. The derivation is shared with
+    // tools/build-flashcards.mjs, so a fresh install and a rebuilt deck agree.
+    {
+      const seen = new Set();
+      const insertCard = (examId, category, front, back) => {
+        if (!examId || !front) return;
+        const key = `${examId}|${category || ''}|${front}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        run('INSERT INTO flashcards(exam_id, category, front, back) VALUES(?, ?, ?, ?)',
+          examId, category || '', front, back || '');
+      };
+      for (const f of FLASHCARDS) insertCard(resolveExam(f.exam), f.category, f.q || f.front, f.a || f.back);
+      for (const c of deriveFlashcards()) insertCard(resolveExam(c.exam_id), c.category, c.front, c.back);
     }
 
     // ---- case studies ----

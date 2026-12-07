@@ -490,7 +490,7 @@ r = await req('POST', '/practice/SC-900/save', { json: { session: Number(practic
 check('practice autosave accepts answers', r.status === 200 && JSON.parse(r.text).ok === true, r.text);
 r = await req('GET', '/practice/SC-900');
 check('practice restores the saved answer',
-  new RegExp(`name="q${drawnSmall[0]}(?:\\[\\])?" value="0" checked`).test(r.text));
+  new RegExp(`name="q${drawnSmall[0]}(?:\\[\\])?"[^>]*value="0"[^>]*checked`).test(r.text));
 
 r = await req('GET', '/practice/NOPE-999');
 check('unknown exam code → 404', r.status === 404);
