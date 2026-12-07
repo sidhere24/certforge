@@ -88,12 +88,16 @@ function a11yIssues(html) {
     if (!/\balt=/.test(m[0])) issues.push(`img without alt: ${m[0].slice(0, 70)}`);
   }
 
+  // An input wrapped in a <label> has an accessible name from that label even
+  // though the tag itself carries none, so collect those first.
+  const wrappedInputs = new Set();
+  for (const m of html.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)) {
+    for (const i of m[1].matchAll(/<input\b[^>]*>/g)) wrappedInputs.add(i[0]);
+  }
   for (const m of html.matchAll(/<input\b[^>]*>/g)) {
     const tag = m[0];
     if (/type="(hidden|submit|button|reset|checkbox|radio|file)"/i.test(tag)) continue;
-    // A name can come from aria, from an id a <label for> points at, or from
-    // being wrapped in a <label> - the last is not visible to this regex, so
-    // placeholder/manual controls are left alone rather than guessed at.
+    if (wrappedInputs.has(tag)) continue;
     if (/\b(aria-label|aria-labelledby|id|placeholder)=/.test(tag)) continue;
     issues.push(`input without a name: ${tag.slice(0, 80)}`);
   }
@@ -212,6 +216,7 @@ console.log(`\nCertForge LMS smoke test → ${BASE}\n`);
 // --- public pages ---
 let r = await req('GET', '/');
 check('GET / landing renders', r.status === 200 && r.text.includes('Free to learn'));
+checkA11y('the landing page', r.text);
 check('landing advertises a CSRF token', csrf.length > 0);
 
 r = await req('GET', '/catalog');
@@ -231,6 +236,7 @@ r = await req('GET', '/register');
 // Regression guard: this page once showed garbled text where an em dash belonged
 // (a UTF-8 file read as CP1252). See the encoding fix of 2026-10-17.
 check('register page renders with no encoding damage', r.status === 200 && !/\u00e2\u20ac/.test(r.text));
+checkA11y('the register page', r.text);
 
 r = await req('GET', '/definitely-missing');
 check('unknown route → 404', r.status === 404);
@@ -255,6 +261,7 @@ check('login sets a session cookie', jar.has('lms_session'));
 
 r = await req('GET', '/');
 check('GET / dashboard after login', r.status === 200 && r.text.includes('Welcome'));
+checkA11y('the dashboard', r.text);
 if (serverHasNewUi) {
   check('first-run board points to the guided setup', r.text.includes('/onboarding') && r.text.includes('2-minute setup'));
 
@@ -267,6 +274,7 @@ if (serverHasNewUi) {
 // --- catalog → course → enroll ---
 r = await req('GET', '/courses/security-enterprise-admin-suite');
 check('course page shows curriculum', r.status === 200 && r.text.includes('Day 1') && r.text.includes('Enroll'));
+checkA11y('the course page', r.text);
 
 r = await req('POST', '/courses/1/enroll', { form: { next: '/courses/security-enterprise-admin-suite' } });
 check('POST enroll redirects to course', r.status === 303 && String(r.location).includes('security-enterprise-admin-suite'));
@@ -435,6 +443,7 @@ check('home leads with one primary action', r.text.includes('Start now') && r.te
 
 r = await req('GET', '/settings');
 check('settings page renders', r.status === 200 && r.text.includes('Theme') && r.text.includes('Study plan'));
+checkA11y('the settings page', r.text);
 
 r = await req('POST', '/settings', { form: { name: 'Smoke Tester', theme: 'firefox-light', accent: 'emerald', avatar_id: 'entra_indigo', target_days: '10' } });
 check('settings save redirects', r.status === 303);
@@ -509,6 +518,7 @@ check('drill locks step 1 and offers continue', r.status === 200 && r.text.inclu
 // --- practice: exam-level pool, fixed draw, seen history -------------------
 r = await req('GET', '/practice');
 check('practice picker renders', r.status === 200 && r.text.includes('id="practiceSearch"') && r.text.includes('first 20% of every bank is free'));
+checkA11y('the practice picker', r.text);
 check('picker lists SC-900 as available', r.text.includes('SC-900'));
 
 // SC-900 is a 48-question pool whose difficulty only spans 1-3, which is the
@@ -654,6 +664,13 @@ r = await req('GET', '/progress');
 // --- admin ---
 r = await req('GET', '/admin');
 check('admin console renders', r.status === 200 && r.text.includes('Admin'));
+
+// The operator's machine-readable view: per-route percentiles and the product
+// counts /healthz cannot carry. It is admin-only on purpose. (Its own variable:
+// the admin page checks below still read `r`.)
+const metricsRes = await req('GET', '/metrics');
+check('metrics endpoint returns JSON for the admin',
+  metricsRes.status === 200 && String(metricsRes.type).includes('application/json') && metricsRes.text.includes('"routes"') && metricsRes.text.includes('"product"'));
 check('admin console lists users', r.text.includes('Smoke Tester'));
 check('admin console shows the registration setting', r.text.includes('Registration'));
 
