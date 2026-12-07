@@ -9,3 +9,4 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-07 23:32 · SWARM PL-400 DONE · 3/3 labs pass the gate, independently re-verified (d2s1 repaired; d1s1, d3s1 already valid) · applied to seed/courses/pl-400.json
 - 2026-12-07 23:41 · SWARM SC-300 DONE · 4/4 labs pass the gate, independently re-verified (d2s2, d2s3, d2s4, d4s2) · applied to seed/courses/sc-300.json · the gate no longer flags real all-caps shell variables as placeholders
 - 2026-12-07 23:52 · SWARM CKA DONE · 8/8 labs pass the gate, independently re-verified (d2s1, d2s2, d2s3, d2s4, d2s5, d3s3, d4s1, d4s2) · seed/courses/cka.json checked lab-for-lab against the batch (8 in sync, 0 not)
+- 2026-12-08 00:02 · SWARM AZ-104 DONE · 8/8 labs pass the gate, independently re-verified · seed/courses/az-104.json checked lab-for-lab (8 in sync, 0 not)
