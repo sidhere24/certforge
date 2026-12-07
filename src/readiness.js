@@ -186,7 +186,6 @@ export function readinessVerdict({ pct, passPct, domains }) {
   const rounded = Math.round(pct);
   const gap = Math.round((rounded - passPct) * 10) / 10;
   const list = [...(domains || [])].sort((a, b) => a.pct - b.pct);
-  const weak = list.filter((d) => d.pct < passPct);
   // The actionable number. A domain score is a percentage of a handful of
   // questions - five to nine items in a forty question mock - so "67%" reads
   // as a measurement when it is really a coin toss. "Two more right and this
@@ -196,6 +195,10 @@ export function readinessVerdict({ pct, passPct, domains }) {
     const needed = d.total ? Math.ceil((passPct / 100) * d.total) : 0;
     return { ...d, questionsToPass: Math.max(0, needed - d.correct) };
   });
+  // Weak domains carry the plan too: the verdict page prints
+  // "N more right" beside each one, and filtering the pre-plan list left
+  // that number undefined, so every short domain claimed to be over the mark.
+  const weak = withPlan.filter((d) => d.pct < passPct);
 
   if (rounded >= passPct) {
     return {
