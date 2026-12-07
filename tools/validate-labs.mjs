@@ -14,7 +14,9 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const COMMENTS_ONLY = /^\s*(#|\/\/)/;
-const PLACEHOLDER = /(^|\s)(\.\.\.|<[^>]+>|\$\{?[A-Z_]+\}?)(\s|$)/;
+// A placeholder is an unfilled template, not a shell variable: `$AMP` or
+// `$SUB` are real variables a learner types, `...` and `<your-id>` are not.
+const PLACEHOLDER = /(^|\s)(\.\.\.|<[^>]+>)(\s|$)/;
 
 // The same rules the lesson sandbox uses (public/lesson.js parseLabCommands):
 // comments are skipped, backslash continuations join, quotes keep a command

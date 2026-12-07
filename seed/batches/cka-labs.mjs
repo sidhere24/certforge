@@ -49,16 +49,22 @@ YAML
 
 # 4. Verify the environment variable and the mounted file permissions
 kubectl exec web -- printenv MODE
-kubectl exec web -- ls -l /etc/creds
+kubectl exec web -- stat -c '%a %n' /etc/creds/API_TOKEN
 `,
     output: `
 configmap/web-config created
+
 secret/web-creds created
+
 production info
+
 ZGV2LXRva2VuLTdmM2E=
+
 pod/web created
+
 production
--r-------- 1 root root 14 Nov 10 11:02 API_TOKEN
+
+400 /etc/creds/API_TOKEN
 `,
   },
   "CKA-d2s3": {
@@ -120,13 +126,18 @@ kubectl get events --field-selector reason=ScalingReplicaSet --sort-by=.metadata
 `,
     output: `
 deployment.apps/health created
+
 deployment "health" successfully rolled out
-NAME                              READY   STATUS    RESTARTS   AGE
-health-6d8f7c5b9-k2m4p            1/1     Running   0          34s
-health-6d8f7c5b9-x7vqz            1/1     Running   0          34s
+
+NAME                      READY   STATUS    RESTARTS   AGE
+health-6d8f7c5b9-k2m4p     1/1     Running   0          34s
+health-6d8f7c5b9-x7vqz     1/1     Running   0          34s
+
 5s readiness, 10s liveness delay
+
 health-6d8f7c5b9-k2m4p  restarts=0  ready=true
 health-6d8f7c5b9-x7vqz  restarts=0  ready=true
+
 LAST SEEN   TYPE      REASON            OBJECT                        MESSAGE
 35s         Normal    ScalingReplicaSet deployment/health             Scaled up replica set health-6d8f7c5b9 to 2
 `,
