@@ -25,6 +25,7 @@ supported set that CI, the deploy and the daily workflow depend on.
 | `seed-parity.mjs` | Compare a fresh seed build with a target database. |
 | `build-flashcards.mjs` | Rebuild the Recall deck in an existing database. |
 | `build-exam-domains.mjs` | Rebuild exam domains from the real courses. |
+| `lab-candidates.mjs` | Classify lessons that could become labs (ready / draft / author) and optionally emit draft batches. |
 | `clear-stale.ps1` | Kill a stale server before starting a new one (Windows). |
 | `install-service.ps1` | Install the logon-triggered service tasks (Windows, admin). |
 
