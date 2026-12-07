@@ -16,19 +16,48 @@ import path from 'node:path';
 const COMMENTS_ONLY = /^\s*(#|\/\/)/;
 const PLACEHOLDER = /(^|\s)(\.\.\.|<[^>]+>|\$\{?[A-Z_]+\}?)(\s|$)/;
 
+// The same rules the lesson sandbox uses (public/lesson.js parseLabCommands):
+// comments are skipped, backslash continuations join, quotes keep a command
+// open across lines, and a heredoc body belongs to the command that opened it.
+// The gate has to agree with the runtime or it reports mismatches that do not
+// exist - and misses the ones that do.
 function commandsIn(code) {
+  const lines = String(code || '').split(/\r?\n/);
   const out = [];
   let buf = '';
-  for (const raw of String(code || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || (!buf && COMMENTS_ONLY.test(line))) continue;
-    buf = buf ? `${buf} ${line}` : line;
-    if (buf.endsWith('\\')) continue;
-    out.push(buf);
+  let quote = null;
+  let heredoc = null;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (heredoc) {
+      if (line.trim() === heredoc) {
+        heredoc = null;
+        if (buf.trim()) out.push(buf.trim());
+        buf = '';
+      } else if (buf) {
+        buf += `\n${raw}`;
+      }
+      continue;
+    }
+    if (!buf && COMMENTS_ONLY.test(line)) continue;
+    if (!buf && !line.trim()) continue;
+    buf = buf ? `${buf}\n${line.trim()}` : line.trim();
+    const sansComments = buf.replace(/'[^']*'/g, '').replace(/"[^"]*"/g, '');
+    const singles = (sansComments.match(/'/g) || []).length;
+    const doubles = (sansComments.match(/"/g) || []).length;
+    quote = singles % 2 === 1 ? "'" : (doubles % 2 === 1 ? '"' : null);
+    const hd = buf.match(/<<-?['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/);
+    if (hd && !quote) {
+      heredoc = hd[1];
+      buf = buf.replace(/<<-?['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, '').trimEnd();
+      if (!buf) { buf = ''; continue; }
+    }
+    if (quote) continue;
+    out.push(buf.trim());
     buf = '';
   }
-  if (buf.trim()) out.push(buf);
-  return out;
+  if (buf.trim()) out.push(buf.trim());
+  return out.filter((c) => c.length > 1);
 }
 
 let failures = 0;

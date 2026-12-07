@@ -27,8 +27,16 @@ function parseLabCommands(code) {
   for (const raw of lines) {
     const line = raw.trimEnd();
     if (heredoc) {
-      if (line.trim() === heredoc) heredoc = null;
-      else if (buf) buf += '\n' + raw;
+      if (line.trim() === heredoc) {
+        // The command that opened the heredoc is finished here. It used to be
+        // dropped, and the next command was glued onto its buffer - so a lab
+        // with a heredoc typed one command and saw another one's output.
+        heredoc = null;
+        if (buf.trim()) out.push(buf.trim());
+        buf = '';
+      } else if (buf) {
+        buf += '\n' + raw;
+      }
       continue;
     }
     if (!buf && /^\s*#/.test(line)) continue;
