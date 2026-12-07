@@ -21,7 +21,7 @@ import { all } from '../db.js';
 import { bookingLinks, DIRECT_DISCLOSURE, DISCLOSURE, EXAM_FACTS } from '../booking.js';
 import { passMark } from '../readiness.js';
 import { escapeHtml, sendHtml } from '../util.js';
-import { assetVersion, layout, pageHeader } from '../views.js';
+import { assetVersion, layout, pageHeader , appScripts } from '../views.js';
 import { VENDOR_ORDER, vendorName } from '../vendor.js';
 import { baseUrl, pageMeta } from './seo.js';
 
@@ -284,7 +284,7 @@ export function registerBookRoutes(router) {
         <p class="book-disclosure">${escapeHtml(disclosure)}</p>
       </section>
 
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     const base = baseUrl(req);
     sendHtml(res, layout({

@@ -8,7 +8,7 @@ import {
 } from '../queries.js';
 import { entitledForExam } from '../pricing.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion } from '../views.js';
+import { badge, emptyState, layout, progressBar, reviewOptions, assetVersion , appScripts } from '../views.js';
 import { flagButton, quizPalette, quizStickyHeader, honestLine } from '../components.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
@@ -144,7 +144,7 @@ export function registerQuizRoutes(router) {
         <p class="muted" id="quizReviewText"></p>
         <div class="quiz-palette" id="quizReviewPalette"></div>
       </div>` : ''}
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({ title: `Quiz: ${lesson.title}`, user, active: 'library', content: form }));
   });

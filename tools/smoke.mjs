@@ -229,8 +229,19 @@ else skip('catalog sorting check', 'running server predates the sort control');
 
 r = await req('GET', '/assets/styles.css');
   check('GET /assets/styles.css served', r.status === 200 && String(r.type).includes('text/css') && String(r.text).includes('--'));
-  r = await req('GET', '/assets/app.js');
-  check('GET /assets/app.js served', r.status === 200 && String(r.text).includes('setupConceptDiagrams'));
+  // The client is split by feature; every file must be served, and the boot
+  // file must be the one that calls them.
+  const scripts = ['core', 'lesson', 'quiz', 'study', 'ui', 'boot'];
+  const served = [];
+  for (const name of scripts) {
+    r = await req('GET', `/assets/${name}.js`);
+    served.push(`${name}:${r.status}`);
+  }
+  check('every client script is served', served.every((s) => s.endsWith(':200')), served.join(' '));
+  r = await req('GET', '/assets/boot.js');
+  check('boot.js is the guarded entry point', r.status === 200 && String(r.text).includes('runFeature') && String(r.text).includes("runFeature('setupConceptDiagrams'"));
+  r = await req('GET', '/assets/lesson.js');
+  check('lesson.js holds the lesson behaviour', r.status === 200 && String(r.text).includes('setupConceptDiagrams'));
 
 r = await req('GET', '/register');
 // Regression guard: this page once showed garbled text where an em dash belonged

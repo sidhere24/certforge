@@ -33,7 +33,7 @@ import { hasEntitlement, bandForRequest, formatPrice } from '../pricing.js';
 import { examIsBookable } from '../booking.js';
 import { certificateFor } from '../certificates.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions } from '../views.js';
+import { assetVersion, badge, emptyState, layout, pageHeader, progressBar, reviewOptions , appScripts } from '../views.js';
 import { singleQuizForm, quizStickyHeader, quizPalette, honestLine } from '../components.js';
 import { pageMeta } from './seo.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
@@ -311,7 +311,7 @@ export function registerReadinessRoutes(router) {
       })}
       ${honestLine()}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/readiness">Leave</a></p>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     // Focus mode. A timed mock is the one place on the site where the chrome
     // is in the way: the navigation, the page header and the "leave" link are

@@ -11,7 +11,7 @@ import { accents, avatars, avatarHtml, designs, themes, DEFAULT_THEME, DEFAULT_D
 import { listEntitlements, bandForRequest } from '../pricing.js';
 import { getStudent, isEduEmail, verifyStudent } from '../student.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
-import { badge, flashBlock, layout, pageHeader, assetVersion } from '../views.js';
+import { badge, flashBlock, layout, pageHeader, assetVersion , appScripts } from '../views.js';
 
 function safeSettingsNext(next) {
   return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/settings';
@@ -374,7 +374,7 @@ export function registerStudyRoutes(router) {
         results and review history — as a single JSON file. Passwords and session keys are never included.</p>
         <a class="btn btn-ghost" href="/account/export" download="certforge-export.json">Download my data</a>
       </section>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({
       title: 'Settings', user, active: 'settings', content,

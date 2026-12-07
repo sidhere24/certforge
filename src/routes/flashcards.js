@@ -4,7 +4,7 @@ import { currentUser } from '../auth.js';
 import { get } from '../db.js';
 import { flashcardDueCount, flashcardReviewDetails, listExams, listFlashcards, reviewFlashcard } from '../queries.js';
 import { escapeHtml, formatDate, sendHtml } from '../util.js';
-import { emptyState, layout, pageHeader, progressBar, assetVersion } from '../views.js';
+import { emptyState, layout, pageHeader, progressBar, assetVersion , appScripts } from '../views.js';
 import { VENDOR_ORDER } from '../vendor.js';
 import { pageMeta } from './seo.js';
 
@@ -193,7 +193,7 @@ export function registerFlashcardRoutes(router) {
         ${examId ? `<div class="chip-row"><a class="chip" href="/flashcards?vendor=${encodeURIComponent(selectedVendor)}">Clear the exam filter (${vendorCards} cards in ${escapeHtml(selectedVendor)})</a></div>` : ''}
       </div>
       <div class="flashcard-grid">${cardsHtml || emptyState('No flashcards', 'Nothing here yet.')}</div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({
       title: 'Recall', user, active: 'recall', content,

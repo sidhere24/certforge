@@ -17,7 +17,7 @@ import {
   activityHeatmap, badgeGrid, domainBars, habitMatrixHtml, jumpRow, passingComparison,
   readinessRing, scoreSparkline, streakChart,
 } from '../components.js';
-import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion } from '../views.js';
+import { badge, emptyState, layout, pageHeader, progressBar, statCard, assetVersion , appScripts } from '../views.js';
 import { pageMeta, siteJsonLd } from './seo.js';
 import { domainBreakdown, passMark, readinessVerdict } from '../readiness.js';
 import { studyPlan } from '../examPlan.js';
@@ -577,7 +577,7 @@ function renderLanding(req, res) {
       </div>
       <p class="muted small">Free to learn. Free to practise. Free to find out where you stand.</p>
     </section>
-    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+    ${appScripts()}`;
   sendHtml(res, layout({
     title: 'Home', user: null, active: 'today', content,
     meta: pageMeta(req, {
@@ -651,7 +651,7 @@ function renderFirstRun(req, res, user) {
       </li>
     </ol>
 
-    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+    ${appScripts()}`;
 
   sendHtml(res, layout({
     title: 'Today', user, active: 'today', content,
@@ -885,7 +885,7 @@ function renderToday(req, res, user) {
       ${resultsHtml}
       ${verdictPanel(user.id)}
     </div>
-    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+    ${appScripts()}`;
 
   sendHtml(res, layout({
       title: 'Today', user, active: 'today', content,
@@ -1047,7 +1047,7 @@ function renderInsights(req, res, user) {
       <h2>Recent quiz attempts</h2>
       ${attempts ? `<table class="table compact attempts-table"><thead><tr><th>Lesson</th><th>Score</th><th>Result</th><th>When</th></tr></thead><tbody>${attempts}</tbody></table>` : '<p class="muted">No attempts yet.</p>'}
     </section>
-    <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+    ${appScripts()}`;
 
   sendHtml(res, layout({
     title: 'Insights', user, active: 'insights', content,

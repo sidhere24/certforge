@@ -12,10 +12,17 @@
 // Bump CACHE when the shell's URLs change shape. The install step deletes the
 // previous cache on activate, so a new worker cannot serve an old stylesheet.
 
-const CACHE = 'certforge-shell-v6';
+const CACHE = 'certforge-shell-v7';
 const SHELL = [
   '/assets/styles.css',
-  '/assets/app.js',
+  // The client is split by feature; all of them are shell, because the boot
+  // file calls into every one of them.
+  '/assets/core.js',
+  '/assets/lesson.js',
+  '/assets/quiz.js',
+  '/assets/study.js',
+  '/assets/ui.js',
+  '/assets/boot.js',
   '/assets/manifest.json',
   '/assets/icon-192.png',
   '/assets/icon-512.png',

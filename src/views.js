@@ -35,9 +35,21 @@ export function designSheet(id) {
   return `<link rel="stylesheet" href="/assets/designs/${escapeHtml(d)}.css?v=${assetVersion()}">`;
 }
 
+// The browser scripts, in execution order. They are classic scripts sharing
+// one global scope on purpose: every existing page expects the functions to be
+// global, and converting to modules would change how every inline page works.
+// boot.js is last and is the only file that calls anything.
+export const APP_SCRIPTS = ['core', 'lesson', 'quiz', 'study', 'ui', 'boot'];
+
+export function appScripts() {
+  return APP_SCRIPTS
+    .map((name) => `<script src="/assets/${name}.js?v=${assetVersion()}" defer></script>`)
+    .join('\n');
+}
+
 // The version stamp for static assets. It changes whenever the file changes, so
 let assetVersionCache = null;
-// The version stamp on /assets/app.js and /assets/styles.css.
+// The version stamp on the browser scripts and /assets/styles.css.
 //
 // The stylesheet and the script are served with a one-year immutable cache,
 // which is only safe if the version in the URL changes whenever the file
@@ -59,7 +71,7 @@ export function assetVersion() {
       return crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
     } catch { return '0'; }
   };
-  assetVersionCache = stamp('app.js') + stamp('styles.css');
+  assetVersionCache = APP_SCRIPTS.map((name) => stamp(`${name}.js`)).join('') + stamp('styles.css');
   return assetVersionCache;
 }
 

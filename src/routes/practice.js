@@ -17,7 +17,7 @@ import { parseAnswersMap, parseFlaggedList, parseTimesMap } from '../sessionStat
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { hasEntitlement, entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { pageMeta } from './seo.js';
-import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion } from '../views.js';
+import { badge, emptyState, layout, pageHeader, progressBar, reviewOptions, assetVersion , appScripts } from '../views.js';
 import { singleQuizForm, quizStickyHeader, honestLine } from '../components.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
 
@@ -100,7 +100,7 @@ export function registerPracticeRoutes(router) {
         </details>` : ''}
       </div>
       ${honestLine()}
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>
+      ${appScripts()}
       ${exams.length > withPool.length ? `<p class="muted small">${exams.length - withPool.length} exam${exams.length - withPool.length === 1 ? '' : 's'} in the library ${exams.length - withPool.length === 1 ? 'has' : 'have'} no bank yet.</p>` : ''}`;
 
     sendHtml(res, layout({
@@ -134,7 +134,7 @@ export function registerPracticeRoutes(router) {
         content: `${pageHeader('Review due', 'Missed questions resurface here on their own schedule.')}
         <div class="panel"><h2>Nothing due</h2><p class="muted">Miss a question in any quiz or practice run and it lands here ten minutes later.</p>
           <p><a class="btn btn-primary" href="/practice">Back to practice</a></p></div>
-        <script src="/assets/app.js?v=${assetVersion()}" defer></script>`,
+        ${appScripts()}`,
       }));
     }
 
@@ -167,7 +167,7 @@ export function registerPracticeRoutes(router) {
         submitLabel: 'Submit answers',
       })}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({ title: 'Review due', user, active: 'examsim', content }));
   });
@@ -325,7 +325,7 @@ export function registerPracticeRoutes(router) {
       })}
       ${honestLine()}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({ title: `Practice: ${exam.id}`, user, active: 'examsim', content }));
   });

@@ -8,7 +8,7 @@ import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, sendHtml, slugify } from '../util.js';
-import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion } from '../views.js';
+import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion , appScripts } from '../views.js';
 import { snapshot } from '../metrics.js';
 import { adminShell } from './adminShared.js';
 import { registerAdminContentRoutes } from './adminContent.js';
@@ -233,7 +233,7 @@ export function registerAdminRoutes(router) {
         <table class="table compact"><thead><tr><th>User</th><th>Role / status</th><th>Last seen</th><th></th></tr></thead><tbody>${userRows}</tbody></table>
       </section>
       ${auditPanel}
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     adminShell(res, req, user, 'Admin', content);
   });
 
@@ -334,7 +334,7 @@ export function registerAdminRoutes(router) {
         <p class="muted small">Top searches, last 7 days: ${queryLine}</p>
         <p class="muted small">Written to the local events table only — no third-party tracker, no raw keystrokes. Use these counts to judge whether the search and resume changes earn their space.</p>
       </section>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     adminShell(res, req, user, 'Learning funnel', content);
   });
 

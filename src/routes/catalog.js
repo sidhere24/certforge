@@ -9,7 +9,7 @@ import {
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml, truncate } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
-import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion } from '../views.js';
+import { emptyState, flashBlock, layout, pageHeader, progressBar, assetVersion , appScripts } from '../views.js';
 import { publicAccessNote, publicBookingSection, publicExamSections } from '../publicExam.js';
 import { baseUrl, breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } from './seo.js';
 
@@ -308,7 +308,7 @@ export function registerCatalogRoutes(router) {
         </details>` : ''}
       </div>
       <p class="catalog-footnote">Starter templates for exams without a written question bank are listed too, but they are kept out of search results until their questions are real.</p>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({
       title: 'Catalog', user, active: 'library', content,
@@ -506,7 +506,7 @@ export function registerCatalogRoutes(router) {
       <div id="catalogView" data-view="list">
         ${ordered.map((v) => renderGroup(v, groups.get(v))).join('\n')}
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     sendHtml(res, layout({
       title: 'Certifications by vendor', user, active: 'vendors', content,
       meta: pageMeta(req, {

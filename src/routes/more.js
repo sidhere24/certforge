@@ -8,7 +8,7 @@
 // is one source of truth and cannot drift from the rail.
 import { currentUser } from '../auth.js';
 import { feedbackForm } from '../components.js';
-import { icon, layout, pageHeader, assetVersion } from '../views.js';
+import { icon, layout, pageHeader, assetVersion , appScripts } from '../views.js';
 import { pageMeta } from './seo.js';
 
 export function registerMoreRoutes(router) {
@@ -61,7 +61,7 @@ export function registerMoreRoutes(router) {
           does not work — say so here and it goes into the queue the people who write the content read.</p>
         ${feedbackForm({ kind: 'site', label: 'Report a problem with the site', compact: true })}
       </section>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     const html = layout({

@@ -10,7 +10,7 @@ import { clientIp, rateSummary } from '../ratelimit.js';
 import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listExams } from '../queries.js';
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, sendHtml, slugify } from '../util.js';
-import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion } from '../views.js';
+import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion , appScripts } from '../views.js';
 import { snapshot } from '../metrics.js';
 import { adminShell } from './adminShared.js';
 
@@ -105,7 +105,7 @@ export function registerAdminContentRoutes(router) {
           <button class="btn btn-primary btn-sm" type="submit">Add module</button>
         </form>
       </section>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     adminShell(res, req, user, 'Edit course', content);
   });
 
@@ -244,7 +244,7 @@ export function registerAdminContentRoutes(router) {
           </form>
         </details>
       </section>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     adminShell(res, req, user, 'Edit lesson', content);
   });
 

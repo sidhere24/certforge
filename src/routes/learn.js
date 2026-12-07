@@ -7,7 +7,7 @@ import {
   lessonTasks, relatedQuestions, reviewFlashcard, siblingLessons, taskProgressMap,
 } from '../queries.js';
 import { escapeHtml, redirect, renderText, sendHtml, youtubeEmbed } from '../util.js';
-import { badge, emptyState, flashBlock, layout, progressBar, assetVersion } from '../views.js';
+import { badge, emptyState, flashBlock, layout, progressBar, assetVersion , appScripts } from '../views.js';
 import { focusTimer, conceptDiagram, nextLessonCard, relatedQuestions as relatedQuestionsHtml } from '../components.js';
 import { cardCategory, parseCommonMistakes, parseKeyTerms } from '../terms.js';
 import { examIsBookable } from '../booking.js';
@@ -466,7 +466,7 @@ export function registerLearnRoutes(router) {
           </div>
         </aside>
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
 
     sendHtml(res, layout({
       title: lesson.title,

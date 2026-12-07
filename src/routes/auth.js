@@ -23,7 +23,7 @@ import { escapeHtml, redirect, safeNext, sendHtml } from '../util.js';
 import { onboardingProgress, onboardingSteps, honestLine } from '../components.js';
 import * as queries from '../queries.js';
 import { chosenFor, correctOptions, isAnswerRight } from '../scoring.js';
-import { flashBlock, layout, pageHeader, assetVersion } from '../views.js';
+import { flashBlock, layout, pageHeader, assetVersion , appScripts } from '../views.js';
 import { validateEmailLegitimacy } from '../emailValidation.js';
 
 const MAX_NAME = 120;
@@ -749,7 +749,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     sendHtml(res, layout({ title: 'Onboarding', user, active: 'settings', content }));
   });
 
@@ -803,7 +803,7 @@ export function registerAuthRoutes(router) {
           ${honestLine()}
         </div>
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     sendHtml(res, layout({ title: 'Onboarding — Diagnostic', user, active: 'settings', content }));
   });
 
@@ -863,7 +863,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     sendHtml(res, layout({ title: 'Onboarding — Schedule', user, active: 'settings', content }));
   });
 
@@ -905,7 +905,7 @@ export function registerAuthRoutes(router) {
           </form>
         </div>
       </div>
-      <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
+      ${appScripts()}`;
     sendHtml(res, layout({ title: 'Onboarding — Plan', user, active: 'settings', content }));
   });
 
