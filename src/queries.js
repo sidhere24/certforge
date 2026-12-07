@@ -1,11 +1,17 @@
 // Read-model helpers: everything the pages need about courses, lessons and progress.
 
-import { randomInt } from 'node:crypto';
-
 import { all, get, run, tx, logActivity } from './db.js';
+import { relativeTiers, seededSubset, shuffle, splitCounts } from './engines/questionShaping.js';
+
+// Extracted read models keep their old names on this module, so every caller
+// of `queries.js` keeps working while the file gets smaller.
+export { dueQuizQueueCount, dueQuizQueueIds, enqueueMissedQuizQuestions, rescheduleDueQuestion } from './read-model/missedQueue.js';
+export {
+  findFlashcard, flashcardDueCount, flashcardReviewDetails, flashcardReviewMap,
+  listFlashcards, reviewFlashcard,
+} from './read-model/flashcards.js';
 import { VENDOR_ORDER } from './vendor.js';
 import { streak as streakCount } from './streak.js';
-import { levelForInterval, ratingForGrade, scheduleReview } from './srs.js';
 
 // The course list, with the counts every page shows.
 //
@@ -127,16 +133,6 @@ export function getLesson(lessonId) {
        FROM lessons l JOIN modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id
       WHERE l.id = ?`,
     lessonId,
-  );
-}
-
-// The card that holds a lesson's key term, so the lesson page and the Recall
-// deck are talking about the same thing.
-export function findFlashcard(examId, category, term) {
-  if (!examId) return null;
-  return get(
-    `SELECT * FROM flashcards WHERE exam_id = ? AND category = ? AND front = ?`,
-    examId, category, `What is ${term}?`,
   );
 }
 
@@ -394,21 +390,6 @@ export function listExams() {
   return all('SELECT * FROM exams ORDER BY position, id');
 }
 
-export function listFlashcards(examId = null) {
-  if (examId) return all('SELECT * FROM flashcards WHERE exam_id = ? ORDER BY category, id', examId);
-  return all('SELECT * FROM flashcards ORDER BY exam_id, category, id');
-}
-
-export function flashcardReviewMap(userId) {
-  const rows = all('SELECT flashcard_id, known FROM flashcard_reviews WHERE user_id = ?', userId ?? -1);
-  return new Map(rows.map((r) => [r.flashcard_id, r.known]));
-}
-
-export function flashcardReviewDetails(userId) {
-  const rows = all('SELECT flashcard_id, level, reps, due_at, known FROM flashcard_reviews WHERE user_id = ?', userId ?? -1);
-  return new Map(rows.map((r) => [r.flashcard_id, r]));
-}
-
 // The case studies written for one exam. A missing exam id means "this course has
 // no exam record", not "every exam": returning the whole library put all nine
 // Microsoft case studies on each of the 15 courses whose exam row is absent, and
@@ -649,67 +630,6 @@ export function nextLesson(userId, courseId) {
       ORDER BY m.position, m.id, l.position, l.id LIMIT 1`,
     courseId, userId ?? -1,
   );
-}
-
-// ---- spaced-repetition flashcards ---------------------------------------------
-
-export function reviewFlashcard(userId, flashcardId, grade) {
-  const g = Math.max(0, Math.min(3, Number(grade) || 0));
-  const prev = get('SELECT * FROM flashcard_reviews WHERE user_id = ? AND flashcard_id = ?', userId, flashcardId);
-  // Rows written before SM-2 carry a ladder level but no interval. The ladder's
-  // rungs were the thresholds [10min, 1d, 3d, 7d, 21d, 60d], so an existing
-  // review starts from where it had already got to rather than from zero.
-  const ladderDays = [10 / 1440, 1, 3, 7, 21, 60];
-  const carriedInterval = prev
-    ? (Number(prev.interval_days) || ladderDays[Math.min(5, Math.max(0, prev.level || 0))])
-    : 0;
-  const next = scheduleReview({
-    repetitions: prev?.repetitions || 0,
-    intervalDays: carriedInterval,
-    easeFactor: prev?.ease_factor || 2.5,
-  }, ratingForGrade(g));
-  // A failed recall is level 0 whatever tomorrow's interval is: the level is
-  // what the deck reads to decide "mastered" and "leech", and a card the
-  // learner just missed is neither.
-  const level = g === 0 ? 0 : levelForInterval(next.intervalDays);
-  const reps = (prev?.reps || 0) + 1;
-  run(
-    `INSERT INTO flashcard_reviews(user_id, flashcard_id, known, level, reps, due_at, reviewed_at, ease_factor, interval_days, repetitions)
-     VALUES(?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)
-     ON CONFLICT(user_id, flashcard_id) DO UPDATE SET
-       known = excluded.known, level = excluded.level, reps = excluded.reps,
-       due_at = excluded.due_at, reviewed_at = datetime('now'),
-       ease_factor = excluded.ease_factor, interval_days = excluded.interval_days,
-       repetitions = excluded.repetitions`,
-    userId, flashcardId, level >= 2 ? 1 : 0, level, reps, next.dueAt,
-    next.easeFactor, next.intervalDays, next.repetitions,
-  );
-  return {
-    level, reps, dueAt: next.dueAt, known: level >= 2,
-    intervalDays: next.intervalDays, easeFactor: next.easeFactor,
-  };
-}
-
-// How many cards are due in the learner's deck. Scoped to the exam they are
-// actually studying: an unscoped count printed the entire 13,000-card bank as
-// "cards due", which is a number nobody can act on.
-export function flashcardDueCount(userId, examId = null) {
-  if (!userId) return 0;
-  const now = new Date().toISOString();
-  if (examId) {
-    return get(
-      `SELECT COUNT(*) AS n FROM flashcards f
-        WHERE f.exam_id = ? AND NOT EXISTS (
-          SELECT 1 FROM flashcard_reviews r WHERE r.user_id = ? AND r.flashcard_id = f.id AND r.due_at > ?)`,
-      examId, userId, now,
-    )?.n || 0;
-  }
-  return get(
-    `SELECT COUNT(*) AS n FROM flashcards f
-      WHERE NOT EXISTS (
-        SELECT 1 FROM flashcard_reviews r WHERE r.user_id = ? AND r.flashcard_id = f.id AND r.due_at > ?)`,
-    userId, now,
-  )?.n || 0;
 }
 
 // ---- weakness-driven "next session" read model ---------------------------------
@@ -1000,21 +920,8 @@ export function examPoolCount(examId) {
 //     the same order would let a learner learn the wording, not the
 //     objective), deterministic per (lesson, attempts, learner).
 // Shaping behaviour is unchanged from the call sites it replaced; this is a
-// consolidation, not a re-tuning.
-export function seededSubset(items, count, seed) {
-  let h = 2166136261;
-  const s = String(seed ?? '');
-  for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const rand = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; h |= 0; return ((h >>> 0) % 100000) / 100000; };
-  const shuffled = [...items];
-  for (let i = shuffled.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand() * (i + 1));
-    const temp = shuffled[i];
-    shuffled[i] = shuffled[j];
-    shuffled[j] = temp;
-  }
-  return shuffled.slice(0, Math.min(count, items.length));
-}
+// consolidation, not a re-tuning. The pure helpers (seeded subset, relative
+// tiers, tier split, shuffle) live in engines/questionShaping.js.
 
 export function drawQuestions(userId, { examId = null, lessonQuestions = null, count = 0, allowedIds = null, seed = '' } = {}) {
   if (lessonQuestions) {
@@ -1082,43 +989,6 @@ export function unseenCount(userId, examId) {
     userId, examId,
   );
   return row ? row.n : 0;
-}
-
-// Relative tiers, not fixed bands. Each exam has its own difficulty scale, and
-// the fixed reading of it fails outright: SC-900 holds no level 4-5 question at
-// all, so "hard" would be empty. Ranking the exam's own questions and cutting
-// them into thirds gives every exam a usable easy/medium/hard split, and on an
-// exam with a healthy spread the thirds land close to the absolute bands anyway.
-export function relativeTiers(items) {
-  const sorted = [...items].sort((a, b) => a.difficulty - b.difficulty || a.id - b.id);
-  const n = sorted.length;
-  const cut1 = Math.floor(n / 3);
-  const cut2 = Math.floor((2 * n) / 3);
-  return {
-    easy: sorted.slice(0, cut1),
-    medium: sorted.slice(cut1, cut2),
-    hard: sorted.slice(cut2),
-  };
-}
-
-// 30% easy / 40% medium / 30% hard - the split the content brief asks for. The
-// remainder goes to the middle tier, so the parts always add up to the total.
-export function splitCounts(total) {
-  const n = Math.max(0, Math.floor(total));
-  const easy = Math.floor(n * 0.3);
-  const hard = Math.floor(n * 0.3);
-  return { easy, medium: n - easy - hard, hard };
-}
-
-function shuffle(list) {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = randomInt(i + 1);
-    const swap = out[i];
-    out[i] = out[j];
-    out[j] = swap;
-  }
-  return out;
 }
 
 // Draw one practice set.
@@ -2378,67 +2248,5 @@ export function qodStreak(userId) {
   return { current: row.current, best: row.best, last_day: row.last_day };
 }
 
-// ---- missed-question spaced repetition ---------------------------------
-// One row per (user, question) the learner has ever missed. due_at advances a
-// minimal SM-2-ish schedule: first miss is due almost immediately, correct
-// reviews stretch it (0.5d -> 1.25d -> 3.1d -> ...), wrong answers halve the
-// interval and raise lapses.
-export function enqueueMissedQuizQuestions(userId, ids) {
-  if (!Array.isArray(ids) || !ids.length) return;
-  for (const id of ids) {
-    run(
-      `INSERT INTO sr_quiz_queue(user_id, question_id, due_at, interval_days, ease, lapses)
-       VALUES(?, ?, datetime('now', '+10 minutes'), 0.5, 2.5, 0)
-       ON CONFLICT(user_id, question_id) DO UPDATE SET
-         due_at = datetime('now', '+10 minutes'),
-         lapses = lapses + 1`,
-      userId, id,
-    );
-  }
-}
 
-export function dueQuizQueueIds(userId, limit = 20) {
-  return all(
-    `SELECT question_id FROM sr_quiz_queue
-       WHERE user_id = ? AND due_at <= datetime('now')
-       ORDER BY due_at, question_id LIMIT ?`,
-    userId, limit,
-  ).map((r) => r.question_id);
-}
-
-export function dueQuizQueueCount(userId) {
-  return get(
-    "SELECT COUNT(*) AS n FROM sr_quiz_queue WHERE user_id = ? AND due_at <= datetime('now')",
-    userId,
-  )?.n || 0;
-}
-
-// A correct answer grows the interval and the ease; a miss clamps it back to
-// a 10-minute retry and bumps lapses. Keep the maths boring on purpose.
-export function rescheduleDueQuestion(userId, questionId, wasCorrect) {
-  const row = get(
-    'SELECT interval_days, ease, lapses FROM sr_quiz_queue WHERE user_id = ? AND question_id = ?',
-    userId, questionId,
-  );
-  if (!row) return;
-  if (wasCorrect) {
-    const interval = Math.min(row.interval_days * Math.max(1.3, row.ease), 365);
-    const ease = Math.max(1.3, Math.min(3.0, row.ease + 0.05));
-    run(
-      `UPDATE sr_quiz_queue SET interval_days = ?, ease = ?,
-         due_at = datetime('now', '+' || CAST(? AS TEXT) || ' days')
-       WHERE user_id = ? AND question_id = ?`,
-      interval, ease, interval, userId, questionId,
-    );
-  } else {
-    const interval = Math.max(0.007, row.interval_days * 0.5);
-    const ease = Math.max(1.3, row.ease - 0.2);
-    run(
-      `UPDATE sr_quiz_queue SET interval_days = ?, ease = ?, lapses = lapses + 1,
-         due_at = datetime('now', '+10 minutes')
-       WHERE user_id = ? AND question_id = ?`,
-      interval, ease, userId, questionId,
-    );
-  }
-}
 

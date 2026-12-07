@@ -8,12 +8,32 @@ import { getCourse, getLesson, lessonQuestions, lessonTasks, listCourses, listEx
 import { REGISTRATION_LABELS, REGISTRATION_MODES, getRegistrationMode, setRegistrationMode } from '../settings.js';
 import { escapeHtml, redirect, sendHtml, slugify } from '../util.js';
 import { badge, emptyState, flashBlock, layout, pageHeader, statusBadge, assetVersion } from '../views.js';
+import { snapshot } from '../metrics.js';
 
 function adminShell(res, req, user, title, content, active = 'admin') {
   sendHtml(res, layout({ title, user, active, content }));
 }
 
 export function registerAdminRoutes(router) {
+  // Machine-readable health for the operator: per-route percentiles plus the
+  // product counts /healthz cannot carry. Admin-only, JSON, never cached.
+  router.get('/metrics', (req, res) => {
+    const user = requireAdmin(req, res);
+    if (!user) return;
+    const product = get(`SELECT
+        (SELECT COUNT(*) FROM users) AS users,
+        (SELECT COUNT(*) FROM courses) AS courses,
+        (SELECT COUNT(*) FROM lessons) AS lessons,
+        (SELECT COUNT(*) FROM questions) AS questions,
+        (SELECT COUNT(*) FROM flashcards) AS flashcards,
+        (SELECT COUNT(*) FROM enrollments) AS enrollments,
+        (SELECT COUNT(*) FROM practice_attempts) AS practiceAttempts,
+        (SELECT COUNT(*) FROM practice_attempts WHERE kind = 'mock') AS mockAttempts,
+        (SELECT COUNT(*) FROM orders WHERE status = 'paid') AS paidOrders`);
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      .end(JSON.stringify({ ...snapshot(), product }, null, 2));
+  });
+
   // ---- overview ---------------------------------------------------------------
   router.get('/admin', (req, res) => {
     const user = requireAdmin(req, res);

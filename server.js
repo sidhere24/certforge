@@ -16,6 +16,7 @@ import { escapeHtml, parseBody, readRawBody, safeNext, sendHtml, serveStatic } f
 import { emptyState, layout } from './src/views.js';
 import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
 import { ensureCsrf, verifyCsrf } from './src/csrf.js';
+import { record as recordMetric } from './src/metrics.js';
 import { pruneCounters } from './src/ratelimit.js';
 import { mailIsDevOutbox, mailTransport } from './src/mail.js';
 import { seedDatabase } from './seed/build-seed.js';
@@ -103,6 +104,14 @@ const server = http.createServer(async (req, res) => {
     } catch {
       url = new URL('/', base);
     }
+
+    // Every request is timed and counted by route for /metrics. The listener
+    // runs on 'finish', so a response that throws still lands in the table with
+    // its 500 - which is exactly the one worth seeing.
+    const startedHr = process.hrtime.bigint();
+    res.on('finish', () => {
+      recordMetric(req.method, url.pathname, res.statusCode, Number(process.hrtime.bigint() - startedHr) / 1e6);
+    });
 
     // Issue (or refresh) the CSRF token cookie for every request; handlers embed it.
     res._csrfToken = ensureCsrf(req, res);

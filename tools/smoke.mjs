@@ -71,6 +71,46 @@ function check(label, cond, extra = '') {
 // A long-running server can predate a new route. Reporting that as a product
 // failure is misleading; say so plainly and run the rest of the suite.
 function skip(label, why) { console.log(`  SKIP  ${label} :: ${why}`); }
+
+// --- accessibility guards ---------------------------------------------------
+// Lighthouse is not part of this suite, so the cheapest regressions are caught
+// on the HTML the server actually sent: duplicate ids, images without alt,
+// form controls with no accessible name, and links/buttons with no name at all.
+// Deliberately conservative - a false positive here would train people to
+// ignore the check.
+function a11yIssues(html) {
+  const issues = [];
+  const ids = {};
+  for (const m of html.matchAll(/\sid="([^"]+)"/g)) ids[m[1]] = (ids[m[1]] || 0) + 1;
+  for (const [id, n] of Object.entries(ids)) if (n > 1) issues.push(`duplicate id "${id}" x${n}`);
+
+  for (const m of html.matchAll(/<img\b[^>]*>/g)) {
+    if (!/\balt=/.test(m[0])) issues.push(`img without alt: ${m[0].slice(0, 70)}`);
+  }
+
+  for (const m of html.matchAll(/<input\b[^>]*>/g)) {
+    const tag = m[0];
+    if (/type="(hidden|submit|button|reset|checkbox|radio|file)"/i.test(tag)) continue;
+    // A name can come from aria, from an id a <label for> points at, or from
+    // being wrapped in a <label> - the last is not visible to this regex, so
+    // placeholder/manual controls are left alone rather than guessed at.
+    if (/\b(aria-label|aria-labelledby|id|placeholder)=/.test(tag)) continue;
+    issues.push(`input without a name: ${tag.slice(0, 80)}`);
+  }
+
+  for (const m of html.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const attrs = m[2];
+    const text = m[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    if (!text && !/aria-label=|aria-labelledby=|title=/.test(attrs)) {
+      issues.push(`empty name on <${m[1]}>: ${attrs.slice(0, 70)}`);
+    }
+  }
+  return issues;
+}
+function checkA11y(label, html) {
+  const issues = a11yIssues(html);
+  check(`${label} has no accessibility regressions`, issues.length === 0, issues.slice(0, 3).join(' | '));
+}
 // A question marked as multiple-response is graded on the full set, so a test
 // that sends only correct_index gets it wrong. Build the fields the way the
 // form does: repeated q<id>[] checkboxes for multi, one q<id> radio otherwise.
