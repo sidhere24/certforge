@@ -20,3 +20,6 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 01:52 · AUTHORED lfcs: 27 labs across 6 batch files (lfcs-labs-1..6) · gate 27/27, independently re-verified · all 6 batches in sync with seed/courses/lfcs.json · 0 SKIPPED, every lesson now has a lab.
 - 2026-12-08 02:20 · AUTHORED rhcsa: 29 labs across 6 batch files (rhcsa-labs-c..h) · gate 29/29, independently re-verified · all 6 batches in sync with seed/courses/rhcsa.json · 5 quiz-only Depth 2 lessons SKIPPED · RHCSA now 34/34 keyed lessons covered.
 - 2026-12-08 02:45 · AUTHORED cks: 24 labs across 6 batch files (cks-labs-1..6) · gate 24/24, independently re-verified · all 6 batches in sync with seed/courses/cks.json · 5 depth question drills SKIPPED · all 24 keyed lessons covered. Wave 2 complete: +80 labs.
+- 2026-12-08 03:05 · WAVE 3 launched: SailPoint ISE, GCP SOE, CompTIA A+.
+- 2026-12-08 03:18 · AUTHORED sailpoint-sail-ise: 1 lab (SAIL-ISE-d7s2) in sailpoint-sail-ise-labs-1.mjs · gate 1/1, independently re-verified · seed in sync · 49 lessons SKIPPED (Admin Panel configuration and theory, no commands taught).
+- 2026-12-08 03:40 · AUTHORED gcp-soe: 0 labs · 26/26 lessons SKIPPED, prose only with no commands (independently checked: 0 fences, 0 backticks, 0 CLI mentions). Nothing applied.
