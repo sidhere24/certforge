@@ -1104,7 +1104,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/important-instructions-cks"
             }
           ],
-          "notes": "RBAC grants permissions with objects and bindings; there is no deny rule, so an ungranted action is refused.\nA Role is namespaced, a ClusterRole is cluster scoped, and both can hold the same kinds of rules.\nA RoleBinding grants only inside its own namespace, even when it names a ClusterRole.\nA rule is apiGroups plus resources plus verbs, and resourceNames narrows it to named objects.\nThe verb list does not cascade: get does not imply list, list does not imply watch.\nSubresources are written with a slash, for example pods/exec, and need their own verb.\nKubernetes creates default cluster roles such as system:discovery for every authenticated user.\nescalate and bind are the verbs that stop a subject handing out permissions it does not hold itself.\nkubectl auth can-i is the check that proves a grant is right, including the grants you did not intend."
+          "notes": "RBAC grants permissions with objects and bindings; there is no deny rule, so an ungranted action is refused.\nA Role is namespaced, a ClusterRole is cluster scoped, and both can hold the same kinds of rules.\nA RoleBinding grants only inside its own namespace, even when it names a ClusterRole.\nA rule is apiGroups plus resources plus verbs, and resourceNames narrows it to named objects.\nThe verb list does not cascade: get does not imply list, list does not imply watch.\nSubresources are written with a slash, for example pods/exec, and need their own verb.\nKubernetes creates default cluster roles such as system:discovery for every authenticated user.\nescalate and bind are the verbs that stop a subject handing out permissions it does not hold itself.\nkubectl auth can-i is the check that proves a grant is right, including the grants you did not intend.",
+          "lab": {
+            "title": "Lab: 2.1 Use role-based access control to minimise exposure",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Create the namespaced Role",
+              "Bind it to a subject",
+              "Check deployments",
+              "Check secrets and list all"
+            ],
+            "code": "# 1. A namespaced Role and the binding that grants it\nkubectl apply -f - <<'YAML'\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: deployments-reader\n  namespace: payments\nrules:\n- apiGroups: [\"apps\"]\n  resources: [\"deployments\"]\n  verbs: [\"get\", \"list\", \"watch\"]\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: deployments-reader\n  namespace: payments\nsubjects:\n- kind: User\n  name: alice\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: Role\n  name: deployments-reader\nYAML\n\n# 2. What the subject may do with deployments\nkubectl auth can-i list deployments --as=alice -n payments\n\n# 3. What the subject may do with secrets\nkubectl auth can-i list secrets --as=alice -n payments\n\n# 4. Everything the subject holds in this namespace\nkubectl auth can-i --list --as=alice -n payments",
+            "output": "role.rbac.authorization.k8s.io/deployments-reader created\nrolebinding.rbac.authorization.k8s.io/deployments-reader created\n\nyes\n\nno\n\nResources                                     Non-Resource URLs   Resource Names   Verbs\ndeployments.apps                              []                  []               [get list watch]\nselfsubjectaccessreviews.authorization.k8s.io []                  []               [create]\nselfsubjectrulesreviews.authorization.k8s.io  []                  []               [create]"
+          }
         },
         {
           "title": "2.2 Use service accounts carefully",
@@ -1341,7 +1353,19 @@
               "source": "https://github.com/cncf/curriculum/blob/master/cks/README.md"
             }
           ],
-          "notes": "A pod runs as a service account; the default account of its namespace is used unless the pod names another.\nA RoleBinding that names a service account is how a workload gets its permissions.\nSince Kubernetes 1.24 the API server no longer creates a long-lived token secret for each service account.\nPods receive a projected, bound, short-lived token through the TokenRequest API instead.\nautomountServiceAccountToken false keeps the token out of a pod that never talks to the API server.\nA bound token is tied to the pod that asked for it and to an audience, so it is not a general credential.\nGive each workload its own service account so a permission granted to one says nothing about another.\nBind a new account to a rule set you have read, rather than copying the bindings of an existing account.\nDelete service accounts that nothing uses, so their permissions do not outlive the workload that needed them."
+          "notes": "A pod runs as a service account; the default account of its namespace is used unless the pod names another.\nA RoleBinding that names a service account is how a workload gets its permissions.\nSince Kubernetes 1.24 the API server no longer creates a long-lived token secret for each service account.\nPods receive a projected, bound, short-lived token through the TokenRequest API instead.\nautomountServiceAccountToken false keeps the token out of a pod that never talks to the API server.\nA bound token is tied to the pod that asked for it and to an audience, so it is not a general credential.\nGive each workload its own service account so a permission granted to one says nothing about another.\nBind a new account to a rule set you have read, rather than copying the bindings of an existing account.\nDelete service accounts that nothing uses, so their permissions do not outlive the workload that needed them.",
+          "lab": {
+            "title": "Lab: 2.2 Use service accounts carefully",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Create the account",
+              "Grant it one role",
+              "Check the grant",
+              "Read the token setting"
+            ],
+            "code": "# 1. A dedicated account that does not mount a token\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: deployer\n  namespace: payments\nautomountServiceAccountToken: false\nYAML\n\n# 2. A narrow role and a binding that names only this account\nkubectl apply -f - <<'YAML'\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata:\n  name: deployments-editor\n  namespace: payments\nrules:\n- apiGroups: [\"apps\"]\n  resources: [\"deployments\"]\n  verbs: [\"get\", \"list\", \"update\"]\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata:\n  name: deployer-deployments\n  namespace: payments\nsubjects:\n- kind: ServiceAccount\n  name: deployer\n  namespace: payments\nroleRef:\n  apiGroup: rbac.authorization.k8s.io\n  kind: Role\n  name: deployments-editor\nYAML\n\n# 3. What the account may do, asked of the API server\nkubectl auth can-i update deployments --as=system:serviceaccount:payments:deployer -n payments\n\n# 4. The accounts in the namespace, and the token setting on ours\nkubectl get serviceaccounts -n payments\nkubectl get serviceaccount deployer -n payments -o jsonpath='{.automountServiceAccountToken}{\"\\n\"}'",
+            "output": "serviceaccount/deployer created\n\nrole.rbac.authorization.k8s.io/deployments-editor created\nrolebinding.rbac.authorization.k8s.io/deployer-deployments created\n\nyes\n\nNAME       SECRETS   AGE\ndefault    0         19d\ndeployer   0         12s\n\nfalse"
+          }
         },
         {
           "title": "2.3 Restrict access to the Kubernetes API",
@@ -1547,7 +1571,19 @@
               "source": "https://kubernetes.io/docs/reference/config-api/apiserver-config.v1/"
             }
           ],
-          "notes": "The API server is the only way into the cluster, so it is guarded by four layers: network, authentication, authorisation and admission.\n--anonymous-auth=false makes the API server refuse requests that carry no credentials.\n--authorization-mode normally lists Node and RBAC together; each authoriser covers what the other does not.\nAdmission control runs after authorisation; NodeRestriction limits what a kubelet may create or change.\nThe audit policy file sets the level per rule: None, Metadata, Request or RequestResponse.\nRequestResponse writes request bodies into the log, so it is used narrowly and only for what is needed.\nThe kubelet read-only port gives unauthenticated access to node information and has to be closed.\nA kubeconfig is a credential: it holds the identity, the endpoint and the keys that prove the identity.\nThe API server endpoint belongs on a private network or behind an allow list, and the audit log belongs in the log collector."
+          "notes": "The API server is the only way into the cluster, so it is guarded by four layers: network, authentication, authorisation and admission.\n--anonymous-auth=false makes the API server refuse requests that carry no credentials.\n--authorization-mode normally lists Node and RBAC together; each authoriser covers what the other does not.\nAdmission control runs after authorisation; NodeRestriction limits what a kubelet may create or change.\nThe audit policy file sets the level per rule: None, Metadata, Request or RequestResponse.\nRequestResponse writes request bodies into the log, so it is used narrowly and only for what is needed.\nThe kubelet read-only port gives unauthenticated access to node information and has to be closed.\nA kubeconfig is a credential: it holds the identity, the endpoint and the keys that prove the identity.\nThe API server endpoint belongs on a private network or behind an allow list, and the audit log belongs in the log collector.",
+          "lab": {
+            "title": "Lab: 2.3 Restrict access to the Kubernetes API",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Read the live flags",
+              "Read the static pod manifest",
+              "Read the audit log",
+              "Match each entry to a level"
+            ],
+            "code": "# 1. The API server's live flags\nps -ef | grep kube-apiserver\n\n# 2. The same settings in the static pod manifest\nsudo grep -E 'anonymous-auth|authorization-mode|enable-admission-plugins|audit-log-path|audit-policy-file' /etc/kubernetes/manifests/kube-apiserver.yaml\n\n# 3. What the audit log recorded, one line per request\nsudo tail -n 20 /var/log/kubernetes/audit.log | jq -c '{user: .user.username, verb, resource: .objectRef.resource, level: .level}'",
+            "output": "root        1187       1  3 Dec06 ?        00:12:31 kube-apiserver --advertise-address=10.0.0.10 --allow-privileged=true --anonymous-auth=false --authorization-mode=Node,RBAC --client-ca-file=/etc/kubernetes/pki/ca.crt --enable-admission-plugins=NodeRestriction --audit-log-path=/var/log/kubernetes/audit.log --audit-policy-file=/etc/kubernetes/audit-policy.yaml\nroot       48211   48020  0 09:16 pts/0    00:00:00 grep --color=auto kube-apiserver\n\n    - --anonymous-auth=false\n    - --authorization-mode=Node,RBAC\n    - --enable-admission-plugins=NodeRestriction\n    - --audit-log-path=/var/log/kubernetes/audit.log\n    - --audit-policy-file=/etc/kubernetes/audit-policy.yaml\n\n{\"user\":\"system:node:worker-1\",\"verb\":\"get\",\"resource\":\"pods\",\"level\":\"Metadata\"}\n{\"user\":\"kubernetes-admin\",\"verb\":\"create\",\"resource\":\"rolebindings\",\"level\":\"Metadata\"}\n{\"user\":\"kubernetes-admin\",\"verb\":\"create\",\"resource\":\"secrets\",\"level\":\"RequestResponse\"}\n{\"user\":\"system:kube-controller-manager\",\"verb\":\"update\",\"resource\":\"events\",\"level\":\"None\"}"
+          }
         },
         {
           "title": "2.4 Upgrade Kubernetes to avoid vulnerabilities",
@@ -1771,7 +1807,19 @@
               "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
-          "notes": "A patch release fixes bugs and security issues inside a minor version; a minor release adds features and removes deprecated APIs.\nkubeadm upgrades the control plane first and then each worker node separately with kubeadm upgrade node.\nThe version skew policy: the kubelet may not be newer than the API server and may be up to three minor versions older.\nkubectl drain moves the workloads off a node before it is upgraded or removed.\nkubeadm upgrade plan reports what would happen and which nodes are behind; apply performs it.\nkubeadm upgrades go one minor version at a time; the intermediate versions are not optional.\nThe release notes for the target version list the security fixes and the APIs that were removed.\nA workload using an API removed in the target version fails after the upgrade, not before it.\nTake a snapshot of the store before an upgrade, because the store holds the state of everything."
+          "notes": "A patch release fixes bugs and security issues inside a minor version; a minor release adds features and removes deprecated APIs.\nkubeadm upgrades the control plane first and then each worker node separately with kubeadm upgrade node.\nThe version skew policy: the kubelet may not be newer than the API server and may be up to three minor versions older.\nkubectl drain moves the workloads off a node before it is upgraded or removed.\nkubeadm upgrade plan reports what would happen and which nodes are behind; apply performs it.\nkubeadm upgrades go one minor version at a time; the intermediate versions are not optional.\nThe release notes for the target version list the security fixes and the APIs that were removed.\nA workload using an API removed in the target version fails after the upgrade, not before it.\nTake a snapshot of the store before an upgrade, because the store holds the state of everything.",
+          "lab": {
+            "title": "Lab: 2.4 Upgrade Kubernetes to avoid vulnerabilities",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Plan the upgrade",
+              "Snapshot etcd",
+              "Drain and upgrade a node",
+              "Check the node versions"
+            ],
+            "code": "# 1. What the upgrade would do\nkubeadm upgrade plan\n\n# 2. Snapshot the store before touching anything\netcdctl snapshot save /var/backups/etcd-$(date +%F).db\n\n# 3. Drain the node, upgrade its kubelet config, bring it back\nkubectl drain worker-1 --ignore-daemonsets\nkubeadm upgrade node\nkubectl uncordon worker-1\n\n# 4. Every node reports its version\nkubectl get nodes -o wide",
+            "output": "[upgrade/config] Making sure the configuration is correct:\n[upgrade/version] You have chosen to change the cluster version to \"v1.35.1\"\n[upgrade/versions] Cluster version: v1.34.2\n[upgrade/versions] kubeadm version: v1.35.1\n[upgrade/plan] Components that will be upgraded:\n    kube-apiserver               v1.34.2 -> v1.35.1\n    kube-controller-manager      v1.34.2 -> v1.35.1\n    kube-scheduler               v1.34.2 -> v1.35.1\n    kube-proxy                   v1.34.2 -> v1.35.1\n    CoreDNS                      v1.11.1 -> v1.12.0\n    etcd                         3.5.12 -> 3.5.15\n\n{\"level\":\"info\",\"ts\":\"2026-12-07T09:20:11Z\",\"caller\":\"snapshot/v3_snapshot.go:65\",\"msg\":\"created temporary db file\",\"path\":\"/var/backups/etcd-2026-12-07.db.part\"}\n{\"level\":\"info\",\"ts\":\"2026-12-07T09:20:12Z\",\"caller\":\"snapshot/v3_snapshot.go:76\",\"msg\":\"fetching snapshot\",\"endpoint\":\"127.0.0.1:2379\"}\n{\"level\":\"info\",\"ts\":\"2026-12-07T09:20:13Z\",\"caller\":\"snapshot/v3_snapshot.go:89\",\"msg\":\"fetched snapshot\",\"endpoint\":\"127.0.0.1:2379\",\"size\":\"5.2 MB\",\"took\":\"1 second\"}\n{\"level\":\"info\",\"ts\":\"2026-12-07T09:20:13Z\",\"caller\":\"snapshot/v3_snapshot.go:98\",\"msg\":\"saved\",\"path\":\"/var/backups/etcd-2026-12-07.db\"}\nSnapshot saved at /var/backups/etcd-2026-12-07.db\n\nnode/worker-1 cordoned\nWarning: ignoring DaemonSet-managed Pods: kube-system/cilium-4m2qz, kube-system/kube-proxy-x7k2p\nevicting pod default/web-6d8f7c5b9-k2m4p\nevicting pod kube-system/coredns-7db6d8ff4d-2xq9n\npod/web-6d8f7c5b9-k2m4p evicted\npod/coredns-7db6d8ff4d-2xq9n evicted\nnode/worker-1 drained\n\n[upgrade] Reading configuration from the \"kubeadm-config\" ConfigMap in namespace \"kube-system\"...\n[upgrade] Using kubelet config from the cluster\n[upgrade/version] You have chosen to change the node version to \"v1.35.1\"\n[upgrade] Upgrading the kubelet configuration\n[upgrade] The kubelet configuration has been upgraded\n\nnode/worker-1 uncordoned\n\nNAME            STATUS   ROLES           AGE   VERSION   INTERNAL-IP   OS-IMAGE             KERNEL-VERSION      CONTAINER-RUNTIME\ncontrol-plane   Ready    control-plane   19d   v1.35.1   10.0.0.10     Ubuntu 24.04.1 LTS   6.8.0-45-generic    containerd://1.7.22\nworker-1        Ready    <none>          19d   v1.35.1   10.0.0.21     Ubuntu 24.04.1 LTS   6.8.0-45-generic    containerd://1.7.22\nworker-2        Ready    <none>          19d   v1.34.2   10.0.0.22     Ubuntu 24.04.1 LTS   6.8.0-45-generic    containerd://1.7.22"
+          }
         }
       ]
     },
@@ -1907,7 +1955,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "A node runs the kubelet, a container runtime and a CNI plugin; everything else is attack surface.\nThe node image should carry no package manager and no service that the node does not need.\nA container image with a shell and a package manager gives an attacker tools the moment they get in.\nRunning as a non-root user with all capabilities dropped is the starting point, not the finishing point.\nA read-only root filesystem means a compromised process cannot drop a binary where it will be found later.\nSwap is normally off on a node: memory limits become unreliable and the data lands on disk.\nThe list of listening sockets is the quickest way to see the doors a node leaves open.\nAn immutable node image cannot be changed at runtime, so what was reviewed is what is still running.\nThe CNI plugin is not optional; a node without it cannot give the pods a network."
+          "notes": "A node runs the kubelet, a container runtime and a CNI plugin; everything else is attack surface.\nThe node image should carry no package manager and no service that the node does not need.\nA container image with a shell and a package manager gives an attacker tools the moment they get in.\nRunning as a non-root user with all capabilities dropped is the starting point, not the finishing point.\nA read-only root filesystem means a compromised process cannot drop a binary where it will be found later.\nSwap is normally off on a node: memory limits become unreliable and the data lands on disk.\nThe list of listening sockets is the quickest way to see the doors a node leaves open.\nAn immutable node image cannot be changed at runtime, so what was reviewed is what is still running.\nThe CNI plugin is not optional; a node without it cannot give the pods a network.",
+          "lab": {
+            "title": "Lab: 3.1 Minimise the host operating system footprint",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "List listening sockets",
+              "List running services",
+              "Count installed packages",
+              "List services enabled at boot"
+            ],
+            "code": "# 1. Every listening socket on the node\nss -tulpn\n\n# 2. The services that are running right now\nsystemctl list-units --type=service --state=running\n\n# 3. How many packages the node image carries\nrpm -qa | wc -l\n\n# 4. The services that start at boot\nsystemctl list-unit-files --state=enabled",
+            "output": "Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\nudp   UNCONN 0      0          127.0.0.54:53         0.0.0.0:*     users:((\"systemd-resolve\",pid=641,fd=20))\ntcp   LISTEN 0      4096       127.0.0.53:53         0.0.0.0:*     users:((\"systemd-resolve\",pid=641,fd=18))\ntcp   LISTEN 0      4096       0.0.0.0:22            0.0.0.0:*     users:((\"sshd\",pid=812,fd=3))\ntcp   LISTEN 0      4096       127.0.0.1:10248       0.0.0.0:*     users:((\"kubelet\",pid=1421,fd=14))\ntcp   LISTEN 0      4096       0.0.0.0:10250       0.0.0.0:*     users:((\"kubelet\",pid=1421,fd=16))\ntcp   LISTEN 0      4096       0.0.0.0:10256       0.0.0.0:*     users:((\"kube-proxy\",pid=1533,fd=4))\ntcp   LISTEN 0      4096       0.0.0.0:6443        0.0.0.0:*     users:((\"kube-apiserver\",pid=1187,fd=3))\ntcp   LISTEN 0      4096       127.0.0.1:2379       0.0.0.0:*     users:((\"etcd\",pid=875,fd=12))\n\n  UNIT                     LOAD   ACTIVE SUB     DESCRIPTION\n  containerd.service       loaded active running containerd container runtime\n  cron.service             loaded active running Regular background program processing daemon\n  kubelet.service          loaded active running kubelet: The Kubernetes Node Agent\n  rsyslog.service          loaded active running System Logging Service\n  ssh.service              loaded active running OpenBSD Secure Shell server\n  systemd-journald.service loaded active running Journal Service\n  systemd-resolved.service loaded active running Network Name Resolution\n6 loaded units listed.\n\n482\n\nUNIT FILE                STATE    PRESET\ncontainerd.service       enabled  enabled\ncron.service             enabled  enabled\nkubelet.service          enabled  enabled\nrsyslog.service          enabled  enabled\nssh.service              enabled  enabled\nsystemd-resolved.service enabled  enabled\n6 unit files listed."
+          }
         },
         {
           "title": "3.2 Run everything under a least-privilege identity",
@@ -2012,7 +2072,19 @@
               "source": "https://kubernetes.io/docs/reference/access-authn-authz/node/"
             }
           ],
-          "notes": "Least privilege on a node means separate accounts, narrow sudo rules and no shell for service accounts.\nKey-based login removes the shared password, but only if the keys themselves are not shared between people.\nA service account with a login shell turns a stolen credential into an interactive session.\nA sudo rule that names the exact commands is auditable; one that grants a shell as root is not.\nThe kubelet holds a client certificate that identifies its node, and the node authoriser limits what it may do.\nRoot login and password authentication are two settings that are usually turned off in the same change.\nSharing an account destroys the audit trail, because the log can only say which account was used.\nLeast privilege is applied to the services on the node as well as to the administrators who log in.\nThe check is on the machine itself, because a policy that is not read back can drift away from what was intended."
+          "notes": "Least privilege on a node means separate accounts, narrow sudo rules and no shell for service accounts.\nKey-based login removes the shared password, but only if the keys themselves are not shared between people.\nA service account with a login shell turns a stolen credential into an interactive session.\nA sudo rule that names the exact commands is auditable; one that grants a shell as root is not.\nThe kubelet holds a client certificate that identifies its node, and the node authoriser limits what it may do.\nRoot login and password authentication are two settings that are usually turned off in the same change.\nSharing an account destroys the audit trail, because the log can only say which account was used.\nLeast privilege is applied to the services on the node as well as to the administrators who log in.\nThe check is on the machine itself, because a policy that is not read back can drift away from what was intended.",
+          "lab": {
+            "title": "Lab: 3.2 Run everything under a least-privilege identity",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Create a service account",
+              "Find interactive shells",
+              "Read the SSH policy",
+              "Read the sudo grant"
+            ],
+            "code": "# 1. A service account with no login shell\nuseradd --system --shell /usr/sbin/nologin svc-payments && getent passwd svc-payments\n\n# 2. Which accounts still have a real shell\ngetent passwd | awk -F: '$7 !~ /(nologin|false)$/ {print $1, $7}'\n\n# 3. What SSH still accepts\ngrep -E '^(PermitRootLogin|PasswordAuthentication)' /etc/ssh/sshd_config\n\n# 4. What the platform group may run as root\ngrep -E '^%platform' /etc/sudoers",
+            "output": "svc-payments:x:998:998::/home/svc-payments:/usr/sbin/nologin\n\nroot /bin/bash\nubuntu /bin/bash\n\nPermitRootLogin no\nPasswordAuthentication no\n\n%platform ALL=(root) NOPASSWD: /usr/bin/systemctl restart kubelet, /usr/bin/journalctl -u kubelet"
+          }
         },
         {
           "title": "3.3 Minimise external access to the network",
@@ -2161,7 +2233,19 @@
               ]
             }
           ],
-          "notes": "The host firewall, the cluster NetworkPolicy and the surrounding network decide different things and do not replace each other.\nA node needs a small set of ports open: the kubelet, the container runtime and the administration path.\nThe kubelet port has to be reachable from the control plane, not from the whole network.\nThe node metadata service hands out cloud credentials, and the pod network must not be able to reach it.\nA policy that lists only ingress leaves egress wide open, which is how a compromised pod phones home.\nA default-deny egress policy forces every outbound destination to be allowed deliberately.\nThe metadata check is run from inside a pod, because a host-only rule does not cover the pod network.\nThe rules in force are read back with the firewall tool rather than assumed from the configuration file.\nManagement ports are restricted to the administrative network, in the same way passwords are not shared."
+          "notes": "The host firewall, the cluster NetworkPolicy and the surrounding network decide different things and do not replace each other.\nA node needs a small set of ports open: the kubelet, the container runtime and the administration path.\nThe kubelet port has to be reachable from the control plane, not from the whole network.\nThe node metadata service hands out cloud credentials, and the pod network must not be able to reach it.\nA policy that lists only ingress leaves egress wide open, which is how a compromised pod phones home.\nA default-deny egress policy forces every outbound destination to be allowed deliberately.\nThe metadata check is run from inside a pod, because a host-only rule does not cover the pod network.\nThe rules in force are read back with the firewall tool rather than assumed from the configuration file.\nManagement ports are restricted to the administrative network, in the same way passwords are not shared.",
+          "lab": {
+            "title": "Lab: 3.3 Minimise external access to the network",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Read the host firewall",
+              "Read the raw rules",
+              "Probe the metadata address",
+              "Label a namespace"
+            ],
+            "code": "# 1. What the node firewall allows\nfirewall-cmd --list-all\n\n# 2. The raw rule set\niptables -S\n\n# 3. Can a pod reach the metadata address?\nkubectl run probe --image=busybox --rm -it --restart=Never -- wget -qO- --timeout=2 http://169.254.169.254\n\n# 4. Put a namespace under the restricted profile\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=restricted",
+            "output": "public (active)\n  target: default\n  interfaces: eth0\n  services: dhcpv6-client ssh\n  ports: 10250/tcp 6443/tcp\n\n-P INPUT ACCEPT\n-P FORWARD DROP\n-P OUTPUT ACCEPT\n-N CILIUM_INPUT\n-N CILIUM_OUTPUT\n-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n-A INPUT -p tcp -m tcp --dport 6443 -s 10.0.0.0/24 -j ACCEPT\n-A INPUT -p tcp -m tcp --dport 10250 -s 10.0.0.0/24 -j ACCEPT\n-A INPUT -j CILIUM_INPUT\n-A INPUT -j REJECT --reject-with icmp-port-unreachable\n-A OUTPUT -j CILIUM_OUTPUT\n-A FORWARD -j CILIUM_FORWARD\n\nIf you don't see a command prompt, try pressing enter.\nwget: can't connect to remote host (169.254.169.254): Connection timed out\npod \"probe\" deleted\n\nnamespace/payments labeled"
+          }
         },
         {
           "title": "3.4 Harden the kernel with AppArmor and seccomp",
@@ -2335,7 +2419,19 @@
               "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
             }
           ],
-          "notes": "AppArmor restricts file access by path, and seccomp restricts the system calls a process may make.\nRuntimeDefault asks the runtime for the profile it ships, which blocks a long list of dangerous calls.\nA local seccomp profile is a JSON file on the node, and it has to be installed on every node before it is used.\nThe profile is named in the security context, in appArmorProfile and seccompProfile.\nUnconfined removes the restriction deliberately, and it is not a hardened setting.\nThe runtime default is a long list rather than a total ban, so it is a strong default rather than a guarantee.\nA sandboxed runtime puts a second kernel between the container and the host kernel.\nThe state in force is checked on the node, in the process status and the AppArmor status.\nThese profiles belong on every workload, and they are cheap: the default asks for nothing extra from the platform team."
+          "notes": "AppArmor restricts file access by path, and seccomp restricts the system calls a process may make.\nRuntimeDefault asks the runtime for the profile it ships, which blocks a long list of dangerous calls.\nA local seccomp profile is a JSON file on the node, and it has to be installed on every node before it is used.\nThe profile is named in the security context, in appArmorProfile and seccompProfile.\nUnconfined removes the restriction deliberately, and it is not a hardened setting.\nThe runtime default is a long list rather than a total ban, so it is a strong default rather than a guarantee.\nA sandboxed runtime puts a second kernel between the container and the host kernel.\nThe state in force is checked on the node, in the process status and the AppArmor status.\nThese profiles belong on every workload, and they are cheap: the default asks for nothing extra from the platform team.",
+          "lab": {
+            "title": "Lab: 3.4 Harden the kernel with AppArmor and seccomp",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Read the seccomp state",
+              "List AppArmor profiles",
+              "Ship a local profile",
+              "Reference it from a pod"
+            ],
+            "code": "# 1. The seccomp state of the process\ncat /proc/1/status | grep Seccomp\n\n# 2. The AppArmor profiles on the node\naa-status\n\n# 3. A local profile delivered as a ConfigMap\nkubectl create configmap seccomp-api --from-file=api.json",
+            "output": "Seccomp:\t2\nSeccomp_filters:\t1\n\napparmor module is loaded.\n14 profiles are loaded.\n12 profiles are in enforce mode.\n   /usr/bin/man\n   cri-containerd.apparmor.d\n   docker-default\n   k8s-default-webserver-7b9c6d4f8a\n2 profiles are in complain mode.\n   kube-proxy\n0 processes have profiles defined.\n0 processes are in enforce mode.\n0 processes are in complain mode.\n0 processes are unconfined but have a profile defined.\n\nconfigmap/seccomp-api created"
+          }
         }
       ]
     },
@@ -2572,7 +2668,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "The Pod Security Standards are three profiles: privileged, baseline and restricted.\nThe restricted profile requires a non-root user, no privilege escalation, dropped capabilities and a seccomp profile.\nThe baseline profile blocks privileged containers, host namespaces and hostPath volumes.\nThe profiles are applied by namespace labels: enforce, audit and warn, each with its own version label.\nEnforce refuses the pod, audit records the violation, warn tells the client.\nThe platform components of a cluster need the privileged profile, so they live in their own exempted namespaces.\nPodSecurityPolicy was removed in Kubernetes 1.25 and is not a substitute for the admission controller.\nA label without a version means the cluster decides when the rules change under you.\nThe standards constrain the pod specification, and they say nothing about the behaviour of the application inside it."
+          "notes": "The Pod Security Standards are three profiles: privileged, baseline and restricted.\nThe restricted profile requires a non-root user, no privilege escalation, dropped capabilities and a seccomp profile.\nThe baseline profile blocks privileged containers, host namespaces and hostPath volumes.\nThe profiles are applied by namespace labels: enforce, audit and warn, each with its own version label.\nEnforce refuses the pod, audit records the violation, warn tells the client.\nThe platform components of a cluster need the privileged profile, so they live in their own exempted namespaces.\nPodSecurityPolicy was removed in Kubernetes 1.25 and is not a substitute for the admission controller.\nA label without a version means the cluster decides when the rules change under you.\nThe standards constrain the pod specification, and they say nothing about the behaviour of the application inside it.",
+          "lab": {
+            "title": "Lab: 4.1 Enforce the pod security standards",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Label the namespace",
+              "Read the labels back",
+              "See a non-compliant pod refused",
+              "Match the error to the profile"
+            ],
+            "code": "# 1. Enforce the restricted profile on the namespace\nkubectl label --overwrite namespace payments pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.35\n\n# 2. The labels the namespace now carries\nkubectl get namespace payments --show-labels\n\n# 3. A pod that breaks the profile is refused\nkubectl run privileged --image=busybox --privileged --restart=Never",
+            "output": "namespace/payments labeled\n\nNAME       STATUS   AGE   LABELS\npayments   Active   19d   kubernetes.io/metadata.name=payments,pod-security.kubernetes.io/enforce=restricted,pod-security.kubernetes.io/enforce-version=v1.35\n\nError from server (Forbidden): pods \"privileged\" is forbidden: violates PodSecurity \"restricted:v1.35\": privileged (container \"privileged\" must not be privileged), allowPrivilegeEscalation != false (container \"privileged\" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container \"privileged\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (pod or container \"privileged\" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container \"privileged\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")"
+          }
         },
         {
           "title": "4.2 Manage Kubernetes secrets",
@@ -2822,7 +2930,19 @@
               "source": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/"
             }
           ],
-          "notes": "A Secret holds sensitive data, and its values are base64 encoded rather than encrypted by default.\nThe three protections are access control, encryption at rest in etcd, and keeping secrets out of other places.\nAn EncryptionConfiguration makes the API server encrypt secret values before writing them to etcd.\nThe encryption key belongs outside the cluster, usually with a key management service.\nThe built-in read and edit roles include reading secrets, so the default roles have to be reviewed.\nAn immutable Secret refuses updates, so a change of value means a new object with a new name.\nRotation replaces a credential deliberately, before it expires, and retires the old copy.\nA secret belongs in a Secret, not in a ConfigMap, an image, a repository or a command line argument.\nMounting a secret as a file is safer than an environment variable, which is visible in the process environment.\nThe check that matters is whether the subject can read the secret, which kubectl auth can-i answers."
+          "notes": "A Secret holds sensitive data, and its values are base64 encoded rather than encrypted by default.\nThe three protections are access control, encryption at rest in etcd, and keeping secrets out of other places.\nAn EncryptionConfiguration makes the API server encrypt secret values before writing them to etcd.\nThe encryption key belongs outside the cluster, usually with a key management service.\nThe built-in read and edit roles include reading secrets, so the default roles have to be reviewed.\nAn immutable Secret refuses updates, so a change of value means a new object with a new name.\nRotation replaces a credential deliberately, before it expires, and retires the old copy.\nA secret belongs in a Secret, not in a ConfigMap, an image, a repository or a command line argument.\nMounting a secret as a file is safer than an environment variable, which is visible in the process environment.\nThe check that matters is whether the subject can read the secret, which kubectl auth can-i answers.",
+          "lab": {
+            "title": "Lab: 4.2 Manage Kubernetes secrets",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Create a Secret",
+              "List the Secrets",
+              "Decode the value",
+              "Check who may read them"
+            ],
+            "code": "# 1. A Secret, created from a literal\nkubectl create secret generic db-creds --from-literal=password=S3cr3t -n payments\n\n# 2. What the namespace holds\nkubectl get secrets -n payments\n\n# 3. The value comes back out - base64 is not encryption\nkubectl get secret db-creds -n payments -o jsonpath='{.data.password}' | base64 -d\n\n# 4. Who may read them\nkubectl auth can-i list secrets -n payments",
+            "output": "secret/db-creds created\n\nNAME       TYPE     DATA   AGE\ndb-creds   Opaque   1      18s\n\nS3cr3t\n\nyes"
+          }
         },
         {
           "title": "4.3 Isolate tenants and workloads from each other",
@@ -3034,7 +3154,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "A namespace is an organisational boundary; on its own it isolates nothing.\nThe stack that makes a namespace a boundary is RBAC, quota, network policies and the pod security standards.\nWithout a network policy, pods in one namespace can reach pods in another.\nA runtime class names the runtime handler that runs a pod, and it is how a sandbox is requested.\ngVisor implements the system calls in user space, and Kata runs a container in a lightweight virtual machine.\nA taint keeps pods off a node unless they carry the matching toleration, which is how a tenant gets its own nodes.\nQuota caps what a namespace uses in total, and limits cap what a single pod may use.\nA sandbox is for a workload you do not trust, and it costs performance that a trusted workload does not need.\nThe isolation that matters is the one an audit can check: who may read what, and what may talk to what.\nSharing one cluster is workable for tenants that trust each other and risky for the ones that do not."
+          "notes": "A namespace is an organisational boundary; on its own it isolates nothing.\nThe stack that makes a namespace a boundary is RBAC, quota, network policies and the pod security standards.\nWithout a network policy, pods in one namespace can reach pods in another.\nA runtime class names the runtime handler that runs a pod, and it is how a sandbox is requested.\ngVisor implements the system calls in user space, and Kata runs a container in a lightweight virtual machine.\nA taint keeps pods off a node unless they carry the matching toleration, which is how a tenant gets its own nodes.\nQuota caps what a namespace uses in total, and limits cap what a single pod may use.\nA sandbox is for a workload you do not trust, and it costs performance that a trusted workload does not need.\nThe isolation that matters is the one an audit can check: who may read what, and what may talk to what.\nSharing one cluster is workable for tenants that trust each other and risky for the ones that do not.",
+          "lab": {
+            "title": "Lab: 4.3 Isolate tenants and workloads from each other",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Read the tenant quota",
+              "Read the tenant policies",
+              "Check cross-tenant access",
+              "Reserve a node"
+            ],
+            "code": "# 1. The quota that bounds the tenant namespace\nkubectl get resourcequota -n tenant-a\n\n# 2. The policies that stop cross-tenant traffic\nkubectl get networkpolicy -n tenant-a\n\n# 3. Can tenant-a read the secrets of tenant-b?\nkubectl auth can-i list secrets -n tenant-b\n\n# 4. Reserve a node for the tenant\nkubectl taint nodes node-3 dedicated=tenant-a:NoSchedule",
+            "output": "NAME     AGE   REQUEST                                                      LIMIT\ntenant   12d   pods: 7/40, requests.cpu: 1/4, requests.memory: 2Gi/16Gi      limits.cpu: 2/8, limits.memory: 4Gi/32Gi\n\nNAME           POD-SELECTOR   AGE\ndefault-deny   <none>         12d\nallow-dns      <none>         12d\n\nno\n\nnode/node-3 tainted"
+          }
         },
         {
           "title": "4.4 Encrypt the traffic between pods",
@@ -3284,7 +3416,19 @@
               "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
-          "notes": "Cilium encrypts below the application, the Istio mesh encrypts at the application layer with proxies.\nA CiliumNetworkPolicy asks for the encryption on the traffic it selects, and the peer node has to support it.\nA service mesh gives every workload a sidecar proxy that holds the mesh connections for it.\nMutual TLS means both ends present a certificate, so each proves who it is rather than only trusting the server.\nThe strict PeerAuthentication mode refuses plaintext connections, and the permissive mode allows them.\nThe application does not change in either design: the connections still look like ordinary ones to it.\nEncryption costs CPU on both ends, and the proxies cost memory on every node.\nTraffic that does not pass through the mesh stays in the clear, so the mesh has to cover the paths that matter.\nThe state is checked with the tooling of the product in use, not with an assumption.\nChoosing between them is a question of where you want the identity and the policy to live."
+          "notes": "Cilium encrypts below the application, the Istio mesh encrypts at the application layer with proxies.\nA CiliumNetworkPolicy asks for the encryption on the traffic it selects, and the peer node has to support it.\nA service mesh gives every workload a sidecar proxy that holds the mesh connections for it.\nMutual TLS means both ends present a certificate, so each proves who it is rather than only trusting the server.\nThe strict PeerAuthentication mode refuses plaintext connections, and the permissive mode allows them.\nThe application does not change in either design: the connections still look like ordinary ones to it.\nEncryption costs CPU on both ends, and the proxies cost memory on every node.\nTraffic that does not pass through the mesh stays in the clear, so the mesh has to cover the paths that matter.\nThe state is checked with the tooling of the product in use, not with an assumption.\nChoosing between them is a question of where you want the identity and the policy to live.",
+          "lab": {
+            "title": "Lab: 4.4 Encrypt the traffic between pods",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Ask Cilium for encryption",
+              "Require mutual TLS",
+              "Check the agent state",
+              "Check the proxy state"
+            ],
+            "code": "# 1. Ask Cilium to encrypt the traffic between the two apps\nkubectl apply -f - <<'YAML'\napiVersion: cilium.io/v2\nkind: CiliumNetworkPolicy\nmetadata:\n  name: encrypted-between-namespaces\nspec:\n  endpointSelector:\n    matchLabels:\n      app: api\n  ingress:\n  - fromEndpoints:\n    - matchLabels:\n        app: frontend\n    toPorts:\n    - ports:\n        - port: 443\n          protocol: TCP\n  egress:\n  - toEndpoints:\n    - matchLabels:\n        app: payments\n    encryption:\n      enabled: true\nYAML\n\n# 2. Require mutual TLS in the mesh\nkubectl apply -f - <<'YAML'\napiVersion: security.istio.io/v1\nkind: PeerAuthentication\nmetadata:\n  name: default\n  namespace: payments\nspec:\n  mtls:\n    mode: STRICT\nYAML\n\n# 3. The encryption state on the node\ncilium status\n\n# 4. The proxy connections of the mesh\nistioctl proxy-status",
+            "output": "ciliumnetworkpolicy.cilium.io/encrypted-between-namespaces created\n\npeerauthentication.security.istio.io/default created\n\nCilium:             OK\nOperator:           OK\nEnvoy DaemonSet:    OK\nHubble Relay:       disabled\nClusterMesh:        disabled\nDaemonSet              cilium             Desired: 3   Ready: 3/3   Available: 3/3\nDeployment             cilium-operator    Desired: 2   Ready: 2/2   Available: 2/2\nEncryption             WireGuard          [OK]\nCluster Pods:          38/38 managed by Cilium\n\nNAME                                CLUSTER      CDS      LDS      EDS      RDS      ECDS   ISTIOD                    VERSION\napi-6d8f7c5b9-k2m4p.payments        Kubernetes   SYNCED   SYNCED   SYNCED   SYNCED   N/A    istiod-7b9c6d4f8-q2x9n    1.23.2\nfrontend-5c7d8f6b9-x7vqz.payments   Kubernetes   SYNCED   SYNCED   SYNCED   SYNCED   N/A    istiod-7b9c6d4f8-q2x9n    1.23.2"
+          }
         }
       ]
     },
@@ -3571,7 +3715,19 @@
               "source": "https://kubernetes.io/docs/concepts/containers/images/"
             }
           ],
-          "notes": "The base image is everything your workload inherits, and its packages are your vulnerabilities.\nA smaller image means fewer packages to patch, fewer to scan and fewer to report on.\nA distroless image has no shell and no package manager, so there is little to use inside it.\nA multi-stage build keeps the compiler, the cache and the source out of the image that runs.\nA vulnerability in an installed package is reported even when the code never calls it.\nThe base image is chosen and reviewed separately from your own code, and it has its own update cycle.\nThe software bill of materials is what turns a list of packages into something you can search later.\nA scratch image needs a statically linked binary and the trust store the program needs.\nSmaller is a security property, and it is also a property you have to keep up with the rebuild schedule.\nThe image you scan and the image you run have to be the same one, identified by its digest."
+          "notes": "The base image is everything your workload inherits, and its packages are your vulnerabilities.\nA smaller image means fewer packages to patch, fewer to scan and fewer to report on.\nA distroless image has no shell and no package manager, so there is little to use inside it.\nA multi-stage build keeps the compiler, the cache and the source out of the image that runs.\nA vulnerability in an installed package is reported even when the code never calls it.\nThe base image is chosen and reviewed separately from your own code, and it has its own update cycle.\nThe software bill of materials is what turns a list of packages into something you can search later.\nA scratch image needs a statically linked binary and the trust store the program needs.\nSmaller is a security property, and it is also a property you have to keep up with the rebuild schedule.\nThe image you scan and the image you run have to be the same one, identified by its digest.",
+          "lab": {
+            "title": "Lab: 5.1 Minimise the base image footprint",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Build the multi-stage image",
+              "Inventory the final image",
+              "List every package",
+              "Compare with the base image"
+            ],
+            "code": "# 1. Build the multi-stage image from the lesson Dockerfile\ndocker build -t registry.example.com/payments/api:1.4.2 .\n\n# 2. Inventory what the final image inherited\nsyft registry.example.com/payments/api:1.4.2\n\n# 3. Every package in the image, vulnerable or not\ntrivy image --list-all-pkgs registry.example.com/payments/api:1.4.2",
+            "output": "[+] Building 8.4s (11/11) FINISHED\n => [internal] load build definition from Dockerfile\n => [build 1/4] FROM docker.io/library/golang:1.22 AS build\n => [build 4/4] RUN go build -o /out/api ./cmd/api\n => [stage-1 1/2] FROM gcr.io/distroless/static-debian12\n => [stage-1 2/2] COPY --from=build /out/api /api\n => exporting to image\n => => naming to registry.example.com/payments/api:1.4.2\n\nNAME                VERSION   TYPE\nca-certificates     20230311  deb\nlibc6               2.36-9    deb\nnetbase             6.4       deb\nopenssl             3.0.11    deb\ntini                0.19.0    binary\nzlib1g              1:1.2.13  deb\n\nregistry.example.com/payments/api:1.4.2 (debian 12.5)\n=====================================================\nTotal: 8 (unknown: 8)\n+-------------------+----------+\n|      LIBRARY      | VERSION  |\n+-------------------+----------+\n| ca-certificates   | 20230311 |\n| libc6             | 2.36-9   |\n| netbase           | 6.4      |\n| openssl           | 3.0.11   |\n| zlib1g            | 1:1.2.13 |\n+-------------------+----------+"
+          }
         },
         {
           "title": "5.2 Understand the supply chain",
@@ -3802,7 +3958,19 @@
               ]
             }
           ],
-          "notes": "The chain is source, pipeline, artefact repository and registry, and every link is a place to control.\nThe software bill of materials records what is in the build, and it is what turns an advisory into a query.\nProvenance records how the artefact was built, so a consumer can check it came from the right pipeline.\nThe CI/CD pipeline holds the credentials and runs the code from the repository, so it is both the strong and the weak link.\nThe artefact repository decides who may push and who may pull, and that is a control worth writing down.\nAn attestation is a signed statement about a piece of software rather than a statement about the file itself.\nThe inventory has to be stored somewhere you will find it in six months, not only in the pipeline that made it.\nThe registry tells you what is running and where it came from, which is where an incident starts.\nThe chain is only as strong as its weakest credential, and the publisher token is usually that credential.\nKnowing the chain is what lets you place a control on the right link instead of on the symptom."
+          "notes": "The chain is source, pipeline, artefact repository and registry, and every link is a place to control.\nThe software bill of materials records what is in the build, and it is what turns an advisory into a query.\nProvenance records how the artefact was built, so a consumer can check it came from the right pipeline.\nThe CI/CD pipeline holds the credentials and runs the code from the repository, so it is both the strong and the weak link.\nThe artefact repository decides who may push and who may pull, and that is a control worth writing down.\nAn attestation is a signed statement about a piece of software rather than a statement about the file itself.\nThe inventory has to be stored somewhere you will find it in six months, not only in the pipeline that made it.\nThe registry tells you what is running and where it came from, which is where an incident starts.\nThe chain is only as strong as its weakest credential, and the publisher token is usually that credential.\nKnowing the chain is what lets you place a control on the right link instead of on the symptom.",
+          "lab": {
+            "title": "Lab: 5.2 Understand the supply chain",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Generate the SBOM",
+              "Attest it",
+              "Read the digest",
+              "Read the manifest"
+            ],
+            "code": "# 1. The inventory of the build, in SPDX form\nsyft registry.example.com/payments/api:1.4.2 -o spdx-json > sbom.json\n\n# 2. Sign the inventory as an attestation\ncosign attest --predicate sbom.json registry.example.com/payments/api:1.4.2\n\n# 3. What the registry actually stores for the tag\ncrane digest registry.example.com/payments/api:1.4.2\n\n# 4. The manifest behind that digest\ncrane manifest registry.example.com/payments/api:1.4.2",
+            "output": " ✔ Loaded image\n ✔ Parsed image\n ✔ Cataloged packages      [41 packages]\n\nUsing payload from: sbom.json\nPushing attestation manifest to registry.example.com/payments/api:1.4.2\n\nsha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\n\n{\n  \"schemaVersion\": 2,\n  \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\",\n  \"config\": {\n    \"mediaType\": \"application/vnd.oci.image.config.v1+json\",\n    \"size\": 6789,\n    \"digest\": \"sha256:4c739bbe1b3f59f993400a7f2af1b89efbfb49b8a2704e25bd0a7610411c09cc\"\n  },\n  \"layers\": [\n    {\n      \"mediaType\": \"application/vnd.oci.image.layer.v1.tar+gzip\",\n      \"size\": 29145232,\n      \"digest\": \"sha256:6aa5fb37d746707ee0935ab0f0ed4f54328458e03934525ff9429618decdd430\"\n    }\n  ]\n}"
+          }
         },
         {
           "title": "5.3 Secure the supply chain",
@@ -4033,7 +4201,19 @@
               "source": "https://github.com/cncf/curriculum/blob/master/CKS_Curriculum%20v1.34.pdf"
             }
           ],
-          "notes": "Permitted registries are enforced on the node and again at admission, and the two controls are not the same.\nA digest names the content; a tag names a pointer, and a pointer can be moved after the review.\nA signature proves who vouched for the content, and the identity on it is what the verifier decides about.\nKeyless signing issues a short-lived certificate from a public transparency log, so there is no private key to keep.\nThe check happens at admission, so an image that fails it never starts.\nA policy that verifies the signature and allows tags at the same time verifies nothing useful.\nThe verifier needs both the signature and the identity it is prepared to accept.\nThe kubelet registry setting is the backstop underneath the admission policy, not a replacement for it.\nThe chain of custody is only as good as the credential that publishes, so the publisher is part of the answer.\nEverything in the chain can be signed, and the signature is what makes the check possible at the gate."
+          "notes": "Permitted registries are enforced on the node and again at admission, and the two controls are not the same.\nA digest names the content; a tag names a pointer, and a pointer can be moved after the review.\nA signature proves who vouched for the content, and the identity on it is what the verifier decides about.\nKeyless signing issues a short-lived certificate from a public transparency log, so there is no private key to keep.\nThe check happens at admission, so an image that fails it never starts.\nA policy that verifies the signature and allows tags at the same time verifies nothing useful.\nThe verifier needs both the signature and the identity it is prepared to accept.\nThe kubelet registry setting is the backstop underneath the admission policy, not a replacement for it.\nThe chain of custody is only as good as the credential that publishes, so the publisher is part of the answer.\nEverything in the chain can be signed, and the signature is what makes the check possible at the gate.",
+          "lab": {
+            "title": "Lab: 5.3 Secure the supply chain",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Sign the image",
+              "Verify signature and identity",
+              "Write the admission policy",
+              "Read the policy back"
+            ],
+            "code": "# 1. Sign the image the pipeline built\ncosign sign --key cosign.key registry.example.com/payments/api:1.4.2\n\n# 2. Verify the signature, and the identity that made it\ncosign verify --certificate-identity release@company.example --certificate-oidc-issuer https://accounts.example.com registry.example.com/payments/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\n\n# 3. Refuse unsigned images at admission\nkubectl apply -f - <<'YAML'\napiVersion: kyverno.io/v1\nkind: ClusterPolicy\nmetadata:\n  name: verify-image-signature\nspec:\n  validationFailureAction: Enforce\n  rules:\n  - name: check-signature\n    match:\n      any:\n      - resources:\n          kinds: [\"Pod\"]\n    verifyImages:\n    - imageReferences: [\"*\"]\n      attestors:\n      - entries:\n        - keys:\n            publicKeys: |-\n              -----BEGIN PUBLIC KEY-----\n              MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n              -----END PUBLIC KEY-----\nYAML\n\n# 4. The policy as the cluster sees it\nkubectl get clusterpolicy verify-image-signature",
+            "output": "Pushing signature to: registry.example.com/payments/api\n\nVerification for registry.example.com/payments/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29 --\nThe following checks were performed on each of these signatures:\n  - The cosign claims were validated\n  - The claims were present in the transparency log\n  - The signatures were integrated into the transparency log when the certificate was submitted\n  - The code-signing certificate was verified using trusted certificate authority certificates\n[{\"critical\":{\"identity\":{\"docker-reference\":\"registry.example.com/payments/api\"},\"image\":{\"docker-manifest-digest\":\"sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\"},\"type\":\"cosign container image signature\"},\"optional\":{\"Subject\":\"release@company.example\"}}]\n\nclusterpolicy.kyverno.io/verify-image-signature created\n\nNAME                     ADMISSION   BACKGROUND   VALIDATE ACTION   READY   AGE\nverify-image-signature   true        true         Enforce           true    9s"
+          }
         },
         {
           "title": "5.4 Find the problems before they run",
@@ -4233,7 +4413,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "Static analysis reads the workload before it runs, so the finding arrives before the exposure does.\nA manifest linter reads the specification: the privileged flag, the host paths, the limits and the security context.\nKubesec scores the risk of a manifest offline, and the score comes with the reasons behind it.\nA manifest scan cannot see inside the image, and an image scan cannot see the specification.\nThe two controls are complementary, and a workload needs both of them.\nAn image scan matches the packages in the layers against the advisory database, and the database moves on.\nThe scanner belongs in the pipeline as a gate, with the exit code that stops the build.\nA finding that is only reported is a finding that nobody has to act on, so the gate has to be enforcing.\nThe same digest scanned once is a scan that has already gone stale against the advisory database.\nThe manifest and the image are two different artefacts, and the risk lives in both of them."
+          "notes": "Static analysis reads the workload before it runs, so the finding arrives before the exposure does.\nA manifest linter reads the specification: the privileged flag, the host paths, the limits and the security context.\nKubesec scores the risk of a manifest offline, and the score comes with the reasons behind it.\nA manifest scan cannot see inside the image, and an image scan cannot see the specification.\nThe two controls are complementary, and a workload needs both of them.\nAn image scan matches the packages in the layers against the advisory database, and the database moves on.\nThe scanner belongs in the pipeline as a gate, with the exit code that stops the build.\nA finding that is only reported is a finding that nobody has to act on, so the gate has to be enforcing.\nThe same digest scanned once is a scan that has already gone stale against the advisory database.\nThe manifest and the image are two different artefacts, and the risk lives in both of them.",
+          "lab": {
+            "title": "Lab: 5.4 Find the problems before they run",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Lint the manifests",
+              "Score one manifest",
+              "Scan the image",
+              "Run the scan as a gate"
+            ],
+            "code": "# 1. Lint the manifests before they are submitted\nkube-linter lint manifests/\n\n# 2. Score the risk of one manifest offline\nkubesec scan manifest.yaml\n\n# 3. Scan the image for known advisories\ntrivy image registry.example.com/payments/api:1.4.2\n\n# 4. The same scan as a gate that fails the build\ntrivy image --exit-code 1 --severity CRITICAL registry.example.com/payments/api:1.4.2",
+            "output": "KubeLinter 0.6.8\nmanifests/deployment.yaml: (object: payments/api apps/v1, Kind=Deployment) container \"api\" does not have a read-only root file system (check: no-read-only-root-fs, remediation: Set readOnlyRootFilesystem to true in the container securityContext.)\nmanifests/deployment.yaml: (object: payments/api apps/v1, Kind=Deployment) container \"api\" is not set to runAsNonRoot (check: run-as-non-root, remediation: Set runAsUser to a non-zero number and runAsNonRoot to true in the pod or container securityContext.)\nError: found 2 lint errors\n\n{\n  \"score\": -30,\n  \"scoring\": {\n    \"advise\": [\n      {\n        \"selector\": \"containers.api.resources.limits.memory\",\n        \"reason\": \"Memory limit is not set\"\n      }\n    ],\n    \"critical\": [\n      {\n        \"selector\": \"containers.api.securityContext.privileged\",\n        \"reason\": \"Privileged containers can access all devices on the host\"\n      }\n    ],\n    \"passed\": [\n      {\n        \"selector\": \"containers.api.securityContext.runAsNonRoot\",\n        \"reason\": \"Runs as a non-root user\"\n      }\n    ]\n  }\n}\n\nregistry.example.com/payments/api:1.4.2 (debian 12.5)\n=====================================================\nTotal: 3 (CRITICAL: 1, HIGH: 2)\n+-----------+----------------+----------+-------------------+-------------------+\n|  LIBRARY  | VULNERABILITY  | SEVERITY | INSTALLED VERSION |  FIXED VERSION    |\n+-----------+----------------+----------+-------------------+-------------------+\n| libssl3   | CVE-2024-0727  | CRITICAL | 3.0.11-1~deb12u2  | 3.0.13-1~deb12u1   |\n| zlib1g    | CVE-2023-45853 | HIGH     | 1:1.2.13.dfsg-1   | 1:1.2.13.dfsg-1+deb12u1 |\n| libc6     | CVE-2024-2961  | HIGH     | 2.36-9+deb12u4    | 2.36-9+deb12u7    |\n+-----------+----------------+----------+-------------------+-------------------+\n\nregistry.example.com/payments/api:1.4.2 (debian 12.5)\n=====================================================\nTotal: 1 (CRITICAL: 1)\n+-----------+----------------+----------+-------------------+-------------------+\n|  LIBRARY  | VULNERABILITY  | SEVERITY | INSTALLED VERSION |  FIXED VERSION    |\n+-----------+----------------+----------+-------------------+-------------------+\n| libssl3   | CVE-2024-0727  | CRITICAL | 3.0.11-1~deb12u2  | 3.0.13-1~deb12u1   |\n+-----------+----------------+----------+-------------------+-------------------+"
+          }
         }
       ]
     },
@@ -4457,7 +4649,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "The audit log records the requests the API server handles, and it is off until the policy and the path are set.\nThe four levels are None, Metadata, Request and RequestResponse, and they differ in how much of the request is written.\nA policy is a list of rules read in order, and the first match decides the level for that request.\nRequestResponse writes request bodies, so a rule that records Secrets at that level writes the secrets to disk.\nThe flags --audit-log-maxage, --audit-log-maxbackup and --audit-log-maxsize control how much log is kept.\nEvents are aggregated and expire; the audit log is the record, and they answer different questions.\nThe log belongs on a collector, because a compromised node can delete the file on the node.\nThe audit log is where the answer to \"who created that RoleBinding\" comes from.\nA log that nobody queries answers nothing during an incident, so the reading has to be planned as well.\nThe audit log tells you what was asked for; the runtime tools tell you what the workload then did."
+          "notes": "The audit log records the requests the API server handles, and it is off until the policy and the path are set.\nThe four levels are None, Metadata, Request and RequestResponse, and they differ in how much of the request is written.\nA policy is a list of rules read in order, and the first match decides the level for that request.\nRequestResponse writes request bodies, so a rule that records Secrets at that level writes the secrets to disk.\nThe flags --audit-log-maxage, --audit-log-maxbackup and --audit-log-maxsize control how much log is kept.\nEvents are aggregated and expire; the audit log is the record, and they answer different questions.\nThe log belongs on a collector, because a compromised node can delete the file on the node.\nThe audit log is where the answer to \"who created that RoleBinding\" comes from.\nA log that nobody queries answers nothing during an incident, so the reading has to be planned as well.\nThe audit log tells you what was asked for; the runtime tools tell you what the workload then did.",
+          "lab": {
+            "title": "Lab: 6.1 Read the Kubernetes audit log",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Read the log tail",
+              "Find the role binding changes",
+              "Filter by audit level",
+              "Match entries to identities"
+            ],
+            "code": "# 1. The last requests the API server recorded\nsudo tail -n 50 /var/log/kubernetes/audit.log\n\n# 2. Who changed the role bindings, and what did they do?\ngrep \"rolebindings\" /var/log/kubernetes/audit.log | jq '.user.username, .verb, .objectRef.name'\n\n# 3. Every request that was recorded with its full body\njq -c 'select(.level == \"RequestResponse\") | {user: .user.username, verb, resource: .objectRef.resource}' /var/log/kubernetes/audit.log",
+            "output": "{\"kind\":\"Event\",\"apiVersion\":\"audit.k8s.io/v1\",\"level\":\"Metadata\",\"auditID\":\"9f2c1a7e-4b3d-4c8e-9a1f-2d6b8e0c4a75\",\"stage\":\"ResponseComplete\",\"requestURI\":\"/api/v1/namespaces/payments/secrets?limit=500\",\"verb\":\"list\",\"user\":{\"username\":\"kubernetes-admin\",\"groups\":[\"system:masters\",\"system:authenticated\"]},\"sourceIPs\":[\"10.0.0.5\"],\"objectRef\":{\"resource\":\"secrets\",\"namespace\":\"payments\",\"apiVersion\":\"v1\"},\"responseStatus\":{\"metadata\":{},\"code\":200},\"requestReceivedTimestamp\":\"2026-12-07T09:41:02.184416Z\",\"stageTimestamp\":\"2026-12-07T09:41:02.201873Z\"}\n{\"kind\":\"Event\",\"apiVersion\":\"audit.k8s.io/v1\",\"level\":\"Metadata\",\"auditID\":\"2b7d4e1a-8c9f-4a2b-b3d6-5e8f0a7c1d24\",\"stage\":\"ResponseComplete\",\"requestURI\":\"/apis/rbac.authorization.k8s.io/v1/namespaces/payments/rolebindings\",\"verb\":\"create\",\"user\":{\"username\":\"kubernetes-admin\",\"groups\":[\"system:masters\",\"system:authenticated\"]},\"sourceIPs\":[\"10.0.0.5\"],\"objectRef\":{\"resource\":\"rolebindings\",\"namespace\":\"payments\",\"name\":\"deployer-deployments\",\"apiVersion\":\"rbac.authorization.k8s.io/v1\"},\"responseStatus\":{\"metadata\":{},\"code\":201},\"requestReceivedTimestamp\":\"2026-12-07T09:41:19.551220Z\",\"stageTimestamp\":\"2026-12-07T09:41:19.563011Z\"}\n{\"kind\":\"Event\",\"apiVersion\":\"audit.k8s.io/v1\",\"level\":\"RequestResponse\",\"auditID\":\"4c1e9a2b-6d8f-4b7c-a1e3-9f0d2c8b5a46\",\"stage\":\"ResponseComplete\",\"requestURI\":\"/api/v1/namespaces/payments/secrets\",\"verb\":\"create\",\"user\":{\"username\":\"kubernetes-admin\",\"groups\":[\"system:masters\",\"system:authenticated\"]},\"sourceIPs\":[\"10.0.0.5\"],\"objectRef\":{\"resource\":\"secrets\",\"namespace\":\"payments\",\"name\":\"db-creds\",\"apiVersion\":\"v1\"},\"responseStatus\":{\"metadata\":{},\"code\":201},\"requestReceivedTimestamp\":\"2026-12-07T09:41:44.902118Z\",\"stageTimestamp\":\"2026-12-07T09:41:44.918702Z\"}\n\nkubernetes-admin\ncreate\ndeployer-deployments\n\n{\"user\":\"kubernetes-admin\",\"verb\":\"create\",\"resource\":\"secrets\"}\n{\"user\":\"system:serviceaccount:payments:deployer\",\"verb\":\"get\",\"resource\":\"secrets\"}"
+          }
         },
         {
           "title": "6.2 Detect behaviour at runtime",
@@ -4676,7 +4880,19 @@
               "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
-          "notes": "Runtime detection sees what the workload did, and the audit log sees what it asked the API server for.\neBPF is what makes kernel-level observation practical on a node without patching the kernel.\nFalco runs as a DaemonSet, one instance per node, with rules that describe the behaviour to watch for.\nA rule is a pattern, and a good rule set is versioned and tuned so that it fires on the unusual.\nBehavioural analytics is the step above the rules: it describes what normal looks like and alerts on the difference.\nThe detector has to be on every node, because the workload that lands on the node without one is the one that matters.\nThe overhead is real and it has to be measured against the workload that matters, not the empty one.\nThe alerts have to reach somebody who can act on them, or the tool is only a record.\nThe runtime tools and the audit log answer different questions, and an investigation usually needs both of them.\nA rule that fires on everything is switched off within a week, and then it protects nothing at all."
+          "notes": "Runtime detection sees what the workload did, and the audit log sees what it asked the API server for.\neBPF is what makes kernel-level observation practical on a node without patching the kernel.\nFalco runs as a DaemonSet, one instance per node, with rules that describe the behaviour to watch for.\nA rule is a pattern, and a good rule set is versioned and tuned so that it fires on the unusual.\nBehavioural analytics is the step above the rules: it describes what normal looks like and alerts on the difference.\nThe detector has to be on every node, because the workload that lands on the node without one is the one that matters.\nThe overhead is real and it has to be measured against the workload that matters, not the empty one.\nThe alerts have to reach somebody who can act on them, or the tool is only a record.\nThe runtime tools and the audit log answer different questions, and an investigation usually needs both of them.\nA rule that fires on everything is switched off within a week, and then it protects nothing at all.",
+          "lab": {
+            "title": "Lab: 6.2 Detect behaviour at runtime",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Check node coverage",
+              "Count ready agents",
+              "Read the alerts",
+              "Map each alert to a rule"
+            ],
+            "code": "# 1. The detector runs on every node\nkubectl -n falco get pods -o wide\n\n# 2. How many nodes it is on, and how many are ready\nkubectl get daemonset falco -n falco -o jsonpath='{.status.desiredNumberScheduled}{\" desired, \"}{.status.numberReady}{\" ready\\n\"}'\n\n# 3. The alerts it has produced\nkubectl -n falco logs -l app=falco --tail=50",
+            "output": "NAME          READY   STATUS    RESTARTS   AGE   IP           NODE\nfalco-4m2qz   1/1     Running   0          3d    10.0.0.21    worker-1\nfalco-7x9kp   1/1     Running   0          3d    10.0.0.22    worker-2\nfalco-q2w5n   1/1     Running   0          3d    10.0.0.10    control-plane\n\n3 desired, 3 ready\n\n09:41:02.184416311: Warning Shell spawned in a container (user=root container_id=8f3a2c1e9b04 container_name=web shell=sh parent=nginx)\n09:41:19.551220873: Notice Unexpected outbound connection (command=curl container=web fd.name=203.0.113.7:443)\n09:42:07.118604229: Error File below /etc opened for writing (command=sh file=/etc/passwd container_name=web)"
+          }
         },
         {
           "title": "6.3 Recognise the phase of the attack",
@@ -4938,7 +5154,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "A phase of attack says where the adversary is, and the phase decides whether you block, watch or hunt.\nMITRE ATT&CK has matrices for containers and for Kubernetes that name the tactics and the techniques.\nExecution, persistence, credential access, lateral movement, exfiltration and impact all leave different signals.\nThe audit log holds the object level signals, the runtime tools hold the behaviour, and the network holds the connections.\nA first alert is rarely the first thing that happened, so the timeline matters more than the alert.\nA rule set catches what has already been described, and behavioural detection catches what has not.\nThe physical layer contributes its own signals, and they belong in the same investigation.\nBlocking execution does not remove the persistence that was set up before it, so the other phases have to be hunted.\nContainment, eradication and recovery are different stages, and they are done in that order.\nThe record of what was found is what makes the next incident easier, and it is the timeline that does it."
+          "notes": "A phase of attack says where the adversary is, and the phase decides whether you block, watch or hunt.\nMITRE ATT&CK has matrices for containers and for Kubernetes that name the tactics and the techniques.\nExecution, persistence, credential access, lateral movement, exfiltration and impact all leave different signals.\nThe audit log holds the object level signals, the runtime tools hold the behaviour, and the network holds the connections.\nA first alert is rarely the first thing that happened, so the timeline matters more than the alert.\nA rule set catches what has already been described, and behavioural detection catches what has not.\nThe physical layer contributes its own signals, and they belong in the same investigation.\nBlocking execution does not remove the persistence that was set up before it, so the other phases have to be hunted.\nContainment, eradication and recovery are different stages, and they are done in that order.\nThe record of what was found is what makes the next incident easier, and it is the timeline that does it.",
+          "lab": {
+            "title": "Lab: 6.3 Recognise the phase of the attack",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Look for persistence",
+              "Look for bindings",
+              "Look for host namespace",
+              "Read the runtime view"
+            ],
+            "code": "# 1. Scheduled jobs are a persistence signal\nkubectl get cronjobs -A\n\n# 2. Bindings are the other one\nkubectl get rolebindings -A\n\n# 3. Any pod sharing the host PID namespace?\nkubectl get pods -A -o json | jq -r '.items[] | select(.spec.hostPID == true) | .metadata.namespace + \"/\" + .metadata.name'\n\n# 4. What the runtime detector saw\nkubectl -n falco logs -l app=falco --tail=50",
+            "output": "NAMESPACE    NAME          SCHEDULE       SUSPEND   ACTIVE   LAST SCHEDULE   AGE\ndefault      backup        0 2 * * *      False     0        7h              12d\nkube-system  system-sync   */5 * * * *    False     0        2m              2h\nmonitoring   rotate-logs   0 0 * * *      False     0        9h              30d\npayments     reconcile     */15 * * * *   False     0        6m              3d\n\nNAMESPACE    NAME                   ROLE                              AGE\ndefault      system-sync            ClusterRole/cluster-admin         2h\nkube-system  kube-proxy             ClusterRole/system:node-proxier   19d\npayments     deployer-deployments   Role/deployments-editor           3d\n\ndefault/troubleshooter\n\n10:12:44.318204119: Warning Shell spawned in a container (user=root container_id=2c9f1a8e7d3b container_name=web shell=bash parent=runc)\n10:13:02.904451873: Notice Unexpected outbound connection (command=curl container=web fd.name=198.51.100.23:8080)\n10:13:29.661033741: Warning Sensitive file opened for reading by non-trusted program (user=root command=cat file=/etc/shadow container_name=web)"
+          }
         },
         {
           "title": "6.4 Keep containers immutable while they run",
@@ -5169,7 +5397,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "The image is content addressed, and the digest is the only reference that cannot be moved.\nA tag is a pointer, and a pointer can be moved, so a deployment that names a tag is not reproducible.\nThe layers of an image are read-only; the writable layer on top is where a running container changes things.\nreadOnlyRootFilesystem removes the writable layer, and the application then needs a volume for what it writes.\nAn emptyDir is the usual answer for those writes, because it is created with the pod and goes away with it.\nAn ephemeral container is the supported way to look inside a running pod without changing the pod specification.\nA change made inside a container disappears when the container is recreated, which hides the evidence as well as the problem.\nAn admission policy that refuses a tag is what makes the pinning real rather than a convention.\nThe immutable image and the read-only filesystem are two different controls, and a workload needs both.\nWhat was reviewed has to be what runs, and the digest is what ties the two together."
+          "notes": "The image is content addressed, and the digest is the only reference that cannot be moved.\nA tag is a pointer, and a pointer can be moved, so a deployment that names a tag is not reproducible.\nThe layers of an image are read-only; the writable layer on top is where a running container changes things.\nreadOnlyRootFilesystem removes the writable layer, and the application then needs a volume for what it writes.\nAn emptyDir is the usual answer for those writes, because it is created with the pod and goes away with it.\nAn ephemeral container is the supported way to look inside a running pod without changing the pod specification.\nA change made inside a container disappears when the container is recreated, which hides the evidence as well as the problem.\nAn admission policy that refuses a tag is what makes the pinning real rather than a convention.\nThe immutable image and the read-only filesystem are two different controls, and a workload needs both.\nWhat was reviewed has to be what runs, and the digest is what ties the two together.",
+          "lab": {
+            "title": "Lab: 6.4 Keep containers immutable while they run",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Run with a read-only root",
+              "Read the image reference",
+              "Try a write outside the mount",
+              "Debug without changing it"
+            ],
+            "code": "# 1. A container with a read-only root, and a writable /tmp\nkubectl apply -f - <<'YAML'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: api\n  namespace: payments\nspec:\n  containers:\n  - name: api\n    image: registry.example.com/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\n    securityContext:\n      readOnlyRootFilesystem: true\n      allowPrivilegeEscalation: false\n    volumeMounts:\n    - name: tmp\n      mountPath: /tmp\n  volumes:\n  - name: tmp\n    emptyDir: {}\nYAML\n\n# 2. The image the pod actually runs\nkubectl get pod api -n payments -o jsonpath='{.spec.containers[0].image}'\n\n# 3. A write outside the writable mount is refused\nkubectl exec api -n payments -- sh -c 'echo hi > /app/x'\n\n# 4. Debug without changing the pod\nkubectl debug -n payments pod/api --image=busybox --target=api",
+            "output": "pod/api created\n\nregistry.example.com/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\n\nsh: 1: can't create /app/x: Read-only file system\n\nDefaulting debug container name to debugger-8xz4k.\nIf you don't see a command prompt, try pressing enter."
+          }
         }
       ]
     },
