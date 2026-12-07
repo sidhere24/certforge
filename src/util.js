@@ -405,6 +405,17 @@ export function formatDate(iso) {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// Parse a JSON array column without letting a malformed value throw: one bad
+// row should degrade one item, not fail the whole page.
+export function jsonArray(text) {
+  try {
+    const value = JSON.parse(text || '[]');
+    return Array.isArray(value) ? value.map((v) => String(v)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function relativeTime(iso) {
   if (!iso) return '';
   const then = new Date(iso).getTime();
