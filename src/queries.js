@@ -1070,7 +1070,7 @@ export function examFreeCount(examId) {
 }
 
 export function unseenCount(userId, examId) {
-  if (!userId) return examPool(examId).length;
+  if (!userId) return examPoolCount(examId);
   const row = get(
     `SELECT COUNT(*) AS n
        FROM questions q
@@ -1462,7 +1462,7 @@ export function recentPracticeAttempts(userId, examId, limit = 5) {
 // this learner has not seen, and their best score so far.
 export function practiceOverview(userId) {
   return listExams().map((exam) => {
-    const pool = examPool(exam.id).length;
+    const pool = examPoolCount(exam.id);
     const record = practiceRecord(userId, exam.id);
     return {
       ...exam,

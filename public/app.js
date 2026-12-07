@@ -81,6 +81,30 @@ async function postJson(url, payload) {
   return res.json().catch(() => ({ ok: res.ok }));
 }
 
+// Page errors go to the same first-party events endpoint the funnel uses: a
+// dead button is worth knowing about, and one learner's screenshot is not a
+// bug report. Best effort - a failed report must never affect the page.
+function reportClientError(kind, detail) {
+  try {
+    void postJson('/api/events', {
+      type: 'client_error',
+      message: `${kind}: ${String(detail || 'unknown').slice(0, 160)}`,
+      path: window.location.pathname.slice(0, 80),
+    }).catch(() => {});
+  } catch { /* nothing to do about a failed report */ }
+}
+window.addEventListener('error', (e) => reportClientError('error', e.message));
+window.addEventListener('unhandledrejection', (e) => reportClientError('rejection', e.reason?.message || e.reason));
+
+// A quiet placeholder while a fetched panel is on its way: the page keeps its
+// shape instead of jumping when the content lands.
+function skeletonHtml(label) {
+  return `<div class="skeleton" role="status" aria-live="polite">
+    <span class="sr-only">${label}</span>
+    <div class="skeleton-line"></div><div class="skeleton-line is-short"></div><div class="skeleton-line"></div>
+  </div>`;
+}
+
 // First-party, best-effort funnel events. The server allowlists the type and
 // scrubs the fields, so this is only a courier: no PII, no free-form strings
 // beyond a short query, and a failure here must never affect the learner.
@@ -235,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupQuizFlags();
   setupQuizKeyboard();
   setupQuizTimer();
-  setupMockAutosave();
+  setupQuizAutosave();
   setupOnboarding();
   setupCatalog();
   setupBookingDesk();
@@ -681,10 +705,17 @@ function setupLazyPanels() {
       const body = details.querySelector('.course-progress-body');
       if (!body || body.dataset.loaded === '1') return;
       body.dataset.loaded = '1';
+      body.innerHTML = skeletonHtml('Loading this course…');
       try {
         const res = await fetch(`/insights/course/${details.dataset.course}`, { headers: { Accept: 'text/html' } });
-        if (res.ok) body.innerHTML = await res.text();
+        if (res.ok) {
+          body.innerHTML = await res.text();
+        } else {
+          body.dataset.loaded = '0';
+          body.innerHTML = '<p class="muted small">Could not load this course. Reload the page to try again.</p>';
+        }
       } catch {
+        body.dataset.loaded = '0';
         body.innerHTML = '<p class="muted small">Could not load this course. Reload the page to try again.</p>';
       }
     });
@@ -1156,16 +1187,17 @@ function setupQuizFlags() {
   });
 }
 
-// ---- mock autosave ----
+// ---- quiz autosave ----
 //
 // A save is quiet: no toast, no spinner, no interruption. If one fails, the
 // next answer or the 15-second tick retries, and the pagehide save still has
-// a chance. The server keeps the answers on the mock session, so a reload,
-// an app switch, or a phone that killed the browser costs the learner
-// seconds of their work, not the whole sitting.
-function setupMockAutosave() {
+// a chance. The server keeps the answers on the session, so a reload, an app
+// switch, or a phone that killed the browser costs the learner seconds of
+// their work, not the whole sitting. Both the timed mock and the untimed
+// practice set use it - the practice set is twenty questions of work too.
+function setupQuizAutosave() {
   const form = document.getElementById('quizForm');
-  if (!form || form.dataset.mock !== '1') return;
+  if (!form || (form.dataset.mock !== '1' && form.dataset.autosave !== '1')) return;
   const sessionId = form.querySelector('input[name="session"]')?.value;
   if (!sessionId) return;
   const saveUrl = `${form.getAttribute('action')}/save`;

@@ -376,7 +376,10 @@ export function registerStudyRoutes(router) {
       </section>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
-    sendHtml(res, layout({ title: 'Settings', user, active: 'settings', content }));
+    sendHtml(res, layout({
+      title: 'Settings', user, active: 'settings', content,
+      meta: { description: 'Your CertForge profile, appearance, exam date, study preferences, password and data export.' },
+    }));
   });
 
   // ---- data export (GDPR-style "portability") --------------------------------------

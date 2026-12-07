@@ -901,6 +901,13 @@ export function pruneExpired() {
     run("DELETE FROM auth_tokens WHERE expires_at < datetime('now') OR used_at IS NOT NULL");
     run('DELETE FROM rate_counters WHERE reset_at < ?', Date.now());
     run("DELETE FROM sessions WHERE expires_at < datetime('now')");
+    // The append-only tables need retention too, or they are the thing that
+    // eventually fills the volume. audit_log is a security record, so it keeps
+    // a year by default (operator-overridable, clamped); events are product
+    // telemetry and keep the 13 months the schema comment has always promised.
+    const auditDays = Math.max(30, Math.min(3650, Number(process.env.LMS_AUDIT_RETENTION_DAYS) || 365));
+    run(`DELETE FROM audit_log WHERE at < datetime('now', '-${auditDays} days')`);
+    run("DELETE FROM events WHERE created_at < datetime('now', '-13 months')");
   } catch {
     /* best effort */
   }

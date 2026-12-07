@@ -22,12 +22,13 @@ import crypto from 'node:crypto';
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, logEvent, tx } from '../db.js';
 import {
-  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, dueQuizQueueIds, enqueueMissedQuizQuestions, examPool, getPrefs, weakestDomains,
+  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, dueQuizQueueIds, enqueueMissedQuizQuestions, examPoolCount, getPrefs, weakestDomains,
   getPracticeAttempt, listExams, markSessionPaidCredit, mockCohortComparison, mockHistoryForExam, openPracticeSession, practiceQuestionsByIds,
   questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict, readinessProbability } from '../readiness.js';
 import { computeDomainPacing, computeExamCadence } from '../mockAnalysis.js';
+import { parseAnswersMap, parseFlaggedList, parseTimesMap } from '../sessionState.js';
 import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
 import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
@@ -54,52 +55,9 @@ function examById(id) {
 // The drawn question set was already stored on the session. The answers and
 // the flags were not: they lived in the DOM and died with the tab. On a phone
 // the tab is killed every time the learner switches apps, so a 40-question,
-// 60-minute sitting was lost on the first notification banner. These helpers
-// move that state where it belongs - on the session row, server-side.
-
-function parseAnswersMap(text, allowedIds) {
-  const out = {};
-  try {
-    const value = JSON.parse(text || '{}');
-    if (value && typeof value === 'object') {
-      for (const [key, raw] of Object.entries(value)) {
-        const id = Number(key);
-        if (!allowedIds.has(id)) continue;
-        const choices = Array.isArray(raw) ? raw.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [];
-        out[id] = [...new Set(choices)].slice(0, 10);
-      }
-    }
-  } catch { /* a broken save degrades to a fresh start */ }
-  return out;
-}
-
-// Seconds per question, as the mock page posts them. A time is only kept for
-// a question that belongs to this session, and it is capped: a tab left open
-// overnight must not turn into a two-hour "time sink" on question 4.
-function parseTimesMap(text, allowedIds) {
-  const out = {};
-  try {
-    const value = JSON.parse(text || '{}');
-    if (value && typeof value === 'object') {
-      for (const [key, raw] of Object.entries(value)) {
-        const id = Number(key);
-        if (!allowedIds.has(id)) continue;
-        const seconds = Math.round(Number(raw));
-        if (Number.isFinite(seconds) && seconds > 0) out[id] = Math.min(7200, seconds);
-      }
-    }
-  } catch { /* timing degrades to none; it must never break the mock */ }
-  return out;
-}
-
-function parseFlaggedList(text, allowedIds) {
-  const out = new Set();
-  try {
-    const value = JSON.parse(text || '[]');
-    if (Array.isArray(value)) for (const n of value.map(Number)) if (allowedIds.has(n)) out.add(n);
-  } catch { /* a broken save degrades to a fresh start */ }
-  return out;
-}
+// 60-minute sitting was lost on the first notification banner. The parsers for
+// that state live in ../sessionState.js, shared with the practice set, which
+// needs the same durability. This route owns the mock's clock.
 
 // Seconds elapsed since the draw. SQLite's datetime('now') is UTC, and it is
 // stored without a zone, so the string is read as UTC on purpose.
@@ -304,7 +262,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     if (!exam) {
       return sendHtml(res, layout({ title: 'Not found', user, active: 'examsim', content: emptyState('Unknown exam', 'That exam code is not in the catalogue.') }), 404);
     }
-    const pool = examPool(exam.id).length;
+    const pool = examPoolCount(exam.id);
     if (!pool) {
       return sendHtml(res, layout({ title: exam.short_code || exam.id, user, active: 'examsim', content: emptyState('No questions yet', 'No course has been imported for this exam.') }), 404);
     }
@@ -482,6 +440,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       active: 'examsim',
       content,
       bodyClass: 'is-focus',
+      meta: { description: `A timed, blueprint-weighted mock for ${exam.short_code || exam.id} with ${questions.length} questions, scored against the ${mark.published ? "vendor's" : 'reference'} pass mark.` },
     }));
   });
 
@@ -816,10 +775,10 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       // is not an answer to a question anybody asked. The price is the one
       // price this visitor would pay, and the free tier is stated plainly.
       const price = formatPrice('sprint', bandForRequest(req).band);
-      const exams = listExams().filter((e) => e.status !== 'retired' && examPool(e.id).length);
+      const exams = listExams().filter((e) => e.status !== 'retired' && examPoolCount(e.id));
       const examples = exams.slice(0, 6).map((e) => {
         const mark = passMark(e);
-        return `<li><a href="/courses/${encodeURIComponent(courseFor(e.id)?.slug || '')}">${escapeHtml(e.short_code || e.id)}</a> - ${escapeHtml(e.name || '')}, ${examPool(e.id).length} questions, ${e.item_count ? `in ${e.item_count} items and ${e.duration_minutes} minutes` : 'on the clock'}, pass mark ${mark.pct}%${mark.published ? '' : ' (a reference mark - this vendor does not publish one)'}</li>`;
+        return `<li><a href="/courses/${encodeURIComponent(courseFor(e.id)?.slug || '')}">${escapeHtml(e.short_code || e.id)}</a> - ${escapeHtml(e.name || '')}, ${examPoolCount(e.id)} questions, ${e.item_count ? `in ${e.item_count} items and ${e.duration_minutes} minutes` : 'on the clock'}, pass mark ${mark.pct}%${mark.published ? '' : ' (a reference mark - this vendor does not publish one)'}</li>`;
       }).join('\n');
       return sendHtml(res, layout({
         title: 'Readiness', user: null, active: 'examsim',
@@ -858,7 +817,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
 
     const rows = [];
     for (const exam of listExams()) {
-      const pool = examPool(exam.id).length;
+      const pool = examPoolCount(exam.id);
       if (!pool) continue;
       const mark = passMark(exam);
       const best = bestMockFor(user.id, exam.id, pool);

@@ -483,6 +483,15 @@ r = await req('GET', '/practice/SC-900');
 const reloaded = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Number(m[1]));
 check('a reload shows the same set, not a reshuffle', JSON.stringify(drawnSmall) === JSON.stringify(reloaded));
 
+// The practice set saves like the mock: a refresh brings the answers back
+// instead of throwing twenty questions of work away.
+const practiceSaveSession = /name="session" value="(\d+)"/.exec(r.text)?.[1];
+r = await req('POST', '/practice/SC-900/save', { json: { session: Number(practiceSaveSession), answers: { [drawnSmall[0]]: [0] }, flagged: [drawnSmall[1]] } });
+check('practice autosave accepts answers', r.status === 200 && JSON.parse(r.text).ok === true, r.text);
+r = await req('GET', '/practice/SC-900');
+check('practice restores the saved answer',
+  new RegExp(`name="q${drawnSmall[0]}(?:\\[\\])?" value="0" checked`).test(r.text));
+
 r = await req('GET', '/practice/NOPE-999');
 check('unknown exam code → 404', r.status === 404);
 

@@ -18,7 +18,7 @@ import { baseUrl, breadcrumbJsonLd, courseDescription, courseJsonLd, pageMeta } 
 // allowlist of named actions, never free-form metadata, and a small per-IP
 // throttle so a page left open in a tab cannot fill the database. Metrics are
 // best effort: they must never break the page that emits them.
-const CLIENT_EVENTS = new Set(['catalog_search', 'catalog_vendor', 'catalog_reset', 'catalog_show_all', 'catalog_sort']);
+const CLIENT_EVENTS = new Set(['catalog_search', 'catalog_vendor', 'catalog_reset', 'catalog_show_all', 'catalog_sort', 'client_error']);
 const eventWindows = new Map();
 
 // The text a search has to be able to hit: the exam code, the course title and
@@ -540,6 +540,15 @@ export function registerCatalogRoutes(router) {
     if (vendor) meta.vendor = vendor;
     const n = Number(body?.n);
     if (Number.isInteger(n) && n >= 0 && n < 100000) meta.n = n;
+    // A page error is worth recording so a dead button is debuggable instead
+    // of only visible in one learner's console. Free-form text is the one
+    // thing the allowlist must scrub hardest: no PII, no query strings.
+    if (type === 'client_error') {
+      const message = String(body?.message ?? '').replace(/\s+/g, ' ').slice(0, 200);
+      if (message) meta.message = message;
+      const where = String(body?.path ?? '').replace(/[^a-zA-Z0-9/_.-]/g, '').slice(0, 80);
+      if (where) meta.path = where;
+    }
 
     logEvent(currentUser(req)?.id ?? null, type, meta);
     res.writeHead(204, { 'cache-control': 'no-store' }).end();

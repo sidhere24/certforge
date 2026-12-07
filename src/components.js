@@ -234,7 +234,7 @@ export function conceptDiagram(steps, caption = 'How this lesson fits together')
   return `<figure class="concept-figure"><figcaption><span class="concept-kicker">${esc(caption)}</span></figcaption>${svg}</figure>`;
 }
 
-export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null, saved = null, flagged = null, resumeIndex = 0, mock = false }) {
+export function singleQuizForm({ action, questions, hidden = '', submitLabel = 'Submit answers', timedMinutes = 0, questionIds = null, saved = null, flagged = null, resumeIndex = 0, mock = false, autosave = false }) {
   // Inline per-option "why" feedback is the learning event the evidence points
   // at (Cavanagh 2020, D=0.6): the reason each option is right or wrong, shown
   // the moment the learner commits an answer. It is only wired up when the run
@@ -275,7 +275,7 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
   }).join('\n');
 
   return `
-      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}${mock ? ` data-mock="1" data-resume-index="${Number(resumeIndex) || 0}"` : ''}>
+      <form method="post" action="${action}" class="quiz-form" id="quizForm" data-mode="single" data-autosubmit="1"${timedMinutes > 0 ? ' data-timed="1"' : ''}${mock ? ` data-mock="1" data-resume-index="${Number(resumeIndex) || 0}"` : ''}${autosave ? ' data-autosave="1"' : ''}>
         ${hidden}
         <div class="quiz-stage" id="qStage">
         ${items}

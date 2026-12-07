@@ -11,8 +11,9 @@ import {
   completePracticeSession, discardPracticeSession, drawPracticeQuestions, dueQuizQueueIds, dueQuizQueueCount, enqueueMissedQuizQuestions, examFreeIds,
   getPracticeAttempt, openPracticeSession, practiceOverview, practiceQuestionsByIds,
   practiceRecord, percentileForExam, questionTopics, recentPracticeAttempts, rescheduleDueQuestion, recordQuestionsSeen, savePracticeAttempt,
-  startPracticeSession,
+  savePracticeSessionState, startPracticeSession,
 } from '../queries.js';
+import { parseAnswersMap, parseFlaggedList, parseTimesMap } from '../sessionState.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
 import { hasEntitlement, entitledForExam, formatPrice, bandForRequest } from '../pricing.js';
 import { pageMeta } from './seo.js';
@@ -276,6 +277,13 @@ export function registerPracticeRoutes(router) {
     const record = practiceRecord(user.id, exam.id);
     const recent = recentPracticeAttempts(user.id, exam.id, 3);
 
+    // A practice set is twenty questions of work, so it gets the same
+    // in-progress durability the mock has: the answers and flags come back
+    // after a refresh instead of dying with the tab.
+    const allowedIds = new Set(questions.map((q) => q.id));
+    const savedAnswers = parseAnswersMap(session.answers, allowedIds);
+    const savedFlags = parseFlaggedList(session.flagged, allowedIds);
+
     // The size chips can only offer what the draw may reach: the free tier
     // tops out inside its own slice of the bank.
     const reachCap = entitled ? exam.pool : Math.max(1, freeIds.size);
@@ -311,12 +319,36 @@ export function registerPracticeRoutes(router) {
         questions,
         hidden: `<input type="hidden" name="session" value="${session.id}">`,
         submitLabel: 'Submit answers',
+        saved: savedAnswers,
+        flagged: savedFlags,
+        autosave: true,
       })}
       ${honestLine()}
       <p style="margin-top:1rem"><a class="btn btn-ghost" href="/practice">Leave</a></p>
       <script src="/assets/app.js?v=${assetVersion()}" defer></script>`;
 
     sendHtml(res, layout({ title: `Practice: ${exam.id}`, user, active: 'examsim', content }));
+  });
+
+  // ---- save, out-of-band ---------------------------------------------------
+  //
+  // The browser posts here quietly while the learner answers, exactly as the
+  // mock does. A save is idempotent, keeps only ids from this session, and
+  // never grades: submitting is the only thing that can close the set.
+  router.post('/practice/:exam/save', (req, res, { params, body }) => {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const json = (payload) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
+    const exam = examFrom(practiceOverview(user.id), params.exam);
+    const session = exam ? openPracticeSession(user.id, exam.id) : null;
+    if (!session) return json({ ok: false, error: 'no open session' });
+
+    const allowedIds = new Set((() => { try { return JSON.parse(session.question_ids || '[]'); } catch { return []; } })());
+    const answers = parseAnswersMap(body?.answers ? JSON.stringify(body.answers) : '{}', allowedIds);
+    const flagged = parseFlaggedList(body?.flagged ? JSON.stringify(body.flagged) : '[]', allowedIds);
+    const times = parseTimesMap(body?.times ? JSON.stringify(body.times) : '{}', allowedIds);
+    savePracticeSessionState(session.id, JSON.stringify(answers), JSON.stringify([...flagged]), JSON.stringify(times));
+    return json({ ok: true, saved: Object.values(answers).filter((v) => v.length).length });
   });
 
   // ---- grade ---------------------------------------------------------------
