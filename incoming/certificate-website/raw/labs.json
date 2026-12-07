@@ -1,0 +1,350 @@
+{
+  "source": "https://github.com/sidhere24/Certificate-Website",
+  "capturedAt": "2026-12-07T07:11:57.142Z",
+  "labs": [
+    {
+      "sourceFile": "aws-solutions-architect-associate.json",
+      "id": "aws-saa-lab-s3-vpc-endpoint",
+      "examId": "aws-solutions-architect-associate",
+      "domainId": "aws-solutions-architect-associate-d1",
+      "title": "Lab 1: Route Private Subnet S3 Traffic via Gateway VPC Endpoint",
+      "estMinutes": 12,
+      "environment": "AWS CLI v2 · us-east-1",
+      "incidentBrief": "Application instances in private subnet rtb-0a9f2c are incurring $1,800/month in NAT Gateway data processing charges reading artifacts from S3. Reroute S3 traffic privately without internet traversal.",
+      "expectedOutcome": "Gateway VPC Endpoint attached to private route table with S3 prefix list verified.",
+      "archFlow": [
+        "Private EC2 Subnet",
+        "Route Table (pl-63a5400a)",
+        "S3 Gateway VPC Endpoint",
+        "Amazon S3 Bucket"
+      ],
+      "scriptCode": "# 1. Inspect existing private route table for NAT default route\naws ec2 describe-route-tables --route-table-ids rtb-0a9f2c --query \"RouteTables[0].Routes\"\n# 2. Create S3 Gateway VPC Endpoint attached to the private route table\naws ec2 create-vpc-endpoint --vpc-id vpc-0192ab --vpc-endpoint-type Gateway --service-name com.amazonaws.us-east-1.s3 --route-table-ids rtb-0a9f2c\n# 3. Verify the S3 prefix list route was injected into rtb-0a9f2c\naws ec2 describe-route-tables --route-table-ids rtb-0a9f2c --query \"RouteTables[0].Routes[?DestinationPrefixListId!=null]\"",
+      "steps": [
+        {
+          "id": "aws-saa-lab1-s1",
+          "title": "Step 1: Inspect Private Route Table",
+          "objective": "Inspect current routes on rtb-0a9f2c to confirm traffic is traversing the NAT Gateway.",
+          "hint": "Use ec2 describe-route-tables with --route-table-ids.",
+          "options": [
+            {
+              "id": "aws-saa-lab1-s1-a",
+              "command": "aws ec2 describe-route-tables --route-table-ids rtb-0a9f2c --query \"RouteTables[0].Routes\"",
+              "output": "[{\"DestinationCidrBlock\":\"0.0.0.0/0\",\"NatGatewayId\":\"nat-08f12c\",\"State\":\"active\"}]",
+              "isCorrect": true,
+              "feedback": "Confirmed: all S3 traffic currently exits via nat-08f12c."
+            },
+            {
+              "id": "aws-saa-lab1-s1-b",
+              "command": "aws s3api get-bucket-acl --bucket prod-artifacts",
+              "output": "{\"Owner\":{\"DisplayName\":\"ops\"}}",
+              "isCorrect": false,
+              "feedback": "Bucket ACLs do not reveal VPC subnet routing paths."
+            }
+          ]
+        },
+        {
+          "id": "aws-saa-lab1-s2",
+          "title": "Step 2: Create S3 Gateway VPC Endpoint",
+          "objective": "Provision a zero-hourly-cost Gateway VPC Endpoint for S3 attached directly to rtb-0a9f2c.",
+          "hint": "S3 supports Gateway endpoints at no hourly or data-processing cost.",
+          "options": [
+            {
+              "id": "aws-saa-lab1-s2-a",
+              "command": "aws ec2 create-vpc-endpoint --vpc-id vpc-0192ab --vpc-endpoint-type Interface --service-name com.amazonaws.us-east-1.s3 --subnet-ids subnet-priv1",
+              "output": "Created Interface endpoint (billed per AZ hour + per GB processed).",
+              "isCorrect": false,
+              "feedback": "Interface endpoints incur hourly and per-GB charges; Gateway endpoints for S3 are free for in-VPC workloads."
+            },
+            {
+              "id": "aws-saa-lab1-s2-b",
+              "command": "aws ec2 create-vpc-endpoint --vpc-id vpc-0192ab --vpc-endpoint-type Gateway --service-name com.amazonaws.us-east-1.s3 --route-table-ids rtb-0a9f2c",
+              "output": "{\"VpcEndpoint\":{\"VpcEndpointId\":\"vpce-0c441e\",\"VpcEndpointType\":\"Gateway\",\"State\":\"available\"}}",
+              "isCorrect": true,
+              "feedback": "Gateway endpoint vpce-0c441e created and bound to rtb-0a9f2c at $0 data-processing cost."
+            }
+          ]
+        },
+        {
+          "id": "aws-saa-lab1-s3",
+          "title": "Step 3: Verify Prefix List Injection",
+          "objective": "Confirm the managed S3 prefix list route now takes precedence over 0.0.0.0/0.",
+          "hint": "Query RouteTables[0].Routes for a non-null DestinationPrefixListId.",
+          "options": [
+            {
+              "id": "aws-saa-lab1-s3-a",
+              "command": "aws ec2 describe-route-tables --route-table-ids rtb-0a9f2c --query \"RouteTables[0].Routes[?DestinationPrefixListId!=null]\"",
+              "output": "[{\"DestinationPrefixListId\":\"pl-63a5400a\",\"GatewayId\":\"vpce-0c441e\",\"State\":\"active\"}]",
+              "isCorrect": true,
+              "feedback": "Verified: S3 prefix list pl-63a5400a routes directly to vpce-0c441e, bypassing NAT charges."
+            },
+            {
+              "id": "aws-saa-lab1-s3-b",
+              "command": "aws ec2 delete-nat-gateway --nat-gateway-id nat-08f12c",
+              "output": "Blocked: deleting NAT breaks non-S3 outbound patching.",
+              "isCorrect": false,
+              "feedback": "Keep the NAT Gateway for general internet egress; verify the more-specific prefix list route instead."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sourceFile": "aws-solutions-architect-associate.json",
+      "id": "aws-saa-lab-kms-rds-multi-az",
+      "examId": "aws-solutions-architect-associate",
+      "domainId": "aws-solutions-architect-associate-d2",
+      "title": "Lab 2: Enable Multi-AZ Failover & Automated Backups on Production RDS",
+      "estMinutes": 10,
+      "environment": "AWS CLI v2 · us-east-1",
+      "incidentBrief": "A single-AZ PostgreSQL RDS instance (orders-db) failed an audit for high availability and 7-day point-in-time recovery. Enable synchronous Multi-AZ standby and automated backups.",
+      "expectedOutcome": "orders-db runs with MultiAZ=true and BackupRetentionPeriod=7.",
+      "archFlow": [
+        "Application Tier",
+        "RDS Endpoint DNS",
+        "Primary DB (AZ-a)",
+        "Sync Standby (AZ-b)"
+      ],
+      "scriptCode": "# 1. Check current MultiAZ and backup retention settings\naws rds describe-db-instances --db-instance-identifier orders-db --query \"DBInstances[0].{MultiAZ:MultiAZ,Retention:BackupRetentionPeriod}\"\n# 2. Convert to Multi-AZ with 7-day automated backups\naws rds modify-db-instance --db-instance-identifier orders-db --multi-az --backup-retention-period 7 --apply-immediately\n# 3. Verify standby synchronization status\naws rds describe-db-instances --db-instance-identifier orders-db --query \"DBInstances[0].{Status:DBInstanceStatus,MultiAZ:MultiAZ,SecondaryAZ:SecondaryAvailabilityZone}\"",
+      "steps": [
+        {
+          "id": "aws-saa-lab2-s1",
+          "title": "Step 1: Audit Current RDS Configuration",
+          "objective": "Inspect MultiAZ and BackupRetentionPeriod on orders-db.",
+          "hint": "Use aws rds describe-db-instances.",
+          "options": [
+            {
+              "id": "aws-saa-lab2-s1-a",
+              "command": "aws rds describe-db-instances --db-instance-identifier orders-db --query \"DBInstances[0].{MultiAZ:MultiAZ,Retention:BackupRetentionPeriod}\"",
+              "output": "{\"MultiAZ\": false, \"Retention\": 0}",
+              "isCorrect": true,
+              "feedback": "Confirmed: Multi-AZ is disabled and BackupRetentionPeriod=0 disables point-in-time recovery."
+            },
+            {
+              "id": "aws-saa-lab2-s1-b",
+              "command": "aws rds reboot-db-instance --db-instance-identifier orders-db --force-failover",
+              "output": "InvalidDBInstanceState: Cannot force failover on a non-Multi-AZ instance.",
+              "isCorrect": false,
+              "feedback": "Inspect configuration first; force-failover is impossible until Multi-AZ is enabled."
+            }
+          ]
+        },
+        {
+          "id": "aws-saa-lab2-s2",
+          "title": "Step 2: Enable Multi-AZ & 7-Day Retention",
+          "objective": "Modify orders-db to enable synchronous Multi-AZ failover and 7-day automated backups.",
+          "hint": "Pass --multi-az and --backup-retention-period 7 to modify-db-instance.",
+          "options": [
+            {
+              "id": "aws-saa-lab2-s2-a",
+              "command": "aws rds create-db-instance-read-replica --db-instance-identifier orders-db-ro --source-db-instance-identifier orders-db",
+              "output": "Error: Automatic backups must be enabled first, and Read Replicas are asynchronous (not automatic HA failover).",
+              "isCorrect": false,
+              "feedback": "Read Replicas scale reads asynchronously; Multi-AZ provides synchronous standby failover."
+            },
+            {
+              "id": "aws-saa-lab2-s2-b",
+              "command": "aws rds modify-db-instance --db-instance-identifier orders-db --multi-az --backup-retention-period 7 --apply-immediately",
+              "output": "{\"DBInstance\":{\"DBInstanceIdentifier\":\"orders-db\",\"MultiAZ\":true,\"BackupRetentionPeriod\":7,\"DBInstanceStatus\":\"modifying\"}}",
+              "isCorrect": true,
+              "feedback": "Multi-AZ synchronous standby and 7-day automated backups enabled."
+            }
+          ]
+        },
+        {
+          "id": "aws-saa-lab2-s3",
+          "title": "Step 3: Verify Secondary AZ Readiness",
+          "objective": "Confirm orders-db reports available with a populated SecondaryAvailabilityZone.",
+          "hint": "Query SecondaryAvailabilityZone via describe-db-instances.",
+          "options": [
+            {
+              "id": "aws-saa-lab2-s3-a",
+              "command": "aws rds describe-db-instances --db-instance-identifier orders-db --query \"DBInstances[0].{Status:DBInstanceStatus,MultiAZ:MultiAZ,SecondaryAZ:SecondaryAvailabilityZone}\"",
+              "output": "{\"Status\":\"available\",\"MultiAZ\":true,\"SecondaryAZ\":\"us-east-1b\"}",
+              "isCorrect": true,
+              "feedback": "Verified: synchronous standby is healthy in us-east-1b."
+            },
+            {
+              "id": "aws-saa-lab2-s3-b",
+              "command": "aws rds delete-db-snapshot --db-snapshot-identifier latest",
+              "output": "Blocked: automated snapshots are required for PITR.",
+              "isCorrect": false,
+              "feedback": "Do not remove automated backup snapshots."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sourceFile": "ccna.json",
+      "id": "ccna-lab-ospf-vlan",
+      "examId": "ccna",
+      "domainId": "ccna-d3",
+      "title": "Lab 1: Diagnose OSPF Neighbor Adjacency Stuck in EXSTART & Fix Trunk VLANs",
+      "estMinutes": 10,
+      "environment": "Cisco IOS-XE · R1-Core",
+      "incidentBrief": "Branch router R2 lost its OSPF route to the datacenter after an interface update. Verify neighbor state, fix the mismatched MTU on Gi0/1, and confirm FULL adjacency.",
+      "expectedOutcome": "OSPF neighbor 10.0.0.2 reaches FULL/DR state and installs branch prefix.",
+      "archFlow": [
+        "R1-Core (Gi0/1)",
+        "OSPF Hello/DBD Exchange",
+        "MTU 1500 Match",
+        "FULL/DR Adjacency"
+      ],
+      "scriptCode": "# 1. Inspect OSPF neighbor state\nshow ip ospf neighbor\n# 2. Correct interface MTU to match peer (1500 bytes)\nconfigure terminal && interface GigabitEthernet0/1 && ip mtu 1500 && end\n# 3. Verify FULL OSPF adjacency and learned route\nshow ip route ospf",
+      "steps": [
+        {
+          "id": "ccna-lab1-s1",
+          "title": "Step 1: Inspect OSPF Neighbor State",
+          "objective": "Check OSPF neighbor states on R1-Core to identify where adjacency stalled.",
+          "hint": "Use show ip ospf neighbor.",
+          "options": [
+            {
+              "id": "ccna-lab1-s1-a",
+              "command": "show ip ospf neighbor",
+              "output": "Neighbor ID   Pri  State         Dead Time  Address      Interface\n10.0.0.2        1  EXSTART/BDR   00:00:34   10.1.12.2    GigabitEthernet0/1",
+              "isCorrect": true,
+              "feedback": "EXSTART/EXCHANGE stalls are a classic indicator of an IP MTU mismatch between OSPF peers."
+            },
+            {
+              "id": "ccna-lab1-s1-b",
+              "command": "clear ip ospf process",
+              "output": "Resetting all OSPF adjacencies without diagnosing the root cause.",
+              "isCorrect": false,
+              "feedback": "Always inspect neighbor state first; clearing the process will stall in EXSTART again."
+            }
+          ]
+        },
+        {
+          "id": "ccna-lab1-s2",
+          "title": "Step 2: Align Interface IP MTU",
+          "objective": "Configure matching 1500-byte IP MTU on GigabitEthernet0/1.",
+          "hint": "Enter interface GigabitEthernet0/1 and set ip mtu 1500.",
+          "options": [
+            {
+              "id": "ccna-lab1-s2-a",
+              "command": "configure terminal && interface GigabitEthernet0/1 && ip mtu 1500 && end",
+              "output": "%OSPF-5-ADJCHG: Process 1, Nbr 10.0.0.2 on GigabitEthernet0/1 from LOADING to FULL, Loading Done",
+              "isCorrect": true,
+              "feedback": "Matching MTU resolved DBD exchange and brought 10.0.0.2 to FULL."
+            },
+            {
+              "id": "ccna-lab1-s2-b",
+              "command": "configure terminal && interface GigabitEthernet0/1 && shutdown && end",
+              "output": "%LINK-5-CHANGED: Interface GigabitEthernet0/1 administratively down",
+              "isCorrect": false,
+              "feedback": "Shutting down the uplink disconnects the branch."
+            }
+          ]
+        },
+        {
+          "id": "ccna-lab1-s3",
+          "title": "Step 3: Verify Learned OSPF Routes",
+          "objective": "Confirm OSPF routes (code O) are installed in the routing table.",
+          "hint": "Run show ip route ospf.",
+          "options": [
+            {
+              "id": "ccna-lab1-s3-a",
+              "command": "show ip route ospf",
+              "output": "O     192.168.40.0/24 [110/2] via 10.1.12.2, 00:00:14, GigabitEthernet0/1",
+              "isCorrect": true,
+              "feedback": "Verified: branch subnet 192.168.40.0/24 learned with AD 110."
+            },
+            {
+              "id": "ccna-lab1-s3-b",
+              "command": "show mac address-table",
+              "output": "Layer 2 MAC table shown — does not verify Layer 3 OSPF routes.",
+              "isCorrect": false,
+              "feedback": "Verify Layer 3 routing with show ip route ospf."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sourceFile": "gcp-ace.json",
+      "id": "gcp-ace-lab-iam-gke",
+      "examId": "gcp-ace",
+      "domainId": "gcp-ace-d1",
+      "title": "Lab 1: Bind Least-Privilege Workload Service Account & Verify IAM Policy",
+      "estMinutes": 10,
+      "environment": "gcloud CLI · project: prod-analytics-42",
+      "incidentBrief": "A batch job VM is using the default Compute Engine service account with the overly broad Editor role. Create a dedicated service account with only roles/storage.objectViewer on a single bucket.",
+      "expectedOutcome": "Dedicated SA created and granted bucket-level Object Viewer role.",
+      "archFlow": [
+        "GCE Instance",
+        "Dedicated Service Account",
+        "Bucket IAM Binding",
+        "Cloud Storage Bucket"
+      ],
+      "scriptCode": "# 1. Create dedicated service account\ngcloud iam service-accounts create batch-reader --display-name=\"Batch Storage Reader\"\n# 2. Grant least-privilege Object Viewer only on the target bucket\ngcloud storage buckets add-iam-policy-binding gs://prod-analytics-raw --member=\"serviceAccount:batch-reader@prod-analytics-42.iam.gserviceaccount.com\" --role=\"roles/storage.objectViewer\"\n# 3. Verify effective IAM policy on the bucket\ngcloud storage buckets get-iam-policy gs://prod-analytics-raw",
+      "steps": [
+        {
+          "id": "gcp-lab1-s1",
+          "title": "Step 1: Create Dedicated Service Account",
+          "objective": "Create the batch-reader service account instead of reusing the default Compute Engine SA.",
+          "hint": "Use gcloud iam service-accounts create.",
+          "options": [
+            {
+              "id": "gcp-lab1-s1-a",
+              "command": "gcloud iam service-accounts create batch-reader --display-name=\"Batch Storage Reader\"",
+              "output": "Created service account [batch-reader].",
+              "isCorrect": true,
+              "feedback": "Dedicated workload identity created cleanly."
+            },
+            {
+              "id": "gcp-lab1-s1-b",
+              "command": "gcloud projects add-iam-policy-binding prod-analytics-42 --member=\"allUsers\" --role=\"roles/editor\"",
+              "output": "Blocked: public Editor binding violates least privilege.",
+              "isCorrect": false,
+              "feedback": "Never grant basic roles or public principals."
+            }
+          ]
+        },
+        {
+          "id": "gcp-lab1-s2",
+          "title": "Step 2: Bind Bucket-Level Object Viewer",
+          "objective": "Assign roles/storage.objectViewer directly on gs://prod-analytics-raw (not at project level).",
+          "hint": "Use gcloud storage buckets add-iam-policy-binding.",
+          "options": [
+            {
+              "id": "gcp-lab1-s2-a",
+              "command": "gcloud storage buckets add-iam-policy-binding gs://prod-analytics-raw --member=\"serviceAccount:batch-reader@prod-analytics-42.iam.gserviceaccount.com\" --role=\"roles/storage.objectViewer\"",
+              "output": "Updated IAM policy for bucket [gs://prod-analytics-raw].",
+              "isCorrect": true,
+              "feedback": "Scoped read-only access applied at the resource level."
+            },
+            {
+              "id": "gcp-lab1-s2-b",
+              "command": "gcloud projects add-iam-policy-binding prod-analytics-42 --member=\"serviceAccount:batch-reader@prod-analytics-42.iam.gserviceaccount.com\" --role=\"roles/storage.admin\"",
+              "output": "Warning: Project-wide storage.admin grants delete rights across every bucket.",
+              "isCorrect": false,
+              "feedback": "Scope permissions to the single bucket with objectViewer, not project-wide admin."
+            }
+          ]
+        },
+        {
+          "id": "gcp-lab1-s3",
+          "title": "Step 3: Audit Bucket IAM Policy",
+          "objective": "Verify the binding exists on gs://prod-analytics-raw.",
+          "hint": "Run gcloud storage buckets get-iam-policy.",
+          "options": [
+            {
+              "id": "gcp-lab1-s3-a",
+              "command": "gcloud storage buckets get-iam-policy gs://prod-analytics-raw",
+              "output": "bindings:\n- members:\n  - serviceAccount:batch-reader@prod-analytics-42.iam.gserviceaccount.com\n  role: roles/storage.objectViewer",
+              "isCorrect": true,
+              "feedback": "Verified least-privilege bucket IAM binding."
+            },
+            {
+              "id": "gcp-lab1-s3-b",
+              "command": "gcloud iam service-accounts keys create key.json --iam-account=batch-reader@prod-analytics-42.iam.gserviceaccount.com",
+              "output": "Warning: Avoid exporting static JSON keys for GCE workloads; attach the SA directly.",
+              "isCorrect": false,
+              "feedback": "On GCE/GKE, attach the service account directly instead of exporting long-lived JSON keys."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
