@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import { currentUser, requireUser } from '../auth.js';
 import { get, logActivity, all, logAudit, logEvent, tx } from '../db.js';
 import {
-  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, enqueueMissedQuizQuestions, examPool, getPrefs,
+  completePracticeSession, consumeReferralCredit, discardPracticeSession, drawPracticeQuestions, dueQuizQueueIds, enqueueMissedQuizQuestions, examPool, getPrefs, weakestDomains,
   getPracticeAttempt, listExams, markSessionPaidCredit, mockCohortComparison, mockHistoryForExam, openPracticeSession, practiceQuestionsByIds,
   questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
@@ -345,7 +345,17 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       // publishes it. A mock of 40 questions for an exam of 65 is not a
       // rehearsal of that exam.
       const size = Math.min(exam.item_count || MOCK_SIZE, pool);
-      const draw = drawPracticeQuestions(user.id, exam.id, size);
+      // The draw leans toward what the learner is actually getting wrong: the
+      // domains their own attempts rank weakest, and the questions already
+      // sitting in the missed queue. It is still the exam's blueprint - the
+      // boost is 15% relative - but a mock that never re-asks a missed
+      // question is a mock that cannot measure whether it was fixed.
+      const course = courseFor(exam.id);
+      const weakLabels = course ? weakestDomains(user.id, course.id, 3).map((d) => d.label) : [];
+      const draw = drawPracticeQuestions(user.id, exam.id, size, null, {
+        weakDomainIds: weakLabels,
+        missedIds: dueQuizQueueIds(user.id, 200),
+      });
       if (!draw.ids.length) {
         return sendHtml(res, layout({ title: exam.id, user, active: 'examsim', content: emptyState('Nothing to draw', 'This exam pool is empty.') }), 404);
       }

@@ -5,6 +5,7 @@ import { randomInt } from 'node:crypto';
 import { all, get, run, tx, logActivity } from './db.js';
 import { VENDOR_ORDER } from './vendor.js';
 import { streak as streakCount } from './streak.js';
+import { levelForInterval, ratingForGrade, scheduleReview } from './srs.js';
 
 // The course list, with the counts every page shows.
 //
@@ -644,27 +645,41 @@ export function nextLesson(userId, courseId) {
 
 // ---- spaced-repetition flashcards ---------------------------------------------
 
-const SRS_MINUTES = [10, 60 * 24, 60 * 24 * 3, 60 * 24 * 7, 60 * 24 * 21, 60 * 24 * 60];
-
 export function reviewFlashcard(userId, flashcardId, grade) {
   const g = Math.max(0, Math.min(3, Number(grade) || 0));
   const prev = get('SELECT * FROM flashcard_reviews WHERE user_id = ? AND flashcard_id = ?', userId, flashcardId);
-  let level = prev ? prev.level || 0 : 0;
-  let reps = prev ? (prev.reps || 0) + 1 : 1;
-  if (g === 0) level = 0;
-  else if (g === 1) level = Math.max(0, level - 1);
-  else if (g === 2) level = Math.min(SRS_MINUTES.length - 1, level + 1);
-  else level = Math.min(SRS_MINUTES.length - 1, level + 2);
-  const dueAt = new Date(Date.now() + SRS_MINUTES[level] * 60000).toISOString();
+  // Rows written before SM-2 carry a ladder level but no interval. The ladder's
+  // rungs were the thresholds [10min, 1d, 3d, 7d, 21d, 60d], so an existing
+  // review starts from where it had already got to rather than from zero.
+  const ladderDays = [10 / 1440, 1, 3, 7, 21, 60];
+  const carriedInterval = prev
+    ? (Number(prev.interval_days) || ladderDays[Math.min(5, Math.max(0, prev.level || 0))])
+    : 0;
+  const next = scheduleReview({
+    repetitions: prev?.repetitions || 0,
+    intervalDays: carriedInterval,
+    easeFactor: prev?.ease_factor || 2.5,
+  }, ratingForGrade(g));
+  // A failed recall is level 0 whatever tomorrow's interval is: the level is
+  // what the deck reads to decide "mastered" and "leech", and a card the
+  // learner just missed is neither.
+  const level = g === 0 ? 0 : levelForInterval(next.intervalDays);
+  const reps = (prev?.reps || 0) + 1;
   run(
-    `INSERT INTO flashcard_reviews(user_id, flashcard_id, known, level, reps, due_at, reviewed_at)
-     VALUES(?, ?, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO flashcard_reviews(user_id, flashcard_id, known, level, reps, due_at, reviewed_at, ease_factor, interval_days, repetitions)
+     VALUES(?, ?, ?, ?, ?, ?, datetime('now'), ?, ?, ?)
      ON CONFLICT(user_id, flashcard_id) DO UPDATE SET
        known = excluded.known, level = excluded.level, reps = excluded.reps,
-       due_at = excluded.due_at, reviewed_at = datetime('now')`,
-    userId, flashcardId, level >= 2 ? 1 : 0, level, reps, dueAt,
+       due_at = excluded.due_at, reviewed_at = datetime('now'),
+       ease_factor = excluded.ease_factor, interval_days = excluded.interval_days,
+       repetitions = excluded.repetitions`,
+    userId, flashcardId, level >= 2 ? 1 : 0, level, reps, next.dueAt,
+    next.easeFactor, next.intervalDays, next.repetitions,
   );
-  return { level, reps, dueAt, known: level >= 2 };
+  return {
+    level, reps, dueAt: next.dueAt, known: level >= 2,
+    intervalDays: next.intervalDays, easeFactor: next.easeFactor,
+  };
 }
 
 // How many cards are due in the learner's deck. Scoped to the exam they are
@@ -846,6 +861,24 @@ export function nextSession(userId, courseId, n = 3) {
     out.push(toStep(row, 'Next in path', domainLabelFor(row.source_key)));
   }
   return out;
+}
+
+// The hands-on labs still ahead in a course, in path order. A lab belongs to
+// a lesson, and the lesson's completion is the learner's "done with it" signal
+// - the same rule the dashboard's lab badge already uses. The plan needs the
+// list because a week of reading with no terminal in it is not the week the
+// exam asks for.
+export function remainingLabs(userId, courseId, limit = 10) {
+  return all(
+    `SELECT ll.id, ll.title, ll.shell_type, l.source_key, l.est_minutes
+       FROM lesson_labs ll
+       JOIN lessons l ON l.id = ll.lesson_id
+       JOIN modules m ON m.id = l.module_id
+      WHERE m.course_id = ? AND l.id NOT IN (
+        SELECT lesson_id FROM lesson_progress WHERE user_id = ? AND completed = 1)
+      ORDER BY m.position, m.id, l.position, l.id LIMIT ?`,
+    courseId, userId ?? -1, Math.max(1, Math.floor(Number(limit) || 10)),
+  );
 }
 
 // Top-n weakest domains: by error rate when attempts exist, else by lowest readiness.
@@ -1048,7 +1081,9 @@ function shuffle(list) {
 // pool) is how the free share of the bank and the entitlement gate scope the
 // draw: free learners draw from their slice, always by these rules, no matter
 // which route opened the draw.
-export function drawPracticeQuestions(userId, examId, total, allowedIds = null) {
+export function drawPracticeQuestions(userId, examId, total, allowedIds = null, options = {}) {
+  const missedIds = options.missedIds instanceof Set ? options.missedIds : new Set(options.missedIds || []);
+  const weakLabels = new Set(options.weakDomainIds || []);
   const rawPool = examPool(examId);
   if (!rawPool.length) return { ids: [], mix: { easy: 0, medium: 0, hard: 0, toppedUp: 0 }, poolSize: 0 };
   const pool = allowedIds ? rawPool.filter((r) => allowedIds.has(r.id)) : rawPool;
@@ -1065,12 +1100,17 @@ export function drawPracticeQuestions(userId, examId, total, allowedIds = null) 
   const wantTotal = wanted.easy + wanted.medium + wanted.hard;
   const tiers = relativeTiers(pool);
 
+  // A question the learner has already missed goes to the front: it is the
+  // one item in the bank with evidence that it is not learned yet. After
+  // that the old rule holds - never-seen first, then the ones seen longest
+  // ago - so a retake is still different from the last sitting.
   const orderTier = (rows) => {
-    const fresh = shuffle(rows.filter((r) => !seen.has(r.id)));
+    const missed = shuffle(rows.filter((r) => missedIds.has(r.id)));
+    const fresh = shuffle(rows.filter((r) => !missedIds.has(r.id) && !seen.has(r.id)));
     const used = rows
-      .filter((r) => seen.has(r.id))
+      .filter((r) => !missedIds.has(r.id) && seen.has(r.id))
       .sort((a, b) => String(seen.get(a.id)?.last_seen_at || '').localeCompare(String(seen.get(b.id)?.last_seen_at || '')));
-    return [...fresh, ...used];
+    return [...missed, ...fresh, ...used];
   };
 
   const ids = [];
@@ -1098,11 +1138,17 @@ export function drawPracticeQuestions(userId, examId, total, allowedIds = null) 
       if (!byKey.has(r.source_key)) byKey.set(r.source_key, []);
       byKey.get(r.source_key).push(r);
     }
-    // The slots each domain gets, from the vendor's weights.
+    // The slots each domain gets, from the vendor's weights. A domain the
+    // learner is weak in gets a 15% relative boost - enough to steer the set
+    // toward the gap, not enough to stop it being the shape of the exam. The
+    // weights are re-normalised after the boost so the slots still add up to
+    // the size of the set.
+    const effectiveShare = (d) => (weakLabels.has(d.label) ? d.share * 1.15 : d.share);
+    const shareTotal = weakLabels.size ? blueprint.reduce((a, d) => a + effectiveShare(d), 0) || 1 : 1;
     const slots = blueprint.map((d) => ({
       ...d,
       rows: d.sections.flatMap((s) => byKey.get(s) || []),
-      want: Math.max(1, Math.round(n * d.share)),
+      want: Math.max(1, Math.round((n * effectiveShare(d)) / shareTotal)),
     }));
     const allocated = slots.reduce((a, s) => a + s.want, 0);
     // Trim or extend so the slots add up to the size of the set.

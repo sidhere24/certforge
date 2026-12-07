@@ -613,6 +613,11 @@ function migrate(database) {
   // a refresh used to throw a half-sat 40-question mock away.
   addColumnIfMissing(database, 'practice_sessions', 'answers', "answers TEXT NOT NULL DEFAULT '{}'");
   addColumnIfMissing(database, 'practice_sessions', 'flagged', "flagged TEXT NOT NULL DEFAULT '[]'");
+  // Seconds spent on each question, as { questionId: seconds }. The mock
+  // review turns this into per-domain pacing: a score says what was wrong,
+  // pacing says where the clock went, and only the second one tells a learner
+  // to stop sinking four minutes into a one-minute question.
+  addColumnIfMissing(database, 'practice_sessions', 'times', "times TEXT NOT NULL DEFAULT '{}'");
   // The referral credit that paid for this drawn mock, if any. The submit
   // transaction reads it: a sitting that was drawn on a credit was already
   // paid for exactly once, at draw time, and the free-quota check must not
@@ -662,6 +667,13 @@ function migrate(database) {
   // it cannot be created before the column exists.
   database.exec('CREATE INDEX IF NOT EXISTS idx_practice_attempts_mock ON practice_attempts(user_id, kind, exam_id);');
   addColumnIfMissing(database, 'flashcard_reviews', 'due_at', 'due_at TEXT');
+  // The SM-2 state of a card. The old ladder kept only a level; these keep the
+  // interval and the ease factor that decide the next one, so a card the
+  // learner finds easy stretches out instead of climbing the same rungs as a
+  // card they keep forgetting. Existing rows start from the ladder's level.
+  addColumnIfMissing(database, 'flashcard_reviews', 'ease_factor', 'ease_factor REAL NOT NULL DEFAULT 2.5');
+  addColumnIfMissing(database, 'flashcard_reviews', 'interval_days', 'interval_days REAL NOT NULL DEFAULT 0');
+  addColumnIfMissing(database, 'flashcard_reviews', 'repetitions', 'repetitions INTEGER NOT NULL DEFAULT 0');
   database.exec('CREATE INDEX IF NOT EXISTS idx_fc_reviews_due ON flashcard_reviews(user_id, due_at);');
 
   // Question difficulty (1 = recall, 5 = expert). Drives difficulty-based

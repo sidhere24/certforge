@@ -5,8 +5,15 @@
 // What it does not do is put those three facts next to each other, which is
 // the difference between "67% in Domain 2" and "two more right in Domain 2
 // before the 14th".
-import { getPrefs } from './queries.js';
+//
+// The week below goes one step further: it turns the rate into a day-by-day
+// list - what to read, what to drill, when the next timed mock is - so the
+// learner never has to decide what "study tonight" means.
+import {
+  dueQuizQueueCount, examBlueprint, flashcardDueCount, getPrefs, nextSession, remainingLabs,
+} from './queries.js';
 import { escapeHtml } from './util.js';
+import { generateStudySchedule } from './studySchedule.js';
 
 const daysBetween = (from, to) => Math.round((to - from) / 86400000);
 
@@ -20,11 +27,75 @@ const startOfToday = () => {
   return d;
 };
 
+const TASK_KIND_LABEL = {
+  retrieval: 'Review',
+  lesson: 'Lesson',
+  lab: 'Lab',
+  drill: 'Drill',
+  mock: 'Mock',
+  flashcards: 'Recall',
+};
+
+function weekList(week) {
+  return week.map((day) => `
+    <li class="ep-day">
+      <div class="ep-day-head">
+        <strong>${escapeHtml(day.dateLabel)}</strong>
+        <span class="muted small">${escapeHtml(day.focusLabel)} · ${day.totalMinutes} min</span>
+      </div>
+      <ul class="ep-tasks">
+        ${day.tasks.map((t) => `<li>
+          <span class="ep-kind">${escapeHtml(TASK_KIND_LABEL[t.kind] || t.kind)}</span>
+          <span>${escapeHtml(t.title)}</span>
+          <span class="muted small">${t.estMinutes}m</span>
+        </li>`).join('')}
+      </ul>
+    </li>`).join('');
+}
+
 // The plan for one learner and one course.
 export function studyPlan({ userId, course, domains = [], prefs = null, plan = null }) {
   const settings = prefs || getPrefs(userId);
   const examDate = settings.exam_date || null;
   if (!course) return { examDate: null, days: null, panel: '' };
+
+  // The week is useful with or without an exam date, so it is built first:
+  // a learner who has not set a date still gets "today: these three things".
+  const blueprint = course.exam_id ? examBlueprint(course.exam_id) : [];
+  const weightByLabel = new Map(blueprint.map((d) => [d.label, Math.round(d.share * 100)]));
+  const sectionToLabel = new Map();
+  for (const d of blueprint) for (const s of d.sections) sectionToLabel.set(s, d.label);
+
+  const lessonSteps = userId ? nextSession(userId, course.id, 20) : [];
+  const labRows = userId ? remainingLabs(userId, course.id, 5) : [];
+  const dailyGoal = Math.max(30, Math.min(180, Number(plan?.dailyGoalMinutes) || 60));
+  const week = generateStudySchedule({
+    domains: domains.map((d) => ({
+      id: d.label,
+      label: d.label,
+      weightPct: weightByLabel.get(d.label) || 1,
+      readinessPct: d.readiness,
+    })),
+    lessons: lessonSteps.map((s) => ({
+      id: s.lessonId,
+      title: s.lessonTitle,
+      domainLabel: s.domainLabel,
+      estMinutes: s.estMinutes,
+    })),
+    labs: labRows.map((l) => ({
+      id: l.id,
+      title: l.title,
+      domainLabel: sectionToLabel.get(l.source_key) || null,
+      estMinutes: Math.max(10, Math.round((l.est_minutes || 20) / 2)),
+    })),
+    dueMistakes: userId ? dueQuizQueueCount(userId) : 0,
+    dueFlashcards: userId ? flashcardDueCount(userId, course.exam_id) : 0,
+    dailyGoalMinutes: dailyGoal,
+  });
+
+  const weekPanel = `
+    <h3 class="ep-week-title">The week ahead</h3>
+    <ol class="ep-week">${weekList(week)}</ol>`;
 
   if (!examDate) {
     return {
@@ -38,6 +109,7 @@ export function studyPlan({ userId, course, domains = [], prefs = null, plan = n
           <div class="quiz-actions">
             <a class="btn btn-primary" href="/settings#exam-date">Set my exam date</a>
           </div>
+          ${weekPanel}
         </section>`,
     };
   }
@@ -81,6 +153,7 @@ export function studyPlan({ userId, course, domains = [], prefs = null, plan = n
         <p class="muted">${escapeHtml(String(examDate))} · ${weeks} week${weeks === 1 ? '' : 's'} left.
           ${lessonsLeft ? `About <strong>${perWeek} lesson${perWeek === 1 ? '' : 's'} a week</strong> in the domains that are holding you back.` : 'The domains below the mark have their lessons done - take a mock.'}</p>
         ${planRows ? `<ul class="ep-list">${planRows}</ul>` : ''}
+        ${weekPanel}
         <div class="quiz-actions">
           <a class="btn btn-primary" href="/mock/${encodeURIComponent(course.exam_id || '')}">Take a timed mock</a>
           <a class="btn btn-ghost" href="/settings#exam-date">Change the date</a>

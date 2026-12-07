@@ -729,6 +729,10 @@ function renderToday(req, res, user) {
     course,
     domains,
     prefs,
+    // The week is sized to what the learner actually has to cover each day,
+    // not to a fixed 60 minutes: a date two weeks out and a nearly finished
+    // course should not plan the same evening as a date next month.
+    plan: { dailyGoalMinutes: pace ? Math.round((pace.requiredDaily || 1) * 60) : 60 },
   }).panel;
 
   const firstStep = enrolled && steps.length ? steps[0] : null;
