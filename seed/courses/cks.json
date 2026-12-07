@@ -151,7 +151,19 @@
               "source": "https://training.linuxfoundation.org/certification/certified-Kubernetes-security-specialist/"
             }
           ],
-          "notes": "A NetworkPolicy is enforced by the CNI plugin; the API server only stores the object.\nA pod that no policy selects allows all traffic in and out.\nOnce a policy selects a pod, that direction is restricted to what the selecting policies allow.\npodSelector alone matches pods in the policy's own namespace; namespaceSelector matches by namespace label.\nA policy lists only the directions it restricts; an unlisted direction is unrestricted.\nThe standard pattern is a default-deny policy with podSelector {} plus an allow policy naming the ports.\nipBlock matches IP ranges for traffic arriving from outside the cluster.\nA NetworkPolicy in namespace A cannot restrict pods in namespace B; the policies live with the pods they select."
+          "notes": "A NetworkPolicy is enforced by the CNI plugin; the API server only stores the object.\nA pod that no policy selects allows all traffic in and out.\nOnce a policy selects a pod, that direction is restricted to what the selecting policies allow.\npodSelector alone matches pods in the policy's own namespace; namespaceSelector matches by namespace label.\nA policy lists only the directions it restricts; an unlisted direction is unrestricted.\nThe standard pattern is a default-deny policy with podSelector {} plus an allow policy naming the ports.\nipBlock matches IP ranges for traffic arriving from outside the cluster.\nA NetworkPolicy in namespace A cannot restrict pods in namespace B; the policies live with the pods they select.",
+          "lab": {
+            "title": "Lab: 1.1 Restrict cluster access with NetworkPolicies",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Apply the default-deny",
+              "Apply the allow policy",
+              "List the policies",
+              "Describe the deny policy"
+            ],
+            "code": "# 1. Apply the default-deny and the allow policy from the lesson\nkubectl apply -f - <<'YAML'\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: default-deny-all\n  namespace: payments\nspec:\n  podSelector: {}\n  policyTypes: [Ingress, Egress]\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: allow-frontend-to-api\n  namespace: payments\nspec:\n  podSelector:\n    matchLabels:\n      app: api\n  policyTypes: [Ingress]\n  ingress:\n  - from:\n    - namespaceSelector:\n        matchLabels:\n          name: frontend\n    ports:\n    - protocol: TCP\n      port: 443\nYAML\n\n# 2. What exists in the namespace now\nkubectl get networkpolicies -n payments\n\n# 3. Read the deny policy back\nkubectl describe networkpolicy default-deny-all -n payments",
+            "output": "networkpolicy.networking.k8s.io/default-deny-all created\nnetworkpolicy.networking.k8s.io/allow-frontend-to-api created\n\nNAME                   POD-SELECTOR   AGE\ndefault-deny-all       <none>         14s\nallow-frontend-to-api  app=api        12s\n\nName:         default-deny-all\nNamespace:    payments\nCreated on:   2026-12-07 09:12:44 +0000 UTC\nLabels:       <none>\nAnnotations:  <none>\nSpec:\n  PodSelector:     <none> (Allowing the specific traffic to all pods in this namespace)\n  Allowing ingress traffic:\n    <none> (Selected pods are isolated for ingress connectivity)\n  Allowing egress traffic:\n    <none> (Selected pods are isolated for egress connectivity)\n  Policy Types: Ingress, Egress"
+          }
         },
         {
           "title": "1.2 Review the control plane against the CIS benchmark",
@@ -395,7 +407,19 @@
               "source": "https://kubernetes.io/docs/concepts/security/security-checklist/"
             }
           ],
-          "notes": "The CIS Kubernetes Benchmark has a control plane section and a worker node section, with numbered checks inside each.\nkube-bench runs the checks and prints PASS or FAIL; many checks are Manual because a file has to be read.\nThe API server checks include refusing anonymous requests and switching on audit logging with a policy file.\nThe kubelet checks include anonymous access, webhook authorisation, the read-only port and server certificate rotation.\nThe etcd checks cover client certificate authentication, no default token, and encryption of the data at rest.\nkube-dns is checked as a cluster component: its configuration file and the exposure of its service.\nA PASS from kube-bench on one node says nothing about the next node; every node is checked separately.\nThe benchmark describes the settings to look at; it is not a configuration management tool that applies them."
+          "notes": "The CIS Kubernetes Benchmark has a control plane section and a worker node section, with numbered checks inside each.\nkube-bench runs the checks and prints PASS or FAIL; many checks are Manual because a file has to be read.\nThe API server checks include refusing anonymous requests and switching on audit logging with a policy file.\nThe kubelet checks include anonymous access, webhook authorisation, the read-only port and server certificate rotation.\nThe etcd checks cover client certificate authentication, no default token, and encryption of the data at rest.\nkube-dns is checked as a cluster component: its configuration file and the exposure of its service.\nA PASS from kube-bench on one node says nothing about the next node; every node is checked separately.\nThe benchmark describes the settings to look at; it is not a configuration management tool that applies them.",
+          "lab": {
+            "title": "Lab: 1.2 Review the control plane against the CIS benchmark",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Run the benchmark",
+              "Read the API server flags",
+              "List control plane pods",
+              "Match each finding to a component"
+            ],
+            "code": "# 1. Run the benchmark and read the summary\nkube-bench --summary\n\n# 2. The API server's live flags\nps -ef | grep kube-apiserver\n\n# 3. Where the control plane components run\nkubectl -n kube-system get pods -o wide",
+            "output": "[INFO] 1 Control Plane Security Configuration\n[PASS] 1.1.1 Ensure that the API server pod specification file permissions are set to 600 or more restrictive (Automated)\n[FAIL] 1.2.1 Ensure that the --anonymous-auth argument is set to false (Automated)\n[PASS] 1.2.6 Ensure that the --authorization-mode argument includes Node (Automated)\n[PASS] 1.2.7 Ensure that the --authorization-mode argument includes RBAC (Automated)\n[WARN] 1.2.10 Ensure that the admission control plugin EventRateLimit is set (Manual)\n[PASS] 1.2.15 Ensure that the admission control plugin NodeRestriction is set (Automated)\n[WARN] 1.3.1 Ensure that the --terminated-pod-gc-threshold argument is set as appropriate (Manual)\n[FAIL] 1.4.1 Ensure that the API server pod specification file ownership is set to root:root (Automated)\n[INFO] 2 Etcd Node Configuration\n[PASS] 2.1 Ensure that the --cert-file and --key-file arguments are set as appropriate (Automated)\n[WARN] 2.6 Ensure that the --peer-auto-tls argument is not set to true (Manual)\n[INFO] 3 Control Plane Configuration\n[WARN] 3.2.1 Ensure that a minimal audit policy is created (Manual)\n== Summary ==\n34 checks PASS\n3 checks FAIL\n9 checks WARN\n0 checks INFO\n\nroot        1187       1  3 Dec06 ?        00:12:31 kube-apiserver --advertise-address=10.0.0.10 --allow-privileged=true --anonymous-auth=true --authorization-mode=Node,RBAC --client-ca-file=/etc/kubernetes/pki/ca.crt --enable-admission-plugins=NodeRestriction --etcd-servers=https://127.0.0.1:2379 --audit-log-path=/var/log/kubernetes/audit.log --audit-policy-file=/etc/kubernetes/audit-policy.yaml\nroot       48211   48020  0 09:16 pts/0    00:00:00 grep --color=auto kube-apiserver\n\nNAME                                       READY   STATUS    RESTARTS   AGE   IP          NODE\ncoredns-7db6d8ff4d-2xq9n                    1/1     Running   0          19d   10.244.0.5  control-plane\netcd-control-plane                         1/1     Running   0          19d   10.0.0.10   control-plane\nkube-apiserver-control-plane               1/1     Running   0          19d   10.0.0.10   control-plane\nkube-controller-manager-control-plane      1/1     Running   0          19d   10.0.0.10   control-plane\nkube-scheduler-control-plane               1/1     Running   0          19d   10.0.0.10   control-plane"
+          }
         },
         {
           "title": "1.3 Ingress with TLS and protecting node metadata",
@@ -582,7 +606,19 @@
               "source": "https://docs.linuxfoundation.org/tc-docs/certification/faq-cka-ckad-cks"
             }
           ],
-          "notes": "The Ingress controller terminates TLS, so the certificate and private key live in a Secret named in the Ingress tls section.\nA Secret's values are base64 encoded, not encrypted, so access control to the Secret is the protection that matters.\nThe certificate in the Secret must match the host name in the Ingress rule.\nThe node metadata service hands temporary cloud credentials to anything that can reach it on the node.\nRestrict metadata access from ordinary pods, and require the session-oriented metadata request where the provider supports it.\nThe kubelet read-only port and the API server endpoint are the two endpoints to keep off the public network.\nRefusing anonymous requests and closing the read-only port are separate settings from the network controls.\nA certificate that has expired breaks the route even though every Kubernetes object is still correct."
+          "notes": "The Ingress controller terminates TLS, so the certificate and private key live in a Secret named in the Ingress tls section.\nA Secret's values are base64 encoded, not encrypted, so access control to the Secret is the protection that matters.\nThe certificate in the Secret must match the host name in the Ingress rule.\nThe node metadata service hands temporary cloud credentials to anything that can reach it on the node.\nRestrict metadata access from ordinary pods, and require the session-oriented metadata request where the provider supports it.\nThe kubelet read-only port and the API server endpoint are the two endpoints to keep off the public network.\nRefusing anonymous requests and closing the read-only port are separate settings from the network controls.\nA certificate that has expired breaks the route even though every Kubernetes object is still correct.",
+          "lab": {
+            "title": "Lab: 1.3 Ingress with TLS and protecting node metadata",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Create the TLS Secret",
+              "Serve the Ingress",
+              "List the Secrets",
+              "Probe the metadata address"
+            ],
+            "code": "# 1. Put the certificate and key in a TLS Secret\nkubectl create secret tls api-tls --cert=tls.crt --key=tls.key -n payments\n\n# 2. Serve the Ingress with that Secret\nkubectl apply -f - <<'YAML'\napiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: api\n  namespace: payments\nspec:\n  tls:\n  - hosts: [api.example.com]\n    secretName: api-tls\n  rules:\n  - host: api.example.com\n    http:\n      paths:\n      - path: /\n        pathType: Prefix\n        backend:\n          service:\n            name: api\n            port:\n              number: 443\nYAML\n\n# 3. The Secrets the namespace holds\nkubectl get secrets -n payments\n\n# 4. Can a pod reach the node metadata service?\nkubectl run probe --image=busybox --rm -it --restart=Never -- wget -qO- --timeout=2 http://169.254.169.254",
+            "output": "secret/api-tls created\n\ningress.networking.k8s.io/api created\n\nNAME      TYPE                DATA   AGE\napi-tls   kubernetes.io/tls   2      45s\n\nIf you don't see a command prompt, try pressing enter.\nwget: can't connect to remote host (169.254.169.254): Connection timed out\npod \"probe\" deleted"
+          }
         },
         {
           "title": "1.4 Verify platform binaries and images before deploying",
@@ -832,7 +868,19 @@
               "source": "https://docs.sigstore.dev/cosign/"
             }
           ],
-          "notes": "The Kubernetes release publishes a checksum file beside every binary archive; compare the checksum of what you downloaded with the published value.\nA checksum proves the file matches the value beside it. Only a signature checked against a trust root proves who produced it.\nA tag is mutable and points at a digest; pin the digest and the deployment is reproducible.\nSigstore holds signing keys in a public transparency log, so a signature can be checked without trusting a private key holder.\nAn SBOM is a machine-readable inventory of the components and versions inside a build.\nThe signature covers the material list as well as the archive, so the inventory and the artefact stay tied together.\nVerification belongs before the deployment: check the digest and the signature, then deploy the digest you checked.\nAn image that was rebuilt after review has a different digest, so the verification has to be repeated for each release."
+          "notes": "The Kubernetes release publishes a checksum file beside every binary archive; compare the checksum of what you downloaded with the published value.\nA checksum proves the file matches the value beside it. Only a signature checked against a trust root proves who produced it.\nA tag is mutable and points at a digest; pin the digest and the deployment is reproducible.\nSigstore holds signing keys in a public transparency log, so a signature can be checked without trusting a private key holder.\nAn SBOM is a machine-readable inventory of the components and versions inside a build.\nThe signature covers the material list as well as the archive, so the inventory and the artefact stay tied together.\nVerification belongs before the deployment: check the digest and the signature, then deploy the digest you checked.\nAn image that was rebuilt after review has a different digest, so the verification has to be repeated for each release.",
+          "lab": {
+            "title": "Lab: 1.4 Verify platform binaries and images before deploying",
+            "shell_type": "bash · Kubernetes",
+            "arch_flow": [
+              "Compare the checksum",
+              "Verify the signed checksum",
+              "Verify the image digest",
+              "Inventory the image"
+            ],
+            "code": "# 1. Compare the binary with the published checksum\nsha256sum kubeadm && grep kubeadm kubeadm.sha256\n\n# 2. Verify the signed checksum against the public trust root\ncosign verify-blob kubeadm --certificate-identity krel-trust@k8s.io --certificate-oidc-issuer https://accounts.google.com\n\n# 3. Verify the image by digest, not by tag\ncosign verify registry.example.com/payments/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\n\n# 4. Inventory what is inside it\nsyft registry.example.com/payments/api",
+            "output": "3f7a1c9e5b2d8f04a6c1e9b7d5f3a2c8e6b4d1f9a7c5e3b2d0f8a6c4e2b1d9f7  kubeadm\n3f7a1c9e5b2d8f04a6c1e9b7d5f3a2c8e6b4d1f9a7c5e3b2d0f8a6c4e2b1d9f7  kubeadm\n\nVerified OK\n\nVerification for registry.example.com/payments/api@sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29 --\nThe following checks were performed on each of these signatures:\n  - The cosign claims were validated\n  - Existence of the claims in the transparency log was verified offline\n  - The code-signing certificate was verified using trusted certificate authority certificates\n[{\"critical\":{\"identity\":{\"docker-reference\":\"registry.example.com/payments/api\"},\"image\":{\"docker-manifest-digest\":\"sha256:6f1c8d2a41b7e09c5d3f4a8b6c2e1d0f9a7b5c3d1e8f6a4b2c0d9e7f5a3b1c29\"},\"type\":\"cosign container image signature\"},\"optional\":null}]\n\nNAME                VERSION   TYPE\nca-certificates     20230311  deb\nlibc6               2.36-9    deb\nnetbase             6.4       deb\nopenssl             3.0.11    deb\ntini                0.19.0    binary\nzlib1g              1:1.2.13  deb"
+          }
         }
       ]
     },
