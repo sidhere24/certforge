@@ -6,7 +6,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const DATA_DIR = process.env.LMS_DATA_DIR || path.resolve(process.cwd(), 'data');
-export const DB_PATH = process.env.LMS_DB_PATH || path.join(DATA_DIR, 'lms.db');
+// LMS_DB is the name tools/smoke.mjs documents for pointing assertions at a
+// disposable copy; LMS_DB_PATH is the name the deployment uses. Both mean the
+// same thing, and accepting both is what makes the documented command work.
+export const DB_PATH = process.env.LMS_DB_PATH || process.env.LMS_DB || path.join(DATA_DIR, 'lms.db');
 
 let db;
 // Nesting depth of tx() calls on this process, so an inner tx() joins the
