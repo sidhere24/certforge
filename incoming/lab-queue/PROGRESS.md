@@ -12,3 +12,5 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 00:02 · SWARM AZ-104 DONE · 8/8 labs pass the gate, independently re-verified · seed/courses/az-104.json checked lab-for-lab (8 in sync, 0 not)
 - 2026-12-08 00:12 · SWARM RHCE DONE · 8/8 across both batch files, independently re-verified · seed/courses/rhce.json checked lab-for-lab (8 in sync, 0 not)
 - 2026-12-08 00:12 · REPAIR PHASE COMPLETE · every batch file passes: 64/64 labs valid (was 31/64)
+- 2026-12-08 00:30 · AUTHORING WAVE launched: SUSE SCA, OSCP, CISSP (one continuous agent per exam; no timers).
+- 2026-12-08 00:38 · AUTHORED isc2-cissp: 0 labs · 64/64 lessons SKIPPED, pure theory with no code fences or commands (independently checked: 0 fences, 0 command mentions). Nothing applied.
