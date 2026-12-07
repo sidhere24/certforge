@@ -5,6 +5,7 @@ if (typeof process.loadEnvFile === 'function') {
   try { process.loadEnvFile(); } catch { /* .env is optional */ }
 }
 
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ import { escapeHtml, parseBody, readRawBody, safeNext, sendHtml, serveStatic } f
 import { emptyState, layout } from './src/views.js';
 import { bootstrapAdminFromEnv, currentUser } from './src/auth.js';
 import { ensureCsrf, verifyCsrf } from './src/csrf.js';
-import { record as recordMetric } from './src/metrics.js';
+import { record as recordMetric, snapshot as snapshotMetrics } from './src/metrics.js';
 import { pruneCounters } from './src/ratelimit.js';
 import { mailIsDevOutbox, mailTransport } from './src/mail.js';
 import { seedDatabase } from './seed/build-seed.js';
@@ -37,6 +38,7 @@ import { registerBookingRoutes } from './src/routes/links.js';
 import { registerExploreRoutes } from './src/routes/explore.js';
 import { registerReadinessRoutes } from './src/routes/readiness.js';
 import { registerCertificateRoutes } from './src/routes/certificates.js';
+import { registerDiagnosticRoutes } from './src/routes/diagnostics.js';
 import { registerPricingRoutes } from './src/routes/pricing.js';
 import { registerBookRoutes } from './src/routes/book.js';
 import { registerFeedbackRoutes } from './src/routes/feedback.js';
@@ -61,6 +63,12 @@ const STARTED_AT = new Date().toISOString();
 // bypass by crafting a URL.
 const WEBHOOK_PATHS = new Set(['/webhooks/stripe', '/webhooks/razorpay', '/webhooks/paypal']);
 
+// POSTs that cannot carry a CSRF token but are safe to accept anyway: the
+// webhooks above (signed instead) and the browser's CSP report, which carries
+// no session action - the handler stores a scrubbed diagnostic line and
+// nothing else. Exact paths only.
+const CSRF_EXEMPT_PATHS = new Set([...WEBHOOK_PATHS, '/csp-report']);
+
 const router = new Router();
 registerSeoRoutes(router);
 registerAuthRoutes(router);
@@ -79,6 +87,7 @@ registerExploreRoutes(router);
 registerReferralRoutes(router);
 registerReadinessRoutes(router);
 registerCertificateRoutes(router);
+registerDiagnosticRoutes(router);
 registerPricingRoutes(router);
 registerBookRoutes(router);
 registerFeedbackRoutes(router);
@@ -239,8 +248,9 @@ const server = http.createServer(async (req, res) => {
           res.writeHead(err.status || 400, { 'content-type': 'text/plain; charset=utf-8' }).end(err.message);
           return;
         }
-        // Every state-changing request must carry a valid CSRF token.
-        if (!verifyCsrf(req, body)) {
+        // Every state-changing request must carry a valid CSRF token, except
+        // the browser-generated reports named above.
+        if (!CSRF_EXEMPT_PATHS.has(url.pathname) && !verifyCsrf(req, body)) {
           res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
             .end('Invalid or missing CSRF token. Reload the page and try again.');
           return;
@@ -300,12 +310,20 @@ server.listen(PORT, HOST, () => {
 });
 
 // Housekeeping: expire sessions, spent reset tokens, elapsed rate-limit
-// windows, and stale pending orders (7 days). Keeps a long-lived deployment
-// from growing its tables without bound.
+// windows, stale pending orders (7 days), and the retention on the
+// append-only tables. Keeps a long-lived deployment from growing without
+// bound. The same hourly tick appends the metrics snapshot, so /metrics has a
+// history on disk and an incident can be read after the process is gone.
 setInterval(() => {
   pruneExpired();
   pruneCounters();
   expirePendingOrders();
+  try {
+    const logDir = path.join(__dirname, 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const day = new Date().toISOString().slice(0, 10);
+    fs.appendFileSync(path.join(logDir, `metrics-${day}.jsonl`), `${JSON.stringify(snapshotMetrics())}\n`);
+  } catch { /* metrics are not the product */ }
 }, 60 * 60 * 1000).unref();
 
 // Graceful shutdown: stop accepting connections, flush the WAL, close SQLite.

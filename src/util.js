@@ -221,7 +221,9 @@ export function parseBody(req, limitBytes = 1_000_000) {
     req.on('end', () => {
       const raw = Buffer.concat(chunks).toString('utf8');
       const type = String(req.headers['content-type'] || '');
-      if (type.includes('application/json')) {
+      // CSP reports are JSON under their own media types (the legacy
+      // application/csp-report and the Reporting API's application/reports+json).
+      if (type.includes('application/json') || type.includes('csp-report') || type.includes('reports+json')) {
         try {
           resolve(raw ? JSON.parse(raw) : {});
         } catch {
@@ -279,6 +281,10 @@ function contentSecurityPolicy(nonce) {
     "connect-src 'self' https://accounts.google.com https://www.paypal.com https://www.sandbox.paypal.com https://www.cloudflare.com",
     "worker-src 'self'",
     "manifest-src 'self'",
+    // A violation is otherwise invisible: a broken third-party embed just
+    // looks like a blank box. The report is scrubbed of query strings before
+    // it is stored (a document URL can carry a reset token).
+    'report-uri /csp-report',
   ].join('; ');
 }
 

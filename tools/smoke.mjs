@@ -841,5 +841,32 @@ if (onbExam) {
   check('onboarding list offers an exam to pick', false, 'no exam_id radio found');
 }
 
+// --- CSP violation reports ---------------------------------------------------
+// The browser posts these itself, so there is no CSRF token to send. The
+// endpoint must accept the report and must not store the query string (a
+// document URL can carry a reset token).
+{
+  const csp = await fetch(`${BASE}/csp-report`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/csp-report' },
+    body: JSON.stringify({
+      'csp-report': {
+        'document-uri': 'http://127.0.0.1:3000/reset-password?token=SECRET',
+        'blocked-uri': 'inline',
+        'violated-directive': 'script-src',
+      },
+    }),
+  });
+  const d = db();
+  let row = null;
+  try {
+    row = d.prepare("SELECT meta FROM events WHERE type = 'csp_violation' ORDER BY id DESC LIMIT 1").get();
+    d.prepare("DELETE FROM events WHERE type = 'csp_violation'").run();
+  } finally { d.close(); }
+  check('CSP reports are accepted without CSRF and stored scrubbed',
+    csp.status === 204 && row && !String(row.meta).includes('SECRET') && String(row.meta).includes('script-src'),
+    `status ${csp.status} meta ${row?.meta}`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);
