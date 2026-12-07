@@ -10,11 +10,15 @@
 //   author  no commands in the text, but a hands-on section or command-like
 //           checklist - the lab has to be written, not extracted
 //
-// It writes nothing unless --write=<dir> is given, and then only drafts for
-// ready/draft lessons, never into seed/. The rule stays: a lab's expected
-// output is authored or verified, never invented by a script.
+// It writes nothing unless --write=<dir> or --queue=<dir> is given, and then
+// only drafts/queue entries, never into seed/. The rule stays: a lab's
+// expected output is authored or verified, never invented by a script.
 //
-// Usage: node tools/lab-candidates.mjs [--course=<slug>] [--json] [--write=<dir>]
+// The pipeline is: --queue (what exists) -> author a batch -> validate-labs
+// -> apply-labs. The queue file is the same triage in machine-readable form,
+// so a big "1,700 lessons could have labs" becomes a finite list with status.
+//
+// Usage: node tools/lab-candidates.mjs [--course=<slug>] [--json] [--write=<dir>] [--queue=<dir>]
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,6 +28,7 @@ const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slic
 const ONLY = arg('course');
 const JSON_OUT = process.argv.includes('--json');
 const WRITE = arg('write');
+const QUEUE = arg('queue');
 
 const SHELL = /^(bash|sh|shell|powershell|ps1|console|cmd|terminal|zsh|fish)$/i;
 const CONFIG_LANG = /^(json|yaml|yml|dockerfile|ini|xml|toml|hcl|python|javascript|ts|sql|html|css)$/i;
@@ -117,6 +122,29 @@ if (JSON_OUT) {
     console.log('\nReady to wrap as-is:');
     for (const r of readyList) console.log(`  ${r.file} :: ${r.sourceKey || '(no key)'} :: ${r.title}`);
   }
+}
+
+if (QUEUE) {
+  fs.mkdirSync(QUEUE, { recursive: true });
+  const entries = [];
+  for (const c of perCourse) {
+    for (const h of c.hits) {
+      entries.push({
+        course: c.file.replace(/\.json$/, ''),
+        exam: c.exam || null,
+        sourceKey: h.sourceKey || null,
+        title: h.title,
+        module: h.module,
+        status: h.kind,
+        shellCommands: h.commands,
+        commandTasks: h.commandTasks,
+        handsOnSection: h.handsOn,
+      });
+    }
+  }
+  const queueFile = path.join(QUEUE, 'labs.queue.json');
+  fs.writeFileSync(queueFile, `${JSON.stringify({ generatedAt: new Date().toISOString(), totals, entries }, null, 2)}\n`);
+  console.log(`\nQueue written: ${queueFile} (${entries.length} entries, ${Object.keys(perCourse).length} courses)`);
 }
 
 if (WRITE) {
