@@ -539,7 +539,15 @@ export function domainReadiness(userId, courseId) {
     courseId,
   );
   if (!lessons.length) return [];
-  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  // One source key can belong to more than one lesson: a bank and its
+  // "Depth 2" companion share the key. Keeping only the last id made the
+  // domain count one of them and drop the other from coverage entirely.
+  const byKey = new Map();
+  for (const l of lessons) {
+    if (!l.source_key) continue;
+    if (!byKey.has(l.source_key)) byKey.set(l.source_key, []);
+    byKey.get(l.source_key).push(l.id);
+  }
   const lessonIds = lessons.map((l) => l.id);
 
   const completed = userId
@@ -572,7 +580,7 @@ export function domainReadiness(userId, courseId) {
   const out = [];
   for (const d of domains) {
     const sections = JSON.parse(d.sections || '[]');
-    const ids = sections.map((s) => byKey.get(s)).filter(Boolean);
+    const ids = [...new Set(sections.flatMap((s) => byKey.get(s) || []))];
     if (!ids.length) continue; // domain not covered by this course
     const done = ids.filter((id) => completed.has(id)).length;
     const coverage = (done / ids.length) * 100;
@@ -715,7 +723,13 @@ export function domainWeakness(userId, courseId) {
       WHERE m.course_id = ? AND l.source_key IS NOT NULL`,
     courseId,
   );
-  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  // Every lesson under a key, not just the last one read: a bank and its
+  // depth companion share a key and both belong to the domain.
+  const byKey = new Map();
+  for (const l of lessons) {
+    if (!byKey.has(l.source_key)) byKey.set(l.source_key, []);
+    byKey.get(l.source_key).push(l.id);
+  }
   const domains = all('SELECT * FROM exam_domains ORDER BY position, id');
   const idsByDomain = new Map();
   for (const d of domains) {
@@ -726,7 +740,7 @@ export function domainWeakness(userId, courseId) {
     } catch {
       sections = [];
     }
-    const ids = new Set(sections.map((s) => byKey.get(s)).filter(Boolean));
+    const ids = new Set(sections.flatMap((s) => byKey.get(s) || []));
     idsByDomain.set(`${d.exam_id}|${d.label}`, ids);
   }
 
@@ -800,7 +814,13 @@ export function nextSession(userId, courseId, n = 3) {
       WHERE m.course_id = ? AND l.source_key IS NOT NULL`,
     courseId,
   );
-  const byKey = new Map(lessons.map((l) => [l.source_key, l.id]));
+  // A key can cover several lessons (a bank and its depth companion), so the
+  // map holds every id, not whichever one happened to be read last.
+  const byKey = new Map();
+  for (const l of lessons) {
+    if (!byKey.has(l.source_key)) byKey.set(l.source_key, []);
+    byKey.get(l.source_key).push(l.id);
+  }
   // Only this exam's domains. The section keys are shared between exams, so
   // a map built from all of them labels a lesson with a domain from whichever
   // exam happened to be read first.
@@ -819,7 +839,7 @@ export function nextSession(userId, courseId, n = 3) {
     } catch {
       sections = [];
     }
-    const ids = new Set(sections.map((s) => byKey.get(s)).filter(Boolean));
+    const ids = new Set(sections.flatMap((s) => byKey.get(s) || []));
     if (!ids.size) continue;
     idsByDomain.set(`${d.exam_id}|${d.label}`, ids);
     for (const s of sections) {

@@ -314,7 +314,7 @@ ${designSheet(design)}
            widths. Without an explicit label the button would then be an
            unnamed icon to a screen reader, so the name is fixed here and the
            decorative text is hidden from the accessibility tree. -->
-      <button type="button" class="topbar-search-btn" id="cmdPaletteBtn" aria-label="Quick search" aria-haspopup="dialog">
+      <button type="button" class="topbar-search-btn" id="cmdPaletteBtn" aria-label="Quick search (Ctrl K)" aria-haspopup="dialog">
         <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <span class="search-placeholder" aria-hidden="true">Quick search exams, lessons...</span>
         <kbd class="topbar-kbd" aria-hidden="true">Ctrl K</kbd>
