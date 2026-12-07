@@ -23,3 +23,5 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 03:05 · WAVE 3 launched: SailPoint ISE, GCP SOE, CompTIA A+.
 - 2026-12-08 03:18 · AUTHORED sailpoint-sail-ise: 1 lab (SAIL-ISE-d7s2) in sailpoint-sail-ise-labs-1.mjs · gate 1/1, independently re-verified · seed in sync · 49 lessons SKIPPED (Admin Panel configuration and theory, no commands taught).
 - 2026-12-08 03:40 · AUTHORED gcp-soe: 0 labs · 26/26 lessons SKIPPED, prose only with no commands (independently checked: 0 fences, 0 backticks, 0 CLI mentions). Nothing applied.
+- 2026-12-08 03:52 · AUTHORED ct-a-plus: 2 labs in ct-a-plus-labs-1.mjs (d6s2, d6s3) · gate 2/2, independently re-verified · seed in sync · 53 lessons SKIPPED (hardware/process theory and depth drills). Wave 3 complete: +3 labs.
+- 2026-12-08 04:00 · QUEUE ASSESSMENT: after the waves, the unprocessed courses carry almost no shell material - the top remaining is gh-900 with 3 command-bearing lessons, then ct-linux-plus and sf-cert-adv with 2 each. The queue's large counts are theory courses, which are skipped by policy rather than padded with invented commands.
