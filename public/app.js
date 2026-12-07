@@ -1172,7 +1172,31 @@ function setupMockAutosave() {
   let lastPayload = '';
   let pending = null;
 
+  // Per-question time. The sitting already has a clock; this records where it
+  // went. Only the question on screen is credited, and only while the tab is
+  // visible - a tab left open overnight is not study time, and a four-minute
+  // average that is really one abandoned tab would blame the wrong domain.
+  const spentMs = new Map();
+  let lastTick = Date.now();
+  const activeQuestionId = () => {
+    const fieldsets = [...form.querySelectorAll('fieldset.question')];
+    const current = fieldsets.find((f) => f.classList.contains('is-current'))
+      || fieldsets.find((f) => !f.hidden);
+    return current ? Number(current.dataset.question) : null;
+  };
+  const tick = () => {
+    const now = Date.now();
+    const id = activeQuestionId();
+    if (id != null && Number.isInteger(id) && document.visibilityState !== 'hidden') {
+      spentMs.set(id, (spentMs.get(id) || 0) + (now - lastTick));
+    }
+    lastTick = now;
+  };
+  setInterval(tick, 1000);
+  document.addEventListener('visibilitychange', tick);
+
   const collect = () => {
+    tick();
     const answers = {};
     form.querySelectorAll('fieldset.question').forEach((fs) => {
       const id = Number(fs.dataset.question);
@@ -1183,7 +1207,12 @@ function setupMockAutosave() {
     const flagged = [...form.querySelectorAll('.flag-btn.is-flagged')]
       .map((b) => Number(b.dataset.flagQuestion))
       .filter(Number.isInteger);
-    return { session: Number(sessionId), answers, flagged };
+    const times = {};
+    for (const [id, ms] of spentMs) {
+      const seconds = Math.round(ms / 1000);
+      if (seconds > 0) times[id] = seconds;
+    }
+    return { session: Number(sessionId), answers, flagged, times };
   };
 
   const push = async () => {

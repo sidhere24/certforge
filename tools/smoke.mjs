@@ -522,6 +522,27 @@ const nextDraw = [...r.text.matchAll(/data-question="(\d+)"/g)].map((m) => Numbe
 const reused = nextDraw.filter((id) => drawn.includes(id)).length;
 check('the next draw holds back what was already seen', reused < 10, `reused ${reused}/${drawn.length}`);
 
+// --- timed mock: the saved per-question times come back as pacing ---
+r = await req('GET', '/mock/SC-900');
+check('mock page renders', r.status === 200 && /mock exam/i.test(r.text));
+const mockSession = /name="session" value="(\d+)"/.exec(r.text)?.[1];
+const mockQids = [...r.text.matchAll(/<fieldset class="question[^"]*" data-question="(\d+)"/g)].map((m) => Number(m[1]));
+check('mock draws a session and its questions', Boolean(mockSession) && mockQids.length > 0, `session ${mockSession}, ${mockQids.length} questions`);
+if (mockSession && mockQids.length) {
+  // Three questions with deliberately different times: the review has to be
+  // able to say which domain the clock went to, not just how long it all took.
+  const times = Object.fromEntries(mockQids.slice(0, 3).map((id, i) => [id, 60 + i * 90]));
+  r = await req('POST', '/mock/SC-900/save', { json: { session: Number(mockSession), answers: {}, flagged: [], times } });
+  check('mock autosave accepts per-question times', r.status === 200 && JSON.parse(r.text).ok === true, r.text);
+  r = await req('POST', '/mock/SC-900', { form: { session: mockSession } });
+  check('mock submits to a verdict', r.status === 303 && String(r.location).startsWith('/mock/review/'), `${r.status} ${r.location}`);
+  if (String(r.location || '').startsWith('/mock/review/')) {
+    const verdictPage = await req('GET', r.location);
+    check('verdict says where the clock went', verdictPage.status === 200 && verdictPage.text.includes('Where the clock went'));
+    check('verdict flags the exam pace', /s a question/.test(verdictPage.text));
+  }
+}
+
 // --- second authored course + SC-900 domain coverage ---
 r = await req('GET', '/courses/sc-200-security-operations-analyst');
 check('SC-200 course page renders', r.status === 200 && r.text.includes('Sentinel'));

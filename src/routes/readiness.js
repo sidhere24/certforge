@@ -27,6 +27,7 @@ import {
   questionTopics, recordQuestionsSeen, restoreReferralCredit, savePracticeAttempt, savePracticeSessionState, startPracticeSession, unspentReferralCredits,
 } from '../queries.js';
 import { domainBreakdown, passMark, readinessVerdict, readinessProbability } from '../readiness.js';
+import { computeDomainPacing, computeExamCadence } from '../mockAnalysis.js';
 import { hasEntitlement, bandForRequest, formatPrice, REFERRAL_SPRINT_PCT } from '../pricing.js';
 import { examIsBookable } from '../booking.js';
 import { certificateByToken, certificateFor, createCertificate } from '../certificates.js';
@@ -72,6 +73,25 @@ function parseAnswersMap(text, allowedIds) {
   return out;
 }
 
+// Seconds per question, as the mock page posts them. A time is only kept for
+// a question that belongs to this session, and it is capped: a tab left open
+// overnight must not turn into a two-hour "time sink" on question 4.
+function parseTimesMap(text, allowedIds) {
+  const out = {};
+  try {
+    const value = JSON.parse(text || '{}');
+    if (value && typeof value === 'object') {
+      for (const [key, raw] of Object.entries(value)) {
+        const id = Number(key);
+        if (!allowedIds.has(id)) continue;
+        const seconds = Math.round(Number(raw));
+        if (Number.isFinite(seconds) && seconds > 0) out[id] = Math.min(7200, seconds);
+      }
+    }
+  } catch { /* timing degrades to none; it must never break the mock */ }
+  return out;
+}
+
 function parseFlaggedList(text, allowedIds) {
   const out = new Set();
   try {
@@ -92,7 +112,7 @@ function elapsedSeconds(createdAt) {
 // to the material for the domain they are weak in.
 function courseFor(examId) {
   return get(
-    `SELECT c.slug, c.title FROM courses c WHERE c.exam_id = ? AND c.published = 1
+    `SELECT c.id, c.slug, c.title FROM courses c WHERE c.exam_id = ? AND c.published = 1
       ORDER BY (SELECT COUNT(*) FROM questions q JOIN lessons l ON l.id=q.lesson_id
                   JOIN modules m ON m.id=l.module_id WHERE m.course_id=c.id) DESC LIMIT 1`,
     examId,
@@ -119,12 +139,6 @@ function mocksInWindow(userId, examId) {
   );
   return row?.n || 0;
 }
-
-// How many mocks fit before an exam, at one a week.
-function mocksLeft(daysLeft) {
-  return Math.max(1, Math.ceil(daysLeft / 7));
-}
-
 
 // The exam's item types, in the mock.
 //
@@ -485,6 +499,10 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
       return redirect(res, `/mock/${encodeURIComponent(exam.id)}`);
     }
     const entitled = hasEntitlement(user.id, 'exam', exam.id) || hasEntitlement(user.id, 'all', exam.id);
+    // The time spent on each question, saved by the page while it was open.
+    // It rides along on the attempt's answers so the verdict can show pacing
+    // later without a second table.
+    const savedTimes = parseTimesMap(session.times, new Set(questions.map((q) => q.id)));
     const answers = questions.map((q) => {
       const chosenRaw = state[q.id];
       const chosen = Array.isArray(chosenRaw) && chosenRaw.length ? chosenRaw : -1;
@@ -497,6 +515,7 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
         correct: q.correct_index,
         correctIndices: correctOptions(q),
         explanation: q.explanation,
+        seconds: savedTimes[q.id] || 0,
       };
     });
     const score = answers.filter((a) => isAnswerRight(a, a.chosen)).length;
@@ -554,7 +573,8 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const allowedIds = new Set((() => { try { return JSON.parse(session.question_ids || '[]'); } catch { return []; } })());
     const answers = parseAnswersMap(body?.answers ? JSON.stringify(body.answers) : '{}', allowedIds);
     const flagged = parseFlaggedList(body?.flagged ? JSON.stringify(body.flagged) : '[]', allowedIds);
-    savePracticeSessionState(session.id, JSON.stringify(answers), JSON.stringify([...flagged]));
+    const times = parseTimesMap(body?.times ? JSON.stringify(body.times) : '{}', allowedIds);
+    savePracticeSessionState(session.id, JSON.stringify(answers), JSON.stringify([...flagged]), JSON.stringify(times));
     return json({ ok: true, saved: Object.values(answers).filter((v) => v.length).length });
   });
 
@@ -639,12 +659,39 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
     const daysLeft = examDate && !Number.isNaN(examDate.getTime())
       ? Math.ceil((examDate.getTime() - Date.now()) / 86400000)
       : null;
-    const timeNote = daysLeft == null ? ''
+    const cadence = prefs.exam_date ? computeExamCadence(prefs.exam_date) : null;
+    const timeNote = !cadence ? ''
       : daysLeft < 0
         ? `<p class="muted small">Your exam date (${escapeHtml(prefs.exam_date)}) has passed. Set a new one in Settings if you have booked another.</p>`
-        : daysLeft <= 14
-          ? `<p class="muted small"><strong>${daysLeft} day${daysLeft === 1 ? '' : 's'} to your exam</strong> (${escapeHtml(prefs.exam_date)}). At one mock a week, ${mocksLeft(daysLeft)} more mock${mocksLeft(daysLeft) === 1 ? '' : 's'} ${mocksLeft(daysLeft) === 1 ? 'fits' : 'fit'} before it.</p>`
-          : `<p class="muted small">${daysLeft} days to your exam (${escapeHtml(prefs.exam_date)}).</p>`;
+        : `<p class="muted small">${escapeHtml(cadence.summary)}${daysLeft <= 14 ? ' <strong>Final stretch.</strong>' : ''}</p>`;
+
+    // Where the clock went. Only meaningful when the page actually saved
+    // per-question times, so an old attempt simply does not show the panel.
+    const times = {};
+    for (const a of answers) if (a.seconds) times[a.questionId] = a.seconds;
+    const pacing = computeDomainPacing({
+      questions: answers.map((a) => ({
+        id: a.questionId,
+        domainLabel: topics.get(a.questionId)?.domainLabel || 'Unassigned',
+      })),
+      times,
+      officialDurationMinutes: exam.duration_minutes,
+      officialQuestionCount: exam.item_count,
+    });
+    const pacingPanel = pacing.totalSeconds > 0 ? `<section class="panel">
+      <h2>Where the clock went</h2>
+      <p class="muted small">The exam's own pace is about ${pacing.targetSecondsPerItem}s a question${exam.duration_minutes ? ` (${exam.duration_minutes} minutes for ${exam.item_count || questions.length} items)` : ''}. A domain more than 25% over that is a time sink - it is where the clock runs out on exam day, whatever the score says.</p>
+      <table class="verdict-table">
+        <thead><tr><th>Domain</th><th>Average</th><th>Questions</th><th>Total</th></tr></thead>
+        <tbody>${pacing.domains.map((d) => `<tr>
+          <td>${escapeHtml(d.label)}${d.isTimeSink ? ` ${badge('time sink', 'bad')}` : ''}</td>
+          <td class="mono">${d.avgSeconds}s</td>
+          <td class="mono">${d.itemCount}</td>
+          <td class="mono">${Math.floor(d.totalSeconds / 60)}m ${d.totalSeconds % 60}s</td>
+        </tr>`).join('')}</tbody>
+      </table>
+      ${pacing.slowestQuestion ? `<p class="muted small">Slowest single question: ${pacing.slowestQuestion.seconds}s in ${escapeHtml(pacing.slowestQuestion.label)}.</p>` : ''}
+    </section>` : '';
 
     const existingCert = certificateFor(user.id, exam.id);
     // How many of this sitting's questions were missed: the retry drill is
@@ -695,6 +742,8 @@ router.post('/certificate/:id/share', (req, res, { params, body }) => {
           <tbody>${domainRows}</tbody>
         </table>` : '<p class="muted">This attempt has no domain breakdown.</p>'}
       </section>
+
+      ${pacingPanel}
 
       <section class="panel">
         <h2>What to do next</h2>
