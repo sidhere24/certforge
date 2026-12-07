@@ -960,6 +960,37 @@ export function examPool(examId) {
   );
 }
 
+// How many questions each exam has, in one query.
+//
+// Pages that show a LIST of exams only need the count, but they used to call
+// examPool() per exam - one four-table join each, 142 ms for the 210-exam
+// readiness page. The count is one grouped scan, cached for a few seconds like
+// listCourses(), and it is the same number examPool().length would give.
+let examPoolCountCache = null;
+
+export function examPoolCounts() {
+  const now = Date.now();
+  if (examPoolCountCache && now - examPoolCountCache.at < COURSE_CACHE_MS) {
+    return examPoolCountCache.map;
+  }
+  const rows = all(
+    `SELECT c.exam_id AS examId, COUNT(*) AS n
+       FROM questions q
+       JOIN lessons l ON l.id = q.lesson_id
+       JOIN modules m ON m.id = l.module_id
+       JOIN courses c ON c.id = m.course_id
+      WHERE c.published = 1
+      GROUP BY c.exam_id`,
+  );
+  const map = new Map(rows.map((r) => [r.examId, r.n]));
+  examPoolCountCache = { at: now, map };
+  return map;
+}
+
+export function examPoolCount(examId) {
+  return examPoolCounts().get(examId) || 0;
+}
+
 // ---- the single question engine ----------------------------------------------
 //
 // Every surface that decides "which questions, in what order" comes through
