@@ -18,3 +18,5 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 01:12 · AUTHORED suse-sca: 43 labs across 10 batch files (suse-sca-labs-1..10) · gate 43/43, independently re-verified · all 10 batches in sync with seed/courses/suse-sca.json · 30 lessons SKIPPED (Vim/interactive modules and depth question drills).
 - 2026-12-08 01:35 · WAVE 2 launched: RHCSA, LFCS, CKS.
 - 2026-12-08 01:52 · AUTHORED lfcs: 27 labs across 6 batch files (lfcs-labs-1..6) · gate 27/27, independently re-verified · all 6 batches in sync with seed/courses/lfcs.json · 0 SKIPPED, every lesson now has a lab.
+- 2026-12-08 02:20 · AUTHORED rhcsa: 29 labs across 6 batch files (rhcsa-labs-c..h) · gate 29/29, independently re-verified · all 6 batches in sync with seed/courses/rhcsa.json · 5 quiz-only Depth 2 lessons SKIPPED · RHCSA now 34/34 keyed lessons covered.
+- 2026-12-08 02:45 · AUTHORED cks: 24 labs across 6 batch files (cks-labs-1..6) · gate 24/24, independently re-verified · all 6 batches in sync with seed/courses/cks.json · 5 depth question drills SKIPPED · all 24 keyed lessons covered. Wave 2 complete: +80 labs.
