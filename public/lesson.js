@@ -78,7 +78,15 @@ function setupLabSandbox() {
       screen.scrollTop = screen.scrollHeight;
     };
     const prompt = () => print('admin@certforge:~$ ', 'sandbox-prompt');
-    const chunkFor = (i) => (chunks.length > 1 && chunks[i] != null ? chunks[i] : (chunks[0] || ''));
+    // One chunk per typed command, by position. When a lab has fewer chunks
+    // than commands (older batches group several commands into one step), the
+    // honest answer for the extra commands is that no sample output was
+    // recorded - not the first or last chunk, which taught the wrong result.
+    const chunkFor = (i) => {
+      if (chunks.length === 1) return chunks[0];
+      if (chunks[i] != null) return chunks[i];
+      return '(no sample output recorded for this command)';
+    };
 
     const run = () => {
       const raw = input.value.trim();
@@ -99,8 +107,8 @@ function setupLabSandbox() {
         return;
       }
       matched += 1;
-      print(chunkFor(Math.min(matched - 1, chunks.length - 1)), 'sandbox-output');
-      transcript.push({ command: raw, output: chunkFor(Math.min(matched - 1, chunks.length - 1)) });
+      print(chunkFor(matched - 1), 'sandbox-output');
+      transcript.push({ command: raw, output: chunkFor(matched - 1) });
     };
 
     input.addEventListener('keydown', (e) => {
