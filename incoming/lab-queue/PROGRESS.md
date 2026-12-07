@@ -14,3 +14,4 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 00:12 · REPAIR PHASE COMPLETE · every batch file passes: 64/64 labs valid (was 31/64)
 - 2026-12-08 00:30 · AUTHORING WAVE launched: SUSE SCA, OSCP, CISSP (one continuous agent per exam; no timers).
 - 2026-12-08 00:38 · AUTHORED isc2-cissp: 0 labs · 64/64 lessons SKIPPED, pure theory with no code fences or commands (independently checked: 0 fences, 0 command mentions). Nothing applied.
+- 2026-12-08 00:52 · AUTHORED oscp: 3 labs in oscp-labs-1.mjs (d1s1, d2s2, d4s1) · gate 3/3, independently re-verified · seed/courses/oscp.json in sync (3/3) · 62 lessons SKIPPED (theory, no commands).
