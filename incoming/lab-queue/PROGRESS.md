@@ -16,3 +16,5 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 00:38 · AUTHORED isc2-cissp: 0 labs · 64/64 lessons SKIPPED, pure theory with no code fences or commands (independently checked: 0 fences, 0 command mentions). Nothing applied.
 - 2026-12-08 00:52 · AUTHORED oscp: 3 labs in oscp-labs-1.mjs (d1s1, d2s2, d4s1) · gate 3/3, independently re-verified · seed/courses/oscp.json in sync (3/3) · 62 lessons SKIPPED (theory, no commands).
 - 2026-12-08 01:12 · AUTHORED suse-sca: 43 labs across 10 batch files (suse-sca-labs-1..10) · gate 43/43, independently re-verified · all 10 batches in sync with seed/courses/suse-sca.json · 30 lessons SKIPPED (Vim/interactive modules and depth question drills).
+- 2026-12-08 01:35 · WAVE 2 launched: RHCSA, LFCS, CKS.
+- 2026-12-08 01:52 · AUTHORED lfcs: 27 labs across 6 batch files (lfcs-labs-1..6) · gate 27/27, independently re-verified · all 6 batches in sync with seed/courses/lfcs.json · 0 SKIPPED, every lesson now has a lab.
