@@ -149,7 +149,7 @@ sleep 300 &
 kill -TERM 2612 && sleep 1
 
 # 3. Another one, this time the signal it cannot catch
-sleep 300 &
+sleep 600 &
 
 # 4. SIGKILL: no cleanup, no chance to finish
 kill -9 2620 && sleep 1
