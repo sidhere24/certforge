@@ -314,7 +314,19 @@
             "url": "https://www.youtube.com/watch?v=M0f81QKlYZQ",
             "topic": "Loading data into Snowflake: stages, file formats and COPY INTO"
           },
-          "source_key": "SF-CERT-ADV-d1s1"
+          "source_key": "SF-CERT-ADV-d1s1",
+          "lab": {
+            "title": "Lab: 1.1 Loading data into Snowflake: stages, file formats and COPY INTO",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create the stage",
+              "Create the CSV format",
+              "List the staged files",
+              "Validate, then load"
+            ],
+            "code": "# 1. The loading dock: a stage with a CSV default\nCREATE OR REPLACE STAGE sales_stage FILE_FORMAT = (TYPE = CSV);\n\n# 2. The parsing rules, kept in a reusable object\nCREATE OR REPLACE FILE FORMAT sales_csv_format TYPE = CSV SKIP_HEADER = 1 FIELD_DELIMITER = ',';\n\n# 3. What is actually staged\nLIST @sales_stage;\n\n# 4. Pre-flight check: parse the files but load nothing\nCOPY INTO sales FROM @sales_stage/sales FILE_FORMAT = (FORMAT_NAME = 'sales_csv_format') PATTERN = '.*sales.*[.]csv' VALIDATION_MODE = RETURN_ALL_ERRORS;\n\n# 5. The real load: keep the files for a replay\nCOPY INTO sales FROM @sales_stage/sales FILE_FORMAT = (FORMAT_NAME = 'sales_csv_format') PATTERN = '.*sales.*[.]csv' MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE ON_ERROR = CONTINUE PURGE = FALSE;",
+            "output": "Stage area SALES_STAGE successfully created.\n\nFile format SALES_CSV_FORMAT successfully created.\n\n+-----------------------------+--------+----------------------------------+-------------------------------+\n| name                        | size   | md5                              | last_modified                 |\n|-----------------------------+--------+----------------------------------+-------------------------------|\n| sales_stage/sales_2025.csv  | 102400 | 5d41402abc4b2a76b9719d911017c592 | Mon, 7 Dec 2026 09:12:04 GMT   |\n| sales_stage/sales_2026.csv  |  48213 | 9d377b10ce778c4938b3c7e925bc5cd0 | Mon, 7 Dec 2026 09:12:05 GMT   |\n+-----------------------------+--------+----------------------------------+-------------------------------+\n\n+----------------------------+-------------+-------------+-------------+-------------+--------------+-----------------------------------------------+\n| file                       | status      | rows_parsed | rows_loaded | error_limit | errors_seen  | first_error                                   |\n|----------------------------+-------------+-------------+-------------+-------------+--------------+-----------------------------------------------|\n| sales_stage/sales_2026.csv | LOAD_FAILED |           3 |           0 |           1 |            1 | Numeric value 'N/A' is not recognized (line 4) |\n+----------------------------+-------------+-------------+-------------+-------------+--------------+-----------------------------------------------+\n\n+----------------------------+------------------+-------------+-------------+-------------+--------------+-----------------------------------------------+\n| file                       | status           | rows_parsed | rows_loaded | error_limit | errors_seen  | first_error                                   |\n|----------------------------+------------------+-------------+-------------+-------------+--------------+-----------------------------------------------|\n| sales_stage/sales_2025.csv | LOADED           |           4 |           4 |           1 |            0 | NULL                                          |\n| sales_stage/sales_2026.csv | PARTIALLY_LOADED |           3 |           2 |           1 |            1 | Numeric value 'N/A' is not recognized (line 4) |\n+----------------------------+------------------+-------------+-------------+-------------+--------------+-----------------------------------------------+\nCopy executed with 2 files processed."
+          }
         },
         {
           "title": "1.2 Ingesting varied formats: storage integrations, encryption and semi-structured data",
@@ -638,7 +650,19 @@
             "url": "https://www.youtube.com/watch?v=lI5OQPjuj-8",
             "topic": "Ingesting varied formats: storage integrations, encryption and semi-structured data"
           },
-          "source_key": "SF-CERT-ADV-d1s2"
+          "source_key": "SF-CERT-ADV-d1s2",
+          "lab": {
+            "title": "Lab: 1.2 Ingesting varied formats: storage integrations, encryption and semi-structured data",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Point a stage at S3",
+              "List the bucket",
+              "Register the CSV parser",
+              "Load and query JSON"
+            ],
+            "code": "# 1. The stage: bucket path, integration and a CSV default\nCREATE OR REPLACE STAGE my_s3_stage URL = 's3://example-bucket/path/' STORAGE_INTEGRATION = my_storage_integration FILE_FORMAT = (TYPE = CSV SKIP_HEADER = 1);\n\n# 2. Can Snowflake see the bucket?\nLIST @my_s3_stage;\n\n# 3. A reusable CSV parser with deliberate null and character rules\nCREATE FILE FORMAT csv_auto_format TYPE = CSV COMPRESSION = AUTO NULL_IF = ('NULL', 'NONE') TRIM_SPACE = TRUE REPLACE_INVALID_CHARACTERS = TRUE EMPTY_FIELD_AS_NULL = TRUE;\n\n# 4. The semi-structured target\nCREATE TABLE orders_json (payload VARIANT);\n\n# 5. Load the JSON documents through the same stage\nCOPY INTO orders_json FROM @my_s3_stage/orders.json FILE_FORMAT = (TYPE = JSON);\n\n# 6. Query nested values without flattening the document\nSELECT GET(payload, 'customer.id') AS customer_id, payload:items FROM orders_json;",
+            "output": "Stage area MY_S3_STAGE successfully created.\n\n+---------------------------------+--------+----------------------------------+-------------------------------+\n| name                            | size   | md5                              | last_modified                 |\n|---------------------------------+--------+----------------------------------+-------------------------------|\n| path/orders.json                |   2048 | c1a5298f939e87e8f962a5edfc206918 | Mon, 7 Dec 2026 10:02:11 GMT   |\n| path/customers.csv              |   1024 | 5d41402abc4b2a76b9719d911017c592 | Mon, 7 Dec 2026 10:02:12 GMT   |\n+---------------------------------+--------+----------------------------------+-------------------------------+\n\nFile format CSV_AUTO_FORMAT successfully created.\n\nTable ORDERS_JSON successfully created.\n\n+----------------------+--------+-------------+-------------+-------------+--------------+------------+\n| file                 | status | rows_parsed | rows_loaded | error_limit | errors_seen  | first_error |\n|----------------------+--------+-------------+-------------+-------------+--------------+------------|\n| path/orders.json    | LOADED |           2 |           2 |           1 |            0 | NULL        |\n+----------------------+--------+-------------+-------------+-------------+--------------+------------+\nCopy executed with 1 files processed.\n\n+-------------+--------------------+\n| CUSTOMER_ID | PAYLOAD:ITEMS      |\n|-------------+--------------------|\n|          42 | [{\"sku\":\"A1\"}]     |\n|          77 | [{\"sku\":\"B9\"}]     |\n+-------------+--------------------+"
+          }
         },
         {
           "title": "1.3 Building continuous pipelines: Snowpipe, Snowpipe Streaming, streams, tasks and dynamic tables",
@@ -1449,7 +1473,19 @@
               "source": "Snowflake Docs: Micro-partitions and data clustering (docs.snowflake.com/en/user-guide/tables-clustering-micropartitions)"
             }
           ],
-          "source_key": "SF-CERT-ADV-d1s5"
+          "source_key": "SF-CERT-ADV-d1s5",
+          "lab": {
+            "title": "Lab: 1.5 Table types, schema evolution, unloading and Horizon Catalog",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create an external table",
+              "Read file metadata",
+              "Evolve the schema",
+              "Unload back to Parquet"
+            ],
+            "code": "# 1. An external table over Parquet that stays in the stage\nCREATE OR REPLACE EXTERNAL TABLE sales_ext (id STRING, amount NUMBER(10,2), event_date DATE) WITH LOCATION = @raw_sales/sales/ FILE_FORMAT = (TYPE = PARQUET);\n\n# 2. Each row tells you which file and row it came from\nSELECT METADATA$FILENAME, METADATA$FILE_ROW_NUMBER, id, amount FROM sales_ext ORDER BY METADATA$FILENAME, METADATA$FILE_ROW_NUMBER;\n\n# 3. Schema evolution: the files do not change\nALTER TABLE sales_ext ADD COLUMN region STRING;\n\n# 4. Unload back to Parquet, 256 MB per file\nCOPY INTO @archive_stage/sales/export/ FROM sales_ext FILE_FORMAT = (TYPE = PARQUET) OVERWRITE = TRUE MAX_FILE_SIZE = 268435456;",
+            "output": "External table SALES_EXT successfully created.\n\n+----------------------------+---------------------------+---------+---------+\n| METADATA$FILENAME          | METADATA$FILE_ROW_NUMBER  | ID      | AMOUNT  |\n|----------------------------+---------------------------+---------+---------|\n| raw_sales/sales/p-0001.parquet | 1                      | O-1001  | 250.00  |\n| raw_sales/sales/p-0001.parquet | 2                      | O-1002  | 99.50   |\n| raw_sales/sales/p-0002.parquet | 1                      | O-1003  | 1200.00 |\n+----------------------------+---------------------------+---------+---------+\n\nTable SALES_EXT successfully altered.\n\n+--------------------------------------------+----------+---------------+-------------+--------------+\n| file                                       | status   | rows_unloaded | input_bytes | output_bytes |\n|--------------------------------------------+----------+---------------+-------------+--------------|\n| archive_stage/sales/export/data_0_0_0.parquet | UNLOADED |            3 |        4096 |         1024 |\n+--------------------------------------------+----------+---------------+-------------+--------------+\nCopy executed with 1 files processed."
+          }
         }
       ]
     },
@@ -1660,7 +1696,19 @@
             "url": "https://www.youtube.com/watch?v=C2TTDWX39Z4",
             "topic": "Troubleshooting underperforming queries"
           },
-          "source_key": "SF-CERT-ADV-d2s1"
+          "source_key": "SF-CERT-ADV-d2s1",
+          "lab": {
+            "title": "Lab: 2.1 Troubleshooting underperforming queries",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Reproduce the slow query",
+              "Read clustering metadata",
+              "Check the clustering key",
+              "Decide the fix"
+            ],
+            "code": "# 1. The slow query: aggregate orders since January\nSELECT CUSTOMER_ID, SUM(AMOUNT) FROM ANALYTICS.ORDERS WHERE ORDER_DATE >= '2025-01-01' GROUP BY CUSTOMER_ID;\n\n# 2. What the micro-partition metadata says about pruning\nSELECT SYSTEM$CLUSTERING_INFORMATION('ANALYTICS.ORDERS');\n\n# 3. Is ORDER_DATE even in the clustering key?\nSHOW TABLES LIKE 'ORDERS' IN SCHEMA ANALYTICS;",
+            "output": "+-------------+-------------+\n| CUSTOMER_ID | SUM(AMOUNT) |\n|-------------+-------------|\n| C-0042      |    18250.75 |\n| C-0107      |     9440.10 |\n| C-0233      |    31200.00 |\n+-------------+-------------+\n\n{\n  \"cluster_by_keys\" : \"LINEAR(ORDER_DATE)\",\n  \"total_partition_count\" : 1156,\n  \"total_constant_partition_count\" : 0,\n  \"average_overlaps\" : 117.4,\n  \"average_depth\" : 70.3,\n  \"partition_depth_histogram\" : {\n    \"00000\" : 0,\n    \"00001\" : 1042,\n    \"00002\" : 108,\n    \"00003\" : 6\n  }\n}\n\n+-----------------------------+--------+---------------+-------------+-------+---------------------+---------+\n| created_on                  | name   | database_name | schema_name | kind  | cluster_by          | rows    |\n|-----------------------------+--------+---------------+-------------+-------+---------------------+---------|\n| 2026-03-14 10:02:11.000     | ORDERS | ANALYTICS     | PUBLIC      | TABLE | LINEAR(ORDER_DATE)  | 4820000 |\n+-----------------------------+--------+---------------+-------------+-------+---------------------+---------+"
+          }
         },
         {
           "title": "2.2 Configuring a solution for optimal performance",
@@ -1985,7 +2033,19 @@
             "url": "https://www.youtube.com/watch?v=aBLxGCR4pP8",
             "topic": "Configuring a solution for optimal performance"
           },
-          "source_key": "SF-CERT-ADV-d2s2"
+          "source_key": "SF-CERT-ADV-d2s2",
+          "lab": {
+            "title": "Lab: 2.2 Configuring a solution for optimal performance",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create the reporting warehouse",
+              "Create a Snowpark warehouse",
+              "Cluster the events table",
+              "Read the configuration"
+            ],
+            "code": "# 1. An auto-scaling, auto-suspending reporting warehouse\nCREATE OR REPLACE WAREHOUSE REPORTING_WH WAREHOUSE_SIZE = 'MEDIUM' MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = 4 SCALING_POLICY = 'STANDARD' AUTO_SUSPEND = 60 INITIALLY_SUSPENDED = TRUE;\n\n# 2. A Snowpark-optimized warehouse for memory-hungry work\nCREATE OR REPLACE WAREHOUSE SPARK_WH WAREHOUSE_TYPE = 'SNOWPARK-OPTIMIZED' RESOURCE_CONSTRAINT = 'memory_16_x86_64';\n\n# 3. A focused clustering key on the filters that repeat\nALTER TABLE EVENTS CLUSTER BY (REGION, EVENT_TYPE);",
+            "output": "Warehouse REPORTING_WH successfully created.\n\nWarehouse SPARK_WH successfully created.\n\nTable EVENTS successfully altered."
+          }
         },
         {
           "title": "2.3 Monitoring continuous data pipelines",
@@ -2660,7 +2720,19 @@
             "url": "https://www.youtube.com/watch?v=PK_C0QATV5k",
             "topic": "Data recovery: Time Travel, Fail-safe and replication"
           },
-          "source_key": "SF-CERT-ADV-d3s1"
+          "source_key": "SF-CERT-ADV-d3s1",
+          "lab": {
+            "title": "Lab: 3.1 Data recovery: Time Travel, Fail-safe and replication",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Read the retention",
+              "Query a past version",
+              "Restore the dropped table",
+              "Raise the account default"
+            ],
+            "code": "# 1. The session's Time Travel retention\nSELECT CURRENT_DATA_RETENTION_TIME_IN_DAYS;\n\n# 2. The table as it was at a timestamp\nSELECT * FROM SALES ORDER BY ORDER_ID AT(TIMESTAMP => '2024-01-15 09:00:00'::TIMESTAMP);\n\n# 3. Restore the table that was dropped\nUNDROP TABLE SALES;\n\n# 4. Raise the account default (ACCOUNTADMIN)\nALTER ACCOUNT SET DATA_RETENTION_TIME_IN_DAYS = 7;",
+            "output": "+------------------------------------+\n| CURRENT_DATA_RETENTION_TIME_IN_DAYS |\n|------------------------------------|\n|                                  1 |\n+------------------------------------+\n\n+----------+-------------+---------+---------------------+\n| ORDER_ID | CUSTOMER_ID | AMOUNT  | ORDER_DATE          |\n|----------+-------------+---------+---------------------|\n| O-1001   | C-0042      |  250.00 | 2024-01-14 16:22:10 |\n| O-1002   | C-0107      |   99.50 | 2024-01-14 18:05:44 |\n| O-1003   | C-0042      | 1200.00 | 2024-01-15 08:41:02 |\n+----------+-------------+---------+---------------------+\n\nTable SALES successfully restored.\n\nAccount CERTFORGE_TRIAL successfully altered."
+          }
         },
         {
           "title": "3.2 Micro-partition analysis, clustering and cloning for development environments",
@@ -2965,7 +3037,19 @@
             "url": "https://www.youtube.com/watch?v=990KcEXT7Fw",
             "topic": "Micro-partition analysis, clustering and cloning for development environments"
           },
-          "source_key": "SF-CERT-ADV-d3s2"
+          "source_key": "SF-CERT-ADV-d3s2",
+          "lab": {
+            "title": "Lab: 3.2 Micro-partition analysis, clustering and cloning for development environments",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create a clustered table",
+              "Inspect the layout",
+              "Clone and write",
+              "Compare the counts"
+            ],
+            "code": "# 1. A clustered table with a key in filter order\nCREATE OR REPLACE TABLE DEV_EVENTS (CUSTOMER_ID NUMBER, EVENT_TIME TIMESTAMP, EVENT_NAME VARCHAR) CLUSTER BY (CUSTOMER_ID, EVENT_TIME);\n\n# 2. What Snowflake reports about the physical layout\nSELECT SYSTEM$CLUSTERING_INFORMATION('DEV_EVENTS');\n\n# 3. A zero-copy clone for the test environment\nCREATE TABLE DEV_EVENTS_TEST CLONE DEV_EVENTS;\n\n# 4. Writes to the clone do not touch the source\nINSERT INTO DEV_EVENTS_TEST VALUES (101, CURRENT_TIMESTAMP(), 'test_event');\n\n# 5. Count both sides\nSELECT COUNT(*) FROM DEV_EVENTS;\nSELECT COUNT(*) FROM DEV_EVENTS_TEST;",
+            "output": "Table DEV_EVENTS successfully created.\n\n{\n  \"cluster_by_keys\" : \"LINEAR(CUSTOMER_ID, EVENT_TIME)\",\n  \"total_partition_count\" : 8,\n  \"total_constant_partition_count\" : 0,\n  \"average_overlaps\" : 1.0,\n  \"average_depth\" : 1.2,\n  \"partition_depth_histogram\" : {\n    \"00000\" : 0,\n    \"00001\" : 7,\n    \"00002\" : 1\n  }\n}\n\nTable DEV_EVENTS_TEST successfully created.\n\n1 row inserted.\n\n+----------+\n| COUNT(*) |\n|----------|\n|     1250 |\n+----------+\n\n+----------+\n| COUNT(*) |\n|----------|\n|     1251 |\n+----------+"
+          }
         }
       ]
     },
@@ -3233,7 +3317,19 @@
             "url": "https://www.youtube.com/watch?v=bF6FAMeGEZc",
             "topic": "Monitoring data: tagging, classification, lineage and data quality"
           },
-          "source_key": "SF-CERT-ADV-d4s1"
+          "source_key": "SF-CERT-ADV-d4s1",
+          "lab": {
+            "title": "Lab: 4.1 Monitoring data: tagging, classification, lineage and data quality",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Define allowed values",
+              "Create the tag",
+              "Apply it to a table",
+              "Read it back"
+            ],
+            "code": "# 1. A tag with a closed list of values\nCREATE OR REPLACE TAG governance.classification ALLOWED_VALUES ('PUBLIC', 'INTERNAL', 'CONFIDENTIAL');\n\n# 2. Label a table\nALTER TABLE SALES.ORDERS SET TAG governance.classification = 'INTERNAL';\n\n# 3. Read the label back\nSELECT SYSTEM$GET_TAG('SALES.ORDERS', 'governance.classification');",
+            "output": "Tag GOVERNANCE.CLASSIFICATION successfully created.\n\nTable SALES.ORDERS successfully altered.\n\n+-----------------+\n| SYSTEM$GET_TAG  |\n|-----------------|\n| INTERNAL        |\n+-----------------+"
+          }
         },
         {
           "title": "4.2 Establishing and maintaining data protection",
@@ -3531,7 +3627,19 @@
             "url": "https://www.youtube.com/watch?v=sVPfcX2nOYs",
             "topic": "Establishing and maintaining data protection"
           },
-          "source_key": "SF-CERT-ADV-d4s2"
+          "source_key": "SF-CERT-ADV-d4s2",
+          "lab": {
+            "title": "Lab: 4.2 Establishing and maintaining data protection",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create the masking policy",
+              "Attach it to the column",
+              "See the masked value",
+              "Constrain the SSN projection"
+            ],
+            "code": "# 1. As ACCOUNTADMIN: mask the email for ordinary readers\nCREATE MASKING POLICY customer_email_mask ON (email STRING) RETURN CASE WHEN CURRENT_ROLE() = 'PRIVILEGED_ROLE' THEN email ELSE '***' END;\n\n# 2. Attach it to the column\nALTER TABLE customers ALTER COLUMN email SET MASKING POLICY customer_email_mask;\n\n# 3. An ordinary reader sees the mask\nSELECT email FROM customers;\n\n# 4. A projection policy hides the column from the result entirely\nCREATE PROJECTION POLICY customer_ssn_projection AS (ssn STRING) RETURN PROJECTION_CONSTRAINT;\n\n# 5. Apply it to the SSN column\nALTER TABLE customers ALTER COLUMN ssn SET PROJECTION POLICY customer_ssn_projection;\n\n# 6. The column can no longer be selected\nSELECT ssn FROM customers;",
+            "output": "Masking policy CUSTOMER_EMAIL_MASK successfully created.\n\nTable CUSTOMERS successfully altered.\n\n+---------------------+\n| EMAIL               |\n|---------------------|\n| ***                 |\n| ***                 |\n| ***                 |\n+---------------------+\n\nProjection policy CUSTOMER_SSN_PROJECTION successfully created.\n\nTable CUSTOMERS successfully altered.\n\nProjection policy CUSTOMER_SSN_PROJECTION on column CUSTOMERS.SSN: SQL access control error: Insufficient privileges to operate on column SSN"
+          }
         }
       ]
     },
@@ -3865,7 +3973,19 @@
             "url": "https://www.youtube.com/watch?v=RGIVS8RGBaI",
             "topic": "User-defined functions, table functions and aggregate functions"
           },
-          "source_key": "SF-CERT-ADV-d5s1"
+          "source_key": "SF-CERT-ADV-d5s1",
+          "lab": {
+            "title": "Lab: 5.1 User-defined functions, table functions and aggregate functions",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Define a scalar UDF",
+              "Call it",
+              "Define a table function",
+              "Query its rows"
+            ],
+            "code": "# 1. A scalar UDF: two numbers in, one number out\nCREATE OR REPLACE FUNCTION tax_amount(amount NUMBER, rate NUMBER) RETURNS NUMBER LANGUAGE SQL AS $$ amount * rate $$;\n\n# 2. Call it\nSELECT tax_amount(100, 0.20) AS tax;\n\n# 3. A table function returns rows, so call it with TABLE()\nCREATE OR REPLACE FUNCTION number_range(start_value INTEGER, end_value INTEGER) RETURNS TABLE (number_value INTEGER) LANGUAGE SQL AS $$ SELECT value FROM TABLE(GENERATOR(ROWCOUNT => end_value - start_value + 1)) $$;\n\n# 4. Three rows for (1, 3)\nSELECT * FROM TABLE(number_range(1, 3));",
+            "output": "Function TAX_AMOUNT successfully created.\n\n+-----+\n| TAX |\n|-----|\n|  20 |\n+-----+\n\nFunction NUMBER_RANGE successfully created.\n\n+--------------+\n| NUMBER_VALUE |\n|--------------|\n|            1 |\n|            2 |\n|            3 |\n+--------------+"
+          }
         },
         {
           "title": "5.2 External functions, stored procedures and transaction management",
@@ -4164,7 +4284,19 @@
             "url": "https://www.youtube.com/watch?v=NrBJmtD0kEw",
             "topic": "External functions, stored procedures and transaction management"
           },
-          "source_key": "SF-CERT-ADV-d5s2"
+          "source_key": "SF-CERT-ADV-d5s2",
+          "lab": {
+            "title": "Lab: 5.2 External functions, stored procedures and transaction management",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create the external function",
+              "Call the remote API",
+              "Create and run a procedure",
+              "Commit one transaction"
+            ],
+            "code": "# 1. An external function that calls a remote API through an integration\nCREATE OR REPLACE EXTERNAL FUNCTION sales_api(item_id VARCHAR) RETURNS VARIANT API_INTEGRATION = sales_api_integration AS 'https://api.example.com/orders' HEADERS = ('X-Environment' = 'training');\n\n# 2. Call it like any other function\nSELECT sales_api('A-1001');\n\n# 3. A stored procedure wrapping a procedural step\nCREATE OR REPLACE PROCEDURE sales.refresh_sales(period_id VARCHAR) RETURNS VARCHAR LANGUAGE SQL AS $$ BEGIN CALL sales.load_period(period_id); RETURN 'Loaded ' || period_id; END; $$;\n\n# 4. Run it\nCALL sales.refresh_sales('2026-01');\n\n# 5. One unit of work across two statements\nBEGIN TRANSACTION; UPDATE sales.orders SET status = 'PAID' WHERE order_id = 'A-1001'; INSERT INTO sales.paid_orders (order_id) VALUES ('A-1001'); COMMIT;",
+            "output": "Function SALES_API successfully created.\n\n+------------------------------+\n| SALES_API                    |\n|------------------------------|\n| {\"status\":\"shipped\",\"order_id\":\"A-1001\"} |\n+------------------------------+\n\nProcedure SALES.REFRESH_SALES successfully created.\n\n+----------------------+\n| SALES.REFRESH_SALES  |\n|----------------------|\n| Loaded 2026-01       |\n+----------------------+\n\nTransaction started.\n1 row updated.\n1 row inserted.\nTransaction committed."
+          }
         },
         {
           "title": "5.3 Semi-structured and unstructured data, semantic views and Cortex",
@@ -4454,7 +4586,19 @@
             "url": "https://www.youtube.com/watch?v=t-kye9h7j3s",
             "topic": "Semi-structured and unstructured data, semantic views and Cortex"
           },
-          "source_key": "SF-CERT-ADV-d5s3"
+          "source_key": "SF-CERT-ADV-d5s3",
+          "lab": {
+            "title": "Lab: 5.3 Semi-structured and unstructured data, semantic views and Cortex",
+            "shell_type": "SQL · Snowflake worksheet",
+            "arch_flow": [
+              "Create the VARIANT table",
+              "Insert a JSON document",
+              "Read one path",
+              "Flatten the array"
+            ],
+            "code": "# 1. A VARIANT column keeps a changing document intact\nCREATE OR REPLACE TABLE events (event_id STRING, payload VARIANT);\n\n# 2. Insert a JSON document and parse it on the way in\nINSERT INTO events VALUES ('E-1001', PARSE_JSON('{\"type\":\"purchase\",\"items\":[{\"sku\":\"A1\"},{\"sku\":\"B2\"}],\"total\":42}'));\n\n# 3. Read one nested value\nSELECT GET_PATH(payload, 'total') AS total FROM events WHERE event_id = 'E-1001';\n\n# 4. Expand the items array into rows\nSELECT e.event_id, i.value FROM events AS e, LATERAL FLATTEN(GET_PATH(e.payload, 'items')) AS i;",
+            "output": "Table EVENTS successfully created.\n\n1 row inserted.\n\n+-------+\n| TOTAL |\n|-------|\n|    42 |\n+-------+\n\n+----------+----------------+\n| EVENT_ID | VALUE          |\n|----------+----------------|\n| E-1001   | {\"sku\":\"A1\"}   |\n| E-1001   | {\"sku\":\"B2\"}   |\n+----------+----------------+"
+          }
         },
         {
           "title": "5.4 Development workflows, code management and Snowpark",
