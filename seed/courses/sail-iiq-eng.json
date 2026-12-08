@@ -11,13 +11,13 @@
       "lessons": [
         {
           "title": "Custom BeanShell Rules and Lifecycle Manager (LCM) Workflows",
-          "overview": "Writing BuildMap, Correlation, and Pre-Delegation rules, customizing Business Processes, and transaction handling.",
-          "content": "SailPoint IdentityIQ Engineer requires deep expertise in BeanShell (Java scripting within the SailPoint context) and XML object configuration. Custom rules (such as BuildMap, Custom, BeforeProvisioning, and Correlation rules) execute inside the SailPointContext to manipulate SailPoint objects (Identity, Link, Bundle, Application). Lifecycle Manager (LCM) coordinates business processes via XML workflows using Workflow Step transitions, Approval schemes, and Provisioning Plans. Provisioning transactions leverage the Provisioner API and IntegrationConfig to dispatch requests to native connectors or external ITSM systems (ServiceNow, Jira). Performance tuning requires indexing extended identity attributes in identityiq schema and optimizing task thread pools.",
+          "overview": "How BeanShell rules and Lifecycle Manager workflows fit together in IdentityIQ, and which runtime objects you work with.",
+          "content": "## What this lesson covers\nIdentityIQ engineering sits on two foundations: BeanShell rules that run inside the product's Java runtime, and XML business processes that move a request from submission to provisioning. Questions on this topic test whether you know which runtime object you are handed, and where in the process a given rule fires.\n\n## The runtime you are handed\nEvery rule executes with a set of implicit objects in scope. The most important is the **SailPointContext** (usually named context) - the gateway object that searches, reads, locks, saves, and commits IdentityIQ objects. It exposes calls such as getObject, saveObject, and commitTransaction, and it is what you use instead of talking to the relational database directly. Other implicit objects include the identity or account being processed, the provisioning plan, and a logger.\n\n## Rule families and firing points\n- **BuildMap** rules run during aggregation and return a map of identity attribute names to values derived from an account.\n- **Correlation** rules run during aggregation and decide whether an account belongs to an existing identity.\n- **BeforeProvisioning** rules run during provisioning, after a plan is assembled and before it is sent to a connector.\n- **Custom** rules are attached to configuration points and run wherever that point is invoked.\n\n## Lifecycle Manager and workflows\nLifecycle Manager coordinates joiner, mover, and leaver requests through business processes defined as XML workflows. A workflow is a graph of steps joined by transitions; a transition can carry a condition, and approval steps hand control to an approval scheme. The outcome of the request step is a **ProvisioningPlan**, whose Bundles hold Links - each Link is one account-level change - that the Provisioner dispatches to the right connector.\n\n## Common traps\n- Treating context as a JDBC handle. You work through the object model, not raw SQL.\n- Assuming a rule fires after the save when its name says beforeSave.\n- Forgetting that an approval or validation step can stop a plan before anything reaches a target.\n\n## Worked example\nSuppose a rule must tag an identity whose manager is missing. You receive the Identity object and context. Read the manager attribute, and if it is empty, call setAttribute on the identity, then saveObject and let the surrounding transaction commit. If you call commitTransaction yourself inside a beforeSave rule, you can break the caller's transaction - the safer pattern is to let the process that invoked the rule own the commit.",
           "est_minutes": 30,
           "tasks": [
-            "Develop a custom BeanShell BuildMap rule to parse delimited multi-valued attributes",
-            "Customize an LCM Provisioning workflow to include multi-tier manager approvals",
-            "Optimize database query indexes for extended identity attributes in iiq.properties"
+            "Trace a BuildMap rule from aggregation through identity attribute mapping, naming the objects involved at each step",
+            "Redesign one LCM approval path so a request escalates when a manager does not respond, and write down the transition guards",
+            "Identify three places where a rule could commit a transaction incorrectly, and explain the safe alternative"
           ],
           "questions": [
             {
@@ -48,12 +48,13 @@
       "lessons": [
         {
           "title": "Previous Year Questions - IIQ Development and Rules",
-          "overview": "Engineering-level questions on IdentityIQ rule types, connector development, workflows, provisioning, aggregation, and debugging.",
-          "content": "Covers BeanShell rule contexts and firing points, connector basics, configuration versus code customization, LCM workflow steps and transitions, provisioning plan construction, identity attribute mapping, full and delta aggregation options, task scheduling, and trace-level debugging.",
+          "overview": "Rule firing points, connector configuration, workflow transitions, provisioning plans, aggregation modes, and trace levels.",
+          "content": "## What this lesson covers\nThese questions probe the working knowledge an engineer needs across the rule lifecycle: when a rule fires relative to persistence, which object holds connector connection details, what counts as configuration rather than code, how workflow navigation works, what a provisioning plan carries, and how aggregation modes and trace levels differ.\n\n## Rules and persistence\nA **beforeSave** rule on an Identity runs synchronously inside the same transaction that persists the object, before the database write. That placement is deliberate: the rule can inspect and modify the object, or veto the save, and its changes land atomically with the write. An **afterSave** rule, by contrast, runs after the commit, so it is the right place for side effects such as notifications, but the wrong place to mutate the saved object.\n\n## Connectors and configuration\nA connector's connection details - host, port, credentials - live in its **ConnectionConfig**, which the Application object references along with the connector class. Designating an application as the **authoritative source** for an attribute is configuration, not code: it is a setting that controls which value wins during identity merge. BuildMap rules, custom connector classes, and BeforeProvisioning rules are all code artifacts.\n\n## Workflows and plans\nA workflow is a directed graph of steps. Movement from one step to the next is governed by **transitions**, which can carry conditions (guards). A **ProvisioningPlan** is the container of intended changes: it holds Bundles, and each Bundle holds Links describing account-level creates, updates, or deletes that the Provisioner sends to the target systems.\n\n## Aggregation modes\n**Full aggregation** scans every account on the source, including ones never seen before. **Delta aggregation** asks the source only for accounts changed since the previous run, using timestamps or change logs, and runs as a scheduled task just like a full run. Neither is a delete operation on identities.\n\n## Common traps\n- Reading beforeSave as \"before the object is created\" rather than \"before it is persisted\".\n- Assuming a workflow follows steps in file order rather than along transitions.\n- Confusing the Application object with the ConnectionConfig that holds its connection parameters.\n\n## Worked example\nAn engineer needs credentials rotated without touching the connector code. They update the ConnectionConfig referenced by the Application, test the connection, then run a small aggregation to confirm authentication. No rule is deployed, because the change is configuration.\n\n## Reading the trace\nTrace levels are ordered by verbosity. **Debug** emits fine-grained diagnostics useful while developing a rule or connector, Info records operational milestones, Fatal only severe errors, and Off disables output. Leave Debug on only while investigating.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "For each beforeSave versus afterSave question, state what has and has not happened to the database at that point",
+            "List which of the nine questions are configuration choices and which require code, with one reason each",
+            "Explain in one line why a workflow follows transitions rather than the order steps appear in the file"
           ],
           "questions": [
             {
@@ -222,12 +223,13 @@
         },
         {
           "title": "Previous Year Questions - IIQ Integration and Data",
-          "overview": "Engineering-level questions on connectors, authoritative sources, multi-valued attributes, correlation, roles, SOD, certification, reporting, REST API, and configuration import.",
-          "content": "Covers JDBC versus web-service connectors, authoritative source designation, multi-valued identity attributes, account correlation rules, role-based entitlement assignment, SOD policy implementation, certification campaign generation, report authoring, REST API basics, and configuration import/export behaviour.",
+          "overview": "Connector families, authoritative sources, multi-valued attributes, correlation, roles, SOD, certification, reporting, and the REST API.",
+          "content": "## What this lesson covers\nThese questions cover how IdentityIQ reaches target systems and how the data it collects becomes an identity. They span connector families, authoritative sources, multi-valued attributes, correlation, roles, Segregation of Duties, certification, reporting, and the REST API.\n\n## Reaching target systems\nA **JDBC connector** talks SQL to a target's database directly. A **web-service connector** calls HTTP endpoints, typically SOAP or REST. Either style can support both aggregation and provisioning depending on how the connector implements those operations, so \"JDBC for data, web service for access\" is a false split.\n\n## From account to identity\nDuring aggregation, a **Correlation rule** decides whether an account matches an existing identity or is new. A **BuildMap rule** then maps account attributes onto identity attributes. Identity attributes can be multi-valued, and they are exposed as collections rather than as one comma-delimited string. An **authoritative source** designation is per attribute: that application's value wins during merge and is where updates to the attribute are provisioned.\n\n## Governance objects\n- A **Role** groups entitlements; assigning an identity to the role grants those entitlements through provisioning. Roles can also contain other roles.\n- A **Segregation of Duties (SOD) policy** catches incompatible entitlement combinations on one identity - toxic combinations such as holding both the requester and approver duty.\n- A **Certification** is an access review campaign. In a manager certification, each identity's manager is the certifier.\n\n## Reporting and interfaces\n**Reports** are read-only views over identity, account, and audit data used for compliance and operations - they do not change entitlements. The **REST API** exposes CRUD operations on IdentityIQ objects, subject to access controls and logging; configuration moves through IIQ import/export mechanisms rather than editing server deployment descriptors.\n\n## Common traps\n- Assuming SOD blocks aggregation or login; it is evaluated around requests, plans, and reviews.\n- Treating the REST API as read-only or as a bypass of security controls.\n- Thinking authoritative source means \"the only application that can aggregate\" - it only controls attribute precedence.\n\n## Worked example\nTwo sources both supply an email address. The HR source is designated authoritative for email. After aggregation, the identity carries HR's value even if the other source was collected later. Provisioning an email change targets the authoritative source, while the other application's value remains visible on its own link.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Sort the nine questions into collection, governance, and interface topics and note the key object for each",
+            "Write a short note comparing a JDBC connector with a web-service connector on two dimensions",
+            "For the authoritative-source question, describe what changes and what stays the same after the designation"
           ],
           "questions": [
             {
@@ -402,12 +404,13 @@
       "lessons": [
         {
           "title": "Previous Year Questions - IIQ Rules and Workflows (Part 2)",
-          "overview": "Engineering-level questions on BeanShell rule contexts, workflow steps and transitions, provisioning plan construction, BuildMap mapping, aggregation options, and debug trace levels.",
-          "content": "This lesson covers the runtime objects available to BeanShell rules, how workflow transitions and conditions navigate between LCM steps, what Bundles and Links carry inside a ProvisioningPlan, how BuildMap rules return identity attribute maps during aggregation, the difference between full, delta, and refresh aggregation, and when to use each trace level.",
+          "overview": "Logging from rules, guarding workflow transitions, reading Links inside Bundles, the BuildMap return value, aggregation modes, and trace levels.",
+          "content": "## What this lesson covers\nThe questions here focus on the mechanics behind everyday engineering choices: how a rule logs, what steers a workflow, what a provisioning plan actually contains, what BuildMap returns, which aggregation mode does what, and how verbose tracing should be.\n\n## Logging from a rule\nIdentityIQ rules log through the context's logging methods - for example a debug-level call such as context.logDebug(message). That output goes to the IdentityIQ trace log and appears when the relevant logger is set to DEBUG. Writing to standard output with System.out.println is not routed through the product's logging, so it may vanish from the logs you are actually reading. Debug is the right level while developing a rule or connector; Info is for milestones, and the Fatal and Off settings give you progressively less.\n\n## Workflow navigation\nA workflow step completes and the process follows one or more **transitions**. A transition can carry a **condition** - an expression that must evaluate true before that path is taken. This is how a process branches on the request outcome, on an approval decision, or on a computed variable. Identity attributes such as department, aggregation runs, and SOD remediation tasks do not steer the workflow graph.\n\n## Inside a provisioning plan\nA **ProvisioningPlan** holds Bundles; a **Bundle** groups **Links**, and each Link describes one account-level operation - create, modify, delete, enable, or disable - for one account on one application. A Link is therefore much smaller than a role: it is a single intended change, not a set of entitlements.\n\n## BuildMap's contract\nDuring aggregation a **BuildMap** rule returns a map keyed by identity attribute name, with values derived from the account. IdentityIQ applies that map to the identity. It does not return a provisioning plan, a deletion list, or a correlation decision - those belong to other stages.\n\n## Aggregation modes\n- **Full aggregation** discovers every account, known or new.\n- **Delta aggregation** collects only accounts changed since the last run.\n- Re-collecting known accounts without discovering new ones is the refresh style of run, useful after attribute-level changes.\n\n## Common traps\n- Treating a Link as a whole role or a whole plan.\n- Expecting a transition condition to be optional when the branch is meant to be exclusive.\n- Using standard output as if it were the product trace log.\n\n## Worked example\nAn approval step branches after a manager decision. The approved transition carries a condition on the approval outcome; the rejected transition fires otherwise. The approved path reaches a provisioning step, which builds a plan with one Bundle per target application, each holding Links for the affected accounts. If a rule along the way logs a diagnostic, it uses the context logger so the message lands in the trace for the workflow's task result.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Trace what a Link contains from the Bundle down, and contrast it with what a Role contains",
+            "Sketch a two-branch workflow where each transition has an explicit condition",
+            "Rank the trace levels by verbosity and say when each is appropriate"
           ],
           "questions": [
             {
@@ -522,12 +525,13 @@
         },
         {
           "title": "Previous Year Questions - IIQ Integration (Part 2)",
-          "overview": "Engineering-level questions on authoritative source precedence, multi-valued attributes, correlation rules, role assignment logic, SoD policy implementation, and JDBC versus web-service connectors.",
-          "content": "This lesson covers what authoritative source designation controls for an attribute, how multi-valued identity attributes are supplied from BuildMap rules, what a Correlation rule returns during aggregation, role containment and hierarchies, when Segregation of Duties policies are evaluated, and what JDBC and web-service connectors can each support.",
+          "overview": "Authoritative source precedence, multi-valued attributes, correlation returns, role hierarchy, SOD timing, and connector capability.",
+          "content": "## What this lesson covers\nThese questions revisit integration from the data side: what authoritative source really controls, how multi-valued attributes are supplied, what correlation returns, what a role can contain, when SOD is enforced, and what connector families can do.\n\n## Authoritative source, precisely\nAn **authoritative source** is designated per attribute. For email, the designation decides two things: whose email value wins when the identity is merged, and which application receives provisioning updates for that attribute. It does not set how often the application is aggregated, whether pass-through authentication is on, or how passwords are encrypted - those are separate application settings.\n\n## Multi-valued attributes\nIdentity attributes may hold several values. From a BuildMap rule you supply them as a Collection or List, not as one giant string, a binary blob, or one identity per value. Downstream code sees a collection and iterates it.\n\n## Correlation's return value\nA **Correlation rule** returns the Identity object that an aggregated account should link to, or null when no match is found. It does not build plans, expose password hashes, or enumerate roles; those belong to provisioning and authorization layers.\n\n## Roles and SOD\nA **Role** groups entitlements and can also contain other Roles, forming a hierarchy in which access flows through membership chains. A **Segregation of Duties (SOD) policy** describes combinations of entitlements that must not sit on one identity. It is primarily evaluated as a request or provisioning plan is assessed - before access is granted - so a toxic combination can be blocked or flagged; certification is a separate review process.\n\n## Connector capabilities\nConnector type does not dictate capability. A **JDBC connector** and a **web-service connector** can each support aggregation and provisioning if their implementation does. A web-service connector does not require an application server on the target, and both styles are configured through Application objects.\n\n## Common traps\n- Treating authoritative source as an aggregation-frequency setting.\n- Returning a String where a multi-valued attribute expects a List.\n- Assuming SOD is only a certification-time check.\n\n## Worked example\nA BuildMap rule reads two mail addresses from an LDAP-style account and puts them into a List under the email key. The identity then shows both. HR is authoritative for the primary email, so only the HR value drives outbound updates, while both remain visible in the identity's collected data.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Explain authoritative source twice: once for merge precedence and once for the provisioning target",
+            "Show how a BuildMap rule returns two email values, and what type the identity attribute holds",
+            "Describe when SOD is evaluated and name two other processes where it does not run"
           ],
           "questions": [
             {
@@ -648,12 +652,13 @@
       "lessons": [
         {
           "title": "Quantitative Aptitude",
-          "overview": "Practice quantitative aptitude problems built around IdentityIQ operations scenarios.",
-          "content": "Six questions on rates, ratios, percentages, and work problems drawn from aggregation runs, certification campaigns, and provisioning volumes.",
+          "overview": "Rates, work, ratios, and percentages worked through aggregation, certification, and provisioning scenarios.",
+          "content": "## What this lesson covers\nThese questions are arithmetic dressed in IdentityIQ clothing: node throughput, manager-day capacity, per-account processing cost, thread throughput, ratio splits, and percentage failure rates. The identity context is decoration - the underlying skill is translating a word problem into a rate equation.\n\n## The core formulas\n- **Rate** - work done per unit time: rate = work / time.\n- Combined rate for identical workers: total rate = rate of one x number of workers.\n- **Work** - time needed: time = work / combined rate.\n- **Manager-days** - total review effort: identities / identities per manager per day, then divide by the days available to get headcount.\n- Percentages: failures = total x (1 - success rate).\n\n## Reading the scenarios\nFor aggregation questions, convert everything to a common unit first - accounts per hour, not per run - then scale by nodes. For certification questions, compute the total effort in manager-days before dividing by the campaign window. For per-account cost questions, add every per-account component (provisioning plus rule processing) before multiplying by the account count; the most common mistake is dropping one component.\n\n## Worked example (different numbers)\nA node processes 1,800 accounts per hour. Four nodes run with no overhead, and the job is 21,600 accounts.\n1. Combined rate: 1,800 x 4 = 7,200 accounts per hour.\n2. Time: 21,600 / 7,200 = 3 hours, or 180 minutes.\nNow a certification: 2,400 identities, each manager reviews 30 per day, and the window is 5 days. Effort is 2,400 / 30 = 80 manager-days; 80 / 5 = 16 managers.\n\n## Ratio problems\nWhen a ratio is given, find the value of one part: divide the known quantity by its part count. Then multiply by the part count you need. If active:inactive is 5:2 and there are 3,000 active, one part is 600, so inactive is 1,200.\n\n## Percentage problems\nConvert the percentage you do NOT want into a fraction of the total. If a rule compiles in 96% of 300 runs, the failures are 4%, and 0.04 x 300 = 12 runs. Check each distractor by computing what percentage it represents - most wrong choices correspond to a nearby but incorrect percentage.\n\n## Common traps\n- Mixing minutes and hours mid-calculation.\n- Multiplying by nodes but forgetting to divide the total work by the combined rate.\n- Using the success percentage where the question asks for failures.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Write the rate equation for a three-node aggregation and solve it with your own numbers",
+            "Convert a certification workload into manager-days, then into headcount for a given window",
+            "Recompute one percentage question from the failures side instead of the successes side"
           ],
           "questions": [
             {
@@ -768,12 +773,13 @@
         },
         {
           "title": "Logical Reasoning",
-          "overview": "Practice series, deduction, and analogy questions in an IdentityIQ engineering context.",
-          "content": "Six questions on number series, logical deduction, ordering, and verbal analogy, framed around provisioning, aggregation, and rule execution.",
+          "overview": "Series, deduction, ordering, conditional logic, and analogies practiced with IdentityIQ vocabulary.",
+          "content": "## What this lesson covers\nThese questions test pattern recognition, syllogistic deduction, assignment puzzles, conditional reasoning, and analogies - with IdentityIQ vocabulary as the setting. The exam skill is staying formal: strip the product names and reason about the structure.\n\n## Number series\nLook for a rule that generates each term from the previous one, then verify it against the LAST term, not just the next one.\n- For 5, 11, 23, 47 ... the step is double-plus-one: 5x2+1=11, 11x2+1=23, 23x2+1=47. Continuing gives 95, and 95x2+1=191 confirms the rule against the end of the series.\n- Descending squares (144, 121, 100, 81 ...) are 12 squared down to 9 squared; the next term is 8 squared = 64, then 7 squared = 49.\nAlways test the rule on the final given term before committing.\n\n## Deduction (syllogisms)\nGiven \"all A are B\" and \"all B are C\", you may conclude \"all A are C\". You may NOT reverse it: \"all C are A\" does not follow. If every BuildMap rule runs during aggregation and every aggregation is launched by the scheduler, then every BuildMap execution is scheduler-launched - but not every scheduler job is a BuildMap rule.\n\n## Ordering and assignment\nWrite the slots down and eliminate:\n- Four people, four rules: record the fixed pairs first, then cross out taken items.\n- A statement like \"Cora reviews neither Correlation nor Password\" eliminates two options, which often forces the rest.\nWork from positive facts to negative ones; the negatives usually resolve the last ambiguity.\n\n## Conditional reasoning\nFrom \"if P then Q\" and P, you conclude Q (modus ponens). From \"if P then Q\" and not Q, you conclude not P (modus tollens). From Q alone you may NOT conclude P. So a plan that failed validation was not executed, but a plan that was executed tells you nothing about which validation checks ran.\n\n## Analogies\nMap the relationship, not the words: BuildMap is to aggregation as BeforeProvisioning is to provisioning, because each rule type belongs to the process it runs inside.\n\n## Worked example\nPremises: all tasks that aggregate are scheduled; this run aggregated. Conclusion: this run was scheduled. Valid. If instead you were told the run was scheduled, you could not conclude it aggregated - other task types also run on the scheduler.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "For each series, find the rule and verify it against the final term before answering",
+            "Redraw the four-engineer assignment as slots and eliminate options as facts arrive",
+            "Write one valid and one invalid conclusion from the same two premises"
           ],
           "questions": [
             {
@@ -888,12 +894,13 @@
         },
         {
           "title": "Technical - SAIL IIQ Engineering",
-          "overview": "Engineering-level questions on IdentityIQ runtime objects, task execution, connectors, and access control.",
-          "content": "Six questions covering transaction commits, task results, quick links, connector deployment, Segregation of Duties enforcement, and uncorrelated accounts.",
+          "overview": "Transactions, task results, QuickLinks, connector deployment, SOD timing, and uncorrelated accounts.",
+          "content": "## What this lesson covers\nThese questions check the runtime facts an IdentityIQ engineer should know cold: how transactions commit, where task results live, what a QuickLink is, how connector code is deployed, when SOD is evaluated, and what to call an account that matched no identity.\n\n## Transactions and the context object\nWork inside a rule happens on the **SailPointContext**. Saving an object with saveObject stages it in the current transaction; the change becomes durable only when the transaction commits, via commitTransaction. Names like saveChanges, flushObjects, or persistAll do not exist on the standard context - a common distractor pattern is an invented method that sounds plausible.\n\n## Task execution\nA **TaskDefinition** defines what a task does and how it is scheduled. Each run produces a **TaskResult** that records status, timings, and statistics - this is where you look after a failed or partial aggregation. **AuditEvent** records the audit trail, which is a different question: what happened in the system versus how a particular run went.\n\n## Connector deployment\nCustom Java connector classes ship as JARs on the IdentityIQ application classpath, conventionally WEB-INF/lib inside the deployed web application. They are not database BLOBs, not installed on target systems, and certainly not cached in a browser.\n\n## Dashboard shortcuts\nA **QuickLink** puts a launch target - an application, a task, a page - on a user's dashboard or home page. It is a navigation aid, not a scheduler, an encryption mechanism, or a role feature.\n\n## Policy timing and correlation\nSOD policies are evaluated primarily around request and provisioning-plan evaluation, before access is granted, and again during certification reviews. During aggregation, an account that matches no identity through correlation is an **uncorrelated account** - the standard term. \"Ghost identity\" and \"stale bundle\" sound technical but are not the product's name for this condition.\n\n## Worked example\nA nightly aggregation ends with warnings. You open the run's TaskResult, see the account counts and errors, then check the audit trail for who changed what. One target account appears with no owner: it is uncorrelated, so you investigate its correlation keys rather than assuming a provisioning bug.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Name the object that records a task run and the object that records the audit trail, and say what each answers",
+            "Explain why commitTransaction, not saveObject alone, makes a change durable",
+            "Classify an unmatched target account correctly and describe what you would investigate next"
           ],
           "questions": [
             {
@@ -1008,12 +1015,13 @@
         },
         {
           "title": "English",
-          "overview": "Grammar, vocabulary, and sentence-correction practice for IdentityIQ engineering contexts.",
-          "content": "Six questions on subject-verb agreement, voice, word choice, prepositions, adverbs, and sentence structure.",
+          "overview": "Punctuation, word choice, adverbs, prepositions, voice, and risk vocabulary in engineering sentences.",
+          "content": "## What this lesson covers\nThese questions test practical written English in an engineering setting: punctuation between clauses, precise word choice, adverb form, preposition choice, active versus passive voice, and vocabulary about risk.\n\n## Punctuation joins clauses\nTwo independent clauses need more than a comma. Use a comma plus a coordinating conjunction (and, but, or), a semicolon, or split into two sentences. \"The rule runs during aggregation, and it maps attributes\" is correct; the version with only a comma is a comma splice, and the version with nothing is a run-on. A phrase such as \"Running during aggregation it maps...\" is a fragment dressed as a sentence.\n\n## Word choice\nRead the sentence's meaning before looking at the options. If evidence is missing and an auditor is trying to confirm an entitlement, the missing verb is verify (to establish accuracy), not amplify (increase), delegate (assign to someone), or synthesize (combine). Match the verb to the object and the situation.\n\n## Adverb versus adjective\nA word modifying a verb must be an adverb: the job ran smoothly, not smooth. Adverbs commonly end in -ly, and comparative adjective forms such as \"more smooth\" do not substitute when the target is a verb.\n\n## Prepositions\nChoose the preposition that expresses the intended relationship. Requests routed to a manager for approval use for - the purpose. \"By\" would mean the manager performed the routing; \"at\" and \"into\" do not express purpose.\n\n## Voice\nIn the active voice the subject performs the action: \"The engineer configured the connector.\" In the passive voice the subject receives it: \"The connector was configured by the engineer.\" Passive is not wrong, but active is clearer when the doer matters. Spot passive constructions by the was/were/is + past participle pattern.\n\n## Vocabulary for risk\nSegregation of Duties policies mitigate risk - that is, reduce its severity. Intensify and generate increase it, and overlook ignores it. In multiple-choice vocabulary questions, substitute each option into the sentence and judge which one a careful editor would keep.\n\n## Worked example\n\"The aggregation job ran ______ and finished before the maintenance window.\" The blank modifies ran, so it must be an adverb: smoothly. If the sentence were \"The aggregation job was ______\", the adjective smooth would be correct, because it would describe the job rather than the running.",
           "est_minutes": 18,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Rewrite one comma splice twice: once with a conjunction and once with a semicolon",
+            "Turn one passive sentence into active voice and say what changed about emphasis",
+            "Substitute each vocabulary option into its sentence and justify the one a careful editor keeps"
           ],
           "questions": [
             {
@@ -1134,12 +1142,13 @@
       "lessons": [
         {
           "title": "Custom Rules (Depth 3)",
-          "overview": "Eight original items on BeanShell rules and custom logic.",
-          "content": "Each item tests a custom-rule concept. Choose the best answer.",
+          "overview": "Save-time hooks, rule types that map account data, logging, multi-valued attributes, a percentage shortcut, and one analogy.",
+          "content": "## What this lesson covers\nEight items on custom BeanShell rules: when the save-time rules fire, how a rule logs, what BuildMap and Correlation each return, how to set a multi-valued attribute, a quick percentage, and one analogy.\n\n## Save and provision hooks\nA **beforeSave** rule runs before an Identity is persisted, inside the saving transaction; an **afterSave** rule runs after the save. In the provisioning flow, **BeforeProvisioning** runs before a plan is executed and can inspect or modify it, while **AfterProvisioning** runs afterwards. Read rule names literally: the prefix tells you the side of the event.\n\n## The rule types that do the mapping\n- **BuildMap** - during aggregation, transforms account attributes into a map of identity attribute names to values.\n- **Correlation** - during aggregation, decides whether the account matches an existing identity and returns that Identity (or null).\n\nThey work as a pair: correlation decides whose account it is; BuildMap decides what the account contributes to that identity.\n\n## Logging and values\nRules log through the context and its logger rather than relying on standard output, which is not part of the product's trace. When an identity attribute is multi-valued, the BuildMap entry should be a List or Collection; a single String is the wrong shape even if it contains commas.\n\n## A quick percentage\nIf a rule compiles in 92% of 250 runs, failures are the complement: 8% of 250, or 0.08 x 250 = 20 runs. Compute the complement first, then multiply - and sanity-check that successes plus failures equal the total.\n\n## Analogies\nThe analogy \"BuildMap is to aggregation as BeforeProvisioning is to ...\" is asking where the second rule runs. Since BuildMap belongs to the aggregation process, the parallel is the process that invokes BeforeProvisioning: provisioning.\n\n## Worked example\nAn account arrives with three mail values. Correlation returns the matching Identity. The BuildMap rule puts the three mails into a List under the email key. The identity shows all three, and a beforeSave rule that reads the email attribute sees a collection it must iterate, not a single string.\n\n## Common traps\n- Confusing what Correlation returns (an identity) with what BuildMap returns (an attribute map).\n- Logging with print statements and then not finding the output in the trace.",
           "est_minutes": 20,
           "tasks": [
-            "Use BeanShell and rules",
-            "Choose the right rule type"
+            "Order the four lifecycle hooks (beforeSave, afterSave, BeforeProvisioning, AfterProvisioning) on a timeline for one request",
+            "Write the two return values for a BuildMap and a Correlation rule in one sentence each",
+            "Compute the failed runs for a 92% success rate on 250 runs, then check that successes plus failures equal 250"
           ],
           "questions": [
             {
@@ -1290,12 +1299,13 @@
         },
         {
           "title": "Aggregation and Connectors (Depth 2)",
-          "overview": "Eight original items on aggregation modes and connector types.",
-          "content": "Each item tests an aggregation or connector concept. Choose the best answer.",
+          "overview": "Full, delta, and refresh-style collection, JDBC versus web-service connectors, authoritative source, node rates, and pagination.",
+          "content": "## What this lesson covers\nEight items on collection: what full, delta, and refresh-style runs each read, how JDBC and web-service connectors differ, where authoritative source fits, how to scale a rate across nodes, and why pagination matters.\n\n## The three collection shapes\n- **Full aggregation** - reads every account on the source, including unchanged ones and accounts never seen before. It is the baseline that discovers new data.\n- **Delta aggregation** - reads only accounts added or changed since the previous run, relying on the source's change timestamps or change log. Faster, but blind to deletions unless the connector handles delete detection.\n- Re-collecting data for accounts already known, without discovering new ones, is a targeted full re-aggregation, useful after a mapping change.\n\n## Connector families\nA **JDBC connector** queries the target's database directly with SQL, so its failures usually look like database errors: bad credentials, unreachable host, invalid query, or schema drift. A **web-service connector** calls HTTP endpoints instead, so its failures more often surface as HTTP status codes, timeouts, or payload mismatches. Both are configured through an Application object, and either can aggregate or provision depending on implementation.\n\n## Authoritative source\nDesignating a source authoritative for an attribute such as email means IdentityIQ treats that source's value as the identity's authoritative value during merge. It does not delete or ignore the other sources' collected values - it decides precedence and the target for updates.\n\n## Rates across nodes\nIf one node aggregates 2,400 accounts per hour, three identical nodes with no overhead handle 7,200 per hour. Always multiply the single-node rate by the node count before comparing against the total.\n\n## Pagination\nSources that return results in pages require the task to follow the pages until the source is exhausted. Reading only the first page silently truncates the account set, which is worse than a hard failure because it looks like success.\n\n## Common traps\n- Using delta aggregation when you need a complete inventory.\n- Blaming the connector when a bad query is the real JDBC error.\n- Forgetting that a paged source needs pagination handled to be fully aggregated.\n\n## Worked example\nA directory exposes 10,000 accounts in pages of 500. A run that stops after page one collects 500 and reports success. Checking the collected count against the source's known count exposes the truncation, and the fix is in the connector's paging loop, not in the correlation rule.",
           "est_minutes": 20,
           "tasks": [
-            "Choose full vs delta aggregation",
-            "Distinguish connector types"
+            "List what full, delta, and targeted re-aggregation each read, and one good use for each",
+            "Match four imaginary targets (SQL, REST, directory, CSV) to connector families and justify each",
+            "Compute the combined hourly rate for three nodes and compare it with a single-node run"
           ],
           "questions": [
             {
@@ -1446,12 +1456,13 @@
         },
         {
           "title": "Workflows and Plans (Depth 2)",
-          "overview": "Eight original items on workflows, steps, and provisioning plans.",
-          "content": "Each item tests a workflow concept. Choose the best answer.",
+          "overview": "Transitions and guards, Links inside plans, validation, BeforeProvisioning, SOD timing, approval steps, and task results.",
+          "content": "## What this lesson covers\nEight items on the request pipeline: how a workflow chooses its next step, what a guard does, what a Link represents, what happens to an invalid plan, where BeforeProvisioning runs, when SOD is evaluated, what an approval step is, and where a run's outcome is stored.\n\n## The workflow as a graph\nA workflow definition is a set of steps connected by **transitions**. After a step completes, the process follows the transition whose **guard** - a condition expression - evaluates true. Nothing about a step's position in the XML decides the path; the transitions do. A typical LCM flow is request, approval, provisioning, notification, end, with error branches off each step.\n\n## The plan and its parts\nA **ProvisioningPlan** is the set of changes a request intends to make. It holds Bundles; each Bundle holds **Links**, and one Link is one account-level operation - create, update, or delete - on one application. A plan that fails validation is not executed: validation is a gate, not a warning.\n\n## Rules around the plan\n**BeforeProvisioning** runs after the plan is built and before it is sent to the connector. It can modify the plan, add or remove Links, or reject it. An AfterProvisioning rule runs once the changes have been attempted.\n\n## SOD timing\nSegregation of Duties policies are primarily evaluated when a request or plan is assessed - before access is granted - and again in certification reviews. They are not an aggregation-time or login-time check.\n\n## Human steps\nAn **approval step** is the workflow element that waits for a person's decision. It is not a script or a notification: the process suspends until the approver acts, and the transition taken afterwards depends on the outcome.\n\n## Where results live\nEach task run produces a **TaskResult** recording status, errors, and statistics. It is distinct from the TaskDefinition (what the task is) and from the audit trail (what happened across the system).\n\n## Common traps\n- Assuming steps run in the order they are written rather than along transitions.\n- Treating a validation failure as a warning that still executes.\n- Looking for run status in the TaskDefinition instead of the TaskResult.\n\n## Worked example\nA joiner request builds a plan with two Links - create an AD account and grant a database entitlement. The BeforeProvisioning rule notices the DB Link targets a decommissioned application and removes it. The plan still validates, so the remaining Link executes; the TaskResult records the partial outcome, and the workflow's notification step tells the requester what changed.",
           "est_minutes": 20,
           "tasks": [
-            "Design workflows",
-            "Interpret provisioning plans"
+            "Draw a request-approval-provisioning-notification flow with a guard on each branch",
+            "Take one Link apart: target application, operation, account, and attribute changes",
+            "Explain why an invalid plan never reaches a connector, and where you would see the outcome"
           ],
           "questions": [
             {
@@ -1602,12 +1613,13 @@
         },
         {
           "title": "Roles, SoD, and Deployment (Depth 3)",
-          "overview": "Eight original items on roles, certification, deployment, and aptitude.",
-          "content": "Each item tests a governance or deployment concept. Choose the answer.",
+          "overview": "Role contents beyond entitlements, SOD conflicts, manager certification, reports, connector deployment, QuickLinks, commits, and uncorrelated accounts.",
+          "content": "## What this lesson covers\nEight items spanning governance and operations: what a Role can carry beyond entitlements, what SOD prevents, who certifies in a manager campaign, what reports are for, where custom connector code lives, what a QuickLink does, which context call commits, and how unmatched accounts are classified.\n\n## Roles and SoD\nA **Role** groups entitlements, and it can also carry **membership criteria** (the attribute tests that decide who should have it) and, optionally, a **requirements rule** that evaluates candidacy dynamically. A **Segregation of Duties (SOD) policy** describes entitlement combinations that must not coexist on one identity - the classic toxic pair being the ability to request something and to approve it. SOD blocks or flags the combination; it does not remove the entitlements by itself.\n\n## Certification\nIn a **manager certification**, the certifier for an identity's access is that identity's manager. Other campaign types swap in different certifiers - application owners, role owners - but the manager is the default for manager campaigns.\n\n## Reports\n**Reports** query IdentityIQ data and present it for compliance and operations. They are read-only: they do not grant, remove, or modify access. A report that lists entitlements is evidence for a stakeholder, not a change mechanism.\n\n## Deployment facts\nCustom connector classes are Java classes deployed to the application classpath, typically under WEB-INF (WEB-INF/classes for loose classes, WEB-INF/lib for JARs). A **QuickLink** is a dashboard shortcut to a page or action, not a scheduler or an encryption feature. The SailPointContext call that makes pending changes durable is **commitTransaction** - saveObject stages an object, and the transaction commits it.\n\n## Correlation\nAn account that matches no identity during aggregation is **uncorrelated**. It is not automatically a new identity - a human or a rule decides whether to link it, create an identity, or ignore it.\n\n## Common traps\n- Thinking a Role is only an entitlement bag; criteria and requirements rules matter too.\n- Treating reports as a way to change access.\n- Assuming unmatched accounts become identities automatically.\n\n## Worked example\nAn access review finds an engineer who can both submit and approve payment changes. The SOD policy flags the pair. Before granting more access, the team adjusts the role assignments; the certification records the decision. Meanwhile a report of all uncorrelated accounts shows one orphan in AD, which an administrator investigates and links to the right identity.",
           "est_minutes": 20,
           "tasks": [
-            "Model roles and SoD",
-            "Deploy and support"
+            "List everything a Role can carry besides entitlements and give one use for each",
+            "Contrast what SOD does with what certification does when a toxic pair is found",
+            "Trace a connector JAR from build output to the classpath directory where it is deployed"
           ],
           "questions": [
             {
@@ -1764,13 +1776,13 @@
       "lessons": [
         {
           "title": "Custom Rules (Depth 4)",
-          "overview": "Custom rule development and scripting.",
-          "content": "Seven original custom rules items.",
+          "overview": "The rule lifecycle hooks, BeanShell as the rule language, and purpose-specific manager, attribute, and workflow rules.",
+          "content": "## What this lesson covers\nSeven items on the rule taxonomy: which rule fires after an identity is saved, which validates a plan before execution, which updates after provisioning, the rule language itself, and three purpose-specific rules (manager, attribute, workflow).\n\n## The lifecycle hooks\nThink of the identity and plan lifecycle as a timeline:\n- **beforeSave** - before an Identity is persisted; the rule can inspect or modify it.\n- **afterSave** - after it has been saved; good for side effects that must not affect the saved object.\n- **BeforeProvisioning** - after a plan is prepared and before it executes; the place to validate, trim, or reject changes.\n- **AfterProvisioning** - after the plan has been attempted; the place to reconcile outcomes or update attributes based on results.\n\nA common exam trap is swapping these: \"updates attributes after provisioning\" belongs to the after-side, not to save-side rules.\n\n## The language\nIdentityIQ rules are written in **BeanShell**, a Java-like scripting language that runs in the product's JVM with implicit objects such as the context, the identity, the plan, and a logger. It is not Python, Ruby, or Go; the surrounding product is Java, and the scripting layer is BeanShell.\n\n## Purpose-specific rules\n- **Manager rule** - determines an identity's manager when the normal attribute logic is not enough.\n- **Attribute rule** - generates a value for an attribute.\n- **Workflow rule** - runs inside a workflow step to make a decision or compute a value.\n\nThe names are literal: the rule's purpose is in its type. When a question asks which rule does X, prefer the type whose name states X unless the scenario says the logic is attached elsewhere.\n\n## Worked example\nA joiner plan creates three accounts. BeforeProvisioning validates that none targets a disabled application and removes one Link. AfterProvisioning sees that one create failed and writes a flag to the identity. A workflow rule in the notification step reads that flag to decide whether to escalate. Each rule acted at its own point on the timeline - that is the whole taxonomy.\n\n## Common traps\n- Assigning beforeSave behaviour to afterSave.\n- Expecting AfterProvisioning to prevent a change; it runs after the attempt.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the rule type",
-            "Apply the script",
-            "State the conclusion"
+            "Place all four lifecycle hooks on a timeline and say what each can and cannot influence",
+            "For three jobs (decide a manager, compute an attribute, branch a workflow) name the rule type that fits",
+            "Explain why BeanShell rather than another scripting language appears in IdentityIQ rule code"
           ],
           "questions": [
             {
@@ -1903,13 +1915,13 @@
         },
         {
           "title": "Aggregation (Depth 4)",
-          "overview": "Aggregation and connector engineering.",
-          "content": "Seven original aggregation items.",
+          "overview": "Account versus entitlement aggregation, matching connectors to targets by protocol, and choosing a stable correlation key.",
+          "content": "## What this lesson covers\nSeven items on collection and connector matching: the difference between account and entitlement aggregation, which connector fits a given target, and what a correlation key is.\n\n## Two kinds of aggregation\n- **Account aggregation** - collects the accounts on a target: who exists there and what they are.\n- **Entitlement aggregation** - collects the rights or groups a target exposes, so entitlements can be granted and reviewed independently of any one account.\n\nBoth feed the identity model, but they answer different questions: who has access, and what is the access.\n\n## Matching connector to target\n- **Active Directory connector** - Microsoft-style directories (AD, LDAP-shaped sources).\n- **Database connector** - relational databases through JDBC/SQL.\n- **Web connector** - HTTP-based services, SOAP or REST.\n- **File connector** - flat files such as CSV or delimited extracts.\n\nThe rule is the shape of the interface, not the brand: SQL means database, HTTP means web, directory protocol means AD, a file means file.\n\n## Correlation keys\nA **correlation key** is the attribute (or combination of attributes) used to match an aggregated account to an identity - employeeId, email, or a composite. Choosing a stable, unique key is the single most important correlation decision: a mutable key (a display name) causes duplicate or missed matches, while a stable identifier keeps the link intact across renames.\n\n## Common traps\n- Assuming an account aggregation also collects entitlement definitions.\n- Picking a connector by vendor name rather than by protocol.\n- Using an attribute that can change as a correlation key.\n\n## Worked example\nAn HR source provides employeeId; AD accounts often lack it but have a mail attribute. A correlation rule can try employeeId first, then fall back to mail, and return the identity only when exactly one candidate matches. Ambiguous matches should be left uncorrelated for review rather than guessed - a wrong link is worse than no link.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the aggregation",
-            "Apply the connector",
-            "State the conclusion"
+            "List what account aggregation collects versus what entitlement aggregation collects",
+            "Match five imaginary targets to connector families based on their interface, not their vendor",
+            "Choose a correlation key for a directory that has employeeId, mail, and displayName, and defend it"
           ],
           "questions": [
             {
@@ -2042,13 +2054,13 @@
         },
         {
           "title": "Workflows (Depth 4)",
-          "overview": "Workflow engineering and plans.",
-          "content": "Seven original workflow items.",
+          "overview": "Step types for approval, provisioning, and notification, the plan and variables they pass, approval schemes, and failure paths.",
+          "content": "## What this lesson covers\nSeven items on workflow vocabulary: the step types that approve, provision, and notify; what a provisioning plan is; what a workflow variable does; what an approval scheme decides; and what can happen when a workflow fails.\n\n## Step types\n- **Approval step** - waits for a human (or a scheme's) decision.\n- **Provisioning step** - applies the access changes, invoking the provisioner with the plan.\n- **Notification step** - informs stakeholders, typically by email.\n- **End step** - terminates the process.\n\nA step is defined by what it does, so read the verb in the question: approves means approval, applies means provisioning, informs means notification.\n\n## Data that flows\nA **ProvisioningPlan** is the set of changes to apply - Bundles of Links. A **workflow variable** is a value passed between steps: the request, the plan, approval outcomes, or counters. Variables are how one step's output becomes the next step's input.\n\n## Who approves\nAn **approval scheme** is the logic that decides who must approve - the manager, the application owner, a role owner, or a combination - and in what order. It is configuration attached to approval steps, not a provisioning action or a report format.\n\n## When something fails\nA failed workflow can retry, escalate, or terminate depending on its error handling. It does not silently succeed, and the platform does not crash because one process failed; the error path exists precisely so the process can be handled.\n\n## Common traps\n- Confusing a provisioning step (applies) with an approval step (decides).\n- Treating the plan as a step rather than as the data the step consumes.\n\n## Worked example\nA request for a finance role flows: the request step builds the plan, the approval step consults the scheme (manager, then role owner), the provisioning step sends the Links, and the notification step mails the outcome. If the manager does not respond before the deadline, the error path escalates to the next approver rather than dropping the request.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the workflow",
-            "Apply the step",
-            "State the conclusion"
+            "Label five workflow steps by their verb (approve, provision, notify, wait, end)",
+            "Trace one plan and two variables through a request-to-provisioning flow",
+            "Describe two different error paths a failed workflow might take and when each is right"
           ],
           "questions": [
             {
@@ -2181,13 +2193,13 @@
         },
         {
           "title": "Roles and SoD (Depth 4)",
-          "overview": "Role engineering and segregation of duties.",
-          "content": "Seven original role and SoD items.",
+          "overview": "What a role packages, RBAC, segregation of duties, toxic combinations, role mining, role definitions, and role certification.",
+          "content": "## What this lesson covers\nSeven items on access modeling: what a role is, what role-based access control grants on, why segregation of duties exists, what makes a combination toxic, where roles come from, what a role definition holds, and what role certification reviews.\n\n## The role as a unit of access\nA **Role** in IdentityIQ is a group of entitlements - a named package such as \"Finance Approver\" that bundles the underlying rights. Assigning it to an identity grants the package through provisioning, and roles can contain other roles to form a hierarchy. A **role definition** is the membership logic: the criteria (attribute tests) that decide who belongs, plus optional dynamic requirements.\n\n## RBAC\n**Role-based access control (RBAC)** - granting access according to job function rather than to named individuals - is the model behind roles. It scales because a new hire in a known function inherits the right package, and it is auditable because the package has an owner. Its weakness is role explosion: too many narrow roles become as hard to manage as direct grants.\n\n## Segregation of duties\n**Segregation of duties (SOD)** separates conflicting responsibilities so one person cannot both initiate and conceal a problem. A **toxic combination** is a pair (or set) of entitlements that together create that conflict - request plus approve, create vendor plus pay vendor. SOD policy enforcement checks for these combinations around requests, plans, and reviews.\n\n## Where roles come from\n**Role mining** discovers candidate role definitions from existing account and entitlement data - clustering what people actually have into coherent roles. Mining proposes; humans still curate, because the data also records historical mistakes.\n\n## Certification\n**Role certification** reviews role assignments: is each member still supposed to have the role, and does the role still contain the right entitlements? It is a review, not a creation or deletion process - the outcome is a decision to keep, remove, or remediate.\n\n## Common traps\n- Treating a role as a single entitlement rather than a package.\n- Thinking SOD removes access; it flags or blocks combinations, and remediation is separate.\n- Confusing role mining (discovery) with role certification (review).\n\n## Worked example\nMining suggests two clusters: helpdesk (reset password, unlock account) and approver (approve access). The approver cluster also contains \"grant access\", which would be toxic next to \"approve access\". A curator splits that entitlement out before publishing the role, and the next certification verifies the split held.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the role concept",
-            "Apply the SoD",
-            "State the conclusion"
+            "Describe a role as a package: entitlements, criteria, owner, and what it grants",
+            "Find a toxic pair in an imaginary role set and propose a split that removes it",
+            "Contrast what role mining produces with what role certification produces"
           ],
           "questions": [
             {
@@ -2320,13 +2332,13 @@
         },
         {
           "title": "Deployment (Depth 4)",
-          "overview": "Deployment and production management.",
-          "content": "Seven original deployment items.",
+          "overview": "Shipping changes to production: packages, plans, windows, verification, rollback, and what a failed deployment requires.",
+          "content": "## What this lesson covers\nSeven items on shipping IdentityIQ changes: what a deployment is, what a package carries, what a rollback does, what a deployment plan and window are, how verification works, and what a failure means.\n\n## Deployment vocabulary\n- **Deployment** - moving a change (code, configuration, data) from a lower environment to production. It is not creating users, removing access, or writing rules; those are the changes being shipped.\n- **Deployment package** - the bundle of artifacts to deploy: rule XML, workflow definitions, connector JARs, configuration.\n- **Deployment plan** - the ordered steps to perform: backups, stop/start, import order, smoke tests, rollback points.\n- **Deployment window** - the allowed time interval, usually a low-traffic period agreed with operations.\n- **Deployment verification** - confirming after the fact that the change works: smoke tests, log checks, comparing expected and actual behaviour.\n- **Rollback** - reverting to the previous known-good version when a deployment fails or misbehaves.\n- **Deployment failure** - a deployment that did not succeed; it requires diagnosis and usually a rollback decision.\n\n## Why the order matters\nRules can depend on configuration, and workflows can depend on rules. A plan that imports in the wrong order deploys objects that reference things not yet present. Good plans deploy dependencies first, verify between stages, and name the rollback point before starting.\n\n## Common traps\n- Treating \"deployed\" as \"verified\" - verification is a separate step.\n- Deploying inside a change freeze or outside the agreed window.\n- Having no rollback path when the first smoke test fails.\n\n## Worked example\nA connector update ships as a JAR plus an Application configuration change. The plan: back up the current JAR and configuration, deploy the JAR during the window, update the configuration, restart, run a test connection and a small aggregation, and compare counts. If the test connection fails, roll back the JAR and configuration and confirm the old version still connects - a failed deployment handled cleanly is better than a half-applied one.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the deployment",
-            "Apply the process",
-            "State the conclusion"
+            "Write a six-step deployment plan for a connector JAR plus configuration change, including the rollback point",
+            "Distinguish deployment verification from deployment itself with two concrete checks",
+            "List three things that make a deployment window a bad time to start work"
           ],
           "questions": [
             {
