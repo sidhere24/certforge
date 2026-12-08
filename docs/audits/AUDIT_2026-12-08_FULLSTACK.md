@@ -60,6 +60,10 @@ sandboxes with their own data directories.
   **FIXED:** `tools/audit-videos.mjs` removed 145 non-playable links and 226 in-course
   duplicates: 1,467 real videos remain. Still open: 155 missing channel metadata,
   237 title/lesson mismatches, 87 cross-course reuses.
+  **ONGOING:** the lesson-rewrite agents also add a video to each rewritten lesson
+  after it passes the gate, under strict rules (only a URL actually seen in search or
+  fetch, official/recognised channel, page verified, max 2 searches, skip rather than
+  guess, never replace an existing video). Reported separately as added/skipped.
 - **FINDING:** the strict content gate fails the seed (3,124 blocking, 1,277 warnings),
   dominated by cross-course duplicate questions.
   **DECISION:** the owner judged cross-course repetition acceptable (similar objectives),
