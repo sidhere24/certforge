@@ -34,6 +34,7 @@ import { registerPracticeRoutes } from './src/routes/practice.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
 import { registerStudyRoutes } from './src/routes/study.js';
 import { registerSeoRoutes } from './src/routes/seo.js';
+import { registerExamPageRoutes } from './src/routes/examPages.js';
 import { registerBookingRoutes } from './src/routes/links.js';
 import { registerExploreRoutes } from './src/routes/explore.js';
 import { registerReadinessRoutes } from './src/routes/readiness.js';
@@ -71,6 +72,7 @@ const CSRF_EXEMPT_PATHS = new Set([...WEBHOOK_PATHS, '/csp-report']);
 
 const router = new Router();
 registerSeoRoutes(router);
+registerExamPageRoutes(router);
 registerAuthRoutes(router);
 registerDashboardRoutes(router);
 registerMoreRoutes(router);

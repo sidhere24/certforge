@@ -69,12 +69,12 @@ export function courseIsIndexable(courseId) {
   return n >= MIN_INDEXABLE_QUESTIONS && share < MAX_ANSWER_SLOT_SHARE;
 }
 
-// Slugs of every indexable course, in catalog order, for sitemap.xml. One query
-// instead of one per course, and the same rule as courseIsIndexable, so the sitemap
-// can never advertise a page that is marked noindex.
-export function indexableCourseSlugs() {
+// The courses the sitemap may advertise: one query instead of one per course,
+// and the same rule as courseIsIndexable, so the sitemap can never advertise a
+// page that is marked noindex.
+function indexableRows() {
   return all(
-    `SELECT c.slug,
+    `SELECT c.slug, e.short_code AS exam_code, e.passing_score,
             COUNT(*) AS n,
             SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
             SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -100,7 +100,22 @@ export function indexableCourseSlugs() {
       Number(r.s0) || 0, Number(r.s1) || 0, Number(r.s2) || 0, Number(r.s3) || 0,
     );
     return max / n < MAX_ANSWER_SLOT_SHARE;
-  }).map((r) => r.slug);
+  });
+}
+
+export function indexableCourseSlugs() {
+  return indexableRows().map((r) => r.slug);
+}
+
+// Exam codes whose passing-score page has something real to say: an indexable
+// course AND a published pass mark. A page that can only say "we do not have
+// the number" is not a page worth ranking, and listing it in the sitemap would
+// be advertising a thin page. The route still renders it - as noindex - so a
+// visitor who arrives from an old link gets an answer instead of a 404.
+export function indexableExamCodes() {
+  return indexableRows()
+    .filter((r) => r.exam_code && Number(r.passing_score) > 0)
+    .map((r) => String(r.exam_code));
 }
 
 // A deterministic sample of real questions for the public page: one per lesson, so

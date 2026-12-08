@@ -16,7 +16,7 @@
 // not, and never will. The real protection is that the valuable content requires a
 // login and is never written into the HTML for an anonymous visitor.
 
-import { indexableCourseSlugs } from '../queries.js';
+import { indexableCourseSlugs, indexableExamCodes } from '../queries.js';
 import { all } from '../db.js';
 
 // --- base URL ---------------------------------------------------------------
@@ -218,6 +218,11 @@ function robotsTxt(base) {
     '',
     'User-agent: *',
     'Allow: /',
+    // robots.txt matches by prefix, so the private `/exam` rule below would
+    // also hide the public `/exams/<code>/passing-score` pages. The longer
+    // Allow wins for Google; putting it first wins for crawlers that take the
+    // first match.
+    'Allow: /exams',
   ];
   for (const p of PRIVATE_PATHS) lines.push(`Disallow: ${p}`);
 
@@ -254,6 +259,14 @@ function sitemapXml(base) {
     slugs = [];
   }
   for (const slug of slugs) urls.push(`${base}/courses/${encodeURIComponent(slug)}`);
+
+  // The passing-score pages, under the same rule: only the ones the page
+  // itself marks indexable (an indexable course and a published pass mark).
+  try {
+    for (const code of indexableExamCodes()) urls.push(`${base}/exams/${encodeURIComponent(code)}/passing-score`);
+  } catch {
+    // A locked database must not break the sitemap.
+  }
 
   // The Open Library articles are public publications and must be discoverable.
   try {

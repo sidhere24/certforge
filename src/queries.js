@@ -13,7 +13,7 @@ export {
 } from './read-model/flashcards.js';
 export {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseSourceCoverage,
-  examDomains, indexableCourseSlugs, MAX_ANSWER_SLOT_SHARE, MIN_INDEXABLE_QUESTIONS, sampleQuestions,
+  examDomains, indexableCourseSlugs, indexableExamCodes, MAX_ANSWER_SLOT_SHARE, MIN_INDEXABLE_QUESTIONS, sampleQuestions,
 } from './read-model/publicExam.js';
 
 import { VENDOR_ORDER } from './vendor.js';
