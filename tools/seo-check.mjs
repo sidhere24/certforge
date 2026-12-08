@@ -85,6 +85,8 @@ const spreadRows = db.prepare(`
   SELECT c.slug,
          c.exam_id,
          e.status AS exam_status,
+         e.short_code AS exam_code,
+         e.passing_score AS exam_pass,
          COUNT(*) AS n,
          SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
          SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -98,18 +100,22 @@ const spreadRows = db.prepare(`
    WHERE c.published = 1
    GROUP BY c.id
    ORDER BY c.position, c.id`).all();
+// The Open Library articles are public pages and the sitemap lists them.
+const exploreSlugs = db.prepare("SELECT source_key FROM lessons WHERE source_key LIKE 'explore:%'").all()
+  .map((r) => String(r.source_key).replace(/^explore:/, ''));
 db.close();
 
 // The same rule the app applies in src/queries.js, restated here on purpose: a test
 // that imports the rule it is testing cannot catch the rule drifting.
 const MIN_QUESTIONS = 6;
 const MAX_SLOT_SHARE = 0.85;
-const indexable = spreadRows.filter((r) => {
+const isIndexableRow = (r) => {
   const n = Number(r.n) || 0;
   if (n < MIN_QUESTIONS) return false;
   const max = Math.max(Number(r.s0) || 0, Number(r.s1) || 0, Number(r.s2) || 0, Number(r.s3) || 0);
   return max / n < MAX_SLOT_SHARE;
-}).map((r) => r.slug);
+};
+const indexable = spreadRows.filter(isIndexableRow).map((r) => r.slug);
 // A retired exam, or one with a retirement date, is not a page to rank - even
 // when the bank behind it is real. Its page stays for the people who studied
 // it, says noindex, and points its canonical at the exam that replaced it.
