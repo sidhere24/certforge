@@ -54,7 +54,8 @@ sandboxes with their own data directories.
 - **FINDING:** practice answers died with the tab; only the mock autosaved.
   **FIXED:** shared session-state parsers (`src/sessionState.js`) and a practice save route.
 - **FINDING:** 5,178 of 7,532 lessons fail the teaching gate (5,056 under the 900-char floor).
-  **IN PROGRESS:** `act-exam` 137/137 pass, `mcat` 151/151 pass; `mbe-bar-exam` assigned.
+  **PARTLY FIXED:** `act-exam` 137/137, `mcat` 151/151 and `mbe-bar-exam` 134/134 now pass
+  (422 lessons, 2,580 questions kept intact). The remaining courses are still open.
 - **FINDING:** 1,838 "videos" included 97 YouTube search links and 48 vendor doc pages.
   **FIXED:** `tools/audit-videos.mjs` removed 145 non-playable links and 226 in-course
   duplicates: 1,467 real videos remain. Still open: 155 missing channel metadata,

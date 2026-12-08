@@ -32,3 +32,4 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 06:20 · CONTENT AUDIT · videos: 145 non-playable links (YouTube search pages, vendor docs) removed, 226 in-course duplicates de-duplicated; 1,467 real videos remain (tools/audit-videos.mjs).
 - 2026-12-08 06:50 · CONTENT AUDIT · act-exam: all 137 lessons rewritten and now pass the teaching gate (was 137/137 failing); 860 questions verified untouched.
 - 2026-12-08 07:10 · CONTENT AUDIT · mcat: all 151 lessons rewritten and now pass the teaching gate (was 151/151 failing); 920 questions verified untouched.
+- 2026-12-08 07:40 · CONTENT AUDIT · mbe-bar-exam: all 134 lessons rewritten and now pass the teaching gate (was 134/134 failing); 800 questions verified untouched. First lesson-quality wave complete: 422 lessons across 3 courses.
