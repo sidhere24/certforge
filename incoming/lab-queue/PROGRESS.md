@@ -31,3 +31,4 @@ Unattended work log. One line per completed item; `BLOCKED` means it was tried t
 - 2026-12-08 05:10 · AUTHORED sf-cert-adv: 12 labs across 3 batch files · gate 12/12, independently re-verified · all 3 batches in sync · 4 lessons SKIPPED. NOTE: seed/courses/sf-cert-adv.json is actually the Snowflake DEA-C02 course (exam SNOW-DEA-C02, slug sf-cert-adv-snowflake-certified-advanced) - the file name says Salesforce; that naming drift predates this work.
 - 2026-12-08 06:20 · CONTENT AUDIT · videos: 145 non-playable links (YouTube search pages, vendor docs) removed, 226 in-course duplicates de-duplicated; 1,467 real videos remain (tools/audit-videos.mjs).
 - 2026-12-08 06:50 · CONTENT AUDIT · act-exam: all 137 lessons rewritten and now pass the teaching gate (was 137/137 failing); 860 questions verified untouched.
+- 2026-12-08 07:10 · CONTENT AUDIT · mcat: all 151 lessons rewritten and now pass the teaching gate (was 151/151 failing); 920 questions verified untouched.
