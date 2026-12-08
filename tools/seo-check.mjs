@@ -12,6 +12,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+// The app's own rule for "is this a pass mark the vendor actually publishes".
+// Restating the vendor table here would drift from it; what this check verifies
+// is that the sitemap, the page and that rule all agree.
+import { passMark } from '../src/readiness.js';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
 const DB_PATH = path.resolve('data/lms.db');
@@ -66,6 +70,9 @@ const blockedAnswer = answerCrawlers.filter((b) => new RegExp(`User-agent: ${b}\
 ok('allows the AI answer crawlers', blockedAnswer.length === 0, blockedAnswer.join(', '));
 ok('hides the admin console', /^Disallow: \/admin$/m.test(robots.text));
 ok('hides the lesson player', /^Disallow: \/lessons\/$/m.test(robots.text));
+// `/exam` is private but `/exams/.../passing-score` is public: the explicit
+// Allow must be there so the prefix rule does not hide the public pages.
+ok('allows the public passing-score pages', /^Allow: \/exams$/m.test(robots.text));
 
 // --- sitemap.xml ------------------------------------------------------------
 console.log('\nsitemap.xml');
@@ -87,6 +94,9 @@ const spreadRows = db.prepare(`
          e.status AS exam_status,
          e.short_code AS exam_code,
          e.passing_score AS exam_pass,
+         e.passing_scale AS exam_scale,
+         e.item_count AS exam_items,
+         e.vendor AS exam_vendor,
          COUNT(*) AS n,
          SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
          SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -145,10 +155,35 @@ ok('sitemap lists no retired or retiring exam', superseded.every((s) => !listed.
 ok('lists the landing page', listed.has('/'));
 ok('lists the catalog', listed.has('/catalog'));
 ok('lists the vendors page', listed.has('/vendors'));
-// The landing page, the catalogue, the vendors, the pricing page and the
-// readiness page, plus every indexable course.
-const expectedTotal = indexableCourses.length + 5;
+// The passing-score pages: an exam is listed when its course is indexable,
+// the exam is current and the vendor's pass mark is published - the same rule
+// the route applies.
+const hasPublishedPass = (r) => passMark({
+  vendor: r.exam_vendor,
+  passing_score: r.exam_pass,
+  passing_scale: r.exam_scale,
+  item_count: r.exam_items,
+}).published;
+const passingScoreCodes = [...new Set(spreadRows
+  .filter((r) => isIndexableRow(r)
+    && !(r.exam_status === 'retired' || r.exam_status === 'scheduled')
+    && r.exam_code && hasPublishedPass(r))
+  .map((r) => String(r.exam_code)))];
+// The fixed public pages (/, /catalog, /vendors, /pricing, /readiness,
+// /explore), every indexable course, every Open Library article and every
+// passing-score page.
+const expectedTotal = indexableCourses.length + 6 + new Set(exploreSlugs).size + passingScoreCodes.length;
 ok(`sitemap total is ${expectedTotal} URLs`, listed.size === expectedTotal, `${listed.size}`);
+
+const missingPassing = passingScoreCodes.filter((code) => !listed.has(`/exams/${code}/passing-score`));
+ok(`sitemap lists all ${passingScoreCodes.length} passing-score pages`, missingPassing.length === 0,
+  `${missingPassing.length} missing, e.g. ${missingPassing.slice(0, 3).join(', ')}`);
+const noPassCodes = [...new Set(spreadRows
+  .filter((r) => r.exam_code && !hasPublishedPass(r))
+  .map((r) => String(r.exam_code)))];
+ok('sitemap lists no passing-score page without a pass mark',
+  noPassCodes.every((code) => !listed.has(`/exams/${code}/passing-score`)),
+  noPassCodes.filter((code) => listed.has(`/exams/${code}/passing-score`)).slice(0, 3).join(', '));
 
 // --- public pages: indexable, described, canonical, valid JSON-LD ------------
 console.log('\npublic pages');
@@ -178,6 +213,26 @@ for (const [url, expectedPath] of publicPages) {
   const ogTitle = og(page.text, 'og:title');
   ok(`${url} has an Open Graph preview`, !!ogTitle && !!og(page.text, 'og:image') && !!og(page.text, 'og:url'),
     `title=${!!ogTitle} image=${!!og(page.text, 'og:image')}`);
+}
+
+// --- one passing-score page, end to end -------------------------------------
+console.log('\npassing-score page');
+if (passingScoreCodes.length) {
+  const code = passingScoreCodes[0];
+  const urlPath = `/exams/${encodeURIComponent(code)}/passing-score`;
+  const page = await get(urlPath);
+  ok(`${urlPath} returns 200`, page.status === 200, `got ${page.status}`);
+  ok('opts in to indexing', meta(page.text, 'robots') === 'index,follow', String(meta(page.text, 'robots')));
+  ok('has a canonical URL', link(page.text, 'canonical') === BASE + urlPath, String(link(page.text, 'canonical')));
+  const desc = meta(page.text, 'description');
+  ok('has a meta description', !!desc && desc.length >= 50, desc ? `${desc.length} chars` : 'missing');
+  ok('declares FAQPage structured data', page.text.includes('"FAQPage"'));
+  const ld = [...page.text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  ok('every JSON-LD block parses', ld.length > 0 && ld.every((j) => {
+    try { JSON.parse(j); return true; } catch { return false; }
+  }), `${ld.length} block(s)`);
+} else {
+  ok('there is at least one passing-score page to check', false);
 }
 
 // --- every course page: unique descriptions, cut on a word boundary ---------

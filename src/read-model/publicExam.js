@@ -10,6 +10,7 @@
 // indexability gate), not general data access.
 import { all, get } from '../db.js';
 import { jsonArray } from '../util.js';
+import { passMark } from '../readiness.js';
 
 // ---- Public exam page: the read models behind the site's SEO surface ---------
 //
@@ -75,6 +76,7 @@ export function courseIsIndexable(courseId) {
 function indexableRows() {
   return all(
     `SELECT c.slug, e.short_code AS exam_code, e.passing_score,
+            e.passing_scale, e.item_count, e.vendor,
             COUNT(*) AS n,
             SUM(CASE WHEN q.correct_index = 0 THEN 1 ELSE 0 END) AS s0,
             SUM(CASE WHEN q.correct_index = 1 THEN 1 ELSE 0 END) AS s1,
@@ -112,10 +114,22 @@ export function indexableCourseSlugs() {
 // the number" is not a page worth ranking, and listing it in the sitemap would
 // be advertising a thin page. The route still renders it - as noindex - so a
 // visitor who arrives from an old link gets an answer instead of a 404.
+//
+// "Published" is the same call the page itself makes (passMark in
+// readiness.js), not merely "a number is present": the ACT has a composite
+// score, not a pass mark, and a page that treated 21 as a pass mark would tell
+// a candidate something the vendor never said. Sharing the function is what
+// keeps the sitemap and the page from disagreeing.
 export function indexableExamCodes() {
-  return indexableRows()
-    .filter((r) => r.exam_code && Number(r.passing_score) > 0)
+  const codes = indexableRows()
+    .filter((r) => r.exam_code && passMark({
+      vendor: r.vendor,
+      passing_score: r.passing_score,
+      passing_scale: r.passing_scale,
+      item_count: r.item_count,
+    }).published)
     .map((r) => String(r.exam_code));
+  return [...new Set(codes)];
 }
 
 // A deterministic sample of real questions for the public page: one per lesson, so

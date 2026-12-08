@@ -271,7 +271,9 @@ function sitemapXml(base) {
   // The Open Library articles are public publications and must be discoverable.
   try {
     const articles = all("SELECT source_key FROM lessons WHERE source_key LIKE 'explore:%'").map((r) => String(r.source_key).replace(/^explore:/, ''));
-    for (const slug of articles) urls.push(`${base}/explore/${encodeURIComponent(slug)}`);
+    // One URL per article: a sitemap that repeats a URL says nothing extra and
+    // makes the file harder to check.
+    for (const slug of new Set(articles)) urls.push(`${base}/explore/${encodeURIComponent(slug)}`);
   } catch {
     // A locked database must not break the sitemap either.
   }
