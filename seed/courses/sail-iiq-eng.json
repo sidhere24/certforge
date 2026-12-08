@@ -4757,13 +4757,13 @@
         },
         {
           "title": "Connectors (Depth 10)",
-          "overview": "Advanced connector engineering.",
-          "content": "Seven original connector items.",
+          "overview": "Custom connector engineering: JAR deployment to WEB-INF/lib, the AbstractConnector base class, config accessors, and the test, read, and provision methods.",
+          "content": "## What this lesson covers\nSeven items on custom connector engineering: where the JAR is deployed, what a custom connector class extends, the configuration accessors, and the operational methods for testing, reading, and provisioning.\n\n## Packaging and deployment\nA custom connector ships as a JAR and is deployed to WEB-INF/lib inside the IdentityIQ web application - not to WEB-INF/classes (that is for loose class files), not to META-INF (metadata), and not to the bare WEB-INF directory. Getting this wrong produces a ClassNotFound error that looks like a code bug but is a deployment bug.\n\n## The class hierarchy\nCustom connector classes extend **AbstractConnector**, the base class that supplies the framework's expected operations. Extending a made-up name such as IdentityConnector or WorkflowConnector will not integrate, because the product only knows the real hierarchy.\n\n## Configuration accessors\n- **getObjectConfig** - returns the application configuration the connector is bound to.\n- **setObjectConfig** - sets it.\n\nThey are the read/write pair for the connector's configuration object; the Application object holds the settings, and the connector accesses them through these methods.\n\n## Operational methods\n- **testConnection** - verifies connectivity and credentials before anything else runs. Always make it cheap and safe.\n- **getObjects** - retrieves objects (accounts, entitlements) from the target - the read side of aggregation.\n- **provision** - applies changes to the target - the write side, driven by the plan.\n\nA useful split: test is preflight, get is read, provision is write.\n\n## Common traps\n- Deploying a JAR to WEB-INF/classes or WEB-INF instead of WEB-INF/lib.\n- Extending a plausible-sounding class that is not the framework's base.\n- Treating getObjects as a write method or provision as a read.\n\n## Worked example\nYou build a connector for an internal service. The JAR goes into WEB-INF/lib, the class extends AbstractConnector, and the Application object supplies configuration through setObjectConfig at startup. Before enabling aggregation, testConnection confirms the endpoint and credentials; then getObjects pulls accounts, and provision applies entitlement changes from a plan. Each method was exercised in the order the framework uses them.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the connector",
-            "Apply the customization",
-            "State the conclusion"
+            "Trace a connector JAR from build output to the exact deployment directory and say what breaks if it lands elsewhere",
+            "Pair each connector method (getObjectConfig, setObjectConfig, testConnection, getObjects, provision) with its job",
+            "Name the base class a custom connector extends and one made-up alternative that would fail"
           ],
           "questions": [
             {
@@ -4896,13 +4896,13 @@
         },
         {
           "title": "Workflows (Depth 10)",
-          "overview": "Advanced workflow engineering.",
-          "content": "Seven original workflow items.",
+          "overview": "What each workflow step does internally: start initializes, approval needs a reviewer, provisioning calls the provisioner, and the rest of the step set.",
+          "content": "## What this lesson covers\nSeven items on what each workflow step does internally: the start step's initialization, the approval step's reviewer, the provisioning step's call to the provisioner, the notification step's message, the error step's failure handling, the loop step's iteration, and the wait step's pause.\n\n## Step internals\n- **Start step** - initializes the workflow and its variables. It is not where users or rules are created; it sets up the run's state.\n- **Approval step** - requires a reviewer (a person or group) to make a decision.\n- **Provisioning step** - invokes the provisioner with the plan, which is what actually applies the changes.\n- **Notification step** - sends a message, typically an email, to stakeholders.\n- **Error step** - handles failures routed to it, recording or compensating.\n- **Loop step** - iterates over a collection, running its body per element.\n- **Wait step** - pauses for a duration (or until an event).\n\n## Reading the question\nEach prompt describes one internal action and asks which step does it. Match the action to the step's core verb:\n- \"initializes variables\" -> start\n- \"needs a reviewer\" -> approval\n- \"calls the provisioner\" -> provisioning\n- \"sends an email\" -> notification\n- \"handles failures\" -> error\n- \"iterates a collection\" -> loop\n- \"pauses for a duration\" -> wait\n\n## Why internals matter\nKnowing what a step does explains its side effects. A provisioning step that runs twice creates duplicate changes; an approval step with no reviewer configured stalls; a loop over a huge collection is slow and should be paged. Configuration mistakes usually trace back to a mismatch between the step's real job and what the designer assumed.\n\n## Common traps\n- Assuming the start step performs provisioning - it initializes.\n- Treating the notification step as an approval - informing is not deciding.\n- Using a wait step where an error step is needed (waiting does not handle failure).\n\n## Worked example\nA workflow begins: start initializes the request variables, a rule step builds the plan, approval waits for the app owner, provisioning calls the provisioner, notification emails the result, and end records the outcome. When provisioning fails, the error step captures the exception and a second notification informs the team - the wait step plays no part in that, because nothing is being waited for.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the workflow",
-            "Apply the step",
-            "State the conclusion"
+            "Write the internal action of each step type in the lesson as a single verb phrase",
+            "Explain the difference between an approval step and a notification step using the verbs decide and inform",
+            "Describe what a wait step does and what an error step does, and why one cannot replace the other"
           ],
           "questions": [
             {
@@ -5035,13 +5035,13 @@
         },
         {
           "title": "Deployment (Depth 10)",
-          "overview": "Advanced deployment engineering.",
-          "content": "Seven original deployment items.",
+          "overview": "Shipping mechanics: the build tool, verification by testing, rollback on failure, windows and plans, and what a hotfix really is.",
+          "content": "## What this lesson covers\nSeven items on the mechanics of shipping: what builds a deployment package, how a deployment is verified, what triggers a rollback, what a deployment window and plan are, what a failure requires, and what a hotfix is.\n\n## Building and shipping\nA **deployment package** is assembled with a build tool - the thing that compiles, packages, and versions the artifacts. It is not produced by the report, rule, or workflow tools, even if it contains their outputs.\n\n## Verifying\nA deployment is verified by testing: test connections, smoke requests, comparing expected and actual results, and reading the logs. Saying \"it deployed\" is a statement about the copy, not about the behaviour.\n\n## When things go wrong\nA rollback is triggered by a failure - a failed smoke test, a broken connection, an error spike. A deployment failure requires a rollback decision (and often a rollback): the safe default is to restore the last known-good state and investigate offline, not to patch production in place.\n\n## Planning terms\n- **Deployment plan** - the ordered steps: backup, deploy, verify, rollback point.\n- **Deployment window** - the allowed time for the work, agreed with operations.\n- **Hotfix** - an urgent, narrow fix shipped outside the normal cadence but through the same discipline.\n\n## The shape of a good deployment\n1. Package with the build tool.\n2. Schedule the window.\n3. Execute the plan step by step.\n4. Verify by testing.\n5. On failure, roll back and diagnose.\n\n## Common traps\n- Treating a deployment as done before verification.\n- Skipping the rollback point because the window is short.\n- Calling any scheduled release a hotfix - a hotfix is defined by urgency and scope.\n\n## Worked example\nA rule fix is packaged by the build tool, scheduled for a 30-minute window, and deployed with a backup of the current rule XML. The plan's smoke test fails because a typo broke the BeanShell. The team rolls back to the backed-up XML, confirms the old rule still compiles, and fixes the typo offline. The failure cost ten minutes, not an outage.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the deployment",
-            "Apply the process",
-            "State the conclusion"
+            "Write the five-step deployment shape from the lesson and add the rollback point",
+            "Explain what triggers a rollback and what should be true before you decide to roll back",
+            "Distinguish a hotfix from a normal release by urgency, scope, and process"
           ],
           "questions": [
             {
@@ -5174,13 +5174,13 @@
         },
         {
           "title": "Best Practices (Depth 10)",
-          "overview": "Advanced best practices.",
-          "content": "Seven original best practice items.",
+          "overview": "The quality each artifact should have: documented rules and workflows, tested connectors, planned deployments, meaningful roles, enforced policies, actionable reports.",
+          "content": "## What this lesson covers\nSeven items that ask for the quality a well-designed artifact should have: a rule documented, a connector tested, a workflow documented, a deployment planned, a role meaningful, a policy enforced, and a report actionable.\n\n## The artifacts and their qualities\n- **Rule** - documented: purpose, inputs, outputs, and side effects, so the next engineer can change it safely.\n- **Connector** - tested: connection, aggregation, and provisioning paths exercised before production.\n- **Workflow** - documented: steps, branches, and expected outcomes recorded.\n- **Deployment** - planned: ordered steps, a window, verification, and a rollback point.\n- **Role** - meaningful: it represents real access with a clear owner and criteria, not an arbitrary bundle.\n- **Policy** - enforced: a policy that nobody checks is documentation, not a control.\n- **Report** - actionable: it answers a question someone will act on, rather than dumping every field.\n\n## The common thread\nEach quality is about the artifact's future use, not its creation. An undocumented rule is a liability the moment its author leaves; an untested connector is a production incident waiting for a trigger; an ignored policy is worse than none because it creates false assurance. When a question offers \"documented\" versus \"complex\", \"tested\" versus \"untested\", \"planned\" versus \"rushed\", the best-practice answer is always the one that helps the artifact survive contact with other people and real data.\n\n## Common traps\n- Choosing \"complex\" or \"clever\" as a virtue - maintainability beats cleverness.\n- Treating documentation as optional for \"small\" changes.\n- Assuming an enforced policy is a written policy.\n\n## Worked example\nA team delivers a new joiner workflow: the workflow diagram and rule comments are checked in (documented), the connector is exercised against a sandbox (tested), the release has a plan and window (planned), the roles it grants map to real job functions (meaningful), the SOD policy is evaluated at request time (enforced), and the monthly report shows how many requests were auto-approved so someone can act on it (actionable).",
           "est_minutes": 21,
           "tasks": [
-            "Identify the practice",
-            "Apply the approach",
-            "State the conclusion"
+            "Match each artifact (rule, connector, workflow, deployment, role, policy, report) to its quality and one failure it prevents",
+            "Explain why an ignored policy can be worse than no policy",
+            "Rewrite one vague quality goal (\"make it robust\") into a specific, checkable practice"
           ],
           "questions": [
             {
@@ -5319,13 +5319,13 @@
       "lessons": [
         {
           "title": "Final (Depth 11)",
-          "overview": "Final IdentityIQ engineering items.",
-          "content": "Seven original final items.",
+          "overview": "Platform architecture: what the database, application server, web server, and connector do, plus clustering, load balancing, and failover.",
+          "content": "## What this lesson covers\nSeven items on the platform's architecture: what the database, application server, web server, and connector each do, and how clustering, load balancing, and failover keep the service available.\n\n## The tiers\n- **Database** - stores the system data: identities, accounts, configuration, audit. It is the durable state, not just users or just rules.\n- **Application server** - runs the application logic: rules, workflows, tasks, and the object model.\n- **Web server** - serves the user interface to browsers.\n- **Connector** - integrates target systems, translating IdentityIQ's model into each target's protocol.\n\nA useful rule: data lives in the database, decisions happen on the application server, pages come from the web server, and the outside world is reached through connectors.\n\n## Availability\n- **Cluster** - several IdentityIQ nodes sharing the workload; it provides high availability by removing the single point of failure.\n- **Load balancer** - a front-end component that spreads incoming work across servers so no one node is overwhelmed and a dead node stops receiving traffic.\n- **Failover** - the backup server taking over when the primary fails, so service continues.\n\nCluster is the arrangement, load balancing is the distribution, failover is the recovery. Exam questions often blur them, so keep the three verbs separate: group, spread, take over.\n\n## Common traps\n- Saying the database stores only identities - it stores configuration and audit too.\n- Confusing the web server (UI) with the application server (logic).\n- Describing failover as load distribution; it is takeover on failure.\n\n## Worked example\nA production deployment has two application nodes behind a load balancer, one shared database, and a standby node for failover. Requests spread across the two live nodes; when one crashes, the balancer stops routing to it and the standby takes over. Nothing is lost because the state was in the database all along - which is why the tiers are worth knowing separately.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the concept",
-            "Apply the knowledge",
-            "State the conclusion"
+            "Assign four responsibilities (store state, run logic, serve UI, reach targets) to the four tiers",
+            "Explain cluster, load balancing, and failover using the verbs group, spread, and take over",
+            "Describe what a standby node does when a primary application node dies"
           ],
           "questions": [
             {
@@ -5458,13 +5458,13 @@
         },
         {
           "title": "Rules (Depth 11)",
-          "overview": "Final rule items.",
-          "content": "Seven original rule items.",
+          "overview": "A decision tree for naming rules by cause and purpose: scheduled, event, validation, transform, calculation, population, manager.",
+          "content": "## What this lesson covers\nSeven items that each describe a rule by what it does or when it runs, and ask for its name: scheduled, event, validation, transform, calculation, population, manager.\n\n## Classify by cause, then by purpose\nFirst ask what causes the rule to run:\n- On a time schedule -> **scheduled rule**.\n- On a trigger -> **event rule**.\n\nIf the cause is not the point, ask what the rule produces:\n- Checks data -> **validation rule**.\n- Converts data from one form to another -> **transform rule**.\n- Computes a value -> **calculation rule**.\n- Builds a filter for a set of identities -> **population rule**.\n- Determines an identity's manager -> **manager rule**.\n\n## Why the names are literal\nIdentityIQ rule types are named after their job, so the prompt is usually a paraphrase of the name. When two options both sound plausible, prefer the one whose name contains the prompt's verb: \"checks\" -> validation, \"converts\" -> transform, \"computes\" -> calculation, \"filters\" -> population, \"resolves a manager\" -> manager, \"runs at a time\" -> scheduled, \"runs on a trigger\" -> event.\n\n## A worked classification\n- \"Rejects an account whose mail is malformed\" -> validation (it checks).\n- \"Turns a department code into a display name\" -> transform (it converts).\n- \"Derives a risk score from three flags\" -> calculation (it computes).\n- \"Selects active contractors for a campaign\" -> population (it filters).\n- \"Fills in the missing manager from HR data\" -> manager (it resolves).\n- \"Runs every night at 2 a.m.\" -> scheduled (time).\n- \"Runs when an identity changes\" -> event (trigger).\n\n## Common traps\n- Calling a rule scheduled because it runs inside a scheduled task - the rule type is about the rule's own trigger.\n- Mixing transform and calculation: both change data, but transform changes shape and calculation produces a value.\n- Forgetting that a population rule is a filter, not a role.\n\n## Why it matters\nThe type determines where the rule can be attached and what objects it receives. A rule written for one context will not necessarily run correctly in another, so choosing the type is the first design decision, not a label applied afterwards.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the rule",
-            "Apply the logic",
-            "State the conclusion"
+            "Run seven one-line rule descriptions through the cause-then-purpose decision tree",
+            "Explain the difference between a transform rule and a calculation rule with an example each",
+            "Say why a rule that runs inside a scheduled task is not automatically a scheduled rule"
           ],
           "questions": [
             {
@@ -5597,13 +5597,13 @@
         },
         {
           "title": "Connectors (Depth 11)",
-          "overview": "Final connector items.",
-          "content": "Seven original connector items.",
+          "overview": "Protocol fingerprints for the file, database, web, and directory connector families, applied to LDAP, REST, and SOAP interfaces.",
+          "content": "## What this lesson covers\nSeven items that name an interface and ask which connector family handles it: file, database, web, AD, LDAP, REST, SOAP.\n\n## Protocol fingerprints\nLearn each family by its fingerprint rather than its label:\n- **File connector** - the target is a file: CSV, fixed-width, delimited extract. Fingerprint: you read or write a path.\n- **Database connector** - the target speaks SQL over a driver. Fingerprint: connection string, query, result set.\n- **Web connector** - the target speaks HTTP. Fingerprint: endpoint, headers, payload. This covers both REST and SOAP.\n- **AD connector** - the target speaks a directory protocol. Fingerprint: bind, search base, distinguished names. LDAP falls here too.\n\n## Applying the fingerprints\n\"Reads a file\" -> file. \"Reads a database\" -> database. \"Reads a web app\" -> web. \"Reads AD\" -> AD. \"Reads LDAP\" -> AD (directory). \"Reads REST\" -> web. \"Reads SOAP\" -> web.\n\nTwo pairs are the usual traps:\n- REST and SOAP are both web; the difference is payload style, not transport.\n- AD and LDAP are both directory; AD is one implementation of the directory idea.\n\n## Beyond the family\nChoosing the family is step one. A working integration also declares the Application object, the account and entitlement schemas, correlation keys, and provisioning support. The connector family decides what is possible; the configuration decides what is enabled.\n\n## Common traps\n- Sending an HTTP payload to the file connector because it is XML.\n- Sending a CSV to the database connector because a database produced it.\n- Treating LDAP as something other than a directory.\n\n## Worked example\nAn integration estate has four targets: a vendor SOAP endpoint, a Postgres warehouse, an AD domain, and a nightly CSV from payroll. The families are web, database, AD, and file respectively. Each gets an Application object; the two that support writes get provisioning configured; all four get correlation keys before their first aggregation.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the connector",
-            "Apply the customization",
-            "State the conclusion"
+            "Describe the fingerprint (what you see in the code) for each of the four connector families",
+            "Explain why REST and SOAP get the same family and why AD and LDAP do too",
+            "Take one target described only by its transport and choose the connector family with a reason"
           ],
           "questions": [
             {
@@ -5736,13 +5736,13 @@
         },
         {
           "title": "Workflows (Depth 11)",
-          "overview": "Final workflow items.",
-          "content": "Seven original workflow items.",
+          "overview": "Naming workflows by function - approval, provisioning, notification, error, loop, wait, rule - and the step pattern behind each name.",
+          "content": "## What this lesson covers\nSeven items in the form \"a workflow that does X is called ...\": approves, provisions, notifies, handles errors, loops, waits, calls a rule.\n\n## Naming by function\nWorkflows are named for the function they perform:\n- approves -> **approval workflow**\n- provisions -> **provisioning workflow**\n- notifies -> **notification workflow**\n- handles errors -> **error workflow**\n- loops -> **loop workflow**\n- waits -> **wait workflow**\n- calls a rule -> **rule workflow**\n\nThe naming is literal, so the fastest path is to underline the verb in the prompt and pick the option that repeats it.\n\n## From names to structure\nA named workflow is really a pattern of steps:\n- Approval: request -> approval step(s) -> end, with branches for approve and reject.\n- Provisioning: plan -> provisioning step -> notification, with an error branch.\n- Notification: compose message -> send -> end.\n- Error: catch -> log/compensate -> end.\n- Loop: loop step over a collection wrapping a body.\n- Wait: wait step (duration or event) -> continue.\n- Rule: rule step -> interpret result -> continue.\n\nKnowing the pattern lets you answer questions about what a workflow of that name contains, not just what it is called.\n\n## How workflows compose\nReal processes combine these: a provisioning workflow contains an approval workflow's logic and an error workflow's branch. So a question may describe a process that both approves and provisions and still ask for the dominant function - read the first or main verb.\n\n## Common traps\n- Choosing approval workflow for a process that mainly applies changes.\n- Treating a wait workflow as error handling.\n- Assuming a loop workflow needs no collection.\n\n## Worked example\nA request comes in. The approval workflow collects manager sign-off, the provisioning workflow applies the plan, the notification workflow mails the outcome, and if a Link fails the error workflow records and escalates it. Four named workflows, one end-to-end process - the names describe parts, not competitors.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the workflow",
-            "Apply the step",
-            "State the conclusion"
+            "Match seven workflow verbs to their names, then describe the step pattern behind each name",
+            "Explain how one end-to-end process can contain four differently named workflows",
+            "Decide which workflow name applies when a process both approves and provisions, and justify it"
           ],
           "questions": [
             {
@@ -5875,13 +5875,13 @@
         },
         {
           "title": "Deployment (Depth 11)",
-          "overview": "Final deployment items.",
-          "content": "Seven original deployment items.",
+          "overview": "Labeling a deployment as code, data, or configuration, and why full, partial, rollback, and hotfix apply to every label.",
+          "content": "## What this lesson covers\nSeven items that label a deployment as code, data, or configuration, and then ask which of those can be a full release, a partial release, a rollback, or a hotfix.\n\n## The three labels\n- **Code deployment** - moves code: connector JARs, rule XML, workflow definitions.\n- **Data deployment** - moves data: seed objects, reference data, migrated records.\n- **Configuration deployment** - moves settings: application XML, system properties, environment settings.\n\nOne real change can carry all three labels. A connector update, for example, ships a JAR (code), an Application definition (configuration), and sometimes migrated objects (data).\n\n## The four shapes\n- **Full release** - all components.\n- **Partial release** - some components.\n- **Rollback** - revert to a prior version.\n- **Hotfix** - urgent, narrow fix.\n\nEach shape applies to each label: configurations get rolled back, data gets hotfixed, code gets partially released. So a question of the form \"a deployment that is a rollback is called ...\" is answered by all of the above - the shape is orthogonal to the label.\n\n## A decision guide\n1. What is being shipped? Code, data, settings, or a mix -> label.\n2. How much of it? Everything or some -> full or partial.\n3. Why now? Normal cadence or urgent -> release or hotfix.\n4. What if it fails? Revert option -> rollback.\n\n## Common traps\n- Assuming rollback is code-only.\n- Assuming hotfix is a type rather than an urgency.\n- Forgetting that a configuration change may still be packaged in code XML.\n\n## Worked example\nA production bug traces to a bad system property. The fix is a configuration deployment (settings), partial (one property), delivered as a hotfix (urgent), with a rollback to the previous value if verification fails. Four labels for one small change - and every one of them is correct.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the deployment",
-            "Apply the process",
-            "State the conclusion"
+            "Label one imaginary release as code, data, configuration, or a mix, and justify each label",
+            "Explain why rollback and hotfix are shapes rather than deployment types",
+            "Apply the four-question decision guide to a release you invent and write the resulting labels"
           ],
           "questions": [
             {
