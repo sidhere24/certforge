@@ -3342,7 +3342,7 @@
         },
         {
           "title": "Identity and Sources (Depth 5)",
-          "content": "Worked reasoning on identity and sources.",
+          "content": "## Sources give accounts their identity\n\nAn account is not identified by its name alone. Two accounts can both be called \"jdoe\" on different systems and be completely different objects. What distinguishes them is the source they belong to - the source ID is part of the account's identity. That is why correlation keys usually combine an attribute with the source rather than trusting a display name.\n\n## Authoritative data\n\nA source marked authoritative is trusted to define identity attributes. Its records drive the identity's department, manager, employee ID and lifecycle state. It does not delete accounts, remove roles or skip reviews; it populates and updates the identity record, and downstream processes react to those changes.\n\n## Reading: full versus delta\n\nFull aggregation reads every account from a source. Delta aggregation reads only what changed since the last run. Delta is cheaper and faster for large, frequently changing sources, but it depends on the source exposing reliable change markers; when in doubt, a full aggregation is the safer reconciliation.\n\n## Attributes and transforms\n\nA required identity attribute must be present - if it is missing, the identity data is incomplete and rules depending on it may misbehave. A transform converts a value: trimming whitespace, upper-casing, concatenating, extracting. Upper-casing does not speed queries or shrink storage; its real benefit is consistent formatting, which makes matching and filtering predictable.\n\n## Correlation quality\n\nA rule matching on account name plus source is stronger than name alone because names repeat across systems. The benefit is accurate account linking: fewer false matches and fewer orphans.\n\n## Worked example\n\nAn HR source is authoritative and provides employee ID, department and manager. A payroll source is read with delta aggregation. The correlation rule matches payroll accounts on employee ID plus source. A display-name transform upper-cases the name for consistent search. An account with no matching identity is flagged as an orphan for investigation.\n\n## Traps\n\n- Treating a same-named account on another source as the same account.\n- Confusing an authoritative source with a target system.\n- Expecting a transform to improve query speed or storage.",
           "questions": [
             {
               "prompt": "An identity has two accounts with the same account name on different sources. The platform distinguishes them by which of the following?",
@@ -3470,11 +3470,17 @@
                 "Wrong: Role simplicity is separate."
               ]
             }
+          ],
+          "overview": "How sources, attributes and correlation fit together - source identity, authoritative data, delta reads, required fields and transforms.",
+          "tasks": [
+            "Explain why two same-named accounts are different objects",
+            "Trace one attribute from a source column to a role condition",
+            "Compare full and delta aggregation for a source that changes hourly"
           ]
         },
         {
           "title": "Roles and Access (Depth 5)",
-          "content": "Worked reasoning on roles and access.",
+          "content": "## Grant paths\n\nAccess reaches an identity through different paths:\n\n- Birthright role: granted automatically from identity attributes - department, position, location. No request, no approval.\n- Requestable role: granted only through an access request and its approval.\n- Hybrid role: can arrive either way - part of it is baseline for a group, part is available on request.\n\nThe path matters because it determines the control: birthright is governed by role design and certification, requestable access by approval quality.\n\n## Where SoD is evaluated\n\nA segregation of duties policy is evaluated when access is granted - at assignment, provisioning or request approval - not when a password resets, a source is read or a report runs. That timing is the whole point: the check must happen before the conflicting combination exists.\n\n## Ownership\n\nA role owner is accountable for the role's membership: who holds it, whether that is appropriate, and what the role contains. The owner is not the owner of the source's accounts, the identity's name, or the certification campaign - those belong to different roles in the governance model.\n\n## Entitlements inside roles\n\nAn entitlement is a single access on a source; a role bundles access. Granting a role therefore grants its entitlements. When a role is removed, the access it granted is removed - unless another role still grants the same entitlement, which is why effective access must be computed as a union.\n\n## Worked example\n\nA new engineer joins: the engineering birthright role is granted from department. She requests a production database role: the request goes to the database owner, SoD is evaluated at approval, and provisioning grants the entitlement. Later the role owner reviews membership during certification and asks whether the database access is still needed.\n\n## Traps\n\n- Assuming a birthright role is exempt from SoD checks.\n- Confusing the role owner with the application owner.\n- Treating a role as a single entitlement.",
           "questions": [
             {
               "prompt": "A birthright role is granted based on which of the following?",
@@ -3584,11 +3590,17 @@
                 "Correct: Both is a hybrid role."
               ]
             }
+          ],
+          "overview": "How access is granted: birthright from attributes, requestable through approval, hybrid through both - plus SoD evaluation, role ownership and entitlements.",
+          "tasks": [
+            "Classify three roles as birthright, requestable or hybrid",
+            "Write the evaluation point for an SoD policy in a grant flow",
+            "List what a role owner is and is not responsible for"
           ]
         },
         {
           "title": "Certification and Review (Depth 5)",
-          "content": "Worked reasoning on certification and review.",
+          "content": "## Why campaigns exist\n\nA certification campaign is a periodic access review: scheduled, scoped and recorded. Its purpose is not faster provisioning, smaller storage or simpler roles - it is the human check that the access still makes sense. The schedule is what makes it a control rather than an incident response.\n\n## Scope picks the question\n\n- Manager certification: covers a manager's team - \"do my reports still need this?\"\n- Identity certification: covers one identity's access - \"does this person still need all of it?\"\n- Role certification: covers a role's membership - \"who should hold this role?\"\n- Entitlement certification: covers an access grant - \"who should hold this entitlement at all?\"\n\nThe same reviewer may answer different questions in different campaigns.\n\n## Decisions and their record\n\nEach item ends in a decision: approve (keep), revoke (remove) or delegate (someone else decides). The decision is recorded for audit purposes - reviewer, time, rationale - and that record is what proves the control operated. A decision is not the same as the outcome: remediation removes the access after a revoke.\n\n## When nobody acts\n\nIf a certifier does not respond, policy applies a remediation action: escalate to another reviewer or auto-revoke. Silence is not consent to keep access forever; the fallback is deliberately chosen and should be documented.\n\n## Worked example\n\nA quarterly campaign has three scopes: managers review teams, role owners review membership, app owners review entitlements. One manager never responds; the policy escalates to her manager, then auto-revokes after the deadline. The audit record shows the delegation and the final revocation.\n\n## Traps\n\n- Describing the campaign as a provisioning step.\n- Treating an approve decision as permanent.\n- Forgetting that non-response has a policy-defined consequence.",
           "questions": [
             {
               "prompt": "A certification campaign is launched on a schedule. The main purpose is which of the following?",
@@ -3716,11 +3728,17 @@
                 "Wrong: A source is an account review."
               ]
             }
+          ],
+          "overview": "Certification by scope - identity, role, entitlement, manager - plus campaign purpose, decision records and what happens when a certifier never acts.",
+          "tasks": [
+            "Match three review questions to identity, role and entitlement certification",
+            "Describe the fallback path for an overdue review item",
+            "Explain why decisions are retained after the campaign closes"
           ]
         },
         {
           "title": "Provisioning and Workflow (Depth 5)",
-          "content": "Worked reasoning on provisioning and workflow.",
+          "content": "## The provisioning timeline\n\nFor one access change:\n\n1. Request and approval happen first.\n2. The provisioning plan is built and evaluated.\n3. Before provisioning rules run - they can inspect or modify the plan before anything is created.\n4. The account operations execute: create, update, add entitlement.\n5. After provisioning rules run - they react to the completed change.\n\nSo a before rule runs before the account exists or changes, and an after rule runs once it does. Confusing the two is a classic error: a before rule cannot read the new account's ID.\n\n## Workflow controls\n\nInside the workflow that wraps this timeline:\n\n- Approval node: routes the run to a human approver and waits.\n- Condition: evaluated during the run, choosing a branch.\n- Stop action: ends the run explicitly.\n- Log: records what each step did, for troubleshooting.\n\nAn approval node is not a condition - one waits for a person, the other evaluates data.\n\n## Plans and approvals\n\nA provisioning plan is the ordered set of operations. It is evaluated before the account operations execute, and the approval that authorizes it happens before creation. If approval came after creation, the control would be decorative.\n\n## Worked example\n\nA manager requests a finance role. The workflow routes to the role owner (approval node), evaluates a risk condition, and for high risk adds a second approver. The plan is built, a before rule adds a ticket number to the request, the account is updated, an after rule notifies the owner, and the stop action ends the run. The log shows each step and the final provisioning result.\n\n## Traps\n\n- Running an after rule expecting to modify the plan.\n- Treating a condition as a human approval.\n- Looking for a failed step in the wrong part of the log.",
           "questions": [
             {
               "prompt": "A before provisioning rule runs at which of the following times?",
@@ -3848,11 +3866,17 @@
                 "Wrong: Report is reporting."
               ]
             }
+          ],
+          "overview": "Where the hooks sit in provisioning: before and after rules, approval routing, runtime conditions, stop actions, logs and when a plan is evaluated.",
+          "tasks": [
+            "Place before and after provisioning rules on a timeline of one change",
+            "Sketch an approval route for a high-risk entitlement",
+            "Read one workflow log and identify its first failing step"
           ]
         },
         {
           "title": "Governance and Architecture (Depth 5)",
-          "content": "Worked reasoning on governance and architecture.",
+          "content": "## The control loop\n\nGovernance is a loop, not a document: define a policy, enforce it where decisions happen, monitor the outcome, review periodically, and revise. Each stage has its own tooling, and the questions test which tool serves which stage.\n\n## Enforcement\n\nA governance policy is enforced when access is granted - request approval, role assignment, provisioning. That is the moment a decision can be blocked or allowed. Enforcing \"later\" means a report, which is detection, not prevention.\n\n## Monitoring and notification\n\n- A dashboard gives visual monitoring of current state.\n- An alert fires on a threshold breach - a spike in orphans, a backlog of overdue reviews, a policy violation count.\n- An audit report supports compliance review.\n- A scheduled report supports periodic review even when nobody is watching.\n\n## Records\n\nLogs are retained for audit and troubleshooting: they answer \"what happened?\" long after the event. Reports are archived for retention, which may be a regulatory requirement independent of anyone reading them.\n\n## Policy as a versioned object\n\nA policy is versioned for change tracking: which rule applied on which date, who approved the change, what the previous wording was. Without versions, an audit of a past decision is guesswork. Approval of a policy is what makes it enforceable; the version history explains how it got there.\n\n## Worked example\n\nA company defines an SoD policy (create), approves it (enforce), watches a dashboard of violations (monitor), schedules a quarterly audit report (review), and revises the policy when a business unit proves one pair is unavoidable with compensating controls (version 2, tracked). The log shows who held the conflicting access while each version was in force.\n\n## Traps\n\n- Calling a dashboard an enforcement tool.\n- Treating an alert as a fix.\n- Editing a policy without retaining the old version.",
           "questions": [
             {
               "prompt": "A governance policy is enforced at which of the following points?",
@@ -3980,6 +4004,12 @@
                 "Wrong: Role simplicity is separate."
               ]
             }
+          ],
+          "overview": "Governance operations as a control loop: policy enforcement, audit and dashboards, alerts on thresholds, retained logs, scheduled reports and versioned policy.",
+          "tasks": [
+            "Draw the loop: policy, enforcement, monitoring, review, revision",
+            "Classify five example events as monitoring, notification or retention",
+            "Explain why a policy needs a version history"
           ]
         }
       ]
@@ -3990,7 +4020,7 @@
       "lessons": [
         {
           "title": "Identity Lifecycle (Depth 6)",
-          "content": "Worked reasoning on the identity lifecycle.",
+          "content": "## The verbs of an account\n\nLifecycle questions often reduce to choosing the right verb for an account-level event:\n\n- Provisioning: create an account or grant access.\n- Update: change an account's attributes or entitlements.\n- Deprovisioning: disable or remove an account.\n- Aggregation: read accounts from a source into the platform.\n- Correlation: match a read account to an identity.\n- Certification: review the resulting access.\n\nThe verb follows the direction of the operation: reads are aggregation, writes are provisioning or deprovisioning, judgment is certification.\n\n## Reads versus writes\n\nAggregation and correlation do not change the target system - they bring data in and organize it. Provisioning and deprovisioning change the target. A question that describes \"reading an account\" is not asking about provisioning, even if the next lifecycle step would be a write.\n\n## Disable versus delete\n\nOn departure the default is usually to disable or deprovision, not to delete. Disabling cuts access immediately while keeping the record for audit, rehire and investigation. Deletion destroys history and is reserved for confirmed junk or legal requirement. That is why \"removing an identity\" in a question usually maps to deprovisioning rather than hard deletion.\n\n## Worked example\n\nA contractor's account is read by aggregation, linked by correlation, reviewed by certification (which revokes one entitlement), updated by an access request (which adds another), and finally disabled on the end date. Every step is a different verb on the same account.\n\n## Traps\n\n- Calling a read operation provisioning.\n- Treating disable and delete as synonyms.\n- Assuming a review changes access by itself; a revoke decision still needs remediation.",
           "questions": [
             {
               "prompt": "The process of creating an account is best described as which of the following?",
@@ -4100,11 +4130,17 @@
                 "Wrong: Linking is correlation."
               ]
             }
+          ],
+          "overview": "Account-level verbs in the identity lifecycle - create, update, disable, read, review, remove - and how each maps to a governance process.",
+          "tasks": [
+            "Label six account events with the verb that best describes them",
+            "Separate read operations from write operations in a lifecycle flow",
+            "Explain why disabling is usually preferred to deleting on exit"
           ]
         },
         {
           "title": "Roles and SoD (Depth 6)",
-          "content": "Worked reasoning on roles and SoD.",
+          "content": "## The role verbs\n\nRole work is a set of distinct operations:\n\n- Mining: discover candidate roles from existing access patterns.\n- Creation: define a role - its access, owner and purpose.\n- Assignment: grant the role to an identity.\n- Grouping: organize roles into a hierarchy or category.\n- Certification: review who holds the role.\n- Removal: retire the role and handle the consequences.\n\nA scenario usually describes one of these. \"Analysts cluster the entitlements people already hold\" is mining. \"The role is attached to a new hire\" is assignment. \"Roles are arranged under a finance category\" is grouping.\n\n## Mining before creation\n\nMining is analysis, not design: it proposes clusters. Creation is the deliberate act of turning a cluster into a governed object. Doing creation without mining risks roles nobody actually needs; doing mining without creation leaves insight unused.\n\n## The SoD constraint\n\nEvery role must respect segregation of duties. A conflict can live inside one role (both duties bundled) or between two roles (assigned together). Detection therefore has to look at roles individually and at effective access across assignments. Grouping roles can make conflicts easier to spot by putting related duties side by side - and easier to create if the grouping is treated as a bundle.\n\n## Worked example\n\nMining finds that 300 accounts share a set of invoice-entry entitlements. The team creates a role for them, assigns it to the 300, groups it under finance operations, and certification later finds that 20 holders also have payment approval - a between-role conflict. The remedy is removing one side or splitting the group.\n\n## Traps\n\n- Treating mining as assignment.\n- Assuming grouping grants access; it organizes.\n- Checking SoD only inside roles and missing combinations.",
           "questions": [
             {
               "prompt": "The process of creating a role is best described as which of the following?",
@@ -4196,11 +4232,17 @@
                 "Wrong: Defining is role creation."
               ]
             }
+          ],
+          "overview": "The role lifecycle verbs - create, assign, mine, group - and the SoD constraint every role must respect.",
+          "tasks": [
+            "Order role mining, creation and assignment for a new program",
+            "Give one example each of role grouping and role assignment",
+            "Describe how a conflict is found inside a role versus between roles"
           ]
         },
         {
           "title": "Certification (Depth 6)",
-          "content": "Worked reasoning on certification.",
+          "content": "## A certification is a state machine\n\nEach review item moves through states:\n\n- Launch: the campaign opens and items are assigned.\n- Tracking: progress is observed - assigned, decided, delegated, overdue.\n- Decision: approve (keep), revoke (remove) or delegate.\n- Delegation: responsibility moves to another reviewer; the item is not decided yet.\n- Completion: the campaign closes with all items in a final state.\n- Remediation: revoke outcomes are executed.\n\nKnowing the state names makes the questions easy: a scenario describing \"starting\" is launch, \"deciding\" is decision, \"passing to someone else\" is delegation, \"finishing\" is completion, \"removing the access\" is remediation.\n\n## Delegation is not completion\n\nA delegated item has a new owner and no decision yet. Tracking should show it as open under the delegate. A campaign that treats delegation as done leaves access unreviewed.\n\n## Completion and remediation\n\nCompletion finalizes the record of decisions. It does not necessarily mean every revocation has been executed - that is remediation, which may run after the campaign closes. Items with no response are resolved by policy (escalation or auto-revocation) and appear in the record as such.\n\n## Worked example\n\nA campaign launches 500 items. Tracking shows 350 decided, 100 delegated, 50 untouched at deadline. The 50 are auto-revoked by policy. The campaign completes with 400 kept, 80 revoked, 20 delegated-then-decided, and 50 auto-revoked. Remediation then removes the 130 revoked entitlements across the target systems.\n\n## Traps\n\n- Counting a delegated item as decided.\n- Treating completion as proof that revocation finished.\n- Ignoring the policy that resolves non-response.",
           "questions": [
             {
               "prompt": "The process of starting a certification is best described as which of the following?",
@@ -4310,11 +4352,17 @@
                 "Wrong: Creating is provisioning."
               ]
             }
+          ],
+          "overview": "Certification as a state machine - launch, tracking, decision, delegation, completion, remediation - and what each state changes.",
+          "tasks": [
+            "Sketch the states of one review item from launch to remediation",
+            "Distinguish a delegated item from a completed one",
+            "Write what completion means when some items were auto-remediated"
           ]
         },
         {
           "title": "Connectors and Correlation (Depth 6)",
-          "content": "Worked reasoning on connectors and correlation.",
+          "content": "## Configure, read, write\n\nA connector is configured once (credentials, schema, capabilities) and then used in two directions:\n\n- Read: aggregation pulls accounts and entitlements into the platform.\n- Write: provisioning creates, updates, disables or deletes on the target.\n\nA read-only capability is a legitimate configuration - some sources must never be written. So \"the connector did not create the account\" is not automatically a fault.\n\n## After the read: hygiene\n\nRaw accounts are rarely clean. The post-aggregation work is:\n\n- Account correlation: match accounts to identities.\n- Orphan detection: find accounts with no match.\n- Account cleanup: resolve duplicates, stale accounts and unowned access.\n\nOrder matters. Cleaning before correlating risks disabling an account that would have matched with better data. Correlating first shrinks the orphan queue to genuinely unmatched accounts, which are then investigated rather than deleted.\n\n## Worked example\n\nA target is configured read-only and aggregated: 1,200 accounts. Correlation matches 1,100. Orphan detection flags 100. Investigation shows 60 belong to contractors who need a correlation rule, 25 are duplicates of existing accounts, and 15 are genuinely stale. Cleanup updates the rule, merges the duplicates and disables the 15 after owner confirmation.\n\n## Traps\n\n- Treating a read-only source as broken.\n- Deleting orphans before investigating.\n- Running cleanup before correlation.",
           "questions": [
             {
               "prompt": "The process of configuring is best described as which of the following?",
@@ -4424,11 +4472,17 @@
                 "Wrong: Creating is provisioning."
               ]
             }
+          ],
+          "overview": "Connector operations as a sequence - configure, read, write - and the account hygiene that follows: correlation, orphan detection and cleanup.",
+          "tasks": [
+            "Order the operations for onboarding a new target system",
+            "Decide for three messy accounts: correlate, clean up or detect as orphan",
+            "Explain why cleanup comes after correlation, not before"
           ]
         },
         {
           "title": "Workflows and Rules (Depth 6)",
-          "content": "Worked reasoning on workflows and rules.",
+          "content": "## Two artefacts, one lifecycle\n\nWorkflows (coordination) and rules (logic) both move through:\n\n- Design or creation: define the trigger, steps, conditions, outputs.\n- Testing: exercise normal, edge and failure cases.\n- Deployment: release the version into use.\n- Monitoring: watch runs and logs in production.\n\nScenarios use the stage verb: \"the team maps the approval branches\" is design; \"they replay a rejected request\" is testing; \"they publish the change\" is deployment; \"they watch for timeouts\" is monitoring.\n\n## Testing what can go wrong\n\nA useful test suite includes the happy path, the rejection path, the failure path and boundaries. For a workflow with an approval, test: approver approves, approver rejects, approver never responds, provisioning fails after approval. For a rule, test clean input, missing attributes and unexpected formats. Rules tested only on clean data fail in production.\n\n## Monitoring\n\nMonitoring closes the loop: logs show which steps ran, how long they took and what failed. Deployment without monitoring means failures are discovered by users. A retry loop that repeats a non-idempotent action is exactly the kind of bug only monitoring reveals.\n\n## Worked example\n\nA joiner workflow is designed with two branches, tested against approval and rejection, deployed, and monitored for a week. Monitoring shows the notification step failing for one domain - a runtime condition no test modelled. The team fixes the step and redeploys, and the log confirms the fix.\n\n## Traps\n\n- Treating testing as a formality after deployment.\n- Confusing rule creation with rule deployment.\n- Monitoring without reading the log.",
           "questions": [
             {
               "prompt": "The process of designing is best described as which of the following?",
@@ -4520,6 +4574,12 @@
                 "Correct: Monitoring is workflow monitoring."
               ]
             }
+          ],
+          "overview": "Workflows and rules as engineered artefacts - design, test, deploy, monitor - and which verb belongs to which stage.",
+          "tasks": [
+            "Classify five tasks as design, test, deploy or monitor",
+            "Write two negative test cases for an approval workflow",
+            "Explain why monitoring is part of the lifecycle, not an afterthought"
           ]
         },
         {
