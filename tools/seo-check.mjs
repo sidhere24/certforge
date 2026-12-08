@@ -234,6 +234,13 @@ if (passingScoreCodes.length) {
 } else {
   ok('there is at least one passing-score page to check', false);
 }
+if (noPassCodes.length) {
+  const code = noPassCodes[0];
+  const np = await get(`/exams/${encodeURIComponent(code)}/passing-score`);
+  ok(`${code} passing-score page stays noindex without a published pass mark`,
+    np.status === 200 && meta(np.text, 'robots') === 'noindex,follow',
+    `${np.status} ${meta(np.text, 'robots')}`);
+}
 
 // --- every course page: unique descriptions, cut on a word boundary ---------
 console.log('\nevery published course page');

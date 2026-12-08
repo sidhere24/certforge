@@ -91,6 +91,22 @@ function keyFacts(course, spread, tree) {
     if (!mark.published) rows.push(factRow('Passing score', 'Not published by the vendor'));
   }
 
+  // The passing-score page answers the number's question in depth: the scale,
+  // what it does and does not mean, and the FAQ. Linked only when the mark is
+  // published, so this page never sends a reader to a page that can only say
+  // "we do not have it".
+  if (course.exam_code && course.exam_code !== 'ALL') {
+    const mark = passMark({
+      vendor: course.exam_vendor,
+      passing_score: course.passing_score,
+      passing_scale: course.exam_passing_scale,
+      item_count: course.exam_item_count,
+    });
+    if (mark.published) {
+      rows.push(`<div class="panel-row"><span class="muted">What the score means</span><span><a href="/exams/${encodeURIComponent(course.exam_code)}/passing-score">${escapeHtml(String(course.exam_code))} passing score &rarr;</a></span></div>`);
+    }
+  }
+
   if (!rows.length) return '';
 
   // Only shown where a score is actually printed. Vendors genuinely use different

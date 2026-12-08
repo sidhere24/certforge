@@ -18,7 +18,7 @@
 //      lists only exams whose course is indexable AND whose pass mark is
 //      published (indexableExamCodes in the public-exam read model).
 
-import { courseIsIndexable, examByCode, getCourseByExamId } from '../queries.js';
+import { courseIsIndexable, examByCode, getCourseByExamId, indexableExamCodes, listExams } from '../queries.js';
 import { contractFor } from '../contracts.js';
 import { passMark } from '../readiness.js';
 import { escapeHtml, sendHtml } from '../util.js';
@@ -147,6 +147,26 @@ export function registerExamPageRoutes(router) {
       a: 'CertForge practice and mock exams show the percentage of questions answered correctly. When the vendor publishes a pass mark on a percentage scale, the readiness verdict compares your result against it; otherwise it uses a 70% reference mark and says so. It is a study guide, not a prediction of your official score.',
     });
 
+    // --- other passing scores from the same vendor ---------------------------
+    // The pages are the entry point for exam-code searches, so they have to
+    // link to each other: an orphan page is one a crawler finds once and never
+    // comes back to. Only pages the sitemap also lists are offered.
+    const indexableCodes = (() => {
+      try { return new Set(indexableExamCodes()); } catch { return new Set(); }
+    })();
+    const related = listExams()
+      .filter((e) => e.id !== exam.id
+        && String(e.vendor || '') === String(exam.vendor || '')
+        && e.short_code && indexableCodes.has(String(e.short_code)))
+      .slice(0, 8);
+    const relatedBlock = related.length ? `
+      <section class="panel">
+        <h2>More ${escapeHtml(exam.vendor || '')} passing scores</h2>
+        <div class="chip-row">
+          ${related.map((e) => `<a class="chip" href="/exams/${encodeURIComponent(e.short_code)}/passing-score">${escapeHtml(e.short_code)}</a>`).join('\n')}
+        </div>
+      </section>` : '';
+
     // --- the course hook -----------------------------------------------------
     const courseUrl = course ? `/courses/${encodeURIComponent(course.slug)}` : '/catalog';
     const courseTitle = course ? course.title : 'the catalogue';
@@ -172,6 +192,7 @@ export function registerExamPageRoutes(router) {
       </section>
 
       ${domainBlock}
+      ${relatedBlock}
 
       <section class="panel">
         <h2>What the number does and does not mean</h2>
