@@ -18,7 +18,7 @@
           "title": "YANG Modeling and Programmatic Device Control with NETCONF & RESTCONF",
           "position": 0,
           "overview": "Construct and execute programmatic configuration updates using YANG models, XML/JSON encodings, and NETCONF/RESTCONF protocols.",
-          "content": "## What this is\nModern network automation replaces fragile screen-scraping CLI scripts with structured, model-driven interfaces. YANG defines the data model schema, while NETCONF (RFC 6241, SSH port 830) and RESTCONF (RFC 8040, HTTPS) provide standard transport mechanisms.\n\n## What you will be able to do\n- Differentiate between native Cisco YANG models and OpenConfig industry-standard models\n- Formulate NETCONF RPCs for candidate configuration edits, validation, and commits\n- Query and modify device operational and configuration datastores via RESTCONF URIs\n- Construct streaming telemetry subscriptions using Dial-In and Dial-Out gRPC pipelines",
+          "content": "## Why structured models replace screen scraping\nScripts that log in over an interactive terminal and parse text output break whenever a vendor changes a prompt, a spacing detail, or a pagination behaviour. Model-driven automation instead addresses named data in a defined schema, so a change targets one interface or neighbour rather than a whole screen of text. That shift is the foundation of this lesson.\n\n**YANG** - the data modeling language (RFC 7950) that defines configuration and operational data as a tree of containers, lists, and leaves for NETCONF and RESTCONF.\n**NETCONF** - the Network Configuration Protocol (RFC 6241), an XML-based RPC protocol normally carried over SSH on port 830, with explicit datastores, locking, validation, and commit operations.\n**RESTCONF** - the REST-style interface (RFC 8040) that maps those same YANG trees onto HTTPS resources and standard HTTP methods, usually with JSON or XML bodies.\n\n## Datastores and making change safe\nDevices typically expose a **candidate** datastore holding staged edits, the **running** datastore actually in effect, and a **startup** copy used at boot. A safe workflow edits the candidate, validates it against the schema, then commits atomically. Locking the candidate prevents two controllers overwriting each other mid-change. For risky work, a confirmed commit applies the candidate but schedules an automatic rollback unless a second confirming commit arrives in time, so a change that cuts your own management path reverts by itself.\n\nTwo model families matter in practice. Native vendor models expose device-specific features, while OpenConfig models aim for a common multi-vendor vocabulary for interfaces, BGP, and telemetry. Prefer OpenConfig where it covers the need, and reach for the native model only for platform-specific knobs.\n\n## Operations you will actually use\nOver NETCONF, common operations are `<get>` and `<get-config>` for reads, `<edit-config>` for candidate edits, `<validate>`, `<commit>` (optionally confirmed), `<discard-changes>`, and `<copy-config>`. Over RESTCONF the equivalent ideas map to methods: GET reads a resource, PUT replaces it wholesale, PATCH merges selected leaves, POST creates list entries or invokes RPC-style operations, and DELETE removes data. Encoding follows the protocol: NETCONF bodies are XML, while RESTCONF accepts JSON or XML.\n\n## A safe first exercise\n1. Read one interface's state through each protocol and confirm both describe the same YANG leaf values.\n2. Stage a harmless candidate change with ncclient or curl, validate it, commit it, and read it back.\n3. Repeat the change with a short confirmed-commit window and let it expire once, watching the device roll back on its own.",
           "est_minutes": 30,
           "tasks": [
             "Examine an interface state using an OpenConfig YANG model in pyang",
@@ -103,13 +103,19 @@
               ],
               "source": "RFC 7950: The YANG 1.1 Data Modeling Language"
             }
-          ]
+          ],
+          "video": {
+            "title": "Mastering NETCONF with YANG Suite: Simplified Network Configuration and Automation",
+            "url": "https://www.youtube.com/watch?v=dTun33611JA",
+            "channel": "Cisco",
+            "duration": 654
+          }
         },
         {
           "title": "Enterprise Controller Automation & Test-Driven Development",
           "position": 1,
           "overview": "Automate campus and WAN infrastructure using Cisco Catalyst Center, SD-WAN vManage REST APIs, and pyATS test frameworks.",
-          "content": "## What this is\nController-based architectures expose comprehensive REST APIs for intent-based networking. Cisco Catalyst Center provides campus automation, while vManage orchestrates SD-WAN policies. pyATS and Genie enable continuous automated testing and post-change state validation.\n\n## What you will be able to do\n- Authenticate to Catalyst Center and vManage REST APIs to retrieve device inventory and health\n- Execute pyATS test suites to parse and validate network operational state before and after changes\n- Automate compliance checks against routing tables, interface counters, and BGP peering sessions\n- Integrate network test assertions into CI/CD pipelines for zero-defect change management",
+          "content": "## Controllers expose intent as APIs\nInstead of touching every device directly, controller-based architectures centralise inventory, policy, and health behind REST APIs. Cisco Catalyst Center automates campus fabric and device workflows, while SD-WAN vManage orchestrates overlay routing, policies, and WAN edge lifecycle. Your scripts become API clients reasoned about like any other software integration.\n\n**CI/CD** - continuous integration and continuous delivery: an automated pipeline that builds, tests, and promotes changes on every commit instead of by hand.\n**pyATS** - Cisco's test framework for network devices, paired with Genie parsers that turn raw `show` output into structured Python dictionaries you can assert against.\n\n## Authentication and inventory first\nCatalyst Center authentication is a two-step dance: send an HTTP Basic Auth POST to `/dna/system/api/v1/auth/token`, receive a temporary token, then present it as the `X-Auth-Token` header on later calls. Keep tokens in memory, never in code, and refresh them before expiry. For SD-WAN, `GET /dataservice/device` on vManage returns every fabric node — vSmart, vBond, vManage, and WAN edges — with reachability, system IP, and version, which makes it the natural inventory source for scripts.\n\n## Test-driven change with pyATS and Genie\nThe reliable pattern is learn, change, learn again, then diff. Run a Genie `learn` for the subsystem you touched (for example BGP neighbours or interfaces) before the change, apply the change through the controller API, learn again afterwards, and compare snapshots. Assertions then fail loudly if a neighbour dropped, a prefix vanished, or an interface error counter moved, instead of relying on someone remembering to eyeball output. The same learn/diff evidence drops naturally into a **CI/CD** pipeline, so a change that fails its network assertions never reaches production. That is the practical meaning of test-driven networking: the device state, parsed into data, is the test oracle.\n\n## Practise the loop\n1. Fetch a Catalyst Center token and list managed devices with the token header only.\n2. Query vManage `/dataservice/device` and count edges by reachability.\n3. Capture a Genie BGP snapshot, make one benign change, capture again, and diff — then deliberately break something small in a lab and watch the diff catch it.",
           "est_minutes": 35,
           "tasks": [
             "Generate an authentication token against Catalyst Center /dna/system/api/v1/auth/token",
@@ -140,19 +146,19 @@
             {
               "prompt": "Within the Cisco pyATS and Genie automated testing framework, what is the primary role performed by the Genie parsers?",
               "options": [
-                "Flashing bootloader firmware binaries onto physical switches over TFTP sockets",
-                "Converting unstructured CLI command output into structured Python dictionaries",
-                "Simulating wireless radio frequency signal propagation across campus floorplans",
-                "Injecting synthetic denial of service packets into hardware interface buffers"
+                "Flashing device firmware images over management protocols",
+                "Parsing unstructured CLI output into Python dictionaries",
+                "Simulating wireless coverage across a campus floor plan",
+                "Generating synthetic traffic to load-test interfaces"
               ],
               "correct": 1,
               "difficulty": 2,
               "explanation": "Genie parsers take unstructured ASCII text from CLI commands (e.g. show ip interface brief) and transform it into standardized, key-value Python data structures for automated assertions.",
               "optionReasons": [
-                "Wrong: Firmware flashing is handled by image management workflows, not Genie parsers.",
-                "Correct: Genie parsers normalize raw show-command strings into structured JSON/dict objects.",
-                "Wrong: RF simulation is performed by site survey tools like Cisco Prime or Cisco DNA Spaces.",
-                "Wrong: Traffic generation is handled by specialized traffic generators (e.g. TRex), not Genie."
+                "Wrong: firmware deployment is an image-management workflow, not a parsing library.",
+                "Correct: Genie parsers convert raw show-command text into structured dictionaries for assertions.",
+                "Wrong: RF coverage simulation belongs to site-survey tools, not CLI parsers.",
+                "Wrong: synthetic traffic generation uses tools such as TRex, not Genie parsers."
               ],
               "source": "Cisco pyATS / Genie Framework Architecture"
             },
@@ -181,7 +187,7 @@
                 "Trigger a synchronized reload on every distribution switch to rebuild routing tables",
                 "Ping public DNS loopbacks continuously from every switch console during the maintenance",
                 "Capture raw packet traces across all transit interfaces and store them on a file share",
-                "Run genie learn bgp before and after the change, then compare snapshots using genie diff"
+                "Run genie learn bgp before and after, then genie diff the snapshots"
               ],
               "correct": 3,
               "difficulty": 3,
@@ -194,7 +200,13 @@
               ],
               "source": "Cisco pyATS Genie CLI & Library Guide"
             }
-          ]
+          ],
+          "video": {
+            "title": "Network Assurance: pyATS / Genie for Network Engineers",
+            "url": "https://www.youtube.com/watch?v=aMoXuXWohTA",
+            "channel": "Cisco DevNet",
+            "duration": 2683
+          }
         }
       ]
     },
@@ -205,7 +217,7 @@
         {
           "title": "Previous Year Questions - CCIE Automation (Part 2)",
           "overview": "Eighteen exam-style questions spanning Python idioms, data formats, API and protocol fundamentals, automation tooling, and Linux/network OS essentials.",
-          "content": "This lesson revisits core CCIE Automation concepts across five domains: Python language behaviour and libraries, JSON/YAML/XML and serialisation, REST and NETCONF/RESTCONF fundamentals with authentication, Ansible/Terraform/CI-CD/Git tooling, and Linux administration including text processing, systemd, permissions, and virtualisation. Each question has exactly one defensible answer with per-option reasoning.",
+          "content": "These are original practice items written for this course, not verbatim questions reproduced from any past Cisco exam.\n\n## What this set covers\nThis lesson revisits core CCIE Automation concepts across five domains, and each question has exactly one defensible answer with per-option reasoning. Work the questions actively: commit to an answer before reading its explanation, and for anything you miss, say out loud why each distractor fails.\n\n**Immutable** - describing data that cannot be changed after creation, as with a Python tuple, unlike a mutable list.\n**Idempotent** - describing an operation whose repeated application leaves the system in the same state as a single application, the property that makes PUT safe to retry and automation safe to re-run.\n\n**CI/CD** - continuous integration and continuous delivery: an automated pipeline that builds, tests, and promotes changes on every commit.\n\n## Python, data formats, and APIs\nThe Python block covers mutability of lists versus tuples, dictionary comprehensions, context managers with `with`, and why the `requests` library beats hand-rolled `urllib` for session handling. The data block contrasts JSON, YAML, and XML — including that YAML is a superset of JSON with comment support — and separates serialisation (turning objects into a storable form) from encoding (mapping that form to bytes such as UTF-8). The API block covers HTTP method semantics, bearer-token authentication, and the NETCONF-versus-RESTCONF transport split: SSH with XML versus HTTPS with JSON or XML.\n\n## Tooling and Linux operations\nThe tooling block spans Ansible inventory, playbooks, and roles; **idempotent** automation; Terraform `plan` versus `apply`; **CI/CD** pipeline order from commit through build, test, staging, and production; and the Git feature-branch workflow with reviewed pull requests. The Linux block covers what `grep`, `sed`, and `awk` each do best, systemd `.service` units, octal permission modes such as `chmod 750`, and how containers differ architecturally from virtual machines. Treat context-manager cleanup, permission decoding, and idempotency reasoning as reusable interview-grade skills, not exam trivia.",
           "est_minutes": 40,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -252,9 +264,9 @@
               "prompt": "What is the primary purpose of using a `with` statement (a context manager) in Python?",
               "options": [
                 "To execute a block of code in parallel threads.",
-                "To temporarily change the default character encoding of the interpreter.",
-                "To guarantee that setup and teardown code, such as closing a file, runs even if an exception occurs.",
-                "To suppress all exceptions raised inside the block."
+                "To temporarily change the interpreter's default character encoding.",
+                "Guaranteeing cleanup code runs even when an exception occurs.",
+                "Suppressing every exception raised inside the block."
               ],
               "correct": 2,
               "difficulty": 2,
@@ -269,10 +281,10 @@
             {
               "prompt": "In Python, what is a key advantage of the third-party `requests` library over the standard-library `urllib`?",
               "options": [
-                "requests is built into the Python standard library, while urllib must be installed separately.",
-                "requests can only perform HTTP GET, while urllib supports every HTTP verb.",
+                "It ships in the standard library while urllib needs installing.",
+                "It supports only GET requests while urllib supports every verb.",
                 "requests removes the need for any authentication handling.",
-                "requests provides a simpler, higher-level API with automatic session and connection handling."
+                "A simpler API with sessions and automatic connection handling."
               ],
               "correct": 3,
               "difficulty": 2,
@@ -287,10 +299,10 @@
             {
               "prompt": "Which statement correctly characterises JSON, YAML, and XML?",
               "options": [
-                "YAML is a superset of JSON and supports comments, JSON has no comment syntax, and XML uses tags with attributes.",
-                "XML is a subset of JSON and cannot represent nested data.",
-                "JSON supports comments and YAML does not.",
-                "All three formats are functionally identical with no syntax differences."
+                "YAML adds comments to JSON; JSON forbids them; XML uses tags.",
+                "XML is a subset of JSON and cannot represent nested data structures.",
+                "JSON supports comments in payloads while YAML does not allow them.",
+                "All three formats are functionally identical in syntax and features."
               ],
               "correct": 0,
               "difficulty": 3,
@@ -305,10 +317,10 @@
             {
               "prompt": "What is the distinction between serialisation and encoding in data handling?",
               "options": [
-                "Serialisation and encoding are identical terms for the same operation.",
-                "Serialisation converts an in-memory object into a storable or transmittable form; encoding converts data into a specific byte or character representation.",
-                "Encoding converts objects to JSON, while serialisation converts JSON to bytes.",
-                "Serialisation only applies to text, while encoding only applies to images."
+                "Serialisation and encoding are identical terms for one operation.",
+                "Serialisation flattens objects for transport; encoding maps data to bytes.",
+                "Encoding converts objects to JSON; serialisation converts JSON to bytes.",
+                "Serialisation applies only to text, encoding only to images and media."
               ],
               "correct": 1,
               "difficulty": 3,
@@ -341,10 +353,10 @@
             {
               "prompt": "Which authentication method involves a client first exchanging credentials for a short-lived bearer token that is then presented on subsequent API requests?",
               "options": [
-                "HTTP Basic authentication",
-                "Mutual TLS with client certificates",
-                "An API key embedded in the URL query string",
-                "Token-based authentication, such as OAuth 2.0 bearer tokens"
+                "Resending username and password on every request.",
+                "Mutual TLS with client certificates in the handshake.",
+                "A static API key embedded in the URL query string.",
+                "Token-based authentication with short-lived bearer tokens."
               ],
               "correct": 3,
               "difficulty": 2,
@@ -359,10 +371,10 @@
             {
               "prompt": "What is the transport difference between NETCONF and RESTCONF?",
               "options": [
-                "NETCONF runs over SSH (typically port 830) using XML-encoded RPCs, while RESTCONF runs over HTTPS using HTTP methods with JSON or XML.",
+                "NETCONF: SSH with XML RPCs; RESTCONF: HTTPS with HTTP methods.",
                 "NETCONF runs over HTTPS, while RESTCONF runs over raw TCP port 23.",
                 "Both use SSH, but RESTCONF encodes all payloads as YAML exclusively.",
-                "NETCONF uses HTTP GET only, while RESTCONF uses interactive SSH sessions."
+                "NETCONF uses HTTP GET only, while RESTCONF uses interactive SSH."
               ],
               "correct": 0,
               "difficulty": 2,
@@ -377,10 +389,10 @@
             {
               "prompt": "In Ansible, what is the correct distinction between an inventory, a playbook, and a role?",
               "options": [
-                "An inventory contains tasks, a playbook lists hosts, and a role is a single command.",
-                "An inventory lists target hosts and groups, a playbook defines the tasks to run, and a role is a reusable bundle of tasks, handlers, and files.",
-                "A playbook is the host list, an inventory is the automation logic, and a role is a variable file.",
-                "All three are interchangeable names for the same YAML file."
+                "Inventory contains tasks, playbook lists hosts, role is one command.",
+                "Inventory lists hosts; playbook defines tasks; role bundles reusable content.",
+                "Playbook lists hosts, inventory holds logic, role is a variable file.",
+                "All three are interchangeable names for the same YAML automation file."
               ],
               "correct": 1,
               "difficulty": 2,
@@ -395,10 +407,10 @@
             {
               "prompt": "In automation tooling such as Ansible, what does the principle of idempotency mean?",
               "options": [
-                "Each run must change the system in a new way to be considered valid.",
-                "The automation must run exactly once and then delete itself.",
-                "Running the same automation multiple times produces the same end state without unintended repeated changes.",
-                "Tasks must execute in parallel to reduce total runtime."
+                "Each run must change the system in a new way to count as valid.",
+                "The automation runs exactly once and then deletes itself.",
+                "Repeating it converges to the same state without duplicate changes.",
+                "Tasks must execute fully in parallel to reduce total runtime."
               ],
               "correct": 2,
               "difficulty": 2,
@@ -413,10 +425,10 @@
             {
               "prompt": "In Terraform, what is the difference between `terraform plan` and `terraform apply`?",
               "options": [
-                "plan applies changes to production; apply only validates syntax.",
-                "plan destroys all resources; apply recreates them.",
+                "Plan applies changes to production; apply only validates syntax.",
+                "Plan destroys all resources first; apply then recreates them all.",
                 "Both commands make identical live changes to the infrastructure.",
-                "plan previews the changes Terraform would make without applying them; apply executes the changes to reach the desired state."
+                "Plan previews changes without applying them; apply executes them."
               ],
               "correct": 3,
               "difficulty": 1,
@@ -431,10 +443,10 @@
             {
               "prompt": "Which sequence correctly represents a typical CI/CD pipeline progression?",
               "options": [
-                "Source commit, build, automated test, deploy to staging, release to production.",
-                "Deploy to production, then build, then commit source.",
-                "Test, commit, deploy, then build.",
-                "Build, deploy to production, then commit source last."
+                "Commit source, build, test, deploy to staging, release to production.",
+                "Deploy to production, then build, test, and commit the source.",
+                "Test the code, commit it, deploy it, and only then build it.",
+                "Build the artifact, deploy it, and commit the source code last."
               ],
               "correct": 0,
               "difficulty": 2,
@@ -449,8 +461,8 @@
             {
               "prompt": "In a common Git feature-branch workflow, what is the recommended practice for developing a new feature?",
               "options": [
-                "Commit all feature work directly onto the production main branch with no review.",
-                "Create a dedicated feature branch off the main branch, commit changes there, and merge back via a reviewed pull request.",
+                "Commit all feature work directly onto main with no review step.",
+                "Branch off main, commit there, merge via a reviewed pull request.",
                 "Never create branches; edit files only on the remote server.",
                 "Delete the main branch and work only in a detached HEAD state."
               ],
@@ -467,10 +479,10 @@
             {
               "prompt": "Which statement correctly describes the primary purposes of grep, sed, and awk?",
               "options": [
-                "grep edits files, sed searches patterns, and awk compiles programs.",
+                "Grep edits files in place, sed searches patterns, awk compiles code.",
                 "All three are identical text editors with no functional difference.",
-                "grep searches for patterns, sed performs stream text transformations, and awk processes text into structured reports by fields.",
-                "grep formats JSON, sed manages processes, and awk encrypts files."
+                "Grep searches patterns; sed transforms streams; awk reports by fields.",
+                "Grep formats JSON output, sed manages processes, awk encrypts files."
               ],
               "correct": 2,
               "difficulty": 2,
@@ -522,9 +534,9 @@
               "prompt": "What is the key architectural difference between a container and a virtual machine?",
               "options": [
                 "Containers each run their own kernel, while VMs share the host kernel.",
-                "Containers share the host OS kernel, while a VM runs a full guest OS on a hypervisor over virtualised hardware.",
-                "Containers require a hypervisor, while VMs run directly on bare metal without one.",
-                "There is no difference; the terms are synonymous."
+                "Containers share the host kernel; VMs run a guest OS on a hypervisor.",
+                "Containers require a hypervisor, while VMs run on bare metal directly.",
+                "There is no architectural difference; the two terms are synonymous."
               ],
               "correct": 1,
               "difficulty": 2,
@@ -547,7 +559,7 @@
         {
           "title": "CCIE Network Programmability (Depth 2)",
           "overview": "Eight original items on NETCONF, RESTCONF, YANG, and data models.",
-          "content": "Each item tests a programmability concept. Choose the most accurate statement.",
+          "content": "## Two protocols, one data model\nNETCONF and RESTCONF are two transports onto the same YANG-defined trees, not competing models. Choosing between them is mostly a question of tooling: NETCONF suits transactional device programming over SSH, RESTCONF suits web-style clients, load balancers, and JSON tooling.\n\n**NETCONF** - an SSH-based RPC protocol (default port 830) whose messages are XML documents, with candidate/running datastores, locking, validation, and commit operations.\n**RESTCONF** - an HTTPS interface to YANG data using HTTP methods and JSON or XML payloads, addressing each node as a URI.\n**YANG** - the modeling language that defines those trees with containers, lists keyed by entries, and leaf values.\n\n## Reading and writing model data\nA YANG **container** simply groups related nodes into a subtree; a **list** holds keyed repeating entries such as interfaces or BGP neighbours; a **leaf** is one value. The `config` property decides writability: `config true` (the default) means configuration data a client may set, while `config false` marks read-only state data such as counters and operational status. To program a Cisco IOS-XE router you therefore push configuration with NETCONF or RESTCONF against a YANG model — an OpenConfig or native model — rather than with SNMP set operations or file transfers, neither of which is transactionally model-driven.\n\n**Subscription** - a standing request telling a device what data to stream, how often, and where to send it.\n\n## Telemetry is push, not polling\n**gNMI** - the gRPC Network Management Interface for configuration and streaming telemetry defined with YANG/OpenConfig paths over HTTP/2.\nModel-driven telemetry differs from SNMP polling because the device streams measurements when they change or on a sampled cadence, using a subscription the collector establishes once. Polling waits for the collector to ask, wastes cycles on idle data, and misses transients between polls; streaming pushes high-frequency, precisely timestamped state. The gNMI `<subscription>` pattern is the same idea: declare what data to stream and how often, then receive updates without repeated request/response round trips.\n\n## Habits that prevent classic mistakes\nConfirm encoding before sending payloads: XML for NETCONF RPCs, JSON or XML for RESTCONF, never the reverse. Check whether a leaf is `config false` before trying to write it. And when a read returns empty data, suspect the wrong datastore or model family before blaming the device.",
           "est_minutes": 20,
           "tasks": [
             "Distinguish NETCONF from RESTCONF",
@@ -564,102 +576,102 @@
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "NETCONF runs over SSH and encodes messages in XML.",
+              "explanation": "NETCONF (RFC 6241) runs over SSH, default port 830, and encodes every RPC as an XML document.",
               "optionReasons": [
-                "Incorrect: That describes RESTCONF.",
-                "Incorrect: Not TLS/YAML.",
-                "Correct: SSH with XML.",
-                "Incorrect: Not SNMP."
+                "Incorrect: HTTP with JSON describes RESTCONF, not NETCONF; NETCONF RPCs are XML over SSH.",
+                "Incorrect: NETCONF is not TLS-carried and its payloads are XML, never YAML.",
+                "Correct: NETCONF uses SSH transport with XML-encoded RPCs.",
+                "Incorrect: SNMP is a monitoring protocol and does not carry NETCONF XML RPCs."
               ]
             },
             {
               "prompt": "RESTCONF uses which transport and encoding?",
               "options": [
                 "SSH with XML only",
-                "SNMP",
-                "FTP",
+                "HTTPS with YAML only",
+                "HTTP without TLS (plain)",
                 "HTTPS with JSON or XML"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "RESTCONF runs over HTTPS and supports JSON or XML.",
+              "explanation": "RESTCONF (RFC 8040) runs over HTTPS and represents YANG data as JSON or XML addressed by HTTP methods.",
               "optionReasons": [
-                "Incorrect: That is NETCONF.",
-                "Incorrect: Not SNMP.",
-                "Incorrect: Not FTP.",
-                "Correct: HTTPS with JSON/XML."
+                "Incorrect: SSH with XML is NETCONF; RESTCONF is an HTTPS interface.",
+                "Incorrect: RESTCONF supports JSON and XML over HTTPS, not YAML-only payloads.",
+                "Incorrect: RESTCONF requires HTTPS; plain HTTP would expose credentials and data unencrypted.",
+                "Correct: RESTCONF combines HTTPS transport with JSON or XML representations."
               ]
             },
             {
               "prompt": "YANG is best described as:",
               "options": [
                 "A data modeling language",
-                "A routing protocol",
-                "An operating system",
-                "A container runtime"
+                "An RPC encoding for NETCONF",
+                "An operating system for switches",
+                "A telemetry transport protocol"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "YANG is the data modeling language for NETCONF/RESTCONF.",
+              "explanation": "YANG (RFC 7950) is the schema language defining configuration and state trees that NETCONF, RESTCONF, and gNMI carry.",
               "optionReasons": [
-                "Correct: A data modeling language.",
-                "Incorrect: Not a routing protocol.",
-                "Incorrect: Not an OS.",
-                "Incorrect: Not a runtime."
+                "Correct: YANG defines the data trees; protocols merely carry them.",
+                "Incorrect: XML is the NETCONF encoding; YANG is the schema above the encoding.",
+                "Incorrect: YANG is a modeling language implemented by tools such as pyang, not a device OS.",
+                "Incorrect: transports such as gRPC carry YANG data; YANG itself transports nothing."
               ]
             },
             {
               "prompt": "To push a BGP configuration to an IOS-XE router, the engineer can use:",
               "options": [
-                "SNMP set only",
+                "SNMP set operations only",
                 "NETCONF/RESTCONF with a YANG model",
-                "TFTP",
-                "Telnet"
+                "TFTP file transfers of config text",
+                "Interactive Telnet CLI sessions"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Model-driven config uses NETCONF/RESTCONF with YANG.",
+              "explanation": "Model-driven configuration pushes schema-validated YANG data through NETCONF or RESTCONF, with datastore and commit semantics SNMP sets and file copies lack.",
               "optionReasons": [
-                "Incorrect: SNMP set is not model-driven.",
-                "Correct: NETCONF/RESTCONF with YANG.",
-                "Incorrect: TFTP is file transfer.",
-                "Incorrect: Telnet is manual CLI."
+                "Incorrect: SNMP SET writes individual MIB objects without transactions or YANG validation.",
+                "Correct: NETCONF/RESTCONF with a YANG model is the model-driven configuration path.",
+                "Incorrect: TFTP copies opaque files and cannot stage, validate, or atomically commit changes.",
+                "Incorrect: Telnet CLI sessions reintroduce screen scraping and offer no schema validation."
               ]
             },
             {
               "prompt": "A YANG container groups:",
               "options": [
-                "Docker images",
-                "VLANs only",
+                "Docker container images",
+                "Only VLAN definitions",
                 "Related nodes into a subtree",
-                "IP routes"
+                "Only IP routing entries"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "A YANG container groups related nodes into a subtree.",
+              "explanation": "In YANG a container is a structural grouping node that organises related children into a subtree; specific features live in its descendants.",
               "optionReasons": [
-                "Incorrect: Not Docker.",
-                "Incorrect: Not only VLANs.",
-                "Correct: Related nodes into a subtree.",
-                "Incorrect: Not only routes."
+                "Incorrect: containers in YANG are schema groupings, unrelated to Docker images.",
+                "Incorrect: VLANs may sit inside a container, but the container concept is fully generic.",
+                "Correct: a YANG container groups related nodes into one subtree.",
+                "Incorrect: routing entries are data inside containers and lists; they do not define the container concept."
               ]
             },
             {
               "prompt": "gNMI is used for:",
               "options": [
-                "File transfer",
-                "Email",
-                "DNS",
-                "Streaming telemetry and configuration over gRPC"
+                "File transfer via SCP",
+                "SNMP trap delivery to collectors",
+                "NETCONF candidate-datastore commits over SSH",
+                "Streaming telemetry and config over gRPC"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "gNMI uses gRPC for configuration and streaming telemetry.",
+              "explanation": "gNMI (gRPC Network Management Interface) provides configuration (Set) and streaming telemetry (Subscribe) over gRPC using YANG/OpenConfig paths.",
               "optionReasons": [
-                "Incorrect: Not file transfer.",
-                "Incorrect: Not email.",
-                "Incorrect: Not DNS.",
-                "Correct: gRPC config/telemetry."
+                "Incorrect: SCP moves files; gNMI operates on YANG paths over gRPC.",
+                "Incorrect: SNMP traps are unsolicited monitoring events, not gNMI subscriptions.",
+                "Incorrect: candidate commits over SSH describe NETCONF, not gNMI.",
+                "Correct: gNMI streams telemetry and applies configuration over gRPC."
               ]
             },
             {
@@ -672,38 +684,44 @@
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "config false marks a node as read-only (state data).",
+              "explanation": "In YANG, config false declares state (read-only) data, while config true (the default) permits clients to write the node.",
               "optionReasons": [
-                "Correct: config false.",
-                "Incorrect: config true is writable.",
-                "Incorrect: mandatory is about presence.",
-                "Incorrect: key is for list keys."
+                "Correct: config false marks the node read-only state data.",
+                "Incorrect: config true is the writable-configuration default.",
+                "Incorrect: mandatory controls whether a leaf must be present, not writability.",
+                "Incorrect: key names the identifying leafs of a list entry."
               ]
             },
             {
               "prompt": "Model-driven telemetry differs from SNMP polling because it:",
               "options": [
-                "Requires SNMP",
-                "Streams data at high frequency via push subscriptions",
-                "Is poll-only",
-                "Cannot carry config"
+                "Requires an SNMP agent polling underneath it",
+                "Pushes subscribed data at high frequency",
+                "Is limited to collector-initiated poll requests",
+                "Cannot carry configuration or state data"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Telemetry pushes data via subscriptions rather than polling.",
+              "explanation": "Model-driven telemetry streams YANG-modeled data by subscription at high frequency or on change, unlike collector polling.",
               "optionReasons": [
-                "Incorrect: It does not require SNMP.",
-                "Correct: It pushes data via subscriptions.",
-                "Incorrect: It is not poll-only.",
-                "Incorrect: It is telemetry, not config."
+                "Incorrect: gNMI and NETCONF telemetry need no SNMP agent underneath.",
+                "Correct: subscribed streaming pushes frequent, timestamped data without polling.",
+                "Incorrect: poll-only collection describes SNMP, the opposite of streaming telemetry.",
+                "Incorrect: these protocols carry state data by design and gNMI can also carry configuration."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "YANG, NETCONF, RESTCONF Demos. Which Cisco devices are supported? (Part 1)",
+            "url": "https://www.youtube.com/watch?v=cooE3wZ7O4I",
+            "channel": "David Bombal",
+            "duration": 2690
+          }
         },
         {
           "title": "CCIE APIs and Data (Depth 2)",
           "overview": "Eight original items on REST methods, data formats, authentication, and serialization.",
-          "content": "Each item tests an API or data concept. Choose the most accurate statement.",
+          "content": "## HTTP methods carry the semantics\nREST APIs encode intent in the method, so picking the right verb matters more than inventing clever URLs. GET reads, POST creates or invokes actions, PUT replaces a resource, PATCH merges a partial update, and DELETE removes it.\n\n**Idempotent** - describing a request that can be repeated safely because applying it many times ends in the same state as applying it once; PUT and DELETE are idempotent, POST and PATCH in general are not.\n**Serialisation** - converting an in-memory object into a storable or transmittable representation such as JSON, distinct from encryption or compression.\n\n## Status codes are a contract\nRead the status line before the body: 2xx means success (200 OK, 201 Created), 401 means authentication is missing or has failed — distinguish this from 403 Forbidden, where you are authenticated but not authorised — 404 means the resource does not exist, 429 means rate limiting, and 5xx means server error. A script that treats every non-200 the same will retry pointless authentication failures and hammer rate-limited endpoints; branch on the code instead.\n\n## Authentication for machines\n**OAuth 2.0** - an authorisation framework where a client obtains a short-lived bearer token and presents it on subsequent requests instead of sending a password each time.\nThe client-credentials grant fits machine-to-machine access: your automation acts as its own client, exchanges its credentials for a token, and calls APIs without any human user in the loop. Tokens expire, so build refresh/retry logic around expiry rather than assuming indefinite validity.\n\n## Formats, clients, and callbacks\nJSON, YAML, and XML are all human-readable data-interchange formats: JSON is strict and comment-free, YAML adds comments, anchors, and block structure and is a superset of JSON, and XML is tag-based with attributes. Python's `requests` library earns its popularity by wrapping this in a high-level API with sessions and connection pooling. Finally, a **webhook** is an event-driven HTTP callback — the other system calls you when something happens — which inverts polling: useful for reacting to controller events instead of repeatedly asking whether anything changed.",
           "est_minutes": 20,
           "tasks": [
             "Match the HTTP method to its semantics",
@@ -713,153 +731,159 @@
             {
               "prompt": "Which HTTP method is idempotent, so repeating it leaves the resource unchanged?",
               "options": [
-                "POST",
-                "PATCH (not always)",
-                "PUT",
-                "CONNECT"
+                "POST (creates new resources)",
+                "PATCH (partial merge, not guaranteed)",
+                "PUT (full replacement)",
+                "CONNECT (tunnel setup)"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "PUT is idempotent; repeating it yields the same resource state.",
+              "explanation": "PUT replaces the target resource with the supplied representation, so sending the same PUT repeatedly ends in the same state.",
               "optionReasons": [
-                "Incorrect: POST is not idempotent.",
-                "Incorrect: PATCH is not guaranteed idempotent.",
-                "Correct: PUT is idempotent.",
-                "Incorrect: CONNECT is for tunneling."
+                "Incorrect: POST creates resources and repeated POSTs typically create duplicates.",
+                "Incorrect: PATCH merges deltas and is not guaranteed idempotent; a PATCH can increment a counter.",
+                "Correct: PUT full replacement is idempotent by design.",
+                "Incorrect: CONNECT establishes a tunnel and performs no resource state change."
               ]
             },
             {
               "prompt": "OAuth 2.0 client-credentials flow is used for:",
               "options": [
-                "User login only",
-                "File transfer",
-                "DNS",
+                "Interactive user login in a browser",
+                "Bulk file transfer over FTP",
+                "DNS name resolution queries",
                 "Machine-to-machine API access"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "Client-credentials is for machine-to-machine access without a user.",
+              "explanation": "The OAuth 2.0 client-credentials grant issues a bearer token to a workload acting as its own client, for service-to-service API access with no user present.",
               "optionReasons": [
-                "Incorrect: Not user login.",
-                "Incorrect: Not file transfer.",
-                "Incorrect: Not DNS.",
-                "Correct: Machine-to-machine."
+                "Incorrect: interactive browser sign-in uses the authorization-code flow, not client credentials.",
+                "Incorrect: FTP bulk transfer is a file protocol with no OAuth2 token exchange.",
+                "Incorrect: DNS resolution never involves OAuth2 grants or bearer tokens.",
+                "Correct: client credentials serve machine-to-machine API access without a human user."
               ]
             },
             {
               "prompt": "Which statement about JSON, YAML, and XML is correct?",
               "options": [
                 "All are human-readable data-interchange formats",
-                "Only XML is readable",
-                "YAML cannot represent lists",
-                "JSON requires a schema always"
+                "Only XML among the three is human-readable text",
+                "YAML cannot represent ordered lists of values",
+                "JSON always requires a formal schema to parse"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "JSON, YAML, and XML are all human-readable interchange formats.",
+              "explanation": "JSON, YAML, and XML are all text-based, human-readable interchange formats; they differ in syntax and features, not readability.",
               "optionReasons": [
-                "Correct: All are human-readable interchange formats.",
-                "Incorrect: All are readable.",
-                "Incorrect: YAML represents lists.",
-                "Incorrect: JSON does not always require a schema."
+                "Correct: all three are human-readable text formats for data interchange.",
+                "Incorrect: JSON and YAML are equally readable text; XML has no readability monopoly.",
+                "Incorrect: YAML represents lists natively with block sequences or flow style.",
+                "Incorrect: JSON parses without any schema; schemas such as JSON Schema are optional validation."
               ]
             },
             {
               "prompt": "Serialization is best described as:",
               "options": [
-                "Encrypting data",
+                "Encrypting data at rest",
                 "Converting objects to a transmittable format",
-                "Compressing data only",
-                "Deleting data"
+                "Compressing data to save space only",
+                "Deleting data after transmission"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Serialization converts objects into a format for storage or transmission.",
+              "explanation": "Serialisation converts an in-memory object graph into a storable or transmittable representation such as JSON, YAML, or XML.",
               "optionReasons": [
-                "Incorrect: Not encryption.",
-                "Correct: Objects to a transmittable format.",
-                "Incorrect: Not only compression.",
-                "Incorrect: Not deletion."
+                "Incorrect: encryption protects confidentiality and is a separate, composable step.",
+                "Correct: serialisation flattens objects into a transmittable format.",
+                "Incorrect: compression may follow serialisation but is not what serialisation means.",
+                "Incorrect: deletion destroys data rather than representing it for transfer."
               ]
             },
             {
               "prompt": "A REST API returns 401 Unauthorized. This means:",
               "options": [
-                "The resource is gone",
-                "The server errored",
+                "The resource no longer exists",
+                "The server crashed internally",
                 "Authentication is required or failed",
-                "The request succeeded"
+                "The request completed successfully"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "401 indicates missing or invalid authentication.",
+              "explanation": "HTTP 401 signals missing or invalid authentication; contrast 403 (authenticated but forbidden) and 404 (not found).",
               "optionReasons": [
-                "Incorrect: Gone is 404.",
-                "Incorrect: Server error is 5xx.",
-                "Correct: Authentication required/failed.",
-                "Incorrect: Success is 2xx."
+                "Incorrect: a missing resource returns 404, not 401.",
+                "Incorrect: internal server failure returns a 5xx code such as 500.",
+                "Correct: 401 means authentication is required or has failed.",
+                "Incorrect: success is signalled by 2xx codes such as 200 or 201."
               ]
             },
             {
               "prompt": "A REST API returns 429. This indicates:",
               "options": [
-                "Not found",
-                "Success",
-                "Unauthorized",
+                "Resource not found on server",
+                "Request succeeded normally",
+                "Caller is not authenticated",
                 "Rate limiting (too many requests)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "429 means too many requests (rate limited).",
+              "explanation": "HTTP 429 Too Many Requests means the client exceeded its rate limit; well-behaved clients back off and honour Retry-After.",
               "optionReasons": [
-                "Incorrect: Not found is 404.",
-                "Incorrect: Success is 2xx.",
-                "Incorrect: Unauthorized is 401.",
-                "Correct: Rate limited."
+                "Incorrect: not found is 404, a different client error.",
+                "Incorrect: success uses 2xx codes.",
+                "Incorrect: failed authentication is 401 or 403.",
+                "Correct: 429 indicates rate limiting from too many requests."
               ]
             },
             {
               "prompt": "The Python requests library is valued because it:",
               "options": [
                 "Simplifies HTTP with a high-level API",
-                "Replaces the OS",
-                "Is a database",
-                "Compiles Python"
+                "Implements HTTP servers and routing",
+                "Only supports GET request methods",
+                "Requires raw socket code per request"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "requests provides a simple high-level HTTP API.",
+              "explanation": "The requests library wraps urllib in a high-level client API with sessions, connection pooling, redirects, and JSON helpers.",
               "optionReasons": [
-                "Correct: Simplifies HTTP.",
-                "Incorrect: Not an OS.",
-                "Incorrect: Not a database.",
-                "Incorrect: Not a compiler."
+                "Correct: requests simplifies HTTP client work with sessions and pooling.",
+                "Incorrect: serving and routing HTTP is a server framework job, not requests.",
+                "Incorrect: requests supports GET, POST, PUT, PATCH, DELETE, and more.",
+                "Incorrect: raw sockets are what requests abstracts away."
               ]
             },
             {
               "prompt": "A webhook is:",
               "options": [
-                "A routing protocol",
+                "A dynamic routing protocol update",
                 "An HTTP callback triggered by an event",
-                "A container",
-                "A YANG model"
+                "A container runtime isolation unit",
+                "A YANG model for device config"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "A webhook is an event-driven HTTP callback.",
+              "explanation": "A webhook is an HTTP callback the receiver registers once; the provider then POSTs an event payload when something happens, inverting polling.",
               "optionReasons": [
-                "Incorrect: Not a routing protocol.",
-                "Correct: Event-driven HTTP callback.",
-                "Incorrect: Not a container.",
-                "Incorrect: Not a YANG model."
+                "Incorrect: routing updates travel in routing protocols, not registered HTTP callbacks.",
+                "Correct: a webhook is an event-triggered HTTP callback.",
+                "Incorrect: container isolation is namespaces and cgroups, unrelated to webhooks.",
+                "Incorrect: YANG models device data; webhooks notify external systems of events."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "What Is REST API? Examples And How To Use It: Crash Course System Design #3",
+            "url": "https://www.youtube.com/watch?v=-mN3VyJuCjM",
+            "channel": "ByteByteGo",
+            "duration": 321
+          }
         },
         {
           "title": "CCIE Automation Tools (Depth 2)",
           "overview": "Eight original items on Ansible, Terraform, CI/CD, Git, and idempotency.",
-          "content": "Each item tests an automation-tool concept. Choose the most accurate statement.",
+          "content": "## Ansible: hosts, tasks, and reusable roles\nAnsible is an agentless automation tool: the control machine connects over SSH or an API and applies declarative tasks, typically described in YAML playbooks. Three artifacts recur in every design.\n\nAn **inventory** lists the managed hosts and groups those hosts belong to; a **playbook** declares the ordered tasks, handlers, and variables applied to a group; a **role** packages related tasks, handlers, templates, and files into a reusable bundle you can apply to many inventories. Secrets belong in Ansible Vault, never in plain inventory or playbook text.\n\n## Idempotency makes reruns safe\n**Idempotent** - describing a task whose repeated application converges to the same desired state without side effects, so a second run reports no change when the system already matches.\nIdempotency is why well-written Ansible modules check current state before acting: a package task ensures the package is present rather than reinstalling blindly. That property lets you rerun a playbook after a partial failure and trust it to finish cleanly, instead of fearing duplicate users, duplicate config lines, or half-applied changes.\n\n## Terraform, Git, and pipelines\nTerraform manages infrastructure lifecycle: `terraform plan` previews the changes needed to reconcile configuration with reality without applying them, `terraform apply` executes them, and the state file records the mapping between declared resources and real objects so Terraform can compute the next diff. In Git work, branch a feature off the main branch, commit there, open a pull request for review and automated checks, then merge — never commit unreviewed work straight to main. A typical **CI/CD** pipeline then builds, tests, and deploys in that order on every merge.\n\n**CI/CD** - continuous integration and continuous delivery: automated build, test, and staged deployment triggered by each commit.\nFinally, `grep` searches text for patterns, `sed` transforms streams with substitutions, and `awk` processes records field-by-field into reports — the trio still underpins log triage in automation runbooks.",
           "est_minutes": 20,
           "tasks": [
             "Distinguish Ansible from Terraform",
@@ -869,153 +893,159 @@
             {
               "prompt": "In Ansible, an inventory defines:",
               "options": [
-                "The playbook tasks",
-                "The vault secrets",
+                "The playbook task definitions",
+                "Encrypted vault secret values",
                 "The managed hosts and groups",
-                "The roles"
+                "Reusable role task bundles"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "An inventory lists managed hosts and groups.",
+              "explanation": "An Ansible inventory declares target hosts and their groups (plus variables); playbooks define tasks and roles package reusable task bundles.",
               "optionReasons": [
-                "Incorrect: Tasks are in playbooks.",
-                "Incorrect: Secrets are in vault.",
-                "Correct: Managed hosts and groups.",
-                "Incorrect: Roles are reusable units."
+                "Incorrect: task definitions live in playbooks and roles, not the inventory.",
+                "Incorrect: secrets belong in Ansible Vault or external secret stores, not inventory structure.",
+                "Correct: the inventory lists managed hosts and groups.",
+                "Incorrect: reusable bundles are roles; the inventory only targets hosts."
               ]
             },
             {
               "prompt": "Idempotency in automation means:",
               "options": [
-                "Running twice causes an error",
-                "Tasks never run",
-                "Tasks are random",
-                "Repeating the task converges to the same state without side effects"
+                "Running twice raises a fatal error",
+                "Tasks are skipped on every run",
+                "Each rerun appends duplicate change effects",
+                "Repeat runs converge to the same state"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Idempotent tasks yield the same state on repeated runs.",
+              "explanation": "Idempotency means applying a task repeatedly ends in the same desired state, so a rerun reports ok/no-change instead of duplicating effects.",
               "optionReasons": [
-                "Incorrect: It should not error.",
-                "Incorrect: Tasks do run.",
-                "Incorrect: Not random.",
-                "Correct: Converges to the same state."
+                "Incorrect: idempotent tasks are designed to be safely rerun, not to error.",
+                "Incorrect: tasks still execute their checks; they skip changes only when state already matches.",
+                "Incorrect: appending duplicates is the failure mode idempotency exists to prevent.",
+                "Correct: repeat application converges to the same state without side effects."
               ]
             },
             {
               "prompt": "Terraform plan versus apply: plan shows:",
               "options": [
-                "The proposed changes without applying",
-                "The applied state",
-                "The secrets",
-                "The logs only"
+                "Proposed changes, not yet applied",
+                "The already-applied infrastructure state",
+                "Encrypted secret values for providers",
+                "Only the execution log output"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "terraform plan previews changes; apply executes them.",
+              "explanation": "terraform plan computes and displays the changes required to reconcile configuration with real infrastructure, changing nothing.",
               "optionReasons": [
-                "Correct: Previews changes without applying.",
-                "Incorrect: That is the state.",
-                "Incorrect: Not secrets.",
-                "Incorrect: Not only logs."
+                "Correct: plan previews proposed changes without applying them.",
+                "Incorrect: applied reality is recorded in state, which plan reads but does not display as its output.",
+                "Incorrect: plan output is a change diff, not a dump of secrets.",
+                "Incorrect: plans show resource actions, not merely logs."
               ]
             },
             {
               "prompt": "A typical CI/CD pipeline order is:",
               "options": [
-                "Deploy, build, test",
-                "Build, test, deploy",
-                "Test, deploy, build",
-                "Build, deploy, test"
+                "Deploy, build, then test",
+                "Build, test, then deploy",
+                "Test, deploy, then build",
+                "Build, deploy, then test"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "CI/CD generally builds, tests, then deploys.",
+              "explanation": "A standard pipeline builds the artifact, runs automated tests, and only then deploys it, so broken code never reaches an environment.",
               "optionReasons": [
-                "Incorrect: Deploy is last.",
-                "Correct: Build, test, deploy.",
-                "Incorrect: Build is first.",
-                "Incorrect: Test precedes deploy."
+                "Incorrect: deploying before building and testing ships unvalidated artifacts.",
+                "Correct: build, test, then deploy is the standard CI/CD order.",
+                "Incorrect: building must precede testing and deployment.",
+                "Incorrect: testing must pass before deployment, not after it."
               ]
             },
             {
               "prompt": "In a Git feature-branch workflow, the recommended practice is to:",
               "options": [
-                "Commit directly to main",
-                "Never commit",
-                "Branch, commit, open a pull request, then merge",
-                "Delete history"
+                "Commit directly to the main branch",
+                "Never commit work until release day",
+                "Branch, commit, PR, review, then merge",
+                "Force-push rewritten main history"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Feature branches with pull requests isolate and review changes.",
+              "explanation": "Feature branches isolate work on a branch off main where review and CI checks run on a pull request before merging.",
               "optionReasons": [
-                "Incorrect: Direct commits to main are discouraged.",
-                "Incorrect: Commits are needed.",
-                "Correct: Branch, PR, merge.",
-                "Incorrect: History is kept."
+                "Incorrect: unreviewed direct commits to main bypass review and can destabilise the shared branch.",
+                "Incorrect: work must be committed incrementally to be backed up, tested, and reviewed.",
+                "Correct: branch, commit, open a PR, review, then merge is the recommended flow.",
+                "Incorrect: force-pushing rewritten main history destroys collaborators’ shared history."
               ]
             },
             {
               "prompt": "grep, sed, and awk are primarily used for:",
               "options": [
-                "Compiling code",
-                "Managing containers",
-                "Routing",
-                "Searching, stream editing, and text processing"
+                "Compiling source programs",
+                "Scheduling and running container workloads",
+                "Routing packets between subnets",
+                "Search, stream-edit, and process text"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "grep searches, sed edits streams, awk processes text.",
+              "explanation": "grep searches lines by pattern, sed transforms text streams, and awk processes fields into reports; together they are the classic Unix text toolkit.",
               "optionReasons": [
-                "Incorrect: Not compiling.",
-                "Incorrect: Not containers.",
-                "Incorrect: Not routing.",
-                "Correct: Search, edit, and process text."
+                "Incorrect: compilation is done by compilers such as gcc, not text filters.",
+                "Incorrect: container scheduling belongs to Docker/Kubernetes, not grep, sed, or awk.",
+                "Incorrect: packet routing is a network-layer function these text tools do not perform.",
+                "Correct: searching, stream editing, and field processing is their combined purpose."
               ]
             },
             {
               "prompt": "Ansible is best described as:",
               "options": [
-                "An agentless automation tool using playbooks",
-                "A container runtime",
-                "A hypervisor",
-                "A database"
+                "Agentless playbook automation",
+                "A container runtime engine",
+                "A bare-metal hypervisor",
+                "A relational database management server"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Ansible is agentless, using playbooks over SSH/API.",
+              "explanation": "Ansible is an agentless automation platform: YAML playbooks are pushed over SSH or APIs to managed hosts.",
               "optionReasons": [
-                "Correct: Agentless playbook automation.",
-                "Incorrect: Not a runtime.",
-                "Incorrect: Not a hypervisor.",
-                "Incorrect: Not a database."
+                "Correct: Ansible automates agentlessly with playbooks over SSH/API.",
+                "Incorrect: container runtimes such as Docker start containers; Ansible configures hosts.",
+                "Incorrect: hypervisors such as ESXi virtualise hardware; Ansible does not.",
+                "Incorrect: relational databases store queryable data; Ansible stores no application data."
               ]
             },
             {
               "prompt": "Terraform state stores:",
               "options": [
-                "Only logs",
-                "The mapping of resources to real infrastructure",
-                "Only secrets",
-                "Nothing"
+                "Only execution log output",
+                "Resource-to-infrastructure mapping",
+                "Only encrypted secret values",
+                "Empty placeholder with no content"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Terraform state maps resources to real objects.",
+              "explanation": "Terraform state records the mapping between declared resources and real infrastructure object IDs, enabling accurate subsequent plans.",
               "optionReasons": [
-                "Incorrect: Not only logs.",
-                "Correct: Resource-to-infrastructure mapping.",
-                "Incorrect: Not only secrets.",
-                "Incorrect: State exists."
+                "Incorrect: logs are transient output; state is persistent structured data.",
+                "Correct: state maps resources to real objects so Terraform can diff correctly.",
+                "Incorrect: state may contain sensitive values but is not only secrets.",
+                "Incorrect: without state Terraform could not reconcile configuration with reality."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Ansible Network Automation tutorial  Part 1 | for Network Engineers | Introduction , Cisco Examples",
+            "url": "https://www.youtube.com/watch?v=I_SfubfvVxg",
+            "channel": "NetworkEvolution",
+            "duration": 890
+          }
         },
         {
           "title": "CCIE Linux and Containers (Depth 2)",
           "overview": "Eight original items on Linux permissions, systemd, and containers.",
-          "content": "Each item tests a Linux or container concept. Choose the most accurate statement.",
+          "content": "## Permissions and services on the host\nAutomation engineers live on Linux jump hosts, so permission bits and service units must be second nature.\n\n**Virtual machine** - a full guest operating system running on virtualised hardware under a hypervisor, with its own kernel.\nA mode like `chmod 750` decodes digit by digit: 7 gives the owner read, write, and execute (rwx), 5 gives the group read and execute (r-x), and 0 gives others nothing. Under systemd, a long-running daemon is defined by a `.service` unit with its start/stop behaviour, distinct from `.timer` units that schedule work, `.mount` units for filesystems, and `.socket` units for listening sockets. Environment variables for a session are set with `export NAME=value`, which also passes them to child processes.\n\n## Containers share a kernel\nA container differs from a virtual machine because it shares the host OS kernel and isolates processes with namespaces and cgroups, while a virtual machine boots a complete guest OS on a hypervisor. Sharing the kernel makes containers start in milliseconds and weigh megabytes, at the cost of weaker isolation from the host.\n\nA Docker **image** is a read-only template of layered filesystems; a **container** is a running instance of that image, disposable and recreated from the template whenever needed. `docker ps` lists running containers (compare `docker images` for templates, `docker pull` to fetch, `docker build` to create). Inside a container, PID 1 is that container's init process — it reaps zombies and receives signals, which is why replaceable entrypoints matter.\n\n## Filesystem details that bite scripts\nA hard link is not a copy: it is another directory entry, another name for the same inode, so edits through one name appear through the other, both names must live on the same filesystem, and deleting one name leaves the data until the last link goes. Scripts that assume a copy semantics will be surprised by shared storage and by `rm` not freeing space. Respect the container contract — read-only images, ephemeral writable layers, explicit volumes for persistent data — and long-lived automation hosts stay reproducible.",
           "est_minutes": 20,
           "tasks": [
             "Interpret permissions and systemd",
@@ -1025,8 +1055,8 @@
             {
               "prompt": "chmod 750 grants:",
               "options": [
-                "All rwx",
-                "Owner r--, group r--, others r--",
+                "All classes get rwx (777)",
+                "Everyone gets read-only (444)",
                 "Owner rwx, group r-x, others none",
                 "Owner rwx, group rwx, others r-x"
               ],
@@ -1034,10 +1064,10 @@
               "difficulty": 2,
               "explanation": "7 = rwx, 5 = r-x, 0 = none, so 750 is owner rwx, group r-x, others none.",
               "optionReasons": [
-                "Incorrect: That is 777.",
-                "Incorrect: That is 444.",
-                "Correct: rwx, r-x, none.",
-                "Incorrect: That is 775."
+                "Incorrect: 777 would give all three classes rwx; 750 restricts group and others.",
+                "Incorrect: 444 is read-only for everyone; the owner digit here is 7 (rwx).",
+                "Correct: 7=rwx owner, 5=r-x group, 0=none others.",
+                "Incorrect: 775 gives the group rwx; 750 gives the group only r-x."
               ]
             },
             {
@@ -1050,48 +1080,48 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "A .service unit defines a long-running service.",
+              "explanation": "A systemd .service unit defines a long-running daemon and its lifecycle (ExecStart, Restart, dependencies).",
               "optionReasons": [
-                "Incorrect: .timer schedules.",
-                "Incorrect: .mount mounts.",
-                "Incorrect: .socket is a socket.",
-                "Correct: .service."
+                "Incorrect: .timer units schedule activation of other units on a clock.",
+                "Incorrect: .mount units manage filesystem mount points.",
+                "Incorrect: .socket units represent listening sockets for socket activation.",
+                "Correct: .service units define long-running services."
               ]
             },
             {
               "prompt": "A container differs from a virtual machine because a container:",
               "options": [
                 "Shares the host OS kernel",
-                "Includes a full guest OS",
-                "Requires a hypervisor",
-                "Cannot run on Linux"
+                "Includes a full guest OS kernel",
+                "Requires a hypervisor layer",
+                "Cannot run on Linux hosts"
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "Containers share the host kernel; VMs run a full guest OS on a hypervisor.",
               "optionReasons": [
-                "Correct: Shares the host kernel.",
-                "Incorrect: That is a VM.",
-                "Incorrect: Containers do not need a hypervisor.",
-                "Incorrect: They run on Linux."
+                "Correct: containers share the host kernel and isolate via namespaces/cgroups.",
+                "Incorrect: a full guest kernel is the virtual-machine model, not containers.",
+                "Incorrect: containers need no hypervisor; that is the VM architecture.",
+                "Incorrect: containers originated on Linux and run natively there."
               ]
             },
             {
               "prompt": "A Docker image is:",
               "options": [
-                "A running container",
+                "A live running container instance",
                 "A read-only template for containers",
-                "A volume",
-                "A network"
+                "A persistent data storage volume",
+                "An isolated virtual network segment"
               ],
               "correct": 1,
               "difficulty": 2,
               "explanation": "An image is a read-only template; a container is a running instance.",
               "optionReasons": [
-                "Incorrect: That is a container.",
-                "Correct: Read-only template.",
-                "Incorrect: A volume is data.",
-                "Incorrect: A network connects."
+                "Incorrect: a running instance is a container, not its image template.",
+                "Correct: an image is a read-only layered template from which containers run.",
+                "Incorrect: volumes hold persistent data separately from image layers.",
+                "Incorrect: network segments are created by network configuration, not images."
               ]
             },
             {
@@ -1104,74 +1134,80 @@
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "docker ps lists running containers.",
+              "explanation": "docker ps lists running containers; docker ps -a also shows stopped ones.",
               "optionReasons": [
-                "Incorrect: images lists images.",
-                "Incorrect: build builds.",
-                "Correct: docker ps.",
-                "Incorrect: pull downloads."
+                "Incorrect: docker images lists image templates, not running containers.",
+                "Incorrect: docker build creates images from a Dockerfile.",
+                "Correct: docker ps lists running containers.",
+                "Incorrect: docker pull downloads images from a registry."
               ]
             },
             {
               "prompt": "A Linux hard link is:",
               "options": [
-                "A copy of the file",
-                "A shortcut across filesystems",
-                "A directory",
+                "An independent copy of the file",
+                "A shortcut valid across filesystems",
+                "A directory entry for a folder",
                 "Another name for the same inode"
               ],
               "correct": 3,
               "difficulty": 3,
               "explanation": "A hard link is another directory entry for the same inode.",
               "optionReasons": [
-                "Incorrect: It is not a copy.",
-                "Incorrect: It cannot cross filesystems.",
-                "Incorrect: It is not a directory.",
-                "Correct: Another name for the same inode."
+                "Incorrect: a copy gets a new inode and independent contents.",
+                "Incorrect: hard links cannot cross filesystems and are not shortcuts (symlinks are).",
+                "Incorrect: links to directories are restricted; hard links normally name files.",
+                "Correct: a hard link is another directory entry pointing at the same inode."
               ]
             },
             {
               "prompt": "A process running as PID 1 in a container is:",
               "options": [
                 "The container's init process",
-                "The host init",
-                "A zombie always",
-                "A kernel thread"
+                "The host machine’s init process",
+                "A finished zombie child process",
+                "A kernel-spawned system thread"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "PID 1 inside a container is its init process.",
+              "explanation": "Each container has its own PID namespace, so its init (entrypoint) process is PID 1 inside the container, reaping zombies and handling signals.",
               "optionReasons": [
-                "Correct: The container init.",
-                "Incorrect: Not the host init.",
-                "Incorrect: Not always a zombie.",
-                "Incorrect: Not a kernel thread."
+                "Correct: PID 1 inside a container is that container’s init process.",
+                "Incorrect: the host init is PID 1 in the host namespace, invisible as such inside.",
+                "Incorrect: PID 1 is alive and reaping zombies, not itself a zombie.",
+                "Incorrect: kernel threads have no user-space PID 1 role in a container."
               ]
             },
             {
               "prompt": "A Linux environment variable is set for a shell session with:",
               "options": [
-                "set NAME value",
+                "set NAME value (with spaces)",
                 "export NAME=value",
-                "var NAME=value",
-                "env NAME:value"
+                "var NAME=value (shell keyword)",
+                "env NAME:value (colon syntax)"
               ],
               "correct": 1,
               "difficulty": 1,
               "explanation": "export NAME=value sets an environment variable.",
               "optionReasons": [
-                "Incorrect: Not that syntax.",
-                "Correct: export NAME=value.",
-                "Incorrect: Not var.",
-                "Incorrect: Not env colon."
+                "Incorrect: set alone does not export NAME=value into the environment.",
+                "Correct: export NAME=value sets and exports the variable for child processes.",
+                "Incorrect: var is not shell syntax for environment variables.",
+                "Incorrect: env uses NAME=value form when launching programs, not colon syntax."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Virtual Machine (VM) vs Docker",
+            "url": "https://www.youtube.com/watch?v=a1M_thDTqmU",
+            "channel": "IBM Technology",
+            "duration": 531
+          }
         },
         {
           "title": "CCIE Telemetry and Orchestration (Depth 2)",
           "overview": "Eight original items on streaming telemetry, NSO, SD-WAN, and model-driven management.",
-          "content": "Each item tests a telemetry or orchestration concept. Choose the most accurate statement.",
+          "content": "## Streaming beats polling for live state\nPolling asks every device the same question on a timer and discards everything between answers. Streaming telemetry inverts that: the device pushes measurements as they occur or on a sampled cadence.\n\n**Subscription** - a standing request that tells a device which YANG paths to stream, at what cadence, and to which collector, replacing repeated poll requests.\nA telemetry subscription therefore defines what data to stream and how often — sensor paths plus sample interval or on-change rules — not credentials or routing policy. **gNMI** over gRPC is the common modern carrier for such subscriptions.\n\n## Orchestration coordinates services, not boxes\n**CI/CD** - continuous integration and continuous delivery: automated build, test, and staged deployment triggered by each commit, applied to network code as well as software.\nAn orchestrator's main benefit is coordinating a multi-step service across many devices as one transaction-like workflow: reserve bandwidth, configure providers and consumers, verify each hop, then roll forward or back. Cisco NSO does exactly this across multi-vendor networks, translating service intent into per-device model-driven configuration. SD-WAN vManage's REST API plays the same role in its domain, letting you program devices and policies programmatically instead of clicking through GUI pages.\n\n## Why model-driven beats CLI scraping\nModel-driven management uses structured YANG data with typed leaves and explicit datastores, so automation reads values instead of regex-parsing terminal text and writes intended state instead of pasting commands. It scales to thousands of devices, validates before applying, and produces machine-checkable results. CLI scraping is slower to write, brittle under output changes, and silent about partial failures.\n\nThe verification habit ties it together: capture pre-change routing state programmatically, apply the change, capture post-change state, and diff them. Zero-regression claims come from that comparison — not from a reboot, not from a lone ping. Wrap the whole flow in a **CI/CD** pipeline with version control and automated tests, and telemetry plus orchestration stop being dashboards and become a safety net.",
           "est_minutes": 20,
           "tasks": [
             "Apply telemetry and orchestration concepts",
@@ -1181,148 +1217,154 @@
             {
               "prompt": "Streaming telemetry is characterised by:",
               "options": [
-                "Periodic polling only",
-                "SNMP traps only",
-                "Continuous push of data via subscriptions",
-                "Manual CLI"
+                "Periodic collector polling only",
+                "SNMP traps sent only on failure",
+                "Continuous push via subscriptions",
+                "Manual CLI inspection sessions"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Streaming telemetry pushes data continuously via subscriptions.",
+              "explanation": "Streaming telemetry pushes YANG-modeled measurements continuously or on change via subscriptions, rather than waiting for polls.",
               "optionReasons": [
-                "Incorrect: Not poll-only.",
-                "Incorrect: Not only traps.",
-                "Correct: Continuous push via subscriptions.",
-                "Incorrect: Not manual."
+                "Incorrect: periodic polling is the legacy pull model streaming replaces.",
+                "Incorrect: traps are single event notifications, not continuous state streaming.",
+                "Correct: streaming telemetry pushes data via subscriptions.",
+                "Incorrect: manual CLI inspection is neither streaming nor model-driven."
               ]
             },
             {
               "prompt": "Cisco NSO is used for:",
               "options": [
-                "A container runtime",
-                "A hypervisor",
-                "A database",
-                "Service orchestration across multi-vendor networks"
+                "A managed container runtime platform",
+                "A bare-metal hypervisor",
+                "A telemetry collector only",
+                "Multi-vendor service orchestration"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "NSO orchestrates services across multi-vendor devices.",
+              "explanation": "Cisco NSO (Network Services Orchestrator) translates service intent into device configuration across multi-vendor networks using YANG models.",
               "optionReasons": [
-                "Incorrect: Not a runtime.",
-                "Incorrect: Not a hypervisor.",
-                "Incorrect: Not a database.",
-                "Correct: Multi-vendor service orchestration."
+                "Incorrect: container runtimes such as Docker run workloads; NSO orchestrates network services.",
+                "Incorrect: hypervisors virtualise hardware; NSO operates above devices via models.",
+                "Incorrect: NSO manages configuration services, not merely collecting telemetry.",
+                "Correct: NSO provides multi-vendor service orchestration."
               ]
             },
             {
               "prompt": "In SD-WAN vManage, the REST API is used to:",
               "options": [
-                "Programmatically manage devices and policies",
-                "Only view logs",
-                "Replace the CLI permanently",
-                "Store secrets"
+                "Managing devices and policies",
+                "Viewing application logs only",
+                "Replacing all CLI use forever",
+                "Securely storing API secrets"
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "vManage REST API manages devices and policies programmatically.",
               "optionReasons": [
-                "Correct: Manage devices and policies.",
-                "Incorrect: Not only logs.",
-                "Incorrect: It complements the CLI.",
-                "Incorrect: Not secrets."
+                "Correct: the vManage REST API programs devices and policies programmatically.",
+                "Incorrect: log viewing is diagnostics, not the API’s management purpose.",
+                "Incorrect: the API complements CLI/GUI workflows; it does not abolish them.",
+                "Incorrect: credential storage belongs to vaults, not the management API itself."
               ]
             },
             {
               "prompt": "A telemetry subscription defines:",
               "options": [
-                "The device password",
-                "What data to stream and how often",
-                "The routing table",
-                "The container image"
+                "The device login password",
+                "Paths to stream and sample cadence",
+                "The device’s full routing table",
+                "The telemetry container image"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "A subscription specifies the sensor paths and sample frequency.",
+              "explanation": "A subscription declares sensor/YANG paths, sampling cadence or on-change triggers, and the collector destination.",
               "optionReasons": [
-                "Incorrect: Not the password.",
-                "Correct: What and how often to stream.",
-                "Incorrect: Not the routing table.",
-                "Incorrect: Not the image."
+                "Incorrect: credentials authenticate the session; they are not subscription content.",
+                "Correct: a subscription defines what data to stream and how often.",
+                "Incorrect: the routing table is streamed data, not the subscription definition.",
+                "Incorrect: images are deployment artifacts, not telemetry subscription parameters."
               ]
             },
             {
               "prompt": "Model-driven management of a device is preferred over CLI scraping because it:",
               "options": [
-                "Is slower",
-                "Cannot scale",
-                "Uses structured data and is more reliable",
-                "Requires manual parsing"
+                "Materially slower than terminal scraping",
+                "Unable to scale past one device",
+                "Structured, typed, schema-validated data",
+                "Requires manual text parsing"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Structured model-driven data is more reliable than scraping CLI text.",
               "optionReasons": [
-                "Incorrect: It is not slower.",
-                "Incorrect: It scales.",
-                "Correct: Structured and reliable.",
-                "Incorrect: It avoids manual parsing."
+                "Incorrect: model-driven reads/writes are typically faster and parallelisable.",
+                "Incorrect: structured APIs are precisely what scales to thousands of devices.",
+                "Correct: typed, schema-validated YANG data is more reliable than scraped text.",
+                "Incorrect: model-driven management eliminates manual parsing of CLI output."
               ]
             },
             {
               "prompt": "A network orchestrator's main benefit is:",
               "options": [
-                "Replacing all hardware",
-                "Storing passwords",
-                "Rendering web pages",
-                "Coordinating multi-step services across devices"
+                "Replacing all network hardware",
+                "Centrally storing device passwords",
+                "Rendering device web interfaces",
+                "Coordinating multi-step services"
               ],
               "correct": 3,
               "difficulty": 2,
               "explanation": "Orchestrators coordinate multi-step services across devices.",
               "optionReasons": [
-                "Incorrect: Not replace hardware.",
-                "Incorrect: Not passwords.",
-                "Incorrect: Not web pages.",
-                "Correct: Coordinate multi-step services."
+                "Incorrect: orchestrators configure existing hardware; they do not replace it.",
+                "Incorrect: password storage is a vault function, not the orchestrator’s core benefit.",
+                "Incorrect: rendering GUIs is a presentation concern, not service coordination.",
+                "Correct: coordinating multi-step services across devices is the orchestrator’s benefit."
               ]
             },
             {
               "prompt": "To verify zero routing regressions after a change, the engineer should:",
               "options": [
-                "Compare pre- and post-change routing state programmatically",
-                "Reboot the router",
-                "Ignore it",
-                "Use only ping"
+                "Comparing pre/post routing state",
+                "Rebooting the router to reset it",
+                "Trusting the change window blindly",
+                "Checking reachability with ping only"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "Programmatic comparison of routing state confirms no regressions.",
+              "explanation": "Programmatic pre/post comparison of routing state (for example Genie learn/diff) proves whether any prefixes or neighbours changed.",
               "optionReasons": [
-                "Correct: Compare pre/post state.",
-                "Incorrect: Rebooting is not verification.",
-                "Incorrect: Not ignored.",
-                "Incorrect: Ping alone is insufficient."
+                "Correct: comparing pre- and post-change routing state detects regressions directly.",
+                "Incorrect: rebooting destroys evidence and causes an outage rather than verifying state.",
+                "Incorrect: trust without evidence is how regressions ship to production.",
+                "Incorrect: ping checks reachability only and misses prefix, metric, and peer changes."
               ]
             },
             {
               "prompt": "A CI/CD pipeline for network automation typically includes:",
               "options": [
-                "Only manual CLI",
-                "Version control, automated tests, and staged deployment",
-                "Only backups",
-                "No testing"
+                "Only manual CLI changes",
+                "Version control, tests, staged deploys",
+                "Only scheduled config backups",
+                "No automated testing before deploy"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Network CI/CD uses version control, tests, and staged deployment.",
+              "explanation": "Network CI/CD pipelines treat automation code like software: version-controlled, automatically tested, and promoted through staged environments.",
               "optionReasons": [
-                "Incorrect: Not only manual CLI.",
-                "Correct: Version control, tests, staged deploy.",
-                "Incorrect: Not only backups.",
-                "Incorrect: Testing is included."
+                "Incorrect: manual CLI changes bypass the pipeline entirely.",
+                "Correct: version control, automated tests, and staged deployment define network CI/CD.",
+                "Incorrect: backups are recovery artifacts, not a delivery pipeline.",
+                "Incorrect: skipping tests before deployment removes the pipeline’s safety gate."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "SNMP Polling vs. Streaming Telemetry: What Can You Miss?",
+            "url": "https://www.youtube.com/watch?v=-kV9NnsSGyA",
+            "channel": "LogicMonitor, Inc.",
+            "duration": 73
+          }
         }
       ]
     },
@@ -1332,8 +1374,8 @@
       "lessons": [
         {
           "title": "Programmability (Depth 3)",
-          "overview": "Network programmability.",
-          "content": "Seven original CCIE programmability items.",
+          "overview": "Network programmability fundamentals: NETCONF, RESTCONF, YANG, gNMI, transports, and encodings.",
+          "content": "## Transports and encodings, side by side\nMost programmability confusion is transport confusion. NETCONF is an SSH-based RPC protocol (default port 830) carrying XML documents; RESTCONF is an HTTPS interface using HTTP methods with JSON or XML bodies. **gNMI** carries YANG-modeled configuration and telemetry over gRPC on HTTP/2. Each pairs a transport with the encodings it was designed for, and mixing them up — expecting JSON inside a NETCONF RPC, or YAML as a RESTCONF payload — is the fastest way to a parse error.\n\n## What YANG is for\n**YANG** - the data modeling language (RFC 7950) that defines configuration and operational data trees consumed by NETCONF, RESTCONF, and gNMI.\nYANG models data; it does not encrypt traffic, route packets, or assign addresses. That separation is the point: one schema describes interfaces, routing, and telemetry paths, and every protocol above renders that schema in its own encoding. Vendor-native models expose platform specifics, while OpenConfig models standardise the common subset across vendors.\n\n**Subscription** - a standing request naming the YANG paths to stream and the cadence or change trigger for delivery.\n\n## Telemetry protocols in one frame\nA model-driven telemetry protocol streams YANG-modeled data by subscription. gNMI qualifies; SNMP's poll-based MIB walks, interactive CLI sessions, and syslog message streams do not, however useful they remain for legacy monitoring. When a question asks which protocol is model-driven, look for the trio: YANG schema, subscription or streaming delivery, and structured encoding. NETCONF itself uses XML exclusively for its RPC payloads, while RESTCONF commonly uses JSON but also supports XML — so \"RESTCONF means JSON\" is a habit, not a rule, and \"NETCONF means XML\" is exact.\n\n## Exam traps to unlearn\nDo not equate gRPC with NETCONF: gNMI rides gRPC, NETCONF rides SSH. Do not call YAML a NETCONF or RESTCONF encoding; it is a human authoring format that tools convert from. And remember that a protocol used for configuration (NETCONF, RESTCONF, gNMI SetRequest) is judged by transactional, schema-validated writes — capabilities SNMP polling never provided.",
           "est_minutes": 21,
           "tasks": [
             "Identify the protocol",
@@ -1342,137 +1384,143 @@
           ],
           "questions": [
             {
-              "prompt": "RESTCONF uses which transport and encoding by default?",
+              "prompt": "RESTCONF typically uses which transport and encodings?",
               "options": [
-                "SSH with XML",
-                "SNMP with binary",
-                "HTTP with JSON",
-                "TLS with YAML"
+                "SSH with XML (NETCONF-style)",
+                "SNMP with binary encoding",
+                "HTTPS with JSON or XML",
+                "TLS with YAML payloads only"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "RESTCONF.",
+              "explanation": "RESTCONF (RFC 8040) is a REST-style interface over HTTPS representing YANG data with JSON or XML using HTTP methods.",
               "optionReasons": [
-                "Incorrect: That is NETCONF.",
-                "Incorrect: Not SNMP.",
-                "Correct: HTTP/JSON.",
-                "Incorrect: Not TLS/YAML."
+                "Incorrect: SSH carrying XML RPCs is NETCONF, RESTCONF’s sibling protocol.",
+                "Incorrect: SNMP is a polling protocol and plays no part in RESTCONF.",
+                "Correct: RESTCONF runs over HTTPS with JSON or XML representations.",
+                "Incorrect: RESTCONF does not use YAML payloads; its encodings are JSON and XML."
               ]
             },
             {
               "prompt": "YANG is used to:",
               "options": [
-                "Encrypt traffic",
-                "Route packets",
-                "Assign IPs",
-                "Model configuration and state data"
+                "Encrypting transit traffic",
+                "Forwarding and routing transit packets",
+                "Assigning IP addresses",
+                "Modelling config and state data"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Model data.",
+              "explanation": "YANG models configuration and operational state data; encryption, forwarding, and addressing are device functions that act on modeled data.",
               "optionReasons": [
-                "Incorrect: Not encryption.",
-                "Incorrect: Not routing.",
-                "Incorrect: Not IP assignment.",
-                "Correct: Model data."
+                "Incorrect: encryption is provided by TLS/SSH transports, not by a modeling language.",
+                "Incorrect: routing decisions are made by routing protocols using modeled data.",
+                "Incorrect: address assignment is a network service, not YANG’s purpose.",
+                "Correct: YANG’s purpose is modelling configuration and state data."
               ]
             },
             {
               "prompt": "gNMI uses which transport?",
               "options": [
                 "gRPC over HTTP/2",
-                "SNMP",
-                "NETCONF",
-                "RESTCONF"
+                "SNMP polling protocol",
+                "NETCONF over SSH",
+                "RESTCONF over HTTPS"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "gRPC.",
+              "explanation": "gNMI is defined over gRPC, which itself runs over HTTP/2, giving it streaming RPC semantics.",
               "optionReasons": [
-                "Correct: gRPC.",
-                "Incorrect: Not SNMP.",
-                "Incorrect: Not NETCONF.",
-                "Incorrect: Not RESTCONF."
+                "Correct: gNMI uses gRPC over HTTP/2 for configuration and telemetry.",
+                "Incorrect: SNMP polling is a different, request/response monitoring protocol.",
+                "Incorrect: NETCONF over SSH is the IETF configuration protocol, not gNMI.",
+                "Incorrect: RESTCONF over HTTPS is the IETF REST interface, not gNMI."
               ]
             },
             {
               "prompt": "Which is a model-driven telemetry protocol?",
               "options": [
-                "SNMP",
-                "gNMI",
-                "CLI",
-                "Syslog"
+                "SNMP MIB polling",
+                "gNMI subscriptions",
+                "Interactive CLI scraping",
+                "Syslog event messages"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "gNMI.",
+              "explanation": "Model-driven telemetry streams YANG-modeled state by subscription; gNMI subscriptions are the canonical example.",
               "optionReasons": [
-                "Incorrect: SNMP is not model-driven.",
-                "Correct: gNMI.",
-                "Incorrect: CLI is not.",
-                "Incorrect: Syslog is not."
+                "Incorrect: SNMP MIB polling is legacy pull monitoring, not model-driven streaming.",
+                "Correct: gNMI subscriptions stream YANG-modeled telemetry.",
+                "Incorrect: CLI scraping parses unstructured text and is not model-driven.",
+                "Incorrect: syslog forwards event messages without a YANG sensor model."
               ]
             },
             {
               "prompt": "Which data format is used by NETCONF?",
               "options": [
-                "JSON",
-                "YAML",
-                "XML",
-                "CSV"
+                "JSON encoding",
+                "YAML encoding",
+                "XML encoding",
+                "CSV encoding"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "XML.",
+              "explanation": "NETCONF (RFC 6241) RPCs are XML documents; there is no JSON or YAML variant of the protocol encoding.",
               "optionReasons": [
-                "Incorrect: JSON is RESTCONF.",
-                "Incorrect: YAML is not.",
-                "Correct: XML.",
-                "Incorrect: CSV is not."
+                "Incorrect: JSON is a RESTCONF encoding, not a NETCONF RPC encoding.",
+                "Incorrect: YAML is a human authoring format and is not used by NETCONF.",
+                "Correct: NETCONF payloads are XML.",
+                "Incorrect: CSV is a flat tabular format with no NETCONF role."
               ]
             },
             {
-              "prompt": "Which data format is used by RESTCONF?",
+              "prompt": "Which encoding do RESTCONF clients most commonly use?",
               "options": [
-                "XML",
-                "YAML",
-                "CSV",
-                "JSON"
+                "Protocol Buffers binary",
+                "YAML encoding",
+                "CSV encoding",
+                "JSON encoding"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "JSON.",
+              "explanation": "RESTCONF clients most commonly use JSON (XML is also supported by the protocol); NETCONF, by contrast, is XML-only for RPCs.",
               "optionReasons": [
-                "Incorrect: XML is NETCONF.",
-                "Incorrect: YAML is not.",
-                "Incorrect: CSV is not.",
-                "Correct: JSON."
+                "Incorrect: Protocol Buffers encode gNMI/gRPC payloads, not RESTCONF bodies.",
+                "Incorrect: YAML is not a RESTCONF wire encoding.",
+                "Incorrect: CSV cannot represent the nested YANG trees RESTCONF manipulates.",
+                "Correct: JSON is the most common RESTCONF encoding in practice."
               ]
             },
             {
-              "prompt": "Which protocol is used for configuration?",
+              "prompt": "Which protocol provides transactional, schema-validated configuration?",
               "options": [
-                "NETCONF",
-                "SNMP",
-                "Syslog",
-                "NetFlow"
+                "NETCONF transactions",
+                "SNMP GET polling",
+                "Syslog event forwarding",
+                "NetFlow traffic export"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "NETCONF.",
+              "explanation": "NETCONF provides candidate/running datastores, locking, validation, and atomic commit over YANG-modeled data.",
               "optionReasons": [
-                "Correct: NETCONF.",
-                "Incorrect: SNMP is monitoring.",
-                "Incorrect: Syslog is logging.",
-                "Incorrect: NetFlow is traffic."
+                "Correct: NETCONF offers transactional, schema-validated configuration.",
+                "Incorrect: SNMP GET polling reads MIB values and cannot stage validated changes.",
+                "Incorrect: syslog forwards event messages and changes no configuration.",
+                "Incorrect: NetFlow exports traffic records for accounting and analysis."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "YANG Tutorial part 1",
+            "url": "https://www.youtube.com/watch?v=AdIcYrz3AjU",
+            "channel": "Tail-f Systems",
+            "duration": 2655
+          }
         },
         {
           "title": "APIs (Depth 3)",
-          "overview": "APIs and data.",
-          "content": "Seven original CCIE API items.",
+          "overview": "APIs and data fundamentals: HTTP methods, status codes, and resource semantics.",
+          "content": "## HTTP methods do different jobs\nREST design puts the verb in the method. GET reads a resource without changing it; POST creates a new resource or invokes an action; PUT replaces the targeted resource with the supplied representation; PATCH applies a partial merge; DELETE removes the resource. Answering \"which method updates?\" depends on precision: PUT for full replacement, PATCH for delta updates, POST when the server decides the new resource's identity.\n\n**Idempotent** - describing a request that may safely be repeated because the end state matches a single application; PUT and DELETE are idempotent by design, while POST is not and PATCH is not guaranteed to be.\nThat distinction drives retry logic: a client may automatically retry an idempotent PUT after a network timeout, but must think harder before retrying a POST that may already have created a duplicate.\n\n## Status codes tell you whose problem it is\nSuccess lives in the 2xx range (200 OK is the canonical \"it worked\"), client errors in 4xx — 404 Not Found, 403 Forbidden, 401 for failed authentication — and server errors in 5xx, with 500 Internal Server Error as the generic case. A well-behaved client branches on these families: fix credentials on 401, fix the URL on 404, back off on 429, and escalate on 500 rather than retrying blindly.\n\n## Putting methods and codes together\nChecking a workflow end to end exposes most exam traps. Creating a resource returns POST with 201; reading it back uses GET with 200; replacing its full state uses PUT; removing it uses DELETE, after which GET yields 404. If a scenario describes repeating the identical request and expecting no further change, reach for the idempotent verbs. If it describes creating brand-new entries whose URIs the server assigns, reach for POST. The method names the operation, the status code reports the outcome, and neither substitutes for the other.",
           "est_minutes": 21,
           "tasks": [
             "Identify the API",
@@ -1490,12 +1538,12 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "POST.",
+              "explanation": "POST creates a new resource (typically with a server-assigned URI) or invokes a non-idempotent action.",
               "optionReasons": [
-                "Incorrect: GET reads.",
-                "Correct: POST.",
-                "Incorrect: PUT updates.",
-                "Incorrect: DELETE removes."
+                "Incorrect: GET reads a resource and must not change server state.",
+                "Correct: POST is the creation/action method.",
+                "Incorrect: PUT replaces an existing targeted resource rather than creating subordinate entries.",
+                "Incorrect: DELETE removes resources."
               ]
             },
             {
@@ -1508,16 +1556,16 @@
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "GET.",
+              "explanation": "GET retrieves a resource representation without side effects and is safe and idempotent.",
               "optionReasons": [
-                "Incorrect: POST creates.",
-                "Incorrect: PUT updates.",
-                "Correct: GET.",
-                "Incorrect: DELETE removes."
+                "Incorrect: POST creates or acts; it is not the read method.",
+                "Incorrect: PUT replaces the resource representation.",
+                "Correct: GET reads resources.",
+                "Incorrect: DELETE removes the resource."
               ]
             },
             {
-              "prompt": "Which HTTP method updates a resource?",
+              "prompt": "Which HTTP method replaces a resource's full representation?",
               "options": [
                 "GET",
                 "POST",
@@ -1526,12 +1574,12 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "PUT.",
+              "explanation": "PUT completely replaces the target resource with the supplied representation and is idempotent.",
               "optionReasons": [
-                "Incorrect: GET reads.",
-                "Incorrect: POST creates.",
-                "Incorrect: DELETE removes.",
-                "Correct: PUT."
+                "Incorrect: GET only reads and never replaces state.",
+                "Incorrect: POST creates/action-invokes rather than contractually replacing a known URI’s full state.",
+                "Incorrect: DELETE removes the resource entirely.",
+                "Correct: PUT replaces the full representation at the target URI."
               ]
             },
             {
@@ -1544,12 +1592,12 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "DELETE.",
+              "explanation": "DELETE removes the resource at the target URI; deleting again yields 404 but leaves the same end state.",
               "optionReasons": [
-                "Correct: DELETE.",
-                "Incorrect: GET reads.",
-                "Incorrect: POST creates.",
-                "Incorrect: PUT updates."
+                "Correct: DELETE removes the resource.",
+                "Incorrect: GET reads without changing state.",
+                "Incorrect: POST creates new subordinate resources or actions.",
+                "Incorrect: PUT would replace the representation, not remove the resource."
               ]
             },
             {
@@ -1562,12 +1610,12 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "200.",
+              "explanation": "A 200 OK response confirms the request succeeded; creation usually returns 201 instead.",
               "optionReasons": [
-                "Incorrect: 404 is not found.",
-                "Correct: 200.",
-                "Incorrect: 500 is error.",
-                "Incorrect: 403 is forbidden."
+                "Incorrect: 404 means the target resource was not found.",
+                "Correct: 200 signals successful completion.",
+                "Incorrect: 500 signals an internal server error.",
+                "Incorrect: 403 means the caller is authenticated but forbidden."
               ]
             },
             {
@@ -1580,12 +1628,12 @@
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "404.",
+              "explanation": "404 Not Found means the server has no resource at the target URI.",
               "optionReasons": [
-                "Incorrect: 200 is success.",
-                "Incorrect: 500 is error.",
-                "Correct: 404.",
-                "Incorrect: 403 is forbidden."
+                "Incorrect: 200 means the request succeeded.",
+                "Incorrect: 500 means an internal server error occurred.",
+                "Correct: 404 means not found.",
+                "Incorrect: 403 means forbidden, a different client error."
               ]
             },
             {
@@ -1598,20 +1646,26 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "500.",
+              "explanation": "500 Internal Server Error is the generic server-failure status; clients should not blindly retry non-idempotent requests against it.",
               "optionReasons": [
-                "Incorrect: 200 is success.",
-                "Incorrect: 404 is not found.",
-                "Incorrect: 403 is forbidden.",
-                "Correct: 500."
+                "Incorrect: 200 means success.",
+                "Incorrect: 404 means not found.",
+                "Incorrect: 403 means forbidden.",
+                "Correct: 500 means internal server error."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "REST API Fundamentals: Learn to Use GET, POST, PUT, & DELETE",
+            "url": "https://www.youtube.com/watch?v=PfujVETI-i4",
+            "channel": "Postman",
+            "duration": 295
+          }
         },
         {
           "title": "Tools (Depth 3)",
-          "overview": "Automation tools.",
-          "content": "Seven original CCIE tools items.",
+          "overview": "Automation tools compared: Ansible, Terraform, Git, Jenkins, Docker, Kubernetes, and Nornir.",
+          "content": "## Name the category before the tool\nAutomation questions often reduce to category recognition: configuration management, version control, continuous integration/delivery, container runtime, and container orchestration are different jobs, and each has a canonical tool.\n\n**CI/CD** - continuous integration and continuous delivery: automated build, test, and deployment stages triggered by each commit.\nAnsible is the configuration-management and automation tool here — agentless, YAML playbooks applied over SSH or APIs. Nornir is a Python network-automation framework for programmatic, multi-vendor tasks. Git owns version control: distributed history, branches, and pull-request workflows. Jenkins is a CI/CD server that executes pipeline stages on each commit.\n\n## Runtimes versus orchestrators\nDocker is the container runtime: it builds images and runs individual containers. Kubernetes is the orchestrator: it schedules containers across a cluster, self-heals them, and manages services and rollouts. Confusing the two understates both — a runtime starts one container on one host, an orchestrator keeps a desired set of containers running across many hosts. Terraform covers infrastructure as code, declaring desired resources and reconciling them through a plan/apply cycle with a state file mapping declarations to real objects.\n\n## Observation tools are not automation tools\nWireshark and tcpdump capture and dissect packets; Nmap scans hosts and ports. All three are indispensable for diagnosis, but none of them push configuration, manage versions, or orchestrate containers. When a question asks which tool performs a management action, eliminate the observers first, then match the remaining candidates to their category: Ansible or Nornir to automate, Git to version, Jenkins to pipeline, Docker to run, Kubernetes to orchestrate, Terraform to provision. Category discipline answers most tool-identification items before any product detail is needed.",
           "est_minutes": 21,
           "tasks": [
             "Identify the tool",
@@ -1620,39 +1674,39 @@
           ],
           "questions": [
             {
-              "prompt": "Which tool is used for configuration management?",
+              "prompt": "Which tool applies declarative configuration management to hosts?",
               "options": [
                 "Ansible",
-                "Wireshark",
-                "Nmap",
-                "tcpdump"
+                "Wireshark packet capture",
+                "Nmap port scanner",
+                "tcpdump packet capture"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Ansible.",
+              "explanation": "Ansible applies declarative tasks/playbooks agentlessly over SSH or APIs to configure hosts and devices.",
               "optionReasons": [
-                "Correct: Ansible.",
-                "Incorrect: Wireshark captures.",
-                "Incorrect: Nmap scans.",
-                "Incorrect: tcpdump captures."
+                "Correct: Ansible is the configuration-management/automation tool.",
+                "Incorrect: Wireshark captures and dissects packets; it configures nothing.",
+                "Incorrect: Nmap discovers hosts and ports; it applies no configuration.",
+                "Incorrect: tcpdump captures packets for analysis, not host configuration."
               ]
             },
             {
-              "prompt": "Which tool is used for network automation?",
+              "prompt": "Which Python framework automates multi-vendor network tasks?",
               "options": [
-                "Wireshark",
-                "Nornir",
-                "Nmap",
-                "tcpdump"
+                "Wireshark capture tool",
+                "Nornir framework",
+                "Nmap discovery scanner",
+                "tcpdump capture utility"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Nornir.",
+              "explanation": "Nornir is a Python automation framework using inventories, task plugins, and concurrent execution across multi-vendor devices.",
               "optionReasons": [
-                "Incorrect: Wireshark captures.",
-                "Correct: Nornir.",
-                "Incorrect: Nmap scans.",
-                "Incorrect: tcpdump captures."
+                "Incorrect: Wireshark is a packet analyser, not an automation framework.",
+                "Correct: Nornir automates multi-vendor network tasks from Python.",
+                "Incorrect: Nmap scans and discovers; it does not apply device automation workflows.",
+                "Incorrect: tcpdump captures traffic and cannot execute automation tasks."
               ]
             },
             {
@@ -1661,96 +1715,102 @@
                 "Ansible",
                 "Nornir",
                 "Git",
-                "Jenkins"
+                "Jenkins CI server"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Git.",
+              "explanation": "Git is the distributed version-control system providing branches, history, and merge/pull-request workflows.",
               "optionReasons": [
-                "Incorrect: Ansible automates.",
-                "Incorrect: Nornir automates.",
-                "Correct: Git.",
-                "Incorrect: Jenkins is CI/CD."
+                "Incorrect: Ansible applies configuration; it is not a version-control system.",
+                "Incorrect: Nornir is an automation framework, not version control.",
+                "Correct: Git provides distributed version control.",
+                "Incorrect: Jenkins executes CI/CD pipelines; it does not store repository history."
               ]
             },
             {
               "prompt": "Which tool is used for CI/CD?",
               "options": [
-                "Git",
-                "Ansible",
-                "Nornir",
-                "Jenkins"
+                "Git version control",
+                "Ansible configuration",
+                "Nornir automation",
+                "Jenkins CI/CD server"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Jenkins.",
+              "explanation": "Jenkins is a CI/CD server that runs automated build, test, and deployment pipeline stages on each commit.",
               "optionReasons": [
-                "Incorrect: Git is version.",
-                "Incorrect: Ansible automates.",
-                "Incorrect: Nornir automates.",
-                "Correct: Jenkins."
+                "Incorrect: Git versions source code but does not execute pipelines.",
+                "Incorrect: Ansible applies configuration and can be run by a pipeline, but is not the CI/CD server.",
+                "Incorrect: Nornir executes network tasks and is typically invoked by CI, not itself the CI server.",
+                "Correct: Jenkins is the recognised CI/CD server option here."
               ]
             },
             {
-              "prompt": "Which tool is used for container orchestration?",
+              "prompt": "Which platform orchestrates containers across a cluster?",
               "options": [
                 "Kubernetes",
-                "Docker",
-                "Ansible",
-                "Git"
+                "Docker runtime engine",
+                "Ansible playbooks",
+                "Git version control"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Kubernetes.",
+              "explanation": "Kubernetes schedules, self-heals, and services containers across a cluster, maintaining desired replica/state counts.",
               "optionReasons": [
-                "Correct: Kubernetes.",
-                "Incorrect: Docker is containers.",
-                "Incorrect: Ansible automates.",
-                "Incorrect: Git is version."
+                "Correct: Kubernetes is the cluster container orchestrator.",
+                "Incorrect: Docker runs single containers on one host; orchestration across hosts is Kubernetes’ job.",
+                "Incorrect: Ansible configures hosts/services but is not a container scheduler.",
+                "Incorrect: Git versions code and orchestrates nothing at runtime."
               ]
             },
             {
-              "prompt": "Which tool is used for container runtime?",
+              "prompt": "Which engine builds images and runs individual containers?",
               "options": [
-                "Kubernetes",
-                "Docker",
-                "Ansible",
-                "Git"
+                "Kubernetes orchestrator",
+                "Docker container runtime",
+                "Ansible automation",
+                "Git version control"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Docker.",
+              "explanation": "Docker builds container images and runs individual containers on a host via its daemon/containerd.",
               "optionReasons": [
-                "Incorrect: Kubernetes orchestrates.",
-                "Correct: Docker.",
-                "Incorrect: Ansible automates.",
-                "Incorrect: Git is version."
+                "Incorrect: Kubernetes orchestrates containers across nodes rather than being the single-host runtime.",
+                "Correct: Docker is the container runtime/image builder.",
+                "Incorrect: Ansible automates host configuration, not container execution.",
+                "Incorrect: Git is version control and runs no containers."
               ]
             },
             {
-              "prompt": "Which tool is used for infrastructure as code?",
+              "prompt": "Which tool provisions infrastructure with a plan/apply lifecycle?",
               "options": [
-                "Ansible",
-                "Git",
+                "Ansible configuration",
+                "Git version control",
                 "Terraform",
-                "Jenkins"
+                "Jenkins pipelines"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Terraform.",
+              "explanation": "Terraform declares desired infrastructure, previews changes with plan, applies them, and records resource mappings in state. Ansible chiefly configures already-existing hosts.",
               "optionReasons": [
-                "Incorrect: Ansible automates.",
-                "Incorrect: Git is version.",
-                "Correct: Terraform.",
-                "Incorrect: Jenkins is CI/CD."
+                "Incorrect: Ansible performs configuration management on existing hosts rather than provisioning lifecycle with plan/apply state.",
+                "Incorrect: Git versions declarative files but provisions nothing itself.",
+                "Correct: Terraform provisions infrastructure via plan/apply and state.",
+                "Incorrect: Jenkins runs pipelines that may invoke tools but does not itself model infrastructure lifecycle."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Ansible vs. Terraform: What's the difference?",
+            "url": "https://www.youtube.com/watch?v=rx4Uh3jv1cA",
+            "channel": "IBM Technology",
+            "duration": 572
+          }
         },
         {
           "title": "Linux (Depth 3)",
-          "overview": "Linux and containers.",
-          "content": "Seven original CCIE Linux items.",
+          "overview": "Linux essentials for automation hosts: core file commands, paths, and safe shell habits.",
+          "content": "## Six commands cover most daily work\nShell fluency starts with a small, exact vocabulary. `ls` lists directory contents, `cd` changes the current directory, `pwd` prints the working directory, `mkdir` creates a directory (while `rmdir` removes an empty one), `cp` copies files and `mv` moves or renames them, and `rm` deletes files. Each command does one thing, and scripts break when one is substituted for another — `mv` where `cp` was meant silently removes the source, and `rm` where `ls` was meant is data loss.\n\n## Paths, outputs, and safety habits\nRelative paths resolve from the directory `pwd` reports; absolute paths start at `/`. Combine commands with pipes and redirections only when you have checked what each stage emits, and prefer `ls -la`-style explicit targets over glob patterns in destructive commands. Before running `rm`, list the exact paths it will act on; before running `mv` across filesystems, remember the copy is followed by a delete.\n\n## How these fit automation work\nRunbooks chain these basics constantly: `mkdir` a timestamped evidence directory, `cp` configs into it, `ls` to verify capture, `mv` finished artifacts to an archive, and `rm` only the scratch files you created. Interviewers and examiners alike treat them as floor skills: an engineer who must look up which command copies a file will hesitate over every larger task. Practise until the verb-to-job mapping is automatic — list with `ls`, navigate with `cd` and `pwd`, create with `mkdir`, copy with `cp`, move with `mv`, delete with `rm` — and reserve deliberation for the genuinely risky operations.",
           "est_minutes": 21,
           "tasks": [
             "Identify the command",
@@ -1768,12 +1828,12 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "ls.",
+              "explanation": "ls lists the contents of a directory (use -l for details, -a to include dotfiles).",
               "optionReasons": [
-                "Incorrect: cd changes.",
-                "Incorrect: pwd prints.",
-                "Incorrect: rm removes.",
-                "Correct: ls."
+                "Incorrect: cd changes the current directory.",
+                "Incorrect: pwd prints the current working directory.",
+                "Incorrect: rm removes files or directories permanently.",
+                "Correct: ls lists directory contents."
               ]
             },
             {
@@ -1786,12 +1846,12 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "cd.",
+              "explanation": "cd changes directory; cd with no argument returns to the login home directory, and cd .. moves up one level.",
               "optionReasons": [
-                "Correct: cd.",
-                "Incorrect: ls lists.",
-                "Incorrect: pwd prints.",
-                "Incorrect: rm removes."
+                "Correct: cd changes the working directory.",
+                "Incorrect: ls lists contents without moving anywhere.",
+                "Incorrect: pwd reports the directory but does not change it.",
+                "Incorrect: rm deletes paths rather than navigating."
               ]
             },
             {
@@ -1804,12 +1864,12 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "pwd.",
+              "explanation": "pwd prints the absolute path of the current working directory, resolving where you are before relative-path commands run.",
               "optionReasons": [
-                "Incorrect: ls lists.",
-                "Correct: pwd.",
-                "Incorrect: cd changes.",
-                "Incorrect: rm removes."
+                "Incorrect: ls lists directory entries.",
+                "Correct: pwd prints the working directory path.",
+                "Incorrect: cd changes directory instead of printing it.",
+                "Incorrect: rm removes files."
               ]
             },
             {
@@ -1822,12 +1882,12 @@
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "rm.",
+              "explanation": "rm unlinks files permanently (there is no trash); combine with listing targets first in scripts, and -r is required for directories.",
               "optionReasons": [
-                "Incorrect: ls lists.",
-                "Incorrect: cd changes.",
-                "Correct: rm.",
-                "Incorrect: pwd prints."
+                "Incorrect: ls lists files without removing them.",
+                "Incorrect: cd navigates directories.",
+                "Correct: rm removes files.",
+                "Incorrect: pwd only prints the current path."
               ]
             },
             {
@@ -1840,12 +1900,12 @@
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "cp.",
+              "explanation": "cp copies files (and with -r, directory trees) to a destination, leaving the source intact.",
               "optionReasons": [
-                "Incorrect: mv moves.",
-                "Incorrect: rm removes.",
-                "Incorrect: ls lists.",
-                "Correct: cp."
+                "Incorrect: mv moves/renames, removing the source path.",
+                "Incorrect: rm deletes the source entirely.",
+                "Incorrect: ls lists but copies nothing.",
+                "Correct: cp copies files."
               ]
             },
             {
@@ -1858,12 +1918,12 @@
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "mv.",
+              "explanation": "mv moves or renames a file; across filesystems it effectively copies then unlinks the source.",
               "optionReasons": [
-                "Correct: mv.",
-                "Incorrect: cp copies.",
-                "Incorrect: rm removes.",
-                "Incorrect: ls lists."
+                "Correct: mv moves (or renames) files.",
+                "Incorrect: cp copies and leaves the source in place.",
+                "Incorrect: rm deletes without producing a destination.",
+                "Incorrect: ls lists directory contents."
               ]
             },
             {
@@ -1876,20 +1936,26 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "mkdir.",
+              "explanation": "mkdir creates directories (mkdir -p also creates parents); rmdir removes only empty directories.",
               "optionReasons": [
-                "Incorrect: rmdir removes.",
-                "Correct: mkdir.",
-                "Incorrect: ls lists.",
-                "Incorrect: cd changes."
+                "Incorrect: rmdir removes a directory, and only if empty.",
+                "Correct: mkdir creates directories.",
+                "Incorrect: ls lists contents.",
+                "Incorrect: cd changes into an existing directory."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Introduction to Linux and Basic Linux Commands for Beginners",
+            "url": "https://www.youtube.com/watch?v=IVquJh3DXUA",
+            "channel": "sakitech",
+            "duration": 1126
+          }
         },
         {
           "title": "Telemetry (Depth 3)",
-          "overview": "Telemetry and orchestration.",
-          "content": "Six original CCIE telemetry items.",
+          "overview": "Telemetry and orchestration compared: streaming versus polling, gNMI, SNMP, and automation tools.",
+          "content": "## Push versus poll is the dividing line\nStreaming telemetry is defined by delivery, not by brand name. In a push model the device streams measurements to a collector continuously or on change; in a poll model the collector repeatedly asks and the device answers. **gNMI** over gRPC is the streaming, push-based, model-driven option in this set: it carries YANG/OpenConfig paths by subscription.\n\n**Subscription** - a standing request specifying which telemetry paths to stream, at what cadence or on which changes, and where to deliver them.\nSNMP is the classic poll-based monitoring protocol: structured, standardised, and still everywhere, but request/response by nature. Interactive CLI collection is manual polling by another name. Syslog is an event-message stream — valuable for failures and lifecycle events, but it is not sampled state telemetry and carries no YANG sensor model.\n\n## Automation tools versus observation tools\nAnsible and Nornir automate: they push intended configuration and collect structured state across many devices. Wireshark and tcpdump observe packets on a wire; Nmap discovers hosts and open ports. None of the observers can apply a configuration change or maintain a telemetry subscription, and none of the automators replaces packet-level evidence during troubleshooting. Classify the tool before trusting it for a task.\n\n## Choosing the right mechanism\nAsk three questions of any monitoring requirement. Must data arrive between polls, or is periodic sampling enough? Push streaming (gNMI) wins the first case. Is the data sampled state or discrete events? State belongs in telemetry subscriptions; events may belong in syslog. And must the mechanism also change devices? Then automation frameworks (Ansible, Nornir) or controller APIs carry the write path, while telemetry carries the read path back. Keeping those roles separate is the whole lesson: stream state with gNMI, poll legacy counters with SNMP when you must, log events with syslog, automate with Ansible or Nornir, and diagnose with capture tools.",
           "est_minutes": 18,
           "tasks": [
             "Identify the concept",
@@ -1900,112 +1966,118 @@
             {
               "prompt": "Which is a streaming telemetry protocol?",
               "options": [
-                "SNMP",
-                "CLI",
-                "gNMI",
-                "Syslog"
+                "SNMP polling",
+                "Interactive CLI scraping",
+                "gNMI over gRPC",
+                "Syslog event stream"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "gNMI.",
+              "explanation": "gNMI over gRPC streams YANG-modeled telemetry by subscription, the defining pattern of model-driven streaming telemetry.",
               "optionReasons": [
-                "Incorrect: SNMP is poll.",
-                "Incorrect: CLI is not.",
-                "Correct: gNMI.",
-                "Incorrect: Syslog is not."
+                "Incorrect: SNMP polling is collector-initiated request/response monitoring.",
+                "Incorrect: CLI scraping collects unstructured text on demand.",
+                "Correct: gNMI over gRPC is a streaming telemetry protocol.",
+                "Incorrect: syslog streams event messages, not sampled YANG state."
               ]
             },
             {
-              "prompt": "Which is a push-based telemetry?",
+              "prompt": "Which mechanism pushes telemetry from device to collector by subscription?",
               "options": [
-                "SNMP",
-                "CLI",
-                "Syslog",
-                "gNMI"
+                "SNMP GET polling",
+                "CLI screen scraping",
+                "HTTP polling requests",
+                "gNMI subscription streams"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "gNMI.",
+              "explanation": "With gNMI subscriptions the device pushes updates according to declared paths and cadence/on-change triggers, without collector polling.",
               "optionReasons": [
-                "Incorrect: SNMP is poll.",
-                "Incorrect: CLI is not.",
-                "Incorrect: Syslog is not.",
-                "Correct: gNMI."
+                "Incorrect: SNMP GETs are collector-initiated polls.",
+                "Incorrect: CLI scraping is manual pull collection of text output.",
+                "Incorrect: HTTP polling still has the collector asking repeatedly.",
+                "Correct: gNMI subscriptions push telemetry from the device."
               ]
             },
             {
               "prompt": "Which is a poll-based monitoring?",
               "options": [
-                "SNMP",
-                "gNMI",
-                "CLI",
-                "Syslog"
+                "SNMP polling",
+                "gNMI subscriptions",
+                "CLI scraping sessions",
+                "Syslog forwarding"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "SNMP.",
+              "explanation": "SNMP remains poll-based: collectors GET MIB objects on an interval and the device answers each request.",
               "optionReasons": [
-                "Correct: SNMP.",
-                "Incorrect: gNMI is push.",
-                "Incorrect: CLI is not.",
-                "Incorrect: Syslog is not."
+                "Correct: SNMP polling is collector-initiated request/response monitoring.",
+                "Incorrect: gNMI subscriptions push data without polling.",
+                "Incorrect: CLI scraping is interactive/manual collection, not a monitoring protocol.",
+                "Incorrect: syslog forwarding pushes event messages rather than polling state."
               ]
             },
             {
-              "prompt": "Which is used for orchestration?",
+              "prompt": "Which tool applies declarative automation tasks to many hosts?",
               "options": [
-                "Wireshark",
+                "Wireshark packet capture",
                 "Ansible",
-                "Nmap",
-                "tcpdump"
+                "Nmap port scanner",
+                "tcpdump packet capture"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Ansible.",
+              "explanation": "Ansible pushes declarative playbooks/tasks to many hosts over SSH or APIs, agentlessly, converging them to desired state.",
               "optionReasons": [
-                "Incorrect: Wireshark captures.",
-                "Correct: Ansible.",
-                "Incorrect: Nmap scans.",
-                "Incorrect: tcpdump captures."
+                "Incorrect: Wireshark captures and analyses packets; it automates no hosts.",
+                "Correct: Ansible applies declarative automation to many hosts.",
+                "Incorrect: Nmap discovers hosts and ports but changes no host configuration.",
+                "Incorrect: tcpdump captures traffic for diagnosis, not automation."
               ]
             },
             {
-              "prompt": "Which is used for automation?",
+              "prompt": "Which framework runs Python automation tasks across many devices?",
               "options": [
-                "Wireshark",
-                "Nmap",
-                "Nornir",
-                "tcpdump"
+                "Wireshark capture",
+                "Nmap scanner",
+                "Nornir framework",
+                "tcpdump capture"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Nornir.",
+              "explanation": "Nornir executes Python tasks concurrently across inventoried multi-vendor devices with structured results.",
               "optionReasons": [
-                "Incorrect: Wireshark captures.",
-                "Incorrect: Nmap scans.",
-                "Correct: Nornir.",
-                "Incorrect: tcpdump captures."
+                "Incorrect: Wireshark is a protocol analyser for captured packets.",
+                "Incorrect: Nmap scans for discovery and vulnerabilities; it is not a task framework.",
+                "Correct: Nornir runs Python automation tasks across devices.",
+                "Incorrect: tcpdump captures packets and executes no automation."
               ]
             },
             {
-              "prompt": "Which is used for streaming?",
+              "prompt": "A telemetry subscription on a device specifies:",
               "options": [
-                "SNMP",
-                "CLI",
-                "Syslog",
-                "gNMI"
+                "SNMP community string only",
+                "Collector polling interval only",
+                "YANG paths and reporting cadence",
+                "Syslog facility and severity"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "gNMI.",
+              "explanation": "A subscription declares which YANG paths (sensors) to stream and the notification cadence or on-change rule, plus the collector destination.",
               "optionReasons": [
-                "Incorrect: SNMP is poll.",
-                "Incorrect: CLI is not.",
-                "Incorrect: Syslog is not.",
-                "Correct: gNMI."
+                "Incorrect: an SNMP community authenticates polling; it defines no subscription.",
+                "Incorrect: a collector polling interval belongs to the pull model, not a subscription.",
+                "Correct: paths and reporting cadence define a telemetry subscription.",
+                "Incorrect: facility/severity describe syslog messages, not streamed sensor paths."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Stop Polling Your Network: gNMI & Streaming Telemetry Explained",
+            "url": "https://www.youtube.com/watch?v=H8FjJzjdNBs",
+            "channel": "CBT Nuggets",
+            "duration": 725
+          }
         }
       ]
     }
