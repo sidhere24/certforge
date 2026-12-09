@@ -4942,12 +4942,16 @@
       "lessons": [
         {
           "title": "Development with AWS Services (Depth 2)",
-          "overview": "Eight original scenario items on AWS services.",
-          "content": "Each item describes a development situation. Choose the best answer.",
+          "overview": "Eight original scenario items on development with AWS services, covering event-driven Lambda, Step Functions, DynamoDB capacity, direct S3 uploads, EventBridge routing and safe concurrent updates.",
+          "content": "## Development patterns you will choose between\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Each scenario forces a choice between patterns that all sound plausible until you look at triggers, retries, capacity and concurrency.\n\n**Event-driven design** - code runs when something happens, such as an object landing in Amazon S3, a message arriving in a queue, or a schedule firing, rather than code polling in a loop. An S3 event can invoke a Lambda function directly, which removes manual polling. For a 12 MB image, the event tells the function which bucket and key changed, and raising the memory setting also raises the CPU share available to the handler.\n\n**Serverless** - a service runs and scales the infrastructure for you, so you supply code and configuration and never provision the hosts underneath. Serverless does not remove capacity questions: a DynamoDB table in on-demand mode - **on-demand capacity** - billing and scaling handled automatically for unpredictable traffic, while provisioned mode needs a read and write capacity plan you must size and tune.\n\n## Transfers, routing and concurrent writes\n\n**Presigned URL** - a temporary URL that a trusted party signs so a browser or phone can upload or download an object directly to Amazon S3 without holding AWS credentials. For large files, **multipart upload** - splitting one object into parts that upload independently and are assembled by S3 - avoids a single fragile request and lets parts retry on their own.\n\nA domain event read by many consumers belongs on Amazon EventBridge, which routes published events to targets by pattern. One-to-many fan-out is also the shape of Amazon SNS for notifications, while a point-to-point queue that must buffer work is Amazon SQS, so the fan-out requirement, not habit, decides the service.\n\n**Conditional write** - an update that proceeds only when a stated condition on the item is still true, such as a version number matching the value you read. Two workers updating the same stock item use that guard so the second writer fails instead of silently overwriting the first. Make the handler **idempotent** - processing the same event twice has the same effect as processing it once - because events and retries can be delivered more than once.\n\nA Lambda function placed in private subnets has no outbound internet route. Adding a NAT gateway in a public subnet gives it a controlled outbound path, which is why the network design, not the function code, determines whether internet calls succeed.",
           "est_minutes": 20,
           "tasks": [
-            "Build on AWS",
-            "Choose services"
+            "In the Lambda console, configure an S3 trigger for one function and record the event fields the handler receives.",
+            "Model a six-step workflow in the Step Functions console and identify which states can wait or retry.",
+            "Open a DynamoDB table and compare provisioned versus on-demand capacity settings before choosing a mode.",
+            "Generate a presigned S3 URL with the AWS CLI and note its expiry time and the policy it relies on.",
+            "Create an EventBridge rule that matches one event pattern and list every target that receives the event.",
+            "Write a small DynamoDB conditional update and re-run it to confirm the second attempt fails safely."
           ],
           "questions": [
             {
@@ -5098,12 +5102,16 @@
         },
         {
           "title": "Security (Depth 2)",
-          "overview": "Eight original scenario items on security.",
-          "content": "Each item describes a security situation. Choose the best answer.",
+          "overview": "Eight original scenario items on application security, covering IAM roles instead of embedded keys, cross-account bucket access, Secrets Manager rotation, KMS envelope encryption, Cognito sign-up and certificate management.",
+          "content": "## Identity first, secrets out of code\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Every scenario here turns on the same habit: prove who is calling with an AWS-issued identity, then let a policy decide what that identity may do.\n\n**Least privilege** - granting only the actions on only the resources a workload actually needs, and nothing broader. An EC2 application calls Amazon S3 through an IAM role attached as an instance profile, because the credentials are delivered to the instance and rotated by AWS. Placing access keys in code or in an image copies a permanent secret wherever the code travels.\n\nA bucket in one account can be read by a role in another account when both halves agree: the role's trust and permission policy allows the call, and the bucket policy names that role as a permitted principal. Making the bucket public would also work technically, which is exactly why it is wrong here - it grants access to everyone, not to the named role.\n\n## Encryption, passwords and user sign-up\n\n**Envelope encryption** - encrypting data with a data key, then encrypting that data key with a master key held in a key service, so the heavy work uses a fast local key and the master key stays protected. AWS KMS holds and rotates the master keys; the application calls KMS to generate or unwrap data keys and never stores the data key in plaintext beside the data.\n\n**Secrets Manager** - a service that stores a secret, restricts who can read it, and can rotate the underlying database password on a schedule such as every 30 days. A mobile app that lets users sign up with an email address should delegate accounts to Amazon Cognito, which handles registration, confirmation and sign-in tokens instead of the app storing password tables.\n\nCertificates for public HTTPS endpoints are issued and renewed by AWS Certificate Manager after you prove domain control, commonly with a **DNS (Domain Name System)** - the system that maps hostnames to addresses, whose records you publish to prove control. **TLS (Transport Layer Security)** - the protocol that encrypts traffic in transit and proves the server identity during the handshake - protects the connection, while a guardrail such as an organisation SCP or a strict bucket policy prevents accounts from quietly disabling encryption defaults.",
           "est_minutes": 20,
           "tasks": [
-            "Secure AWS",
-            "Manage access"
+            "Attach an IAM role with an instance profile to a test EC2 instance and confirm no access keys are stored on disk.",
+            "Write a bucket policy that grants one named cross-account role read access and test access from that role.",
+            "Store a database password in Secrets Manager and enable automatic rotation every 30 days.",
+            "Encrypt a test object with a KMS key and identify the data key that actually encrypted the object.",
+            "Create a Cognito user pool that lets users sign up with an email address and verify the confirmation flow.",
+            "Request a public certificate in ACM and record what DNS validation expects you to publish."
           ],
           "questions": [
             {
@@ -5254,12 +5262,16 @@
         },
         {
           "title": "Testing and Deployment (Depth 2)",
-          "overview": "Eight original scenario items on testing/deployment.",
-          "content": "Each item describes a testing/deployment situation. Choose the best answer.",
+          "overview": "Eight original scenario items on testing and deployment, covering canary and blue/green releases, pipeline approvals, buildspec phases, gradual feature rollout, parallel test runs and automatic rollback.",
+          "content": "## Releasing a little at a time\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. A safe release is mostly about limiting how much traffic can meet a new version before you trust it, and about being able to reverse the change quickly.\n\n**Canary deployment** - sending a small, measured share of traffic to the new version while the rest stays on the known-good version, with alarms watching the canary. **Blue/green deployment** - running the old version (blue) and the new version (green) side by side, then switching the route to green in one move; for Amazon ECS, AWS CodeDeploy manages that switch between target groups. Linear and all-at-once shifts are the other shapes: gradual steps versus an immediate move.\n\nA pipeline stage that must pause for a human uses a manual approval action in AWS CodePipeline. **Artifact** - a packaged output such as a zip, a build result or a container image that moves between pipeline stages - flows from stage to stage, so the same tested artifact is promoted rather than rebuilt by hand.\n\n## Builds, flags and fast feedback\n\nIn a CodeBuild buildspec, the install phase prepares tools, pre_build does setup such as logging in to a registry, build compiles, and **post_build** - the phase after the build proper, where reporting and pushing the finished container image belong - runs last. A feature flag exposed to 10 percent of users is a gradual rollout controlled by configuration, for example AWS AppConfig, so code can ship dark and be enabled by percentage.\n\nA 4,000-case suite taking 40 minutes should be sharded - split into parallel jobs - so feedback arrives while the change is still fresh. Publishing a Lambda version creates an **immutable** - a snapshot that cannot be changed after creation - version you can alias and roll back to. When canary error alarms breach their threshold, the deployment should stop and roll back automatically rather than waiting for a person to notice. Your checklist above makes each of these moves concrete.",
           "est_minutes": 20,
           "tasks": [
-            "Test",
-            "Deploy safely"
+            "Configure a CodeDeploy canary deployment that shifts a small percentage of traffic to the new version first.",
+            "Set up a blue/green target group pair for ECS and record the listener switch that moves traffic to green.",
+            "Add a manual approval action to a CodePipeline pipeline before the production stage and test the pause.",
+            "Write a buildspec that installs tools, builds, and pushes a container image in the post_build phase.",
+            "Run a 4,000-case test suite split across parallel jobs and compare wall-clock time with a single sequential run.",
+            "Publish a new Lambda version, point an alias at a small canary weight, and roll the alias back in one step."
           ],
           "questions": [
             {
@@ -5410,12 +5422,16 @@
         },
         {
           "title": "Troubleshooting and Optimization (Depth 2)",
-          "overview": "Eight original scenario items on troubleshooting/optimization.",
-          "content": "Each item describes a troubleshooting situation. Choose the best answer.",
+          "overview": "Eight original scenario items on troubleshooting and optimization, covering Lambda memory and CPU, API Gateway timeouts, X-Ray tracing, Logs Insights, hot partitions, DAX caching, long polling and Spot capacity.",
+          "content": "## Measure before you change anything\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Troubleshooting starts with evidence: which signal proves the symptom, and which knob actually controls the behaviour you are seeing.\n\n**Memory is the CPU dial in AWS Lambda.** Lambda allocates CPU in proportion to configured memory, so a CPU-bound function that is too slow is usually fixed by raising memory rather than by extending the timeout. The timeout only caps how long one invocation may run. An API Gateway request that dies around 30 seconds points at the integration timeout and the backend latency behind it, because the gateway ceiling is near 29 seconds unless you raise the setting.\n\n**Tracing** - following one request's path across services with correlated segments - is what AWS X-Ray provides, while metrics and logs answer different questions. CloudWatch Logs Insights can parse JSON log lines and filter on a nested field, which beats grepping raw text when the shape of the event matters.\n\n## Hot keys, caches and cheaper polling\n\nA **hot partition** - one partition key receiving far more reads or writes than its neighbours - throttles DynamoDB even when the table as a whole has capacity; spreading the key value, for example by adding a suffix, spreads the load. For repeated reads of the same items, **caching** - keeping hot data in a fast in-memory layer in front of the source - helps, and Amazon DynamoDB Accelerator (DAX) is a managed cache written against the DynamoDB API.\n\nAn SQS consumer that polls in a tight loop burns requests finding empty queues. **Long polling** - holding a receive request open until a message arrives or the wait expires - returns fewer empty responses at the same throughput. For a short, interruptible batch job on EC2, Spot Instances or a **serverless** - infrastructure managed by the provider, with no host to provision - compute option such as Fargate can cut cost, because the job tolerates interruption and does not need a permanently running host.",
           "est_minutes": 20,
           "tasks": [
-            "Troubleshoot",
-            "Optimize cost"
+            "Increase a test Lambda function's memory in steps and record execution duration at each setting.",
+            "Set an API Gateway integration timeout and compare it with the backend latency shown in logs at 30 seconds.",
+            "Enable X-Ray tracing on two services and follow one request identifier across both traces.",
+            "Write a CloudWatch Logs Insights query that parses JSON fields and filters on a nested value.",
+            "Find a DynamoDB hot partition in metrics and rewrite the key pattern to spread writes across partitions.",
+            "Switch an SQS consumer loop to long polling and record how the receive-call count changes."
           ],
           "questions": [
             {
@@ -5566,12 +5582,16 @@
         },
         {
           "title": "AI, Bedrock and Integration (Depth 2)",
-          "overview": "Eight original scenario items on AI/integration.",
-          "content": "Each item describes an AI/integration situation. Choose the best answer.",
+          "overview": "Eight original scenario items on Amazon Bedrock and AI integration, covering guardrails, structured JSON output, knowledge bases, invocation logging, agent actions, prompt-injection mitigation and VPC endpoints.",
+          "content": "## Putting a foundation model inside guardrails\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Amazon Bedrock gives managed foundation models, but the application still owns what goes in, what comes out, and which tools the model may call.\n\nA **guardrail** - a policy layer that filters prompts and responses against configured topics, words and data types - blocks output on a denied topic instead of merely warning. When a downstream system needs strict JSON, ask the model for a **response format** - output constrained to a schema you supply - rather than hoping free text parses. For questions over your own documents, a Bedrock Knowledge Base performs **retrieval-augmented generation (RAG)** - fetching relevant chunks and grounding the answer in them - while **embeddings** - numeric vectors that capture meaning so similar passages can be found by closeness - are the stored form it searches.\n\n## Audit, actions and injection defence\n\nModel invocation logging records prompts and responses so reviewers can audit what was sent and returned. An agent that must call an internal API needs a declared **action** - a named tool with a defined input schema and scoped credentials - not open-ended network access from the model.\n\n**Prompt injection** - user text crafted to override the instructions you gave the model - is reduced by validating and delimiting user input and by guardrails that filter both directions, not by trusting the prompt. Traffic that must stay inside a VPC uses a VPC endpoint for Bedrock so calls do not traverse the public internet. AI-generated code, such as unit tests from Amazon Q Developer, still needs human review before merging, because plausible output is not the same as correct output. Rehearse each item in the checklist in a sandbox account.",
           "est_minutes": 18,
           "tasks": [
-            "Use Bedrock",
-            "Integrate AI safely"
+            "Apply a Bedrock guardrail with a denied topic and send a prompt on that topic to confirm the block.",
+            "Configure a model response format that constrains output to a JSON schema and validate the result.",
+            "Create a Bedrock Knowledge Base over internal documents and ask it a question that needs retrieval.",
+            "Enable model invocation logging and locate one logged prompt and response for audit review.",
+            "Declare one action for a Bedrock agent with scoped credentials and invoke it through the agent.",
+            "Send a user prompt containing injected instructions and confirm input validation plus guardrails stop it."
           ],
           "questions": [
             {
@@ -5728,13 +5748,16 @@
       "lessons": [
         {
           "title": "Development (Depth 3)",
-          "overview": "Development with AWS services.",
-          "content": "Six original AWS Developer items.",
+          "overview": "Development with AWS services explained through six original foundational items: serverless compute, managed APIs, NoSQL data, queues, notifications and workflow orchestration choices.",
+          "content": "## Six services, six distinct jobs\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Most development questions reduce to naming the service whose core job matches the requirement, so learn each job by what it refuses to do as well as what it does.\n\n**Serverless** - you supply code and configuration while the service runs and scales the infrastructure - describes AWS Lambda: event-triggered functions with no server to provision or patch. Amazon API Gateway is the managed front door in front of such functions, handling routing, request validation and throttling before your code runs. Amazon DynamoDB is the NoSQL database: a key-value and document store that scales per item key instead of per relational table join.\n\nAmazon SQS is a message queue: a durable buffer that decouples a producer from a consumer. Amazon SNS is publish/subscribe: one published message fans out to many subscribers. AWS Step Functions is workflow orchestration: a state machine that sequences steps, branches, retries and waits, which a single function or a queue cannot express on its own.\n\n## How they fit together in a real application\n\nA typical request enters through API Gateway, runs in Lambda, reads or writes DynamoDB, and reports progress by queueing work in SQS or publishing to SNS. The orchestration layer, Step Functions, becomes necessary when the work is a long sequence with decisions and retries rather than one handler.\n\nChoose by asking which noun the requirement uses: compute without servers points to Lambda, a managed HTTP API points to API Gateway, documents keyed by an ID point to DynamoDB, buffered messages point to SQS, fan-out notifications point to SNS, and a multi-step process points to Step Functions. Practise naming that noun out loud before you look at any options, and the distractors lose most of their power.",
           "est_minutes": 18,
           "tasks": [
-            "Identify the service",
-            "Apply the development",
-            "State the answer"
+            "Deploy one Lambda function and invoke it from an API Gateway route, then read the function's logs.",
+            "Create a DynamoDB table and write and read one item with the AWS CLI or SDK of your choice.",
+            "Send a test message to an SQS queue and a test notification through SNS and compare the delivery paths.",
+            "Build a two-state Step Functions workflow and pass data from the first state to the second.",
+            "Store one object in Amazon S3 and fetch it back through API Gateway using the function's role.",
+            "Write down, for each service you used, the one job it owns that the others do not."
           ],
           "questions": [
             {
@@ -5849,13 +5872,16 @@
         },
         {
           "title": "Security (Depth 3)",
-          "overview": "Security.",
-          "content": "Six original AWS Developer security items.",
+          "overview": "Security with AWS services explained through six original foundational items: IAM for access, KMS for keys, Cognito user pools, Directory for managed directories, Shield for DDoS defence and WAF for web applications.",
+          "content": "## Matching the security job to the service\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Security questions in this exam usually ask which service owns a named job, so attach each job to exactly one service and be able to say why the neighbours do not fit.\n\nAWS Identity and Access Management (IAM) manages access: identities, policies and roles that decide who may call what. **Least privilege** - only the permissions a workload needs, on only the resources it needs - is the design rule those policies implement. AWS Key Management Service (KMS) manages keys: creating, rotating and auditing the encryption keys that envelope encryption relies on.\n\nAmazon Cognito provides user pools for your application's own sign-up and sign-in, which is different from managing AWS account access. AWS Directory Service provides managed directories, such as a hosted Active Directory, for organisations that need directory identities on AWS.\n\n## Network-layer protection is a separate job\n\nAWS Shield provides DDoS protection: absorbing volumetric and protocol attacks aimed at your public endpoints. AWS WAF is a web application firewall: inspecting HTTP requests against rules, such as managed rule groups for common exploits, at layer 7.\n\nThe pairing matters: Shield keeps the service reachable under a flood, WAF decides which individual requests are legitimate once they arrive, IAM decides which identities may act at all, and KMS protects the data those identities touch. Cognito and Directory both involve directories in everyday language, but only one of them is the managed directory service, and only the other one signs up your app users. Say the job first - access, keys, app users, directories, floods, or web requests - and the service name follows.",
           "est_minutes": 18,
           "tasks": [
-            "Identify the service",
-            "Apply the security",
-            "State the answer"
+            "Create an IAM user group and policy in a sandbox account and sign in with the scoped permissions only.",
+            "Create a KMS key, encrypt a short secret with it, and decrypt it again using a different principal.",
+            "Create a Cognito user pool, register one test user, and complete the email confirmation step.",
+            "Read the AWS Directory Service overview and note which directories are fully managed by AWS.",
+            "Enable AWS Shield Advanced on a test-protected resource in a sandbox and note what it adds over Standard.",
+            "Create a WAF web ACL with one managed rule group and attach it to an API Gateway stage."
           ],
           "questions": [
             {
@@ -5970,13 +5996,15 @@
         },
         {
           "title": "Deployment (Depth 3)",
-          "overview": "Testing and deployment.",
-          "content": "Five original AWS Developer deployment items.",
+          "overview": "Testing and deployment with AWS explained through five original foundational items: the CodePipeline, CodeBuild, CodeCommit and CodeDeploy roles in one continuous delivery chain.",
+          "content": "## Four Code services, four different jobs\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. The naming is deliberately similar, so anchor each service to one verb: store, build, release, orchestrate.\n\nAWS CodeCommit stores code: a managed Git repository that holds your source. AWS CodeBuild builds code: it compiles, tests and packages inside containers you define with a buildspec. AWS CodeDeploy releases code: it installs a tested revision onto EC2, ECS or Lambda and shifts traffic to it. AWS CodePipeline orchestrates: it chains source, build, test and deploy stages into one pipeline and moves the **artifact** - the packaged output passed between stages - along that chain.\n\n**CI/CD** - continuous integration and continuous delivery, meaning every commit is built and tested automatically and a tested artifact can flow to production through the pipeline - is the combined practice these four services support. A question asking which service compiles points to CodeBuild even though all four participate in delivery.\n\n## Reading a pipeline from source to production\n\nWork left to right through a typical pipeline: CodeCommit or another source triggers CodePipeline, CodePipeline calls CodeBuild, CodeBuild produces an artifact in Amazon S3, and CodeDeploy installs that artifact and shifts traffic. Manual approval actions and deployment alarms can pause or reverse the deploy stage, and CodeDeploy supports **rollback** - returning traffic to the previous known-good revision - when a deployment goes wrong.\n\nIf a requirement says repositories, think CodeCommit; a buildspec, CodeBuild; shifting traffic to a new revision, CodeDeploy; and stages with approvals and gates between them, CodePipeline. Practise tracing one tiny change through all four before the exam so the verbs stop blending together.",
           "est_minutes": 15,
           "tasks": [
-            "Identify the service",
-            "Apply the deployment",
-            "State the answer"
+            "Create a CodeCommit repository, commit a tiny change, and watch the commit appear in the console.",
+            "Run one CodeBuild project from a buildspec and inspect the build phases and their outputs.",
+            "Connect CodeBuild and CodeDeploy in a CodePipeline pipeline that deploys to one test environment.",
+            "Add a manual approval stage to the pipeline and complete an approval before the deploy stage runs.",
+            "Force a failing deployment in a sandbox and roll back to the previous revision from the console."
           ],
           "questions": [
             {
@@ -6073,13 +6101,16 @@
         },
         {
           "title": "Optimization (Depth 3)",
-          "overview": "Troubleshooting and optimization.",
-          "content": "Five original AWS Developer optimization items.",
+          "overview": "Troubleshooting and optimization with AWS explained through five original foundational items: CloudWatch monitoring, CloudTrail logging, X-Ray tracing, CodeGuru profiling and Cost Explorer for spend.",
+          "content": "## Five observability and cost services, five questions answered\n\nThe practice items in this lesson are original items written for this course; they are not reproduced exam questions. Each service answers a different question about a running system, and exam items exploit the pairs that sound alike.\n\nAmazon CloudWatch provides monitoring: metrics, alarms and dashboards that tell you something changed. AWS CloudTrail provides logging of API activity: a record of who called what, when, in your AWS account. Confusing the two is the classic trap, because CloudWatch reacts to measurements while CloudTrail records control-plane actions. AWS X-Ray provides tracing: the path one request took across services, segment by segment. Amazon CodeGuru provides profiling: automated reviews of running code that flag misuse of APIs and expensive patterns.\n\n**Autoscaling** - automatically adding or removing capacity as load changes, within limits you set - produces exactly the metrics CloudWatch watches, which is why the two pair together in optimization work. AWS Cost Explorer answers the money question: **cost optimization** - reducing spend without removing needed capacity - starts from its grouped views of where the bill actually comes from.\n\n## Which signal do you reach for first\n\nAsk what you lack: a threshold breach needs a CloudWatch alarm, an audit trail needs CloudTrail, a slow request across services needs an X-Ray trace, advice on the code itself needs CodeGuru profiling, and a surprise bill needs Cost Explorer. Naming the missing signal first keeps you from opening dashboards at random and makes the right service obvious.",
           "est_minutes": 15,
           "tasks": [
-            "Identify the service",
-            "Apply the optimization",
-            "State the answer"
+            "Create a CloudWatch alarm on one metric and trigger it by running a load-generating test in a sandbox.",
+            "Query CloudTrail event history for one console action you performed and read the recorded details.",
+            "Enable X-Ray on a small two-service app and view the service map for a single request.",
+            "Run a profiling review on a sample Java or Python application and record its top recommendations.",
+            "Open Cost Explorer, group one month of spend by service, and identify the three largest line items.",
+            "Right-size one oversized test instance using a CloudWatch-based recommendation and note the saving."
           ],
           "questions": [
             {

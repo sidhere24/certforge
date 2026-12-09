@@ -4913,12 +4913,15 @@
       "lessons": [
         {
           "title": "Data Movement (Depth 2)",
-          "overview": "Eight original scenario items on data movement.",
-          "content": "Each item describes a data movement situation. Choose the best answer.",
+          "overview": "Eight original scenario items on moving data into Snowflake reliably, covering stages, file formats, COPY INTO error handling, Snowpipe, streams and Snowpipe Streaming.",
+          "content": "## What this lesson covers\nThis lesson teaches the choices behind a dependable load: where files sit, how Snowflake reads them, and what happens when one file is bad. The practice items that follow are original scenario items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Files land in a stage first.** A stage is a file location, not a table. An internal stage is storage Snowflake manages for uploaded files. A named external stage points at a cloud bucket and, through a storage integration, carries the credentials needed to read it, so secrets are not repeated in every load statement.\n\n**A file format describes the file.** For CSV, `SKIP_HEADER = 1` ignores the first row when your table already supplies column names. That is different from using the header row as names. For JSON documents whose keys change, a VARIANT column stores the whole document and lets you extract fields at query time instead of rebuilding the table for every new key.\n\n**Error handling decides whether one bad file stops the night.** `ON_ERROR = ABORT_STATEMENT` stops the load. `ON_ERROR = CONTINUE` loads the good rows and records errors. Skipping a whole unusable file is the `SKIP_FILE` behaviour. You recover the source name of a loaded row with the metadata pseudo-column `METADATA$FILENAME`, mapped into your table with `INCLUDE_METADATA`.\n\n**Continuous and near-real-time paths differ.** A pipe with auto-ingest loads files as cloud events announce them, which suits file drops. Snowpipe Streaming accepts rows as they are produced, which suits low-latency row feeds. A stream, by contrast, does not load files at all: it records inserts, updates and deletes made to a table so downstream work can consume just the changes.\n\n## Key terms\n- **Stage** - a file location Snowflake can read from before data is loaded into a table.\n- **Storage integration** - a Snowflake object that holds cloud credentials so a stage can reference them by name.\n- **File format** - a Snowflake object that describes how files of one shape, such as CSV or JSON, are parsed.\n- **VARIANT** - a semi-structured column type that can hold a whole JSON-style document.\n- **Stream** - an object that records row changes to a table for later consumption.\n- **Snowpipe Streaming** - a Snowflake ingestion path that accepts individual rows with very low latency.\n\n## How to study these items\n- Name the failure first, then pick the handling: keep good rows, skip the file, or stop.\n- Separate loading files (COPY INTO, pipes) from recording changes (streams).\n- For every load, ask where the file name and error detail will be visible afterwards.",
           "est_minutes": 20,
           "tasks": [
-            "Load data",
-            "Configure stages"
+            "In a Snowflake worksheet, create a CSV file format with SKIP_HEADER = 1 and confirm the object appears in SHOW FILE FORMATS.",
+            "Stage two small CSV files, load them with ON_ERROR = CONTINUE, and note how valid rows and error rows are reported.",
+            "Create a pipe with AUTO_INGEST = TRUE over the stage and list the pipe to confirm Snowflake can see new files.",
+            "Load one JSON document into a VARIANT column and read a nested field back with GET_PATH.",
+            "Create an append-only stream on a small table, change one row, and query the stream to see only the change."
           ],
           "questions": [
             {
@@ -5069,12 +5072,15 @@
         },
         {
           "title": "Performance Optimization (Depth 2)",
-          "overview": "Eight original scenario items on performance.",
-          "content": "Each item describes a performance situation. Choose the best answer.",
+          "overview": "Eight original scenario items on making Snowflake queries faster, covering clustering keys, warehouse scaling, caches, pruning, query acceleration and resource monitors.",
+          "content": "## What this lesson covers\nThis lesson teaches where query time actually goes in Snowflake, so you can fix the bottleneck instead of guessing. The practice items that follow are original scenario items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Pruning beats scanning.** Snowflake stores data in micro-partitions of 50 to 500 MB and keeps min/max metadata for them. A filter helps most when it can skip whole micro-partitions early. Selecting only the columns you need also reduces work: Snowflake can prune columns as well as partitions, while `SELECT *` forces it to read everything.\n\n**Clustering co-locates related rows.** A clustering key is a small set of columns whose values are stored together in the same micro-partitions. It pays off when queries filter or join on those columns, and a long key usually hurts more than it helps, because reclustering has to keep too many orderings at once.\n\n**Scale the warehouse to the queue, not to habit.** If queries wait at a morning peak, a multi-cluster warehouse starts extra clusters as work queues, up to its maximum. A larger warehouse gives one query more parallel resources. Making a query selective with early filters is still cheaper than either, because skipped micro-partitions cost nothing.\n\n**Reuse work that is already done.** An unchanged repeated query can be served from persisted results, and an hourly aggregation can be stored in a materialized view. For an eligible large scan on an otherwise idle warehouse, the query acceleration service leases extra shared compute for that scan.\n\n**Guard the bill.** A resource monitor watches credit use for assigned warehouses and can notify administrators or suspend the warehouses when a quota is reached, so a runaway workload stops instead of running all weekend.\n\n## Key terms\n- **Micro-partition** - a Snowflake storage unit of roughly 50 to 500 MB with min/max metadata used for pruning.\n- **Clustering key** - a short list of columns whose values are co-located in the same micro-partitions.\n- **Automatic Clustering** - a Snowflake-managed background process that reclusters a table as data changes.\n- **Result cache** - persisted query results Snowflake can return again when the underlying data has not changed.\n- **Materialized view** - a stored query result, maintained by Snowflake, that can be queried like a table.\n- **Resource monitor** - an object that tracks credit use and can notify or suspend assigned warehouses at a quota.\n\n## How to study these items\n- Read the Query Profile before changing anything: scanned bytes, pruned partitions, queued time.\n- Match the remedy to the symptom: queueing, full scans, repeated work, or runaway spend.\n- Prefer a filter or cache fix that removes work over a bigger warehouse that only spreads it out.",
           "est_minutes": 20,
           "tasks": [
-            "Optimize queries",
-            "Cluster tables"
+            "Open QUERY_HISTORY for a slow query and record bytes scanned, partitions pruned and time queued.",
+            "Run SYSTEM$CLUSTERING_INFORMATION on a large table and record average_overlaps and clustering depth.",
+            "List a multi-cluster warehouse and note MIN_CLUSTERS, MAX_CLUSTERS and its scaling policy.",
+            "Run the same unchanged aggregation twice and compare elapsed time with and without a cached result.",
+            "Show the resource monitor assigned to a warehouse and record its credit quota and action."
           ],
           "questions": [
             {
@@ -5225,12 +5231,15 @@
         },
         {
           "title": "Storage and Data Protection (Depth 2)",
-          "overview": "Eight original scenario items on storage/protection.",
-          "content": "Each item describes a storage/protection situation. Choose the best answer.",
+          "overview": "Eight original scenario items on protecting Snowflake data, covering Time Travel, Fail-safe, cloning, table types, replication and external tables.",
+          "content": "## What this lesson covers\nThis lesson teaches how long Snowflake keeps history, what is recoverable after that history ends, and which table types behave differently. The practice items that follow are original scenario items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Time Travel is a retention window you query.** For a permanent table the default retention is 1 day. On Enterprise Edition or higher you can configure up to 90 days. Within the window, `AT` and `BEFORE` clauses read the table as it was at a point in time, and `UNDROP` brings back a dropped object. A long-running query reading old data can delay purging until it finishes, rather than losing its snapshot mid-flight.\n\n**Fail-safe starts where Time Travel ends.** Fail-safe is a separate Snowflake-managed recovery period of 7 days after Time Travel expires, for certain failures such as a dropped object. It is not a query you run and not a backup you schedule: you open a case with Snowflake Support, and recovery is provided on a best-effort basis. Transient and temporary tables have shorter Time Travel limits and no Fail-safe, because their data is meant to be short-lived.\n\n**Clones share data until they diverge.** `CREATE TABLE ... CLONE` copies metadata and points at the same micro-partitions, so a clone of a huge table is instant and costs no new storage until one side changes rows. At divergence, Snowflake writes new data files for the changed side only, leaving the other side untouched. Files already sitting in a table stage are not copied to the clone.\n\n**Location and replication are different protections.** An external table reads data that stays in cloud storage; Snowflake keeps only file-level metadata for it. Replication copies objects to a secondary account or region so a failover group can be promoted if the primary is lost. That protects availability across regions, which Time Travel and Fail-safe do not.\n\n## Key terms\n- **Time Travel** - querying or restoring a table as it was at an earlier point within its retention window.\n- **Fail-safe** - a Snowflake-managed 7-day recovery period after Time Travel ends, accessed through Snowflake Support.\n- **Clone** - a copy that shares micro-partitions with its source until either side changes data.\n- **Transient table** - a table type for short-lived data with a shorter maximum Time Travel retention.\n- **External table** - a schema-on-read object over files that remain in cloud storage.\n- **Replication** - copying objects to a secondary account so they can be failed over to.\n\n## How to study these items\n- Ask three questions in order: is it dropped, is it merely changed, or is the whole account at risk?\n- Match the tool to the window: AT/BEFORE inside retention, UNDROP after a drop, Support for Fail-safe.\n- Check the table type before answering, because transient tables lose history sooner.",
           "est_minutes": 20,
           "tasks": [
-            "Protect data",
-            "Recover"
+            "Create a permanent table, set DATA_RETENTION_TIME_IN_DAYS, and read the value back with SHOW TABLES.",
+            "Delete rows from the table and query the pre-delete state with an AT (TIMESTAMP => ...) clause.",
+            "Drop a scratch table and restore it with UNDROP, then confirm its rows are back.",
+            "Clone a table, change a row in the clone, and verify the source table is unchanged.",
+            "List the table types in a schema and note which ones carry Time Travel history."
           ],
           "questions": [
             {
@@ -5381,12 +5390,15 @@
         },
         {
           "title": "Data Governance (Depth 2)",
-          "overview": "Eight original scenario items on governance.",
-          "content": "Each item describes a governance situation. Choose the best answer.",
+          "overview": "Eight original scenario items on governing Snowflake data, covering masking and row access policies, tags, classification, clean rooms, secure functions and access history.",
+          "content": "## What this lesson covers\nThis lesson teaches how Snowflake controls who sees which values and rows, and how it records that access afterwards. The practice items that follow are original scenario items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Policies decide visibility at query time.** A masking policy transforms values in a column: privileged roles see the real value, others see a masked one. It is applied to a column, not to a whole database. A row access policy instead returns true or false per row, so a role only sees the rows its predicate allows. Both are schema-level objects you attach with ALTER commands.\n\n**Tags and classification label data.** A tag is a named label with optional allowed values that you apply to objects and columns for tracking, ownership and policy attachment. Tag-based masking lets one policy follow a tag onto every tagged column. Classification goes further: Snowflake scans columns and assigns categories such as name or national identifier, including custom categories you define. A classification profile stores those settings so they can be edited and reapplied.\n\n**Collaboration without exposure.** A data clean room lets parties run approved analyses over joined data without querying each other's tables directly; results come back as aggregated insights or are activated to a collaborator. A secure function or secure view hides its definition from non-owners while remaining callable and shareable.\n\n**Audit after the fact.** The ACCESS_HISTORY view in ACCOUNT_USAGE records which users read which objects and columns, one record per statement, which is the evidence a review needs. Object dependency views and data lineage show which views and models depend on a table before you change or drop it.\n\n## Key terms\n- **Masking policy** - a policy that transforms values in a column based on the reader's role.\n- **Row access policy** - a policy that returns a boolean per row to decide which rows a role can see.\n- **Tag** - a named label you attach to objects or columns, optionally restricted to allowed values.\n- **Classification** - Snowflake assigning sensitivity categories to columns it scans.\n- **Data clean room** - a governed collaboration where approved analyses run without direct table access.\n- **ACCESS_HISTORY** - an ACCOUNT_USAGE view recording which users accessed which objects and columns.\n\n## How to study these items\n- Decide whether the requirement hides values, hides rows, or hides a definition.\n- Ask whether the label was applied by a person (tag) or discovered by scanning (classification).\n- For an audit question, go to ACCESS_HISTORY rather than query history alone.",
           "est_minutes": 20,
           "tasks": [
-            "Apply governance",
-            "Mask data"
+            "Create a masking policy that returns a masked value for non-privileged roles and apply it to one column.",
+            "Create a tag with ALLOWED_VALUES, apply it to a table, and list assignments in TAG_REFERENCES.",
+            "Run sensitive data classification on a schema and record the categories assigned to each column.",
+            "Query ACCESS_HISTORY for one sensitive table and note which users read which columns.",
+            "Show object dependencies for a base table to find the views that would break if it changed."
           ],
           "questions": [
             {
@@ -5537,12 +5549,15 @@
         },
         {
           "title": "Data Transformation (Depth 2)",
-          "overview": "Eight original scenario items on transformation.",
-          "content": "Each item describes a transformation situation. Choose the best answer.",
+          "overview": "Eight original scenario items on transforming data in Snowflake, covering scalar and table functions, stored procedures, transactions, dynamic tables, task graphs and FLATTEN.",
+          "content": "## What this lesson covers\nThis lesson teaches how to choose between the transformation building blocks Snowflake offers, based on what each one returns and who runs it. The practice items that follow are original scenario items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Shape decides the function type.** A scalar user-defined function (UDF) returns one value per input row, so it fits inside expressions in the SELECT list, WHERE clause or GROUP BY. A user-defined table function (UDTF) returns a set of rows, so it is called in the FROM clause, often with TABLE( ). An aggregate function collapses a group of rows into one value and is used with GROUP BY, in the SELECT list or HAVING clause, never in WHERE.\n\n**Procedures run steps, functions compute values.** A stored procedure is called with CALL, can run many statements, control its own transaction and return result sets. A transaction bundles statements so they commit together or roll back together; you start one explicitly with BEGIN TRANSACTION, which Snowflake recommends over its synonyms. Each DDL statement inside a transaction implicitly commits what came before it.\n\n**Snowflake can keep targets fresh for you.** A dynamic table is a declarative, materialized target: you write the query and a target lag, and Snowflake refreshes it incrementally. A task graph runs child tasks only after their parents succeed, in dependency order. When a JSON array sits in a VARIANT column, FLATTEN as a lateral join turns it into one row per element so the elements can be filtered and aggregated.\n\n**Secure hides the recipe, not the result.** Marking a UDF or procedure SECURE hides its definition from everyone except its owner, while authorised users can still call it. That is the right tool when the logic itself is sensitive but the output is meant to be shared.\n\n## Key terms\n- **User-defined function (UDF)** - a function you define that returns one value per input row when used as a scalar.\n- **User-defined table function (UDTF)** - a function that returns a set of zero or more rows.\n- **Stored procedure** - a callable program of statements that can control transactions and return result sets.\n- **Transaction** - a group of statements that Snowflake commits or rolls back as a unit.\n- **Dynamic table** - a materialized target Snowflake refreshes automatically to a target lag.\n- **FLATTEN** - a table function that expands an ARRAY or OBJECT in a VARIANT column into rows.\n\n## How to study these items\n- Ask what the block returns: one value, many rows, one group value, or multiple result sets.\n- Ask who schedules it: your CALL, a task graph, or Snowflake's own refresh.\n- Separate hiding logic (SECURE) from controlling transactions (BEGIN, COMMIT, ROLLBACK).",
           "est_minutes": 18,
           "tasks": [
-            "Transform data",
-            "Use UDFs/procedures"
+            "Create a scalar SQL UDF that trims and upper-cases a name, then call it in a SELECT list.",
+            "Create a table function with FLATTEN in a lateral join and count one output row per array element.",
+            "Write a stored procedure that updates two tables inside BEGIN TRANSACTION and test the rollback path.",
+            "Create a dynamic table with TARGET_LAG = '1 hour' and show its refresh state.",
+            "Build a two-task graph where the child task runs only after the parent succeeds."
           ],
           "questions": [
             {
@@ -5699,13 +5714,14 @@
       "lessons": [
         {
           "title": "Data Movement (Depth 3)",
-          "overview": "Data movement.",
-          "content": "Five original SnowPro data movement items.",
+          "overview": "A short set of original SnowPro practice items on continuous loading, COPY INTO from stages, internal stages and removing stages from Snowflake today.",
+          "content": "## What this lesson covers\nThis lesson is a compact tour of the move-files-in path: stages, the loading command, and the pipe that watches for new files. The practice items that follow are original items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Stages hold files; COPY INTO loads them.** You place files in a stage first, then `COPY INTO <table>` reads staged files and writes rows into a table. `INSERT` writes values you supply directly, `MERGE` updates or inserts based on a match, and neither reads staged files for you. `LIST @stage` shows what is waiting, and removing the stage itself is `DROP STAGE`, after `CREATE STAGE` made it and `ALTER STAGE` changed it.\n\n**Internal stages live inside Snowflake.** An internal stage uses storage Snowflake manages, which fits files you upload directly, for example with PUT from a client. A named external stage points at your own cloud bucket instead. Columnar formats such as Parquet store data in a form Snowflake can prune and read efficiently, unlike plain text formats that must be parsed line by line.\n\n**A pipe turns a load into a continuous one.** A Snowpipe pipe wraps a COPY INTO definition and, with auto-ingest enabled, loads each file as cloud storage events announce its arrival. That is the continuous option, billed on Snowflake-managed compute per amount of data loaded, rather than on a warehouse you keep running.\n\n## Key terms\n- **Stage** - a location holding files that Snowflake can load from.\n- **Internal stage** - a stage in storage managed by Snowflake for directly uploaded files.\n- **COPY INTO** - the command that loads staged files into a table, or unloads a table to a stage.\n- **Snowpipe** - a Snowflake service that loads newly staged files continuously as they arrive.\n- **File format** - the definition of how a staged file's contents are parsed.\n\n## How to study these items\n- Follow one file end to end: upload, list, load, verify the row count.\n- Keep the four stage verbs apart: create, alter, list its contents with LIST, and drop.\n- Ask whether the requirement is a one-off load or an automatic watch on new files.",
           "est_minutes": 15,
           "tasks": [
-            "Identify the concept",
-            "Apply the feature",
-            "State the answer"
+            "Create an internal stage, upload one file with PUT, and list it with LIST @stage.",
+            "Load the staged file with COPY INTO and confirm the target table row count.",
+            "Show a pipe over the stage and note whether new files would be loaded automatically.",
+            "Drop the scratch stage with DROP STAGE and confirm it no longer appears in SHOW STAGES."
           ],
           "questions": [
             {
@@ -5802,13 +5818,14 @@
         },
         {
           "title": "Performance (Depth 3)",
-          "overview": "Performance optimization.",
-          "content": "Five original SnowPro performance items.",
+          "overview": "A short set of original SnowPro practice items on the fastest wins in Snowflake: clustering keys, warehouse size, result caching, micro-partition pruning and materialized views.",
+          "content": "## What this lesson covers\nThis lesson covers five performance levers and when each one is the honest fix. The practice items that follow are original items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Cluster on what you filter.** A clustering key should use the columns your queries filter and join on, in low-to-high cardinality order, with only a few columns. Clustering co-locates matching values in the same micro-partitions so pruning can skip the rest. A random, constant or all-null column gives pruning nothing to work with.\n\n**Remove work before adding compute.** Micro-partition pruning is the first win: a selective filter reads only the partitions whose min/max metadata overlap the predicate. Persisted results are the second: an unchanged query can return its previous result instead of executing again, for up to 24 hours. A materialized view goes further by storing an aggregation's result and maintaining it as the base data changes.\n\n**Bigger warehouses help queued and parallel work.** A larger warehouse gives a query more nodes to spread its scan across, so eligible work finishes sooner, at a higher credit rate per hour. That trade is worth it for a peak that queues, and wasteful for a query that mostly waits on a full scan a better filter would have avoided.\n\n## Key terms\n- **Clustering key** - columns whose values Snowflake co-locates in micro-partitions to improve pruning.\n- **Micro-partition pruning** - skipping partitions whose stored min/max values cannot match a filter.\n- **Persisted results** - a previously computed query result Snowflake can return while reused data is unchanged.\n- **Materialized view** - a stored, Snowflake-maintained result of a query that can be queried like a table.\n- **Warehouse size** - the compute size of a warehouse, trading a higher hourly credit rate for more parallelism.\n\n## How to study these items\n- Check the Query Profile first: scanned, pruned, queued and executed time tell different stories.\n- Prefer pruning and reuse, which remove work, before a larger warehouse, which only parallelises it.\n- For repeated aggregations, decide whether a cache or a materialized view fits the freshness need.",
           "est_minutes": 15,
           "tasks": [
-            "Identify the concept",
-            "Apply the optimization",
-            "State the answer"
+            "Open the Query Profile for one slow query and record bytes scanned and partitions pruned.",
+            "Create a clustering key on the table's main filter column and check SYSTEM$CLUSTERING_INFORMATION.",
+            "Run an unchanged query twice and compare the second run's elapsed time and cache behaviour.",
+            "List a warehouse and note its size, then explain what doubling that size would change."
           ],
           "questions": [
             {
@@ -5905,13 +5922,14 @@
         },
         {
           "title": "Storage (Depth 3)",
-          "overview": "Storage and data protection.",
-          "content": "Five original SnowPro storage items.",
+          "overview": "A short set of original SnowPro practice items on Time Travel defaults, Fail-safe recovery, cloning commands, replication and customer-managed encryption in Snowflake.",
+          "content": "## What this lesson covers\nThis lesson covers the recovery timeline for Snowflake data, from a queryable past to a support-mediated rescue. The practice items that follow are original items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Time Travel is the everyday undo.** A permanent table keeps 1 day of history by default, configurable up to 90 days on higher editions. Inside that window you can query `AT` a past point, undo a mistaken change, or restore a dropped object with `UNDROP`. History is purged when retention expires, unless a running query still needs its snapshot.\n\n**Fail-safe is the last resort, not a feature you run.** After Time Travel ends, Snowflake keeps a further 7-day Fail-safe recovery window for certain failures, and you recover data by opening a case with Snowflake Support. It does not provide disaster recovery for a lost region. Replication does that job differently: a replication group copies objects to a secondary account or region, and a failover group can be promoted if the primary is lost.\n\n**Clones are cheap copies, encryption is layered.** `CREATE TABLE ... CLONE` shares micro-partitions with the source until one side diverges, so development copies are instant. Snowflake encrypts stored data automatically; Tri-Secret Secure adds your own customer-managed key on top, so data stays protected by a key you control as well as by Snowflake's.\n\n## Key terms\n- **Time Travel** - reading or restoring table history within the configured retention window.\n- **Fail-safe** - a 7-day Snowflake-managed recovery period after Time Travel, accessed through Snowflake Support.\n- **Clone** - a copy sharing data files with its source until either side changes rows.\n- **Replication** - copying objects to a secondary account or region for failover.\n- **Tri-Secret Secure** - a Snowflake feature adding a customer-managed encryption key to Snowflake's automatic encryption.\n\n## How to study these items\n- Place the incident on the timeline: inside retention, inside Fail-safe, or a lost region.\n- Keep user-run recovery (AT, UNDROP) apart from support-run recovery (Fail-safe cases).\n- Remember the default permanent-table retention is 1 day, not the 90-day maximum.",
           "est_minutes": 15,
           "tasks": [
-            "Identify the feature",
-            "Apply the protection",
-            "State the answer"
+            "Show a permanent table and note its default 1-day Time Travel retention.",
+            "Clone a small table with CREATE TABLE ... CLONE and change one row in the clone only.",
+            "Drop a scratch table, restore it within retention, and confirm the rows returned.",
+            "List replication groups or failover groups in the account and note their secondary region."
           ],
           "questions": [
             {
@@ -6008,13 +6026,14 @@
         },
         {
           "title": "Governance (Depth 3)",
-          "overview": "Data governance.",
-          "content": "Four original SnowPro governance items.",
+          "overview": "A short set of original SnowPro practice items on masking, row-level access, tag-based masking and sensitive data classification controls in Snowflake today.",
+          "content": "## What this lesson covers\nThis lesson covers the four governance controls Snowflake asks about most often, and the exact object behind each one. The practice items that follow are original items written for this course; they are not copied from a live exam.\n\n## The key ideas\n**Masking changes values, row access changes rows.** Dynamic data masking attaches a masking policy to a column: the same query returns real values to privileged roles and masked values to everyone else, decided when the query runs. A row access policy instead evaluates a boolean per row, so each role only sees the rows its predicate allows. Time Travel, cloning and replication do neither job.\n\n**Tags let one policy cover many columns.** Tag-based masking attaches the masking policy to a tag, so every column carrying that tag is governed the same way, including columns created later. Classification is the discovery step that makes tagging worthwhile: Snowflake scans columns, assigns built-in or custom categories to sensitive data, and stores the settings in an editable classification profile.\n\n**Policies are objects you attach and audit.** You create each policy once, at schema level, then attach it to columns, tables or tags with ALTER commands. That separation is what lets a hospital hide a national identifier from analysts while compliance still reads it, and lets a multi-customer application show each customer only their own rows.\n\n## Key terms\n- **Dynamic data masking** - masking a column's values per reader, decided by a masking policy at query time.\n- **Masking policy** - a schema-level object that returns a masked or real value for a column.\n- **Row access policy** - a policy returning a boolean per row to control which rows a role can see.\n- **Tag-based masking** - attaching one masking policy to a tag so it governs every tagged column.\n- **Classification** - Snowflake discovering sensitive columns and assigning them categories, including custom ones.\n\n## How to study these items\n- Ask whether the requirement hides a value, a row, or a whole labelled set of columns.\n- Remember masking and row access are policies you attach, while classification is discovery.\n- Keep recovery and copying features (Time Travel, clones, replication) out of governance answers.",
           "est_minutes": 12,
           "tasks": [
-            "Identify the feature",
-            "Apply the governance",
-            "State the answer"
+            "Create a masking policy, attach it to one column, and query it as two different roles.",
+            "Create a row access policy that filters rows by the signed-in user's customer value.",
+            "Apply a tag, attach a tag-based masking policy to it, and verify tagged columns are masked.",
+            "Run classification on a schema and export the categories assigned to each column."
           ],
           "questions": [
             {
