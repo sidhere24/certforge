@@ -122,7 +122,7 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a data engineer creates a non-clustered index on `customer_id` in a 100M-row orders table. Queries filtering `WHERE customer_id = 12345` now run faster. What is the trade-off?",
               "options": [
                 "Decreased storage and faster writes",
-                "Increased storage and slower INSERT/UPDATE/DELETE on that table",
+                "Increased storage and slower writes",
                 "No impact on writes; only reads improve",
                 "Automatic partitioning of the table"
               ],
@@ -312,8 +312,8 @@
               "prompt": "An analyst queries a 500 GB Parquet dataset in S3 using Athena. The query filters on `country='US'` and selects only `revenue`, `units`. The dataset is partitioned by `country` and stored as Parquet. Which optimizations apply? (Select the most complete answer)",
               "options": [
                 "Partition pruning only",
-                "Column pruning only",
-                "No optimization; full scan",
+                "Column pruning only, with the rest missed",
+                "No optimization; full scan of all data",
                 "Partition pruning + column pruning + predicate pushdown"
               ],
               "correct": 3,
@@ -349,10 +349,10 @@
             {
               "prompt": "A Delta Lake table accumulates many small files after frequent updates, and analysts commonly filter by customer_id and product_id together. Which maintenance step both compacts files and improves pruning for those combined filters?",
               "options": [
-                "VACUUM only",
+                "VACUUM only (delete superseded versions)",
                 "OPTIMIZE with Z-ORDER on customer_id and product_id",
-                "OPTIMIZE only",
-                "ANALYZE only"
+                "OPTIMIZE only (compact, no re-sorting)",
+                "ANALYZE only (refresh planner statistics)"
               ],
               "correct": 1,
               "difficulty": 4,
@@ -388,9 +388,9 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a 4 TB orders table is hash-partitioned on order_id into 500 buckets. Most queries filter only order_date = '2024-01-15'. What is the main problem?",
               "options": [
                 "Bucketing increases storage cost",
-                "Each bucket contains too few rows",
+                "Each bucket contains too few rows for efficient scans",
                 "Hash partitioning prevents indexing",
-                "Queries scan all buckets because the filter is not on the partition key"
+                "Queries scan all buckets (filter not on partition key)"
               ],
               "correct": 3,
               "difficulty": 4,
@@ -446,7 +446,7 @@
               "options": [
                 "Few large partitions ideal for parallel scans",
                 "Automatic zone-map compression on device_id",
-                "Many small partitions and files, hurting performance and metadata overhead",
+                "Many small partitions/files; metadata overhead",
                 "Guaranteed partition pruning for all queries"
               ],
               "correct": 2,
@@ -618,7 +618,7 @@
                 "Hash of the full row content",
                 "First column value of each row",
                 "Random row number",
-                "Hash of the join key into a fixed number of buckets"
+                "Hash join key into fixed buckets"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -635,9 +635,9 @@
               "prompt": "Which technology is a table-format layer that adds ACID transactions and time travel on top of object storage, rather than a file serialization format?",
               "options": [
                 "Delta Lake, Iceberg or Hudi over Parquet files",
-                "CSV flat files",
-                "JSON documents",
-                "XML flat files"
+                "CSV flat files with no metadata layer",
+                "JSON documents with no metadata layer",
+                "XML flat files with no metadata layer"
               ],
               "correct": 0,
               "difficulty": 2,
@@ -944,7 +944,7 @@
                 "Row count of the fact table",
                 "Number of distinct products sold",
                 "Storage size of the warehouse",
-                "Time elapsed since last successful ETL completion"
+                "Time since last successful ETL run"
               ],
               "correct": 3,
               "difficulty": 1,
@@ -1093,10 +1093,10 @@
             {
               "prompt": "An observability dashboard shows freshness at five hours against a two-hour SLA, volume down twenty percent versus baseline, schema unchanged, and a Kolmogorov-Smirnov p-value of 0.02. Which issues are signaled?",
               "options": [
-                "Freshness breach only",
-                "Volume drop only",
-                "All pillars healthy",
-                "Freshness breach, volume drop, and distribution drift"
+                "Freshness breach only; other pillars fine",
+                "Volume drop only; other pillars fine",
+                "All pillars healthy; no action needed",
+                "Freshness breach, volume drop, drift"
               ],
               "correct": 3,
               "difficulty": 5,
@@ -1188,7 +1188,7 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a retention policy deletes logs after ninety days, but a legal hold is issued for logs relevant to litigation. What happens to the relevant logs?",
               "options": [
-                "Normal deletion is suspended for the relevant logs until the hold is lifted",
+                "Deletion suspended until hold lifted",
                 "They delete after ninety days as usual",
                 "They are encrypted during litigation",
                 "They are deleted immediately"
@@ -1198,9 +1198,9 @@
               "explanation": "A legal hold suspends normal retention and deletion for data potentially relevant to litigation, investigation, or audit until the hold is released. It is not immediate deletion, encryption, or business-as-usual deletion.",
               "optionReasons": [
                 "A legal hold suspends normal deletion until released.",
-                "Retention is overridden by the hold for relevant data. This approach does not meet the specified analytical database requirement.",
-                "Encryption is a security control, not the purpose of a hold. This approach does not meet the specified analytical database requirement.",
-                "Immediate deletion would be spoliation, or destruction of evidence. This approach does not meet the specified analytical database requirement."
+                "Retention is overridden by the hold for relevant data, so the ninety-day schedule does not apply while litigation is pending.",
+                "Encryption is a security control; a hold requires preservation of the logs, not a change of protection method.",
+                "Immediate deletion would be spoliation (destruction of evidence); the hold exists specifically to prevent it."
               ],
               "source": "CompTIA Data+ Objectives - Domain 1.4 Data Lifecycle Policies"
             },
@@ -1596,10 +1596,10 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: when using web scraping to collect data, which factor is MOST critical to verify before proceeding?",
               "options": [
-                "The website's robots.txt and Terms of Service permit scraping",
-                "The website uses HTTPS",
-                "The data is in HTML tables",
-                "The site has no CAPTCHA"
+                "robots.txt and Terms of Service permit it",
+                "The website uses HTTPS encryption",
+                "The data is published in HTML tables",
+                "The site has no CAPTCHA challenge"
               ],
               "correct": 0,
               "difficulty": 2,
@@ -1977,9 +1977,9 @@
               "prompt": "Half of new users are randomly assigned to a redesigned checkout flow and half keep the existing flow, so conversion can be compared. Which collection method is this?",
               "options": [
                 "Experiment (randomized controlled trial)",
-                "Survey",
-                "Observational data",
-                "Purchased data"
+                "Survey questionnaires answered by users",
+                "Observational data from natural behaviour",
+                "Purchased data from a licensed vendor"
               ],
               "correct": 0,
               "difficulty": 2,
@@ -2093,10 +2093,10 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which imputation method preserves the relationship between variables best for MAR data?",
               "options": [
-                "Mean imputation",
+                "Mean imputation (single average value)",
                 "MICE (Multiple Imputation by Chained Equations)",
-                "Median imputation",
-                "Drop rows"
+                "Median imputation (single middle value)",
+                "Drop rows (listwise deletion)"
               ],
               "correct": 1,
               "difficulty": 2,
@@ -2190,7 +2190,7 @@
               "options": [
                 "Drop all duplicates keeping first",
                 "Drop all duplicates keeping last",
-                "Investigate source; keep most recent or most complete record",
+                "Investigate; keep most recent/complete",
                 "Concatenate emails with a delimiter"
               ],
               "correct": 2,
@@ -2208,9 +2208,9 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a `price` column is stored as strings with currency symbols and commas: '$1,234.56', '€99.00', '£1,200'. What is the correct cleaning sequence?",
               "options": [
                 "Cast to numeric directly",
-                "Split by currency symbol, cast each part",
+                "Split by currency symbol, then cast each part",
                 "Use regex to extract first number",
-                "Remove non-numeric chars except decimal point, handle currency conversion, cast to numeric"
+                "Strip symbols, convert currency, cast numeric"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -2330,10 +2330,10 @@
               "difficulty": 1,
               "explanation": "A `unique` test on `customer_id` fails when duplicate values exist in that column. `not_null` on `email` would catch missing emails. Format and type are separate tests.",
               "optionReasons": [
-                "Wrong: missing emails would fail the not_null test on email, not the unique test. This approach does not meet the specified analytical database requirement.",
+                "Wrong: missing emails would fail the not_null test on email, not the unique test.",
                 "Correct: a unique test on customer_id fails when duplicate values exist in that column.",
-                "Wrong: an invalid email format is caught by an accepted_values or custom regex test. This approach does not meet the specified analytical database requirement.",
-                "Wrong: a wrong data type is a schema or casting error, not a uniqueness failure. This approach does not meet the specified analytical database requirement."
+                "Wrong: an invalid email format is caught by an accepted_values or custom regex test.",
+                "Wrong: a wrong data type is a schema or casting error, not a uniqueness failure."
               ],
               "source": "CompTIA Data+ Objectives - Domain 2.2 Quality Validation"
             },
@@ -2418,7 +2418,7 @@
               "options": [
                 "Subtract 5 hours from all timestamps",
                 "Subtract 4 hours from all timestamps",
-                "Convert using timezone-aware conversion (AT TIME ZONE / tz_convert)",
+                "Timezone-aware conversion (AT TIME ZONE)",
                 "Store two separate columns for EST and EDT"
               ],
               "correct": 2,
@@ -2514,7 +2514,7 @@
                 "Keep the first occurrence arbitrarily",
                 "Keep the last occurrence arbitrarily",
                 "Concatenate duplicate rows into one cell",
-                "Remove exact duplicates verified by a full-row hash after confirming the rerun"
+                "Remove exact duplicates (full-row hash)"
               ],
               "correct": 3,
               "difficulty": 4,
@@ -2587,10 +2587,10 @@
             {
               "prompt": "A country column contains values such as \" USA \", \"usa\" and \"United States\" for the same country. What is the first cleaning step before grouping or joining on country?",
               "options": [
-                "Impute missing values",
-                "One-hot encode the column",
-                "Run outlier detection",
-                "Standardize strings: trim whitespace, unify case and map synonyms"
+                "Impute any missing values first",
+                "One-hot encode the column values",
+                "Run outlier detection on values",
+                "Standardize strings (trim/case/synonyms)"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -2606,7 +2606,7 @@
             {
               "prompt": "Only 2% of rows have missing values and the missingness is completely at random (MCAR). Which handling is defensible given the negligible, random loss?",
               "options": [
-                "Drop the incomplete rows (listwise deletion)",
+                "Drop incomplete rows (listwise)",
                 "Mean imputation",
                 "Model-based (MICE) imputation",
                 "Forward fill"
@@ -3160,7 +3160,7 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a data pipeline is idempotent. What does this guarantee?",
               "options": [
-                "It produces the same result regardless of how many times it runs",
+                "Same result however often it reruns",
                 "It runs exactly once",
                 "It processes data in real-time",
                 "It never fails"
@@ -3296,7 +3296,7 @@
                 "Reject the fact row",
                 "Drop the fact row silently",
                 "Halt the pipeline until the dimension appears",
-                "Insert an inferred placeholder member and update it when the real dimension row arrives"
+                "Insert inferred placeholder; update later"
               ],
               "correct": 3,
               "difficulty": 5,
@@ -3410,7 +3410,7 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dbt test `unique` on column `order_id` fails. The remediation workflow should:",
               "options": [
-                "Quarantine failing rows, investigate root cause, fix at source, re-validate",
+                "Quarantine, fix at source, re-validate",
                 "Ignore the test; duplicates are expected",
                 "Manually delete duplicates in production",
                 "Delete the test to unblock the pipeline"
@@ -3620,9 +3620,9 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a profiling report shows high correlation (0.95) between `quantity` and `revenue` in an orders table. What is the likely relationship?",
               "options": [
-                "Functional dependency",
-                "Spurious correlation",
-                "Data entry error",
+                "Functional dependency quantity to revenue",
+                "Spurious correlation with no causal link",
+                "Data entry error pattern in orders",
                 "Business rule: revenue = quantity × unit_price"
               ],
               "correct": 3,
@@ -4371,9 +4371,9 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dataset has 100 values. The 25th percentile (Q1) is the average of the 25th and 26th sorted values. This interpolation method is used when:",
               "options": [
                 "n is even",
-                "The percentile falls between two indices",
+                "Percentile falls between two indices",
                 "n is odd",
-                "There are duplicate values"
+                "There are duplicate values in data"
               ],
               "correct": 1,
               "difficulty": 2,
@@ -5328,7 +5328,7 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a data scientist uses 10-fold cross-validation to tune hyperparameters of a random forest, then reports the CV score as the model's performance. What is the issue?",
               "options": [
                 "10-fold CV is too few folds",
-                "The same CV used for tuning and evaluation gives optimistically biased estimate",
+                "Same CV for tuning and evaluation biases score",
                 "Random forest doesn't need CV",
                 "CV should only be used for linear models"
               ],
@@ -5422,10 +5422,10 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a/B test randomization unit is 'user', but the metric is 'page views per session'. A user can have multiple sessions. What is the risk?",
               "options": [
-                "No risk; user is correct unit",
-                "Insufficient sample size",
-                "Non-independence of observations (multiple sessions per user)",
-                "Metric is not measurable"
+                "No risk; user already is correct unit",
+                "Insufficient sample size for inference",
+                "Non-independence (sessions cluster in users)",
+                "Metric is not measurable at all here"
               ],
               "correct": 2,
               "difficulty": 3,
@@ -5518,9 +5518,9 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which scenario is an example of concept drift in a production model?",
               "options": [
                 "Input feature distribution changes (e.g., user demographics shift)",
-                "The model's prediction distribution shifts",
-                "The data pipeline fails and missing values increase",
-                "The relationship between features and target changes (e.g., new competitor alters price sensitivity)"
+                "Prediction distribution shifts noticeably",
+                "Pipeline fails; missing values increase sharply",
+                "Feature-target relationship changes (new competitor)"
               ],
               "correct": 3,
               "difficulty": 3,
@@ -5595,8 +5595,8 @@
               "options": [
                 "Increase max_depth",
                 "Add more features",
-                "Use a different algorithm",
-                "Decrease max_depth / increase min_samples_leaf"
+                "Use a different modelling algorithm entirely",
+                "Reduce depth / raise min_samples_leaf"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -5868,7 +5868,7 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: why should bar charts always start at zero on the value axis?",
               "options": [
-                "Truncating the axis exaggerates visual differences between bars",
+                "Truncation exaggerates bar differences",
                 "It looks more aesthetically pleasing",
                 "It is required by all visualization tools",
                 "It saves space on the dashboard"
@@ -5984,7 +5984,7 @@
               "options": [
                 "It uses too much space",
                 "It cannot be created in most tools",
-                "It implies a correlation that may not exist due to arbitrary scale choices",
+                "Implies correlation from arbitrary scales",
                 "It confuses the time axis"
               ],
               "correct": 2,
@@ -6096,7 +6096,7 @@
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the data-ink ratio principle (Tufte)?",
               "options": [
-                "Maximize the proportion of ink used for data vs non-data",
+                "Maximize data ink vs non-data ink",
                 "Maximize decorative elements",
                 "Use as many colors as possible",
                 "Fill all white space"
@@ -6156,7 +6156,7 @@
                 "No, all charts must start at zero",
                 "Only if the chart is a bar chart",
                 "Only if there are fewer than 12 data points",
-                "Yes, line charts encode by position, not length, so non-zero baseline is acceptable"
+                "Yes: position encoding allows non-zero baseline"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -6192,7 +6192,7 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the purpose of a bullet chart?",
               "options": [
                 "Show distribution of a single variable",
-                "Compare a primary measure to a target with qualitative ranges",
+                "Measure vs target with qualitative ranges",
                 "Show correlation between two variables",
                 "Display geospatial data"
               ],
@@ -6211,8 +6211,8 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: in a correlation heatmap, why is hierarchical clustering of rows/columns useful?",
               "options": [
                 "It makes the chart more colorful",
-                "It reduces the number of variables",
-                "It groups similar variables together, revealing correlation blocks",
+                "It reduces the number of variables shown",
+                "Groups similar variables, revealing blocks",
                 "It sorts variables alphabetically"
               ],
               "correct": 2,
@@ -6344,7 +6344,7 @@
               "prompt": "What is the primary purpose of gridlines in a quantitative chart?",
               "options": [
                 "Decoration and visual richness",
-                "Guiding the eye from values to the scale for accurate reading",
+                "Guide eye from values to scale",
                 "Increasing the data-ink ratio",
                 "Encoding a third variable"
               ],
@@ -6482,16 +6482,16 @@
                 "Dashboards are interactive; reports are static",
                 "Dashboards use charts; reports use tables",
                 "Dashboards are real-time; reports are historical",
-                "Dashboards are for monitoring (single screen); reports are narrative, multi-page, archival"
+                "Dashboards monitor; reports narrate and archive"
               ],
               "correct": 3,
               "difficulty": 2,
               "explanation": "Dashboard = single-screen monitoring view for at-a-glance awareness. Report = multi-page narrative document with context, methodology, findings, and recommendations for decision-making and archival. Both can be interactive/static, use charts/tables, and be real-time/historical.",
               "optionReasons": [
-                "Both can be interactive or static. This approach does not meet the specified analytical database requirement.",
-                "Both use charts and tables. This approach does not meet the specified analytical database requirement.",
-                "Both can be real-time or historical. This approach does not meet the specified analytical database requirement.",
-                "Dashboard=monitoring/single-screen; report=narrative/multi-page/archival."
+                "Dashboards and reports can each be interactive or static, so interactivity is not the defining difference.",
+                "Both artifacts routinely combine charts and tables, so medium does not separate them.",
+                "Either can be real-time or historical; refresh cadence is not the primary distinction.",
+                "A dashboard is a single-screen monitoring view; a report is a multi-page narrative built for decisions and archival."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Types"
             },
@@ -6507,10 +6507,10 @@
               "difficulty": 1,
               "explanation": "SCQA = Situation, Complication, Question, Answer. The Answer is the recommendation (pyramid principle: state the answer first, then supporting arguments).",
               "optionReasons": [
-                "A = Answer (the recommendation).",
-                "Analysis is part of supporting the answer. This approach does not meet the specified analytical database requirement.",
-                "Action = implementation of answer. This approach does not meet the specified analytical database requirement.",
-                "Assumption = underlying belief. This approach does not meet the specified analytical database requirement."
+                "In SCQA (Situation, Complication, Question, Answer), A is the Answer: the recommendation stated up front.",
+                "Analysis supports the answer in later sections; it is not the A component.",
+                "Action implements the answer but belongs to follow-through, not the SCQA A.",
+                "Assumptions sit in supporting material; SCQA’s A is the Answer."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
@@ -6526,29 +6526,29 @@
               "difficulty": 1,
               "explanation": "BLUF = Bottom Line Up Front. State the key finding and recommendation in the first 1-2 sentences. Executives often read only the summary.",
               "optionReasons": [
-                "Business Logic User Flow = not a reporting acronym. This approach does not meet the specified analytical database requirement.",
-                "BLUF = Bottom Line Up Front.",
-                "Best Layout Under Format = not standard. This approach does not meet the specified analytical database requirement.",
-                "Baseline Lookup Function = not standard. This approach does not meet the specified analytical database requirement."
+                "Business Logic User Flow is an invented expansion; BLUF is a military/reporting acronym with a fixed meaning.",
+                "BLUF = Bottom Line Up Front: lead with the key finding and recommendation in the first sentences.",
+                "Best Layout Under Format is invented; BLUF has nothing to do with page layout formats.",
+                "Baseline Lookup Function is invented; BLUF concerns leading with the conclusion."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Structure"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which chart title follows best practice for data storytelling?",
               "options": [
-                "Bar Chart of Quarterly Revenue",
-                "Quarterly Revenue by Region",
+                "Bar Chart of Quarterly Revenue Data",
+                "Quarterly Revenue by Region and Product",
                 "Revenue Grew 15% YoY Driven by APAC Expansion",
-                "Figure 3: Revenue Chart"
+                "Figure 3: Revenue Chart (Quarterly)"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Chart titles should communicate the insight/takeaway, not the chart type or generic description. \"Revenue Grew 15% YoY Driven by APAC Expansion\" tells the reader the key message immediately.",
               "optionReasons": [
-                "Describes chart type, not insight. This approach does not meet the specified analytical database requirement.",
-                "Describes content, not insight. This approach does not meet the specified analytical database requirement.",
-                "States the key finding/insight.",
-                "Figure number + generic = no insight. This approach does not meet the specified analytical database requirement."
+                "Naming the chart type (Bar Chart of...) tells readers nothing they cannot see.",
+                "A neutral topic label (Quarterly Revenue by Region) describes content without the insight.",
+                "Revenue Grew 15% YoY Driven by APAC Expansion states the takeaway directly, best practice for storytelling titles.",
+                "Figure 3 is a document-management label carrying no message."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling"
             },
@@ -6564,10 +6564,10 @@
               "difficulty": 2,
               "explanation": "Report bursting: single execution of a parameterized template produces multiple customized outputs (one per region) for distribution. Scheduled = time-based. Event-triggered = threshold-based. Ad-hoc = on-demand.",
               "optionReasons": [
-                "Scheduled = time-based; doesn't imply multiple outputs. This approach does not meet the specified analytical database requirement.",
-                "Event-triggered = threshold-based. This approach does not meet the specified analytical database requirement.",
-                "Ad-hoc = manual, on-demand. This approach does not meet the specified analytical database requirement.",
-                "Bursting = one run → many personalized outputs."
+                "Scheduling determines when the run happens, not that it fans out to 50 personalized outputs.",
+                "Event-triggered reports fire on thresholds (alerts), not on a fixed regional template split.",
+                "Ad-hoc reporting is one-off, manually built analysis, not a templated fan-out.",
+                "Report bursting runs one parameterized template once and distributes region-filtered copies."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
@@ -6583,10 +6583,10 @@
               "difficulty": 2,
               "explanation": "Executives need BLUF: impact (revenue/cost/risk), decision required, and confidence. Methodology, data quality, and architecture are appendix material unless asked.",
               "optionReasons": [
-                "Executives need impact, decision, risk.",
-                "Methodology = appendix for executives. This approach does not meet the specified analytical database requirement.",
-                "Data quality = appendix unless critical. This approach does not meet the specified analytical database requirement.",
-                "Technical architecture = irrelevant to decision. This approach does not meet the specified analytical database requirement."
+                "Executives decide on impact, the decision required and the risk; BLUF leads with exactly that.",
+                "Methodology and statistical tests belong in an appendix unless executives ask.",
+                "Data-quality metrics and sample sizes are supporting detail, not the primary executive focus.",
+                "Architecture and lineage are rarely decision-relevant at C-suite level."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Stakeholder Communication"
             },
@@ -6602,10 +6602,10 @@
               "difficulty": 2,
               "explanation": "Pyramid principle (Minto): lead with the answer/recommendation, then provide supporting arguments in logical groups (MECE: mutually exclusive, collectively exhaustive). Opposite of academic 'build-up' style.",
               "optionReasons": [
-                "Build-up = academic style; wrong for business. This approach does not meet the specified analytical database requirement.",
-                "Answer first, then structured support.",
-                "Pyramid chart = visualization, not principle. This approach does not meet the specified analytical database requirement.",
-                "Detail first = overwhelms audience. This approach does not meet the specified analytical database requirement."
+                "Building gradually to a conclusion is the academic style the pyramid principle replaces in business settings.",
+                "The pyramid principle leads with the answer, then groups supporting arguments (MECE).",
+                "A pyramid-shaped chart is a visualization choice, not the communication principle.",
+                "Leading with raw detail overwhelms the audience before any conclusion lands."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
@@ -6621,10 +6621,10 @@
               "difficulty": 2,
               "explanation": "Data snapshot timestamp + template version (git hash) enable exact reproduction and audit trail. Not about visual design, performance, or accessibility.",
               "optionReasons": [
-                "Visual design = style guide. This approach does not meet the specified analytical database requirement.",
-                "Performance = query optimization, caching. This approach does not meet the specified analytical database requirement.",
-                "Timestamp + version = reproducibility & audit.",
-                "Accessibility = contrast, labels, colorblind safety. This approach does not meet the specified analytical database requirement."
+                "Visual consistency comes from style guides and templates, not timestamps or commit hashes.",
+                "Performance comes from query tuning and caching, unrelated to version stamps.",
+                "A data-as-of timestamp plus template git hash make the report exactly reproducible and auditable.",
+                "Accessibility concerns contrast, labels and colorblind safety, not version metadata."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation & Governance"
             },
@@ -6640,10 +6640,10 @@
               "difficulty": 2,
               "explanation": "Opportunity narrative: \"Data reveals untapped potential in X.\" Problem-solution = fix something broken. Warning = negative trend. Comparison = benchmarking.",
               "optionReasons": [
-                "Problem-solution = fixing a problem. This approach does not meet the specified analytical database requirement.",
-                "Warning = negative trend alert. This approach does not meet the specified analytical database requirement.",
-                "Comparison = benchmarking against others. This approach does not meet the specified analytical database requirement.",
-                "Opportunity = untapped potential revealed."
+                "Problem-solution frames fixing something broken, but the data shows untapped potential instead.",
+                "A warning narrative alerts to a negative trend, the opposite valence.",
+                "Comparison benchmarks against rivals or peers rather than revealing an opportunity.",
+                "An opportunity narrative frames the untapped market the data reveals."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
@@ -6659,10 +6659,10 @@
               "difficulty": 1,
               "explanation": "Best practice: 0-2 bullet points per slide (or none). Slides should be visual; the speaker provides detail. Dense bullets = audience reads instead of listening.",
               "optionReasons": [
-                "0-2 bullets max; visual > text.",
-                "3-5 = too many; becomes a document. This approach does not meet the specified analytical database requirement.",
-                "6-8 = wall of text. This approach does not meet the specified analytical database requirement.",
-                "As many as needed = anti-pattern. This approach does not meet the specified analytical database requirement."
+                "Zero to two bullets keeps slides visual; the speaker supplies detail verbally.",
+                "Three to five bullets already turns the slide into a document the audience reads instead of listening.",
+                "Six to eight bullets is a wall of text that guarantees divided attention.",
+                "Unbounded bullets are the anti-pattern this guidance exists to prevent."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Presentation Design"
             },
@@ -6678,48 +6678,48 @@
               "difficulty": 1,
               "explanation": "Tactical reports support departmental management: variance vs targets, trends, actionable lists. Operational = transactional detail. Strategic = executive/board. Regulatory = compliance.",
               "optionReasons": [
-                "Operational = transactional, hourly/daily. This approach does not meet the specified analytical database requirement.",
-                "Tactical = manager-level variance, trends, actions.",
-                "Strategic = executive, high-level, forward-looking. This approach does not meet the specified analytical database requirement.",
-                "Regulatory = compliance, fixed template. This approach does not meet the specified analytical database requirement."
+                "Operational reports carry hourly/daily transactional detail for frontline execution, not quota variance analysis.",
+                "A tactical report gives managers actual-versus-quota variance, trends and at-risk deals to act on.",
+                "Strategic reports serve executives and boards with forward-looking, high-level narrative.",
+                "Regulatory reports follow fixed compliance templates, not sales-management diagnostics."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Types"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: when delivering bad news in a report (e.g., missed target), what is the recommended approach?",
               "options": [
-                "Bury it in the appendix",
-                "Omit it and focus on positives",
-                "State it clearly in the executive summary with context and mitigation",
-                "Blame data quality issues"
+                "Bury it in the appendix at the end",
+                "Omit it and focus only on positive trends",
+                "State it upfront with context and mitigation",
+                "Blame data quality issues publicly"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Bad news first (BLUF). State clearly in executive summary with context, root cause, and mitigation plan. Burying destroys trust. Omitting = misleading. Blaming data = unprofessional unless truly the cause.",
               "optionReasons": [
-                "Burying = loss of credibility. This approach does not meet the specified analytical database requirement.",
-                "Omitting = misleading. This approach does not meet the specified analytical database requirement.",
-                "Upfront with context and mitigation.",
-                "Blaming data = unprofessional unless verified. This approach does not meet the specified analytical database requirement."
+                "Burying bad news in an appendix destroys trust when executives discover it themselves.",
+                "Omitting a missed target misleads decision-makers and violates BLUF honesty.",
+                "Bad news belongs clearly in the executive summary with context, root cause and mitigation.",
+                "Blaming data quality without verification dodges accountability."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Stakeholder Communication"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which automation feature allows a single report run to generate personalized PDFs for 100 store managers?",
+              "prompt": "A finance report template runs automatically every Monday at 06:00 without human involvement. Which automation feature governs this behaviour?",
               "options": [
-                "Scheduling",
                 "Parameterization",
+                "Bursting",
                 "Event triggering",
-                "Bursting"
+                "Scheduling"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Bursting: one execution → multiple outputs split by a dimension (store), each filtered and delivered to the relevant recipient. Parameterization enables it; bursting executes the distribution.",
+              "explanation": "Scheduling runs the report on a calendar (Monday 06:00). Parameterization supplies variables, bursting fans output out to recipients, and event triggering fires on thresholds rather than times.",
               "optionReasons": [
-                "Scheduling = when it runs. This approach does not meet the specified analytical database requirement.",
-                "Parameterization = template with variables; enables bursting but not the distribution itself.",
-                "Event triggering = what initiates the run. This approach does not meet the specified analytical database requirement.",
-                "Bursting = one run → many personalized outputs."
+                "Parameterization feeds values into a template; it does not decide when runs occur.",
+                "Bursting distributes one run to many recipients; timing is scheduling’s job.",
+                "Event triggering fires when a condition (threshold/alert) occurs, not on a weekly clock.",
+                "Automatic Monday 06:00 execution is scheduled reporting."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
@@ -6735,10 +6735,10 @@
               "difficulty": 2,
               "explanation": "MECE = Mutually Exclusive (no overlap) and Collectively Exhaustive (covers all options). Ensures recommendation structure is complete and non-redundant. Core to pyramid principle.",
               "optionReasons": [
-                "MECE = Mutually Exclusive, Collectively Exhaustive.",
-                "Not a standard acronym in this context. This approach does not meet the specified analytical database requirement.",
-                "A plausible-sounding backronym, but MECE carries no calculation meaning. This approach does not meet the specified analytical database requirement.",
-                "Another invented expansion; nothing in MECE relates to configuration exports. This approach does not meet the specified analytical database requirement."
+                "MECE = Mutually Exclusive (no overlap) and Collectively Exhaustive (nothing missing).",
+                "Most Effective Cost Estimate is an invented backronym; MECE is about logical grouping.",
+                "Minimum Error Calculation Engine is invented; MECE has no calculation meaning.",
+                "Multi-Environment Configuration Export is invented; MECE concerns argument structure."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
@@ -6754,10 +6754,10 @@
               "difficulty": 1,
               "explanation": "Excel preserves tabular structure, enables pivot tables, formulas, and further analysis. PDF/PPT/HTML are for presentation, not analysis.",
               "optionReasons": [
-                "PDF = fixed layout, not analyzable. This approach does not meet the specified analytical database requirement.",
-                "Excel = tabular, pivot-ready, analyst-friendly.",
-                "PowerPoint = presentation format. This approach does not meet the specified analytical database requirement.",
-                "HTML email = limited interactivity. This approach does not meet the specified analytical database requirement."
+                "PDF fixes layout and resists pivoting, filtering or formula work by recipients.",
+                "Excel preserves clean tabular structure that recipients can pivot, filter and extend.",
+                "PowerPoint is a presentation medium, awkward for recipient re-analysis.",
+                "HTML email is a constrained display channel, not a pivot-ready data format."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
@@ -6773,10 +6773,10 @@
               "difficulty": 1,
               "explanation": "Data story arc: Context → Conflict (problem/anomaly/opportunity) → Analysis → Resolution → Call to Action. Conflict is the 'why now' — the tension that demands attention.",
               "optionReasons": [
-                "Data source = context/methodology. This approach does not meet the specified analytical database requirement.",
-                "Visualization = analysis evidence. This approach does not meet the specified analytical database requirement.",
-                "Conflict = problem, anomaly, or opportunity.",
-                "Stakeholder = audience. This approach does not meet the specified analytical database requirement."
+                "The data source belongs to context/methodology, not the story’s driving tension.",
+                "Visualizations present analysis evidence; they are not the conflict element.",
+                "Conflict (complication) is the problem, anomaly or opportunity that creates urgency.",
+                "The stakeholder is the audience, established in context, not the conflict."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
@@ -6792,29 +6792,29 @@
               "difficulty": 2,
               "explanation": "Parameterized templates: same template, different parameter values (region, date, product) → customized outputs. Enables bursting and reuse. Not streaming, NLG, or anomaly detection.",
               "optionReasons": [
-                "Real-time streaming = continuous data flow. This approach does not meet the specified analytical database requirement.",
-                "NLG = text generation from data. This approach does not meet the specified analytical database requirement.",
-                "Anomaly detection = statistical monitoring. This approach does not meet the specified analytical database requirement.",
-                "Parameterized templates = reusable with variable injection."
+                "Streaming concerns continuous data flow, not template variables injected into SQL.",
+                "Natural language generation writes prose from data; Jinja2 injection parameterizes queries and titles.",
+                "Anomaly detection is statistical monitoring, unrelated to templating.",
+                "Injecting a region parameter into SQL and titles is parameterized reporting."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the purpose of an 'approval workflow' in report governance?",
               "options": [
-                "To ensure accuracy, compliance, and accountability before publishing",
-                "To slow down report delivery",
-                "To automatically generate reports",
-                "To convert reports to dashboards"
+                "Accuracy, compliance and accountability",
+                "Slow down report delivery for review",
+                "Automatically generate reports on schedule",
+                "Convert reports into dashboards"
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "Approval workflow: Draft → Review (peer/manager) → Approve (data owner) → Publish. Ensures accuracy, compliance, ownership, and audit trail. Not about slowing down (can be automated), generation, or conversion.",
               "optionReasons": [
-                "Accuracy, compliance, accountability before publish.",
-                "Slowing down = not the purpose; quality gate. This approach does not meet the specified analytical database requirement.",
-                "Generation = scheduling/bursting. This approach does not meet the specified analytical database requirement.",
-                "Conversion = different artifact. This approach does not meet the specified analytical database requirement."
+                "Approval workflows (draft, review, owner approval, publish) ensure accuracy, compliance and accountability.",
+                "Delays are a side effect to manage, not the purpose; the gate exists for quality and ownership.",
+                "Automatic generation is scheduling/bursting, not approval.",
+                "Converting formats between artifacts is a publishing step, not governance approval."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation & Governance"
             },
@@ -6822,7 +6822,7 @@
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: when annotating a chart in a report, what is the best practice?",
               "options": [
                 "Add a footnote with the annotation",
-                "Place the annotation directly on the chart near the relevant data point",
+                "Annotate directly on the chart near the point",
                 "Put all annotations in a separate appendix",
                 "Use a legend to explain annotations"
               ],
@@ -6830,10 +6830,10 @@
               "difficulty": 2,
               "explanation": "Direct annotation on the chart (callout, arrow, text) reduces cognitive load — reader sees insight and context together. Footnotes/appendices require eye travel. Legends are for encoding, not insights.",
               "optionReasons": [
-                "Footnote = extra eye movement. This approach does not meet the specified analytical database requirement.",
-                "Direct on-chart annotation = immediate context.",
-                "Appendix = too far removed. This approach does not meet the specified analytical database requirement.",
-                "Legend = for visual encoding, not insights. This approach does not meet the specified analytical database requirement."
+                "Footnotes force eye travel away from the charted point and separate insight from evidence.",
+                "Direct on-chart annotation (callout/arrow beside the point) keeps insight and evidence together.",
+                "An appendix disconnects annotations from the visuals they explain.",
+                "Legends explain colour/shape encodings of categories, not narrative callouts."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Structure"
             },
@@ -6849,143 +6849,143 @@
               "difficulty": 2,
               "explanation": "Strategic QBR: 5-10 slides max. Executive attention span is limited. Focus on: 1) Health snapshot, 2) Key wins/issues, 3) Strategic priorities, 4) Decisions needed, 5) Appendix (detailed). More slides = unfocused.",
               "optionReasons": [
-                "15-20 = too many for strategic overview. This approach does not meet the specified analytical database requirement.",
-                "25-30 = detailed report, not presentation. This approach does not meet the specified analytical database requirement.",
-                "5-10 slides = executive attention span.",
-                "As many as needed = unfocused. This approach does not meet the specified analytical database requirement."
+                "Fifteen to twenty slides exceeds executive attention for a strategic review.",
+                "Twenty-five to thirty slides is a detailed report read on paper, not presented.",
+                "Five to ten slides matches executive attention: health, wins/issues, priorities, decisions, appendix.",
+                "Slide count set by metric inventory produces unfocused decks."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Presentation Design"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the main difference between a dashboard and a report?",
+              "prompt": "An alert report is generated automatically whenever daily churn exceeds 2%. Which reporting mode is this?",
               "options": [
-                "Dashboards are interactive; reports are static",
-                "Dashboards use charts; reports use tables",
-                "Dashboards are real-time; reports are historical",
-                "Dashboards monitor on a single screen; reports are narrative, multi-page, and archival"
+                "Scheduled reporting",
+                "Ad-hoc reporting",
+                "Report bursting",
+                "Event-triggered reporting"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A dashboard is a single-screen monitoring view for at-a-glance awareness. A report is a multi-page narrative with context, method, findings, and recommendations for decisions and archival. Both can be interactive or static and can use charts or tables.",
+              "explanation": "Event-triggered reporting fires when a condition is met (churn crossing 2%) rather than on a calendar. Scheduled reports run by clock, ad-hoc reports are built on demand, and bursting fans one run out to many recipients.",
               "optionReasons": [
-                "Both dashboards and reports can be interactive or static. This approach does not meet the specified analytical database requirement.",
-                "Both can use charts and tables. This approach does not meet the specified analytical database requirement.",
-                "Both can be real-time or historical. This approach does not meet the specified analytical database requirement.",
-                "Dashboards monitor on one screen; reports are multi-page narratives."
+                "Scheduled reporting runs at fixed times regardless of what the data shows.",
+                "Ad-hoc reporting is manually requested one-off analysis.",
+                "Bursting splits one run into personalized outputs; it does not choose the trigger.",
+                "Firing when churn breaches a 2% threshold is event-triggered reporting."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Types"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: in the SCQA storytelling framework, what does the A stand for?",
+              "prompt": "Following the pyramid principle, after stating the answer first, what should come next?",
               "options": [
-                "Answer",
-                "Analysis",
-                "Action",
-                "Assumption"
+                "Supporting arguments grouped logically (MECE)",
+                "The raw data tables in full detail",
+                "The methodology appendix",
+                "Restating the question"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "SCQA stands for Situation, Complication, Question, Answer. The answer is the recommendation, delivered first under the pyramid principle, then supported by arguments.",
+              "explanation": "After the answer, the pyramid principle presents supporting arguments in logical MECE groups, then evidence. Raw tables and methodology belong deeper in the supporting material, and restating the question adds nothing.",
               "optionReasons": [
-                "A is Answer, the recommendation.",
-                "Analysis supports the answer but is not the A. This approach does not meet the specified analytical database requirement.",
-                "Action is the implementation of the answer. This approach does not meet the specified analytical database requirement.",
-                "An assumption is an underlying belief. This approach does not meet the specified analytical database requirement."
+                "Answer first, then MECE-grouped supporting arguments: that is the pyramid structure.",
+                "Full raw tables are evidence for later sections, not the immediate next layer.",
+                "Methodology is appendix/supporting detail after the argument structure.",
+                "Restating the question delays the argument without adding structure."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: an executive summary should follow BLUF. What does BLUF mean?",
+              "prompt": "An executive summary buries the recommendation on page three after two pages of background. Which principle has been violated?",
               "options": [
-                "Business Logic User Flow",
-                "Bottom Line Up Front",
-                "Best Layout Under Format",
-                "Baseline Lookup Function"
+                "MECE grouping",
+                "Bottom Line Up Front (BLUF)",
+                "SCQA Situation",
+                "Data-ink maximization"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "BLUF means Bottom Line Up Front: state the key finding and recommendation in the first one or two sentences, because executives often read only the summary.",
+              "explanation": "BLUF demands the key finding and recommendation in the first one or two sentences. MECE governs grouping completeness, SCQA’s Situation is background (which here crowded out the answer), and data-ink concerns chart ink, not summary order.",
               "optionReasons": [
-                "Business Logic User Flow is not a standard reporting acronym. This approach does not meet the specified analytical database requirement.",
-                "BLUF is Bottom Line Up Front.",
-                "Best Layout Under Format is not standard. This approach does not meet the specified analytical database requirement.",
-                "Baseline Lookup Function is not standard. This approach does not meet the specified analytical database requirement."
+                "MECE is about non-overlapping, exhaustive grouping, not where the conclusion appears.",
+                "Burying the recommendation violates Bottom Line Up Front (BLUF).",
+                "Situation is the context element of SCQA; excess Situation is the symptom, BLUF is the violated principle.",
+                "Data-ink ratio concerns chart ink efficiency, unrelated to summary ordering."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Report Structure"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: when presenting to the C-suite, what should be the primary focus?",
+              "prompt": "Sales data shows a sustained decline in a core segment that threatens next quarter’s target. Which narrative structure fits presenting this?",
               "options": [
-                "Detailed methodology and statistical tests",
-                "Data quality metrics and sample sizes",
-                "Bottom-line impact, the decision needed, and risk",
-                "Technical architecture and data lineage"
+                "Opportunity narrative",
+                "Problem-solution narrative",
+                "Warning narrative",
+                "Comparison narrative"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "Executives need bottom-line impact, the decision required, and risk, delivered BLUF. Methodology, data-quality detail, and architecture belong in an appendix unless asked.",
+              "explanation": "A warning narrative foregrounds a negative trend demanding attention. Opportunity framing suits untapped potential, problem-solution requires an established fix to propose, and comparison benchmarks against peers.",
               "optionReasons": [
-                "Methodology is appendix material for executives. This approach does not meet the specified analytical database requirement.",
-                "Data quality is appendix material unless critical. This approach does not meet the specified analytical database requirement.",
-                "Executives need impact, the decision, and risk.",
-                "Technical architecture is not central to the decision. This approach does not meet the specified analytical database requirement."
+                "An opportunity narrative promotes untapped potential, the opposite of a threatening decline.",
+                "Problem-solution presents a remedy for an agreed problem; here the urgent need is to warn leadership.",
+                "A warning narrative leads with the negative trend and its risk to target.",
+                "A comparison narrative benchmarks rivals/peers rather than alarming on the decline itself."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Stakeholder Communication"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a report uses MECE to structure its recommendations. What does MECE mean?",
+              "prompt": "A recommendations list assigns the same action to two teams while leaving the support organisation without any action. What MECE failure does this show?",
               "options": [
-                "Most Effective Cost Estimate",
-                "Minimum Error Calculation Engine",
-                "Multi-Environment Configuration Export",
-                "Mutually Exclusive and Collectively Exhaustive"
+                "Too few colours used in the chart",
+                "Wrong chart type chosen for data",
+                "Missing chart title at the top",
+                "Overlapping groups with gaps (not MECE)"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "MECE means mutually exclusive, with no overlap, and collectively exhaustive, covering all options. It makes a recommendation structure complete and non-redundant.",
+              "explanation": "Double-assignment violates mutual exclusivity (overlap) and the unassigned support organisation violates collective exhaustiveness (gaps). Colours, chart type and titles are unrelated presentation defects.",
               "optionReasons": [
-                "MECE is not a cost-estimation method. This approach does not meet the specified analytical database requirement.",
-                "MECE is not an error-calculation engine. This approach does not meet the specified analytical database requirement.",
-                "MECE is not a multi-environment export feature. This approach does not meet the specified analytical database requirement.",
-                "MECE is Mutually Exclusive and Collectively Exhaustive."
+                "Colour count does not create overlapping responsibilities or missing coverage.",
+                "Chart type choice cannot cause the same action to be owned twice.",
+                "A missing title does not make groups overlap or leave stakeholders out.",
+                "Overlap plus gaps is exactly the MECE failure: not mutually exclusive, not collectively exhaustive."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Storytelling Framework"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a single report run generates personalized PDFs for 100 store managers, each filtered to their own store. What is this called?",
+              "prompt": "An analyst builds a one-off profitability cut for a single meeting question, not from any template or schedule. Which reporting mode is this?",
               "options": [
-                "Bursting",
-                "Scheduling",
-                "Parameterization",
-                "Event triggering"
+                "Ad-hoc reporting",
+                "Scheduled reporting",
+                "Report bursting",
+                "Event-triggered reporting"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Report bursting runs one parameterized template once and produces multiple outputs split by a dimension, here store, each delivered to the relevant manager. Scheduling is when it runs; parameterization enables the template; event triggering starts it.",
+              "explanation": "Ad-hoc reporting is on-demand, one-off analysis built for a specific question. Scheduled reports run by calendar, bursting fans a template out to many recipients, and event-triggered reports fire on thresholds.",
               "optionReasons": [
-                "Bursting produces many personalized outputs from one run.",
-                "Scheduling determines when the report runs. This approach does not meet the specified analytical database requirement.",
-                "Parameterization enables variable injection but is not the distribution itself. This approach does not meet the specified analytical database requirement.",
-                "Event triggering determines what starts the run. This approach does not meet the specified analytical database requirement."
+                "A one-off, manually built answer to a single question is ad-hoc reporting.",
+                "Scheduled reporting repeats automatically on a timetable; this was built once by request.",
+                "Bursting distributes a standard template to many recipients, unlike a bespoke analysis.",
+                "Event-triggered reports fire automatically on conditions, not analyst initiative."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which format best serves a report that recipients must analyze further in pivot tables?",
+              "prompt": "Regulators must receive a locked copy of financial statements that renders identically for years. Which report format best serves archival distribution?",
               "options": [
+                "Excel workbook",
                 "PDF",
-                "Excel",
-                "PowerPoint",
+                "PowerPoint deck",
                 "HTML email"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "Excel preserves the tabular structure and supports pivot tables, formulas, and further analysis. PDF, PowerPoint, and HTML email are presentation formats, not analysis formats.",
+              "explanation": "PDF freezes layout, fonts and pagination, making it the archival distribution format. Excel stays editable and version-dependent, PowerPoint is a presentation medium, and HTML email renders variably across clients.",
               "optionReasons": [
-                "PDF has a fixed layout and is not readily analyzable. This approach does not meet the specified analytical database requirement.",
-                "Excel is tabular and pivot-ready for analysts.",
-                "PowerPoint is a presentation format. This approach does not meet the specified analytical database requirement.",
-                "HTML email offers limited in-page interactivity. This approach does not meet the specified analytical database requirement."
+                "Excel workbooks are editable and render differently across versions, unsuitable as a locked archive.",
+                "PDF preserves exact layout and content for long-term archival distribution.",
+                "PowerPoint decks are built for presenting, not regulated archival records.",
+                "HTML email rendering varies by client, defeating identical archival copies."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.3 Automation"
             },
@@ -7020,10 +7020,10 @@
               "difficulty": 3,
               "explanation": "In SCQA, the Answer carries the recommendation and follows the pyramid principle of leading with the answer.",
               "optionReasons": [
-                "Wrong: the Situation is the undisputed context.",
-                "Wrong: the Complication is the problem or change.",
-                "Wrong: the Question is the key question being answered.",
-                "Correct: the Answer is the recommendation, placed before supporting arguments."
+                "Wrong: the key question is the Q of SCQA; the Answer component holds the recommendation.",
+                "Wrong: the context (Situation) sets undisputed background before the complication.",
+                "Wrong: the conflict (Complication) is the problem or change demanding action, not the answer.",
+                "Correct: the Answer is the recommendation, led with under the pyramid principle."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
@@ -7066,21 +7066,21 @@
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "An analyst needs to share a sales report with colleagues who will analyse the figures in pivot tables. Which format is best?",
+              "prompt": "Colleagues without spreadsheet software need to explore a sales report in the browser: filter by region, hover for values, and drill down. Which format best fits?",
               "options": [
-                "PDF",
-                "PowerPoint",
-                "Excel",
-                "HTML"
+                "Static PDF",
+                "PowerPoint slides",
+                "Interactive HTML report",
+                "Printed Excel workbook"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Excel is the tabular format best suited for recipients who will analyse data further in pivot tables.",
+              "explanation": "An interactive HTML report runs in any browser with filters, tooltips and drill-downs and needs no installed software. PDF and slides are fixed presentations, and a printed workbook cannot be explored interactively.",
               "optionReasons": [
-                "Wrong: PDF is fixed-layout and archival.",
-                "Wrong: PowerPoint is presentation-ready slides.",
-                "Correct: Excel provides the tabular data for pivot table analysis.",
-                "Wrong: HTML is interactive but not the tabular pivot-friendly format."
+                "A static PDF cannot filter or drill down; it freezes one view.",
+                "Slides present a fixed story and offer no recipient exploration.",
+                "Interactive HTML delivers browser-based filtering, hover values and drill-down with no install.",
+                "A printed workbook is static on paper; even digital Excel needs spreadsheet software."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
@@ -7175,10 +7175,10 @@
               "difficulty": 2,
               "explanation": "Looker uses LookML, a semantic modeling language that defines dimensions, measures, and relationships in version-controlled code (Git). Tableau uses .twb/.tds, Power BI uses DAX/Power Query, Qlik uses associative engine/script.",
               "optionReasons": [
-                "Tableau = workbook-based, not semantic layer as code. This approach does not meet the specified analytical database requirement.",
-                "Power BI = DAX/Power Query, not LookML. This approach does not meet the specified analytical database requirement.",
-                "Looker = LookML semantic layer, Git-versioned.",
-                "Qlik = associative engine, load script. This approach does not meet the specified analytical database requirement."
+                "Tableau models in workbooks (.twb/.tds) with VizQL; it has no LookML-style semantic layer in code.",
+                "Power BI models with DAX measures and Power Query, not LookML.",
+                "Looker’s LookML defines dimensions, measures and joins as Git-versioned semantic-layer code.",
+                "Qlik relies on its associative engine and load script, not a LookML semantic layer."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Tools"
             },
@@ -7194,10 +7194,10 @@
               "difficulty": 1,
               "explanation": "WCAG 2.1 AA requires 4.5:1 contrast for normal text (3:1 for large text 18pt+/14pt+ bold). 7:1 is AAA. 2:1 and 3:1 are insufficient for normal text.",
               "optionReasons": [
-                "2:1 = too low. This approach does not meet the specified analytical database requirement.",
-                "3:1 = large text or graphics. This approach does not meet the specified analytical database requirement.",
-                "7:1 = AAA level. This approach does not meet the specified analytical database requirement.",
-                "4.5:1 = normal text AA."
+                "2:1 is far below legibility requirements for normal text.",
+                "3:1 covers large text and graphics/UI components, not normal text.",
+                "7:1 is the stricter AAA level for normal text.",
+                "WCAG 2.1 AA requires 4.5:1 contrast for normal text."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7213,10 +7213,10 @@
               "difficulty": 2,
               "explanation": "Color as sole encoding violates Perceivable (1.4.1 Use of Color): information conveyed by color must also be available without color (e.g., icon, text, pattern). Also fails for red-green colorblindness.",
               "optionReasons": [
-                "Perceivable = color not sole encoding.",
-                "Operable = keyboard, timing, navigation. This approach does not meet the specified analytical database requirement.",
-                "Understandable = language, consistency, errors. This approach does not meet the specified analytical database requirement.",
-                "Robust = compatibility, ARIA. This approach does not meet the specified analytical database requirement."
+                "Perceivable (Use of Color, 1.4.1): colour must never be the sole means of conveying information.",
+                "Operable covers keyboard access and timing, not colour-only encoding.",
+                "Understandable covers language, consistency and error handling, not colour-only status.",
+                "Robust covers parsing compatibility and ARIA name/role, not the colour-only meaning."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7232,29 +7232,29 @@
               "difficulty": 1,
               "explanation": "Viridis (and Cividis, Plasma, Inferno) are perceptually uniform (equal perceptual steps) and colorblind-safe. Rainbow/Jet have perceptual artifacts. Red-green diverging fails for deuteranopia/protanopia.",
               "optionReasons": [
-                "Rainbow = perceptual artifacts, not colorblind safe. This approach does not meet the specified analytical database requirement.",
-                "Viridis = perceptually uniform, colorblind-safe.",
-                "Jet = matplotlib default; perceptual issues. This approach does not meet the specified analytical database requirement.",
-                "Red-green = fails for most common colorblindness. This approach does not meet the specified analytical database requirement."
+                "Rainbow/jets have uneven perceptual steps and fail under common colour-vision deficiencies.",
+                "Viridis is perceptually uniform (equal perceived steps) and colourblind-safe.",
+                "Jet is the classic perceptually uneven map with abrupt, misleading lightness jumps.",
+                "Red-green diverging collapses for deuteranopia/protanopia, the most common deficiencies."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the correct alt text for a chart showing \"Revenue increased 12% YoY to $45M driven by Enterprise segment\"?",
               "options": [
-                "Bar chart of revenue by segment",
-                "Chart showing revenue data",
-                "Revenue increased 12% YoY to $45M driven by Enterprise segment",
-                "Figure 1: Revenue chart"
+                "Bar chart showing revenue by segment and year",
+                "Chart showing revenue data over time",
+                "Revenue up 12% YoY to $45M (Enterprise-led)",
+                "Figure 1: Revenue chart by segment"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Alt text should convey the insight/key takeaway, not the chart type. The insight is the revenue growth and driver. Chart type is decorative metadata.",
               "optionReasons": [
-                "Describes chart type, not insight. This approach does not meet the specified analytical database requirement.",
-                "Too generic; no insight. This approach does not meet the specified analytical database requirement.",
-                "Conveys the key finding/insight.",
-                "Figure number + generic = no insight. This approach does not meet the specified analytical database requirement."
+                "Naming the chart type gives screen-reader users no insight.",
+                "A generic caption omits the 12% growth and its Enterprise driver.",
+                "Alt text should state the insight: revenue up 12% year-on-year to $45M driven by Enterprise.",
+                "Figure numbers identify the asset without conveying its message."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7270,10 +7270,10 @@
               "difficulty": 1,
               "explanation": "Tab = move focus. Enter or Space = activate focused button/link. Escape = close/dismiss. Arrow keys = navigate within component (menu, slider, tabs).",
               "optionReasons": [
-                "Tab = focus movement. This approach does not meet the specified analytical database requirement.",
-                "Escape = dismiss/close. This approach does not meet the specified analytical database requirement.",
-                "Arrow keys = within-component navigation. This approach does not meet the specified analytical database requirement.",
-                "Enter/Space = activation."
+                "Tab moves focus between elements; it does not activate the focused control.",
+                "Escape dismisses or closes overlays rather than activating.",
+                "Arrow keys navigate within composite widgets (menus, sliders, tabs).",
+                "Enter or Space activates the focused button or link."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7289,10 +7289,10 @@
               "difficulty": 2,
               "explanation": "ARIA role=\"img\" + aria-label provides accessible name for screen readers when the chart is a non-semantic div (e.g., Canvas/WebGL). Not keyboard nav, contrast, or focus management directly.",
               "optionReasons": [
-                "Role=img + aria-label = screen reader accessible name.",
-                "Keyboard navigation = tabindex, focus order. This approach does not meet the specified analytical database requirement.",
-                "Color contrast = visual design. This approach does not meet the specified analytical database requirement.",
-                "Focus management = tabindex, focus trapping. This approach does not meet the specified analytical database requirement."
+                "role=\"img\" with aria-label gives the canvas/div an accessible name and description for screen readers.",
+                "Keyboard navigation needs tabindex and key handlers, which this markup does not address.",
+                "This naming technique has nothing to do with contrast ratios.",
+                "Focus management (visible focus, no traps) is a separate keyboard concern."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7308,29 +7308,29 @@
               "difficulty": 2,
               "explanation": "Programmatic Python libraries (Plotly, Altair, Seaborn, Matplotlib) integrate natively with pandas, scikit-learn, Jupyter, and ML pipelines. Enterprise BI = governed self-service. Spreadsheet = limited. D3.js = web deployment, not Python pipeline integration.",
               "optionReasons": [
-                "Enterprise BI = governed, not custom Python integration. This approach does not meet the specified analytical database requirement.",
-                "Python viz libraries = native ML/pandas integration.",
-                "Spreadsheet = not programmable for pipelines. This approach does not meet the specified analytical database requirement.",
-                "D3.js = JavaScript, not Python. This approach does not meet the specified analytical database requirement."
+                "Enterprise BI targets governed self-service for business users, not bespoke Python ML visualisation.",
+                "Plotly/Altair/Seaborn/Matplotlib integrate natively with pandas, scikit-learn and Jupyter ML pipelines.",
+                "Spreadsheets cannot drive programmable ML-pipeline visualisations.",
+                "D3.js is a JavaScript library for web apps, not a Python pipeline library."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Tools"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the purpose of a 'skip to main content' link at the top of a dashboard?",
               "options": [
-                "Skip the footer",
-                "Skip the charts",
-                "Skip the header navigation for keyboard users",
-                "Skip the filters"
+                "Skip the repeated footer navigation",
+                "Skip the main chart content area",
+                "Skip header navigation (keyboard users)",
+                "Skip the filter controls block"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Skip links allow keyboard users to bypass repetitive navigation (header, filters) and jump directly to main content. First focusable element on page.",
               "optionReasons": [
-                "Footer = not repetitive navigation. This approach does not meet the specified analytical database requirement.",
-                "Charts = main content, not to skip. This approach does not meet the specified analytical database requirement.",
-                "Skip link = bypass repetitive navigation for keyboard users.",
-                "Filters = part of navigation to skip. This approach does not meet the specified analytical database requirement."
+                "A skip link bypasses repetitive header navigation, not the footer (content after main).",
+                "Charts are the main content the reader wants to reach, not skip.",
+                "Skip links let keyboard users bypass block navigation (header/menus) straight to main content.",
+                "Filters sit inside the bypassable navigation block; the link’s purpose is broader than filters alone."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7346,18 +7346,18 @@
               "difficulty": 2,
               "explanation": "Automated tools (axe-core, Lighthouse) catch ~30-50% of WCAG issues. Manual keyboard/screen reader testing catches more but is slower. User testing is gold standard but not automated. The question asks about automated method.",
               "optionReasons": [
-                "Keyboard testing = manual. This approach does not meet the specified analytical database requirement.",
-                "Screen reader testing = manual. This approach does not meet the specified analytical database requirement.",
-                "User testing = manual, not automated. This approach does not meet the specified analytical database requirement.",
-                "Automated tools catch ~30-50% automatically."
+                "Keyboard testing is manual, though thorough.",
+                "Screen-reader testing is manual expert evaluation.",
+                "Testing with disabled users is the gold standard but manual and slow, not automated.",
+                "Automated axe-core/Lighthouse scans catch roughly 30-50% of WCAG issues with no manual effort."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Testing"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dashboard has a date picker filter implemented as a custom `<div>` with click handlers. What is needed for keyboard accessibility?",
               "options": [
-                "tabindex=\"0\", keyboard event handlers (Enter/Space/Arrows), ARIA role=\"combobox\"",
-                "Nothing; div works with keyboard",
+                "tabindex, key handlers, ARIA combobox role",
+                "Nothing; clickable div works by keyboard",
                 "Only tabindex=\"0\"",
                 "Only role=\"button\""
               ],
@@ -7365,10 +7365,10 @@
               "difficulty": 3,
               "explanation": "Custom components need: tabindex=\"0\" (focusable), keyboard handlers (Enter/Space to open, Arrows to navigate, Escape to close), proper ARIA roles (combobox, listbox, option), and ARIA states (aria-expanded, aria-selected). Native `<input type=\"date\">` or `<select>` preferred.",
               "optionReasons": [
-                "Tabindex + keyboard handlers + ARIA roles/states.",
-                "Div = not focusable/activatable by default. This approach does not meet the specified analytical database requirement.",
-                "tabindex alone = focusable but not operable. This approach does not meet the specified analytical database requirement.",
-                "role=button = wrong role for date picker. This approach does not meet the specified analytical database requirement."
+                "A custom picker needs tabindex=\"0\", Enter/Space/Arrow/Escape handlers, and combobox/listbox ARIA roles and states (native input preferred).",
+                "A plain div is neither focusable nor keyboard-operable by default.",
+                "tabindex=\"0\" alone makes it focusable but still not operable.",
+                "role=\"button\" misdescribes a date picker; combobox/listbox semantics fit instead."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7384,10 +7384,10 @@
               "difficulty": 2,
               "explanation": "WCAG 2.1 AA: 3:1 for non-text content (UI components, graphical objects, focus indicators). 4.5:1 for normal text. 7:1 for AAA text. 2:1 insufficient.",
               "optionReasons": [
-                "2:1 = too low. This approach does not meet the specified analytical database requirement.",
-                "3:1 = non-text content (graphics, UI components).",
-                "4.5:1 = normal text. This approach does not meet the specified analytical database requirement.",
-                "7:1 = AAA text. This approach does not meet the specified analytical database requirement."
+                "2:1 is below the WCAG AA floor for graphics.",
+                "WCAG 2.1 AA requires 3:1 for non-text content: icons, chart lines and focus indicators.",
+                "4.5:1 is the AA requirement for normal text, stricter than graphics need.",
+                "7:1 is the AAA text level, not the AA graphics requirement."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7403,10 +7403,10 @@
               "difficulty": 1,
               "explanation": "ggplot2 (R) is the canonical implementation of Wilkinson's Grammar of Graphics. Python's plotnine ports ggplot2. Altair/Vega-Lite also use grammar of graphics. Matplotlib = imperative. Tableau = VizQL. D3.js = low-level primitives.",
               "optionReasons": [
-                "Matplotlib = imperative, not grammar of graphics. This approach does not meet the specified analytical database requirement.",
-                "Tableau = VizQL (visual query language). This approach does not meet the specified analytical database requirement.",
-                "Ggplot2 = Grammar of Graphics implementation.",
-                "D3.js = low-level DOM manipulation. This approach does not meet the specified analytical database requirement."
+                "Matplotlib is an imperative plotting API; you issue draw commands rather than declare a grammar.",
+                "Tableau translates drag-and-drop into VizQL, not Wilkinson’s Grammar of Graphics.",
+                "ggplot2 (R) is the canonical Grammar of Graphics implementation: data + geom/stat/coordinate layers.",
+                "D3.js provides low-level DOM primitives, not a statistical grammar."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Tools"
             },
@@ -7422,10 +7422,10 @@
               "difficulty": 2,
               "explanation": "WCAG 2.2.2: auto-updating content (>5s) must have pause, stop, or hide control. aria-live=\"polite\" for updates (not assertive unless critical). Contrast unchanged.",
               "optionReasons": [
-                "Disabled = not required; control required. This approach does not meet the specified analytical database requirement.",
-                "assertive = only for critical alerts; polite for updates. This approach does not meet the specified analytical database requirement.",
-                "Contrast = unrelated to auto-refresh. This approach does not meet the specified analytical database requirement.",
-                "Pause/stop/hide control for auto-updating >5s."
+                "Disabling auto-refresh entirely is not required; a user control is.",
+                "aria-live=\"assertive\" interrupts for critical alerts; routine updates use \"polite\" if announced at all.",
+                "Contrast rules do not change because content refreshes.",
+                "WCAG 2.2.2 requires pause/stop/hide for auto-updating content refreshing more often than every 5 seconds."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7441,29 +7441,29 @@
               "difficulty": 1,
               "explanation": "Power BI Pro is included in many Microsoft 365 E5 licenses and is low-cost standalone (~$10/user/mo). Tableau/Qlik/Looker are significantly more expensive per user.",
               "optionReasons": [
-                "Power BI = low cost, often bundled in M365 E5.",
-                "Tableau = ~$75/user/mo. This approach does not meet the specified analytical database requirement.",
-                "Looker = enterprise pricing, not per-user cheap. This approach does not meet the specified analytical database requirement.",
-                "Qlik = enterprise pricing. This approach does not meet the specified analytical database requirement."
+                "Power BI Pro is inexpensive and frequently bundled into Microsoft 365 E5 licences.",
+                "Tableau per-user pricing (Creator/Viewer tiers) runs far higher than Power BI.",
+                "Looker is enterprise-priced per user/embedded use, not the low-cost option.",
+                "Qlik Sense is likewise enterprise-priced per user."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Tools"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: in an accessible data table alternative for a chart, what is required?",
               "options": [
-                "Only the raw data",
-                "Proper HTML table semantics (<table>, <th>, <thead>, <tbody>, scope)",
-                "A CSV download link",
-                "A screenshot of the chart"
+                "Only the raw data values listed",
+                "Semantic HTML table (th scope, caption)",
+                "A CSV download link for data",
+                "A screenshot image of the chart"
               ],
               "correct": 1,
               "difficulty": 2,
               "explanation": "Accessible data table = semantic HTML table with header cells (<th scope=\"col/row\">), caption, and proper structure. Screen readers navigate tables via headers. CSV/download/screenshot are not accessible alternatives.",
               "optionReasons": [
-                "Raw data = no structure for screen readers. This approach does not meet the specified analytical database requirement.",
-                "Semantic HTML table with headers, scope, caption.",
-                "CSV = file, not in-page accessible alternative. This approach does not meet the specified analytical database requirement.",
-                "Screenshot = image, not accessible data. This approach does not meet the specified analytical database requirement."
+                "Raw values without header structure cannot be navigated by screen readers.",
+                "An accessible alternative needs semantic HTML: <table> with <th scope>, <caption>, thead/tbody structure.",
+                "A CSV download is a separate file, not an in-page equivalent for assistive tech.",
+                "A screenshot is an image carrying no machine-readable data."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
@@ -7472,41 +7472,41 @@
               "options": [
                 "Designing only for users with disabilities",
                 "Designing for the average user",
-                "Designing for human diversity (ability, language, culture, context, device)",
+                "Design for human diversity (all contexts)",
                 "Using only inclusive language in titles"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Inclusive design = designing for the full range of human diversity: ability (disability), language, culture, context (mobile, low bandwidth), device, age. Not just disabilities, not average user, not just language.",
               "optionReasons": [
-                "Only disabilities = accessibility, not inclusive design. This approach does not meet the specified analytical database requirement.",
-                "Average user = excludes margins. This approach does not meet the specified analytical database requirement.",
-                "Human diversity = ability, language, culture, context, device.",
-                "Inclusive language = part of it, not the whole. This approach does not meet the specified analytical database requirement."
+                "Disability-only design is accessibility; inclusive design spans ability, language, culture, context and device.",
+                "Designing for an imagined average user excludes people at the margins.",
+                "Inclusive design designs for human diversity across ability, language, culture, situation and device.",
+                "Inclusive language is one facet, not the whole discipline."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a team wants to embed interactive dashboards in a customer-facing web application. Which tool category is most suitable?",
               "options": [
-                "Enterprise BI (Tableau Server)",
-                "Spreadsheet (Excel Online)",
-                "Desktop BI (Power BI Desktop)",
-                "Programmatic Web (D3.js, Vega-Lite, Chart.js)"
+                "Enterprise BI via Tableau Server",
+                "Spreadsheet embedded via Excel Online",
+                "Desktop BI authored in Power BI Desktop",
+                "Programmatic web (D3/Vega-Lite/Chart.js)"
               ],
               "correct": 3,
               "difficulty": 2,
               "explanation": "Web/JavaScript libraries (D3.js, Vega-Lite, Chart.js, ECharts, Recharts) are designed for embedding in custom web apps. Enterprise BI embedding requires licensing, iframes, auth complexity. Spreadsheet = limited interactivity. Desktop = not for embedding.",
               "optionReasons": [
-                "Enterprise BI = embedding possible but heavy licensing/auth. This approach does not meet the specified analytical database requirement.",
-                "Spreadsheet = not for customer-facing apps. This approach does not meet the specified analytical database requirement.",
-                "Desktop = authoring tool, not embedding runtime. This approach does not meet the specified analytical database requirement.",
-                "Web JS libraries = native embedding, lightweight, customizable."
+                "Enterprise BI embedding (Tableau Server iframes) carries heavy licensing and auth overhead for customer apps.",
+                "Spreadsheets offer no customer-facing interactive embedding story.",
+                "Power BI Desktop is an authoring tool, not a runtime embedding library.",
+                "Programmatic web libraries (D3, Vega-Lite, Chart.js) embed natively and lightly in custom web apps."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Tools"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dashboard uses red to mean good, profit increase, and green to mean bad, loss. Which design principle does this violate?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dashboard uses blue to mean bad (loss) and green to mean good (profit), although readers expect red for bad/negative. Which design principle does this violate?",
               "options": [
                 "Semantic color conventions",
                 "Data-ink ratio",
@@ -7515,107 +7515,107 @@
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "Semantic conventions assign red to alerts or negative outcomes and green to positive outcomes. Reversing them creates cognitive conflict, although red-green coding also fails for many colorblind users.",
+              "explanation": "Semantic color conventions assign red to bad/negative/alert and green to good/positive. Using blue for losses fights that convention and creates cognitive conflict. Blue-green remains distinguishable under common red-green deficiencies, so the primary breach is semantic, not colorblind safety.",
               "optionReasons": [
-                "Red conventionally means bad or negative, green means good.",
-                "The data-ink ratio concerns decoration versus data. This approach does not meet the specified analytical database requirement.",
-                "Colorblind safety is also violated, but the primary breach is semantic. This approach does not meet the specified analytical database requirement.",
-                "The perceptual hierarchy ranks encodings by accuracy. This approach does not meet the specified analytical database requirement."
+                "Blue for losses breaks the semantic convention (red = bad/negative, green = good/positive), causing reader conflict.",
+                "Data-ink ratio concerns decoration versus data ink, not colour meaning.",
+                "Blue versus green stays distinguishable for common red-green deficiencies, so colorblind safety is not the breached principle here.",
+                "Perceptual hierarchy ranks encoding accuracy, not conventional colour meanings."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which automated testing method catches the largest share of accessibility issues without manual effort?",
+              "prompt": "A team wants a whole-page accessibility audit with a numeric score and a list of failures, run directly in Chrome. Which tool is this?",
               "options": [
-                "Manual keyboard testing",
-                "Automated axe-core scan",
-                "Screen reader testing",
-                "User testing with disabled participants"
+                "Manual keyboard walkthrough",
+                "Lighthouse",
+                "Screen-reader session",
+                "Storybook component test"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Automated tools such as axe-core or Lighthouse catch roughly 30 to 50 percent of WCAG issues automatically. Keyboard and screen-reader testing are manual; user testing is the gold standard but is not automated.",
+              "explanation": "Lighthouse is Chrome DevTools’ whole-page audit that scores accessibility (among other categories) and lists failures. axe-core scans programmatically, Storybook tests single components, and keyboard/screen-reader passes are manual.",
               "optionReasons": [
-                "Keyboard testing is manual. This approach does not meet the specified analytical database requirement.",
-                "Automated tools catch roughly 30 to 50 percent of issues.",
-                "Screen-reader testing is manual. This approach does not meet the specified analytical database requirement.",
-                "User testing is manual and not automated. This approach does not meet the specified analytical database requirement."
+                "A manual keyboard walkthrough produces observations, not a whole-page numeric audit score.",
+                "Lighthouse audits the loaded page in Chrome and reports an accessibility score with failures.",
+                "A screen-reader session is expert manual testing, not a scored automated audit.",
+                "Storybook tests individual components in isolation, not the whole page."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Testing"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a custom date picker is built as a clickable div. What is required to make it keyboard accessible?",
+              "prompt": "A custom dropdown is built from div elements, while a native select exists as an alternative. Which approach gives keyboard support most reliably?",
               "options": [
-                "Nothing; divs work with the keyboard",
-                "Only tabindex zero",
-                "tabindex zero plus keyboard handlers and ARIA roles",
-                "Only role equals button"
+                "The custom div needs nothing extra",
+                "Adding tabindex=\"0\" alone suffices",
+                "Prefer the native <select>/<input> element",
+                "Adding role=\"button\" alone suffices"
               ],
               "correct": 2,
               "difficulty": 5,
-              "explanation": "A custom component needs tabindex zero for focus, keyboard handlers for Enter, Space, arrows, and Escape, and ARIA roles and states such as combobox, listbox, and aria-expanded. A native date input or select is preferred.",
+              "explanation": "Native form controls (<select>, <input>) come with keyboard operation, focus and screen-reader semantics built in. Custom divs need tabindex, key handlers and ARIA roles/states to match, and role=\"button\" alone provides neither focus nor select behaviour.",
               "optionReasons": [
-                "A plain div is neither focusable nor activatable by default. This approach does not meet the specified analytical database requirement.",
-                "tabindex alone makes it focusable but not operable. This approach does not meet the specified analytical database requirement.",
-                "Tabindex plus keyboard handlers and ARIA roles and states.",
-                "role equals button is the wrong role for a date picker. This approach does not meet the specified analytical database requirement."
+                "A plain div is not focusable or operable from the keyboard without added machinery.",
+                "tabindex=\"0\" makes it focusable but adds no opening, arrow-key or selection behaviour.",
+                "Native <select>/<input> elements provide keyboard operation and semantics out of the box.",
+                "role=\"button\" mislabels a select and still leaves focus/keyboard behaviour unimplemented."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which color palette is both perceptually uniform and colorblind-safe for sequential data?",
+              "prompt": "Which palette was designed specifically to remain legible under colour-vision deficiency and in grayscale print?",
               "options": [
                 "Rainbow",
                 "Red-green diverging",
                 "Jet",
-                "Viridis"
+                "Cividis"
               ],
               "correct": 3,
               "difficulty": 5,
-              "explanation": "Viridis, cividis, plasma, and inferno are perceptually uniform and colorblind-safe. Rainbow and Jet have perceptual artifacts, and red-green diverging fails for deuteranopia and protanopia.",
+              "explanation": "Cividis was designed (with IBM Research) to be perceptually uniform, colour-vision-deficiency safe and distinguishable in grayscale. Rainbow and jet are perceptually uneven, and red-green diverging fails for the common deficiencies.",
               "optionReasons": [
-                "Rainbow is not colorblind-safe and has perceptual issues. This approach does not meet the specified analytical database requirement.",
-                "Red-green diverging fails for the most common colorblindness types. This approach does not meet the specified analytical database requirement.",
-                "Jet has perceptual artifacts and is not colorblind-safe. This approach does not meet the specified analytical database requirement.",
-                "Viridis is perceptually uniform and colorblind-safe."
+                "Rainbow has uneven perceptual steps and collapses under colour-vision deficiency.",
+                "Red-green diverging is unreadable for deuteranopia/protanopia readers.",
+                "Jet’s abrupt lightness joints misrepresent equal data steps and fail in grayscale terms.",
+                "Cividis is engineered for colour-vision deficiency and grayscale reproduction alike."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: alt text for a chart should convey what?",
+              "prompt": "Why must every dashboard chart ship with a data-table alternative?",
               "options": [
-                "The key insight or takeaway",
-                "The chart type, such as bar chart of revenue",
-                "A list of all data sources",
-                "A figure number, such as Figure 1"
+                "Equivalent access to chart values via AT",
+                "It is purely decorative",
+                "It reduces page load time",
+                "It lets search engines index slides"
               ],
               "correct": 0,
               "difficulty": 5,
-              "explanation": "Alt text should communicate the insight or key takeaway, such as revenue growth and its driver, because screen-reader users need the meaning, not the chart type. Sources belong in a caption or footnote.",
+              "explanation": "A semantic data table gives screen-reader (and other AT) users the same values the chart encodes visually, satisfying equivalence. It is functional content, not decoration, a performance trick, or an SEO device.",
               "optionReasons": [
-                "Alt text conveys the key finding or insight.",
-                "The chart type is decorative metadata, not the insight. This approach does not meet the specified analytical database requirement.",
-                "Data sources belong in a footnote or caption. This approach does not meet the specified analytical database requirement.",
-                "A figure number adds no insight. This approach does not meet the specified analytical database requirement."
+                "The data-table alternative provides equivalent value access for AT users who cannot perceive the chart.",
+                "The table carries real data content; nothing about it is decorative.",
+                "Adding a table increases payload; its purpose is equivalence, not speed.",
+                "Indexing is incidental; the requirement is accessible equivalence."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Accessibility"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a dashboard auto-refreshes every 30 seconds. What accessibility requirement applies?",
+              "prompt": "A keyboard user presses Tab and focus lands on a chart filter. What must the design provide at that moment?",
               "options": [
-                "It must be disabled",
-                "It must have a pause, stop, or hide control",
-                "It must announce each refresh assertively",
-                "It must increase contrast during refresh"
+                "Automatic page refresh",
+                "A visible focus indicator",
+                "Alt text on the filter",
+                "A skip link"
               ],
               "correct": 1,
               "difficulty": 5,
-              "explanation": "WCAG requires auto-updating content that refreshes more frequently than every five seconds to provide a pause, stop, or hide control. Polite live regions suit updates; assertive is reserved for critical alerts.",
+              "explanation": "Operable design requires a visible focus indicator (WCAG: focus visible, with adequate contrast) so keyboard users can track where focus is. Auto-refresh, alt text and skip links solve different problems and do not show focus position.",
               "optionReasons": [
-                "Disabling is not required; a control is required. This approach does not meet the specified analytical database requirement.",
-                "Auto-updating content needs pause, stop, or hide.",
-                "Assertive announcements are for critical alerts, not routine updates. This approach does not meet the specified analytical database requirement.",
-                "Contrast is unrelated to auto-refresh. This approach does not meet the specified analytical database requirement."
+                "Auto-refresh is a timing/motion concern and says nothing about focus visibility.",
+                "Keyboard focus must be visibly indicated (focus ring with sufficient contrast) as the user tabs.",
+                "Alt text names non-text content for AT; it does not indicate keyboard focus position.",
+                "Skip links bypass navigation blocks; they do not show where focus currently sits."
               ],
               "source": "CompTIA Data+ Objectives - Domain 4.4 Testing"
             },
@@ -7641,10 +7641,10 @@
             {
               "prompt": "A chart uses hover-only tooltips to convey values. How must the tooltip be made accessible?",
               "options": [
-                "Hover only is acceptable",
+                "Hover-only access is acceptable for all",
                 "Use audio only",
                 "Disable tooltips",
-                "Provide keyboard access such as focus plus Enter"
+                "Keyboard access via focus + Enter"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -7658,21 +7658,21 @@
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "Under WCAG 2.1 AA, what is the required contrast ratio for graphical objects such as chart lines and focus indicators?",
+              "prompt": "Under WCAG 2.1 AA, what contrast ratio is required for large-scale text (18 pt or 14 pt bold and above)?",
               "options": [
                 "3:1",
                 "4.5:1",
                 "7:1",
-                "1:1"
+                "2:1"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "WCAG 2.1 AA requires 4.5:1 for text and 3:1 for graphical objects and UI components such as chart lines and focus indicators.",
+              "explanation": "WCAG AA requires 3:1 for large text (and for non-text graphics), 4.5:1 for normal text, and 7:1 is the AAA normal-text level. 2:1 fails every AA category.",
               "optionReasons": [
-                "Correct: 3:1 is the required contrast for graphical objects under WCAG 2.1 AA.",
-                "Wrong: 4.5:1 is the requirement for normal text, not graphics.",
-                "Wrong: 7:1 is a higher contrast level, not the AA baseline.",
-                "Wrong: 1:1 is no contrast at all and would fail accessibility."
+                "Large text needs only 3:1 at WCAG AA because bigger glyphs tolerate lower contrast.",
+                "4.5:1 is the AA requirement for normal (body) text, stricter than large text needs.",
+                "7:1 is the AAA requirement for normal text.",
+                "2:1 meets no WCAG AA contrast category."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
@@ -7696,21 +7696,21 @@
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "A dashboard auto-refreshes every 30 seconds with new data and must remain accessible. What should the design provide?",
+              "prompt": "A page declares its natural language so screen readers pronounce content correctly. Which WCAG principle does this language declaration belong to?",
               "options": [
-                "Disable all motion",
-                "Switch to audio",
-                "A pause control or static alternative",
-                "Disable the dashboard"
+                "Perceivable",
+                "Operable",
+                "Understandable",
+                "Robust"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Auto-updating content should be pauseable or have a static alternative so users who cannot process motion can still access the information.",
+              "explanation": "Declaring the page language (lang attribute) is Understandable, 3.1.1 Language of Page: users (and AT pronunciation) must be able to determine the human language. Perceivable is presentation/alternatives, Operable is keyboard/timing, and Robust is parsing/compatibility.",
               "optionReasons": [
-                "Wrong: disabling motion removes the live data update entirely.",
-                "Wrong: switching to audio removes visual data for sighted users.",
-                "Correct: a pause control or static alternative satisfies the timing and motion guidance.",
-                "Wrong: disabling the dashboard removes content rather than making it accessible."
+                "Perceivable covers text alternatives and adaptable presentation, not language identification.",
+                "Operable covers keyboard access, timing and navigation, not page language.",
+                "Understandable (3.1.1) requires the natural language to be programmatically determinable, e.g. lang=\"en\".",
+                "Robust covers well-formed markup and AT compatibility, not human language declaration."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
@@ -7811,10 +7811,10 @@
               "difficulty": 2,
               "explanation": "Data Owner (business role) has accountability for the domain: policy decisions, budget, escalation. Data Steward operates day-to-day quality. Data Custodian implements technically. Data Consumer uses the data.",
               "optionReasons": [
-                "Steward = operational quality management. This approach does not meet the specified analytical database requirement.",
-                "Custodian = technical implementation. This approach does not meet the specified analytical database requirement.",
-                "Owner = business accountability, policy decisions.",
-                "Consumer = uses data, provides feedback. This approach does not meet the specified analytical database requirement."
+                "The steward manages quality day to day but does not carry final domain accountability.",
+                "The custodian implements technical controls; accountability for policy sits with the business owner.",
+                "The data owner is accountable for domain quality, policy decisions, budget and escalation.",
+                "The consumer uses data and feeds back issues but holds no decision accountability."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Stewardship"
             },
@@ -7830,17 +7830,17 @@
               "difficulty": 2,
               "explanation": "Data Classification policy defines sensitivity labels (Public/Internal/Confidential/Restricted) and associated handling rules (encryption, access, DLP). Access policy = who can access. Retention = how long. Architecture = technical standards.",
               "optionReasons": [
-                "Access = who/conditions. This approach does not meet the specified analytical database requirement.",
-                "Retention = duration/disposal. This approach does not meet the specified analytical database requirement.",
-                "Architecture = storage/integration standards. This approach does not meet the specified analytical database requirement.",
-                "Classification = labels + handling rules (encryption requirements)."
+                "Access policy governs who may access what under which conditions, not encryption handling by label.",
+                "Retention policy governs how long data is kept and disposed of, not sensitivity-driven encryption.",
+                "Architecture policy sets platform standards (storage, tools), not per-label handling rules.",
+                "Classification assigns sensitivity labels (Restricted etc.) with handling rules such as AES-256 at rest and TLS in transit."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the primary purpose of a legal hold process?",
               "options": [
-                "To suspend normal deletion for data relevant to litigation or investigation",
+                "Suspend deletion for litigation-relevant data",
                 "To extend retention periods indefinitely",
                 "To delete data immediately upon lawsuit filing",
                 "To encrypt all data during legal proceedings"
@@ -7849,10 +7849,10 @@
               "difficulty": 2,
               "explanation": "Legal hold: suspends normal retention/deletion for data potentially relevant to litigation, investigation, or audit. Preserves evidence. Not indefinite extension (released after), not immediate deletion, not encryption.",
               "optionReasons": [
-                "Suspends deletion for litigation/investigation relevance.",
-                "Indefinite extension = not accurate; hold is lifted after. This approach does not meet the specified analytical database requirement.",
-                "Immediate deletion = spoliation (illegal). This approach does not meet the specified analytical database requirement.",
-                "Encryption = security control, not legal hold purpose. This approach does not meet the specified analytical database requirement."
+                "A legal hold suspends normal deletion/retention destruction for data relevant to litigation or investigation.",
+                "A hold is temporary: normal disposition resumes when legal releases it, so it is not indefinite extension.",
+                "Deleting held data immediately is spoliation (evidence destruction), the opposite of a hold.",
+                "Encryption is a security control applied on its own policy; it is not the purpose of a hold."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Lifecycle Policies"
             },
@@ -7868,29 +7868,29 @@
               "difficulty": 2,
               "explanation": "Federated (hybrid): central policy for cross-cutting concerns (security, privacy, compliance) + domain autonomy for business-specific rules. Centralized = all decisions central. Decentralized = minimal central. Ad-hoc = no model.",
               "optionReasons": [
-                "Centralized = all decisions by central office. This approach does not meet the specified analytical database requirement.",
-                "Federated = central standards + domain execution autonomy.",
-                "Decentralized = domains self-govern. This approach does not meet the specified analytical database requirement.",
-                "Ad-hoc = no structured model. This approach does not meet the specified analytical database requirement."
+                "Centralized puts every decision in one governance office, leaving domains no execution autonomy.",
+                "Federated keeps central security/privacy standards while domains execute business policy autonomously.",
+                "Decentralized lets domains self-govern with minimal central coordination, weaker than federated standards.",
+                "Ad-hoc is the absence of a model, not an operating model."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Governance Framework"
             },
             {
               "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a data access request workflow includes: catalog browse → request → owner approval → provisioning → quarterly recertification. What is the purpose of recertification?",
               "options": [
-                "To grant new access",
-                "To encrypt the data",
-                "To verify continued need and revoke unnecessary access",
-                "To update the data catalog"
+                "To grant new access to users",
+                "To encrypt the data at rest",
+                "Verify continued need; revoke excess access",
+                "To update the data catalog entries"
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "Recertification (access review): managers/owners confirm each user's access is still needed; revoke if not. Prevents access creep. Not for granting new access, encryption, or catalog updates.",
               "optionReasons": [
-                "Grant new access = initial request, not recertification. This approach does not meet the specified analytical database requirement.",
-                "Encryption = technical control, not access governance. This approach does not meet the specified analytical database requirement.",
-                "Recertification = verify continued need, revoke excess.",
-                "Catalog update = metadata management. This approach does not meet the specified analytical database requirement."
+                "Granting access is the initial request/provisioning stage; recertification reviews existing grants.",
+                "Encryption is a technical safeguard, not an access-governance review activity.",
+                "Recertification verifies continued need (manager/owner review) and revokes unnecessary access, fighting access creep.",
+                "Catalog currency is metadata management, separate from access reviews."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Access Governance"
             },
@@ -7906,10 +7906,10 @@
               "difficulty": 2,
               "explanation": "Level 3 (Defined): standardized processes, automation, metrics, catalog. Level 1 = ad-hoc. Level 2 = basic policies, manual. Level 4 = KPI-driven, predictive. Level 5 = AI-assisted, culture.",
               "optionReasons": [
-                "Level 1 = ad-hoc, reactive. This approach does not meet the specified analytical database requirement.",
-                "Level 2 = basic policies, manual. This approach does not meet the specified analytical database requirement.",
-                "Level 4 = quantitatively managed, predictive. This approach does not meet the specified analytical database requirement.",
-                "Level 3 = standardized, automated, catalog, metrics."
+                "Level 1 (Initial) is ad-hoc and reactive with siloed, undocumented practice.",
+                "Level 2 (Managed) has basic policies and assigned stewards but manual processes.",
+                "Level 4 (Quantitatively Managed) is KPI-driven and predictive, beyond mere standardisation.",
+                "Level 3 (Defined) standardises processes, automates, catalogues data and defines metrics."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Governance Maturity"
             },
@@ -7925,10 +7925,10 @@
               "difficulty": 1,
               "explanation": "Data Steward: operational role for a subject area — glossary, quality rules, issue resolution, MDM. Owner = accountable. Custodian = technical. Consumer = user.",
               "optionReasons": [
-                "Steward = operational (glossary, quality, MDM).",
-                "Owner = accountable, policy decisions. This approach does not meet the specified analytical database requirement.",
-                "Custodian = DBA, engineer, implementation. This approach does not meet the specified analytical database requirement.",
-                "Consumer = analyst, scientist. This approach does not meet the specified analytical database requirement."
+                "The steward is the operational subject-area role: glossary, quality rules, issue resolution and MDM survivorship.",
+                "The owner is accountable for policy and budget at domain level, not day-to-day glossary upkeep.",
+                "The custodian is the technical implementer (DBA/engineer) behind backups and performance.",
+                "The consumer simply uses the data and supplies feedback."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Stewardship"
             },
@@ -7944,10 +7944,10 @@
               "difficulty": 1,
               "explanation": "Data Retention Policy: retention periods by category, triggers, disposal methods (shred, crypto-erase, anonymization). Access = who. Quality = standards. Sharing = internal/external agreements.",
               "optionReasons": [
-                "Access = who can access. This approach does not meet the specified analytical database requirement.",
-                "Retention = how long, when to delete, how to dispose.",
-                "Quality = standards, thresholds. This approach does not meet the specified analytical database requirement.",
-                "Sharing = agreements for distribution. This approach does not meet the specified analytical database requirement."
+                "Access policy answers who may access data, not how long it is kept.",
+                "Retention policy sets retention periods by category with triggers and approved disposal methods.",
+                "Quality policy sets completeness/validity standards and remediation, not retention schedules.",
+                "Sharing policy governs internal/external sharing agreements, not disposal timelines."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
@@ -7961,12 +7961,12 @@
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Policy lifecycle: 1) Draft (author, review), 2) Approve (council, legal), 3) Publish (catalog, versioned), 4) Communicate (training), 5) Enforce (automation, audits), 6) Monitor (dashboards), 7) Review (annual/trigger). Option A captures the core sequence.",
+              "explanation": "Policy lifecycle: 1) Draft (author, review), 2) Approve (council, legal), 3) Publish (catalog, versioned), 4) Communicate (training), 5) Enforce (automation, audits), 6) Monitor (dashboards), 7) Review (annual/trigger). Option C gives that core sequence.",
               "optionReasons": [
-                "Approve before Draft = impossible. This approach does not meet the specified analytical database requirement.",
-                "Publish before Approve = unapproved policy live. This approach does not meet the specified analytical database requirement.",
-                "Draft → Approve → Publish → Enforce → Monitor → Review.",
-                "Enforce before Publish = enforcing unpublished policy. This approach does not meet the specified analytical database requirement."
+                "Approving before drafting is impossible: there is nothing to approve yet.",
+                "Publishing before approval puts an unapproved policy into force.",
+                "Draft -> Approve -> Publish -> Enforce -> Monitor -> Review is the correct lifecycle order.",
+                "Enforcing before publication imposes rules nobody has been given."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
@@ -7982,200 +7982,200 @@
               "difficulty": 2,
               "explanation": "Confidential: financials, contracts, general PII, business plans. Public = marketing. Internal = org charts, memos. Restricted = SSN, health data, biometrics, keys.",
               "optionReasons": [
-                "Public = marketing materials. This approach does not meet the specified analytical database requirement.",
-                "Internal = org charts, internal memos. This approach does not meet the specified analytical database requirement.",
-                "Restricted = SSN, health data, biometrics. This approach does not meet the specified analytical database requirement.",
-                "Confidential = financials, contracts, PII."
+                "Marketing brochures are Public: meant for unrestricted distribution.",
+                "Organisational charts are Internal: visible inside the company only.",
+                "SSNs and health data are Restricted, the tightest handling level.",
+                "Financial reports and contracts are Confidential: restricted need-to-know business material."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Classification"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: who is ultimately accountable for policy decisions and data quality in a domain such as Customer data?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: backups, security implementation, performance tuning and recovery for the Customer databases are assigned to which role?",
               "options": [
+                "Data Custodian",
                 "Data Owner",
                 "Data Steward",
-                "Data Custodian",
                 "Data Consumer"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "The data owner, a business role, is accountable for the domain: policy decisions, budget, and escalation. The steward runs day-to-day quality, the custodian implements technically, and the consumer uses the data.",
+              "explanation": "The data custodian is the technical role (DBA/engineer) implementing security, backup, recovery and performance. The owner is accountable for policy, the steward runs quality operations, and the consumer just uses the data.",
               "optionReasons": [
-                "The owner is accountable for policy decisions.",
-                "The steward manages day-to-day data quality. This approach does not meet the specified analytical database requirement.",
-                "The custodian implements controls technically. This approach does not meet the specified analytical database requirement.",
-                "The consumer uses the data and gives feedback. This approach does not meet the specified analytical database requirement."
+                "The custodian implements technical controls such as security, backup and performance.",
+                "The owner makes policy and budget decisions but does not run backups.",
+                "The steward manages quality rules and glossary, not database operations.",
+                "The consumer uses data outputs and provides feedback."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Stewardship"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which policy type sets sensitivity labels such as Public, Internal, Confidential, and Restricted, with matching handling rules?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a policy states completeness must exceed 99% and validity 100%, with defined remediation. Which policy type is this?",
               "options": [
                 "Data access policy",
-                "Data classification policy",
+                "Data quality policy",
                 "Data retention policy",
                 "Data architecture policy"
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "A data classification policy defines sensitivity labels and associated handling rules such as encryption and access limits. Access policy governs who can access data; retention governs how long; architecture governs storage and integration standards.",
+              "explanation": "A data quality policy sets quality standards and thresholds (such as completeness >99%) with remediation duties. Access governs who can reach data, retention how long it is kept, and architecture platform standards.",
               "optionReasons": [
-                "Access policy governs who can access data and under what conditions. This approach does not meet the specified analytical database requirement.",
-                "Classification defines labels and handling rules.",
-                "Retention policy governs how long data is kept. This approach does not meet the specified analytical database requirement.",
-                "Architecture policy governs storage, tools, and naming standards. This approach does not meet the specified analytical database requirement."
+                "Access policy governs who may access data, not quality thresholds.",
+                "Quality policy defines standards such as completeness and validity thresholds plus remediation.",
+                "Retention policy governs keeping periods and disposal, not quality metrics.",
+                "Architecture policy governs storage, integration and tooling standards."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which policy defines retention periods by data category and approved disposal methods?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a policy mandates required metadata fields, catalog standards and glossary alignment for every dataset. Which policy type is this?",
               "options": [
                 "Data access policy",
                 "Data sharing policy",
-                "Data retention policy",
+                "Data metadata policy",
                 "Data quality policy"
               ],
               "correct": 2,
               "difficulty": 3,
-              "explanation": "A data retention policy sets how long each data category is kept and how it is disposed, such as shredding or cryptographic erasure. Access, quality, and sharing policies cover different concerns.",
+              "explanation": "A metadata policy requires defined metadata (business and technical), catalog standards and glossary discipline. Access, sharing and quality policies govern different concerns entirely.",
               "optionReasons": [
-                "Access policy governs who can access data. This approach does not meet the specified analytical database requirement.",
-                "Sharing policy governs internal and external agreements. This approach does not meet the specified analytical database requirement.",
-                "Retention policy defines periods and disposal methods.",
-                "Quality policy sets standards and thresholds. This approach does not meet the specified analytical database requirement."
+                "Access policy governs who can reach data, not what metadata must describe it.",
+                "Sharing policy governs distribution agreements, not catalog contents.",
+                "Metadata policy mandates required catalog fields, definitions and standards.",
+                "Quality policy sets accuracy/completeness thresholds, not metadata requirements."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a legal hold is issued for logs relevant to litigation, although the retention policy deletes logs after ninety days. What happens to the relevant logs?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: litigation concludes and legal formally releases a hold on logs. What happens next to those logs?",
               "options": [
-                "They delete after ninety days as usual",
                 "They are deleted immediately",
-                "They are encrypted during litigation",
-                "Normal deletion is suspended until the hold is lifted"
+                "They are encrypted permanently",
+                "Retention is extended indefinitely",
+                "Normal retention resumes (incl. deletion)"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "A legal hold suspends normal retention and deletion for data potentially relevant to litigation, investigation, or audit until the hold is released. It is not business-as-usual deletion, encryption, or immediate deletion.",
+              "explanation": "Releasing a legal hold ends the suspension, so normal retention policy (delete after 90 days, archive, etc.) resumes. Immediate deletion, permanent encryption and indefinite extension are not hold-release outcomes.",
               "optionReasons": [
-                "Retention is overridden by the hold for relevant data. This approach does not meet the specified analytical database requirement.",
-                "Immediate deletion would be spoliation, or destruction of evidence. This approach does not meet the specified analytical database requirement.",
-                "Encryption is a security control, not the purpose of a hold. This approach does not meet the specified analytical database requirement.",
-                "A legal hold suspends normal deletion until released."
+                "Immediate deletion on release would destroy records the retention schedule may still require.",
+                "Encryption is a security setting unaffected by hold release.",
+                "Indefinite extension contradicts the hold’s temporary nature.",
+                "On release, normal retention resumes and scheduled disposition proceeds."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Lifecycle Policies"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: in a federated governance model, who executes policies with domain autonomy while central standards cover security and privacy?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a single central governance office sets every policy for all domains with no local discretion. Which model is this?",
               "options": [
-                "Domains such as Finance and Marketing",
-                "Centralized governance office",
-                "Ad-hoc committees",
-                "Fully decentralized teams"
+                "Centralized",
+                "Federated",
+                "Decentralized",
+                "Ad-hoc"
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A federated model sets central policy for cross-cutting concerns such as security and privacy, while domains execute business-specific rules autonomously. Centralized decides everything centrally; decentralized leaves domains to self-govern.",
+              "explanation": "Centralized governance concentrates all policy decisions in one office. Federated blends central standards with domain execution, decentralized minimises the centre, and ad-hoc is unstructured.",
               "optionReasons": [
-                "Domains execute autonomously under central security and privacy standards.",
-                "Centralized governance makes all decisions centrally. This approach does not meet the specified analytical database requirement.",
-                "Ad-hoc committees have no structured model. This approach does not meet the specified analytical database requirement.",
-                "Decentralized governance lets domains self-govern with minimal central coordination. This approach does not meet the specified analytical database requirement."
+                "Centralized: one office sets all policy enterprise-wide.",
+                "Federated would grant domains execution autonomy, absent here.",
+                "Decentralized minimises central control, the opposite of this model.",
+                "Ad-hoc describes having no model at all."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Governance Framework"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: an access request workflow is catalog browse, request, owner approval, provisioning, then quarterly recertification. What is recertification for?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: privileged database access must be granted just-in-time, recorded, and automatically expire. What governance purpose does this serve?",
               "options": [
-                "To grant new access",
-                "To verify continued need and revoke unnecessary access",
-                "To update the catalog",
-                "To encrypt data"
+                "Granting permanent administrator rights",
+                "Limiting standing privilege and creating an audit trail",
+                "Updating the data catalog",
+                "Encrypting databases"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "Recertification, or access review, has managers and owners confirm each user's access is still needed and revoke access that is not, preventing access creep. It is not for granting new access, encryption, or catalog updates.",
+              "explanation": "Just-in-time privileged access management (PAM) removes standing administrator rights, grants time-boxed elevation, records sessions and expires access automatically, shrinking the attack window and creating audit evidence.",
               "optionReasons": [
-                "Granting new access happens at the initial request stage. This approach does not meet the specified analytical database requirement.",
-                "Recertification verifies continued need and revokes excess access.",
-                "Catalog updates are metadata management. This approach does not meet the specified analytical database requirement.",
-                "Encryption is a technical control, not access governance. This approach does not meet the specified analytical database requirement."
+                "Permanent admin rights are exactly what JIT access replaces.",
+                "JIT/PAM limits standing privilege and records sessions for audit.",
+                "Catalog updates are metadata work unrelated to privileged access.",
+                "Encryption is a data-protection control, not an access-governance mechanism."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Access Governance"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which maturity level features standardized processes, automation, a data catalog, and defined metrics?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: quality is managed with KPIs, predictive analytics and integrated tooling. Which maturity level is this?",
               "options": [
                 "Level 1: Initial",
                 "Level 2: Managed",
-                "Level 3: Defined",
-                "Level 4: Quantitatively Managed"
+                "Level 4: Quantitatively Managed",
+                "Level 5: Optimizing"
               ],
               "correct": 2,
               "difficulty": 4,
-              "explanation": "Level 3, Defined, standardizes processes, automates where possible, maintains a data catalog, and defines metrics. Level 1 is ad hoc; level 2 has basic manual policies; level 4 is KPI-driven and predictive.",
+              "explanation": "Level 4 (Quantitatively Managed) runs governance on KPIs with predictive quality and integrated tools. Level 1 is ad-hoc, Level 2 manual with basic policies, and Level 5 adds continuous AI-assisted optimisation and embedded culture.",
               "optionReasons": [
-                "Level 1 is ad hoc and reactive. This approach does not meet the specified analytical database requirement.",
-                "Level 2 has basic policies run manually. This approach does not meet the specified analytical database requirement.",
-                "Level 3 standardizes, automates, catalogs, and measures.",
-                "Level 4 is quantitatively managed and predictive. This approach does not meet the specified analytical database requirement."
+                "Level 1 Initial is ad-hoc and reactive, with no formal measurement.",
+                "Level 2 Managed has basic manual policies, not KPI-driven prediction.",
+                "Level 4 Quantitatively Managed is characterised by KPI-driven, predictive, integrated management.",
+                "Level 5 Optimizing goes further: AI-assisted continuous improvement as culture."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Governance Maturity"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: data is classified Public, Internal, Confidential, Restricted. Which typically belongs at Confidential?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: data is classified Public, Internal, Confidential, Restricted. Social Security numbers, health records and cryptographic keys belong at which level?",
               "options": [
-                "Marketing brochures",
-                "Organizational charts",
-                "Social Security numbers and health data",
-                "Financial reports and contracts"
+                "Public",
+                "Internal",
+                "Confidential",
+                "Restricted"
               ],
               "correct": 3,
               "difficulty": 4,
-              "explanation": "Confidential includes financial reports, contracts, and general personal information. Marketing is public; organizational charts are internal; Social Security numbers and health data are restricted.",
+              "explanation": "SSNs, health data, biometrics and keys sit at Restricted, the tightest handling tier. Marketing is Public, org charts Internal, and financial reports/contracts Confidential.",
               "optionReasons": [
-                "Marketing brochures are public. This approach does not meet the specified analytical database requirement.",
-                "Organizational charts are internal. This approach does not meet the specified analytical database requirement.",
-                "Social Security numbers and health data are restricted. This approach does not meet the specified analytical database requirement.",
-                "Financial reports and contracts are confidential."
+                "Public data is unrestricted marketing-style material, not SSNs or keys.",
+                "Internal covers everyday workplace material like org charts.",
+                "Confidential covers financial reports and contracts, one tier below Restricted.",
+                "SSNs, health data and keys are Restricted : strictest handling."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Classification"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: what is the correct sequence of the policy lifecycle?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: a newly approved data policy has just been published to the catalog. Which lifecycle step comes next?",
               "options": [
-                "Draft, approve, publish, enforce, monitor, review",
-                "Approve, draft, publish, monitor, enforce, review",
-                "Draft, publish, approve, enforce, monitor, review",
-                "Draft, approve, enforce, publish, monitor, review"
+                "Communicate the policy",
+                "Draft",
+                "Approve",
+                "Review"
               ],
               "correct": 0,
               "difficulty": 4,
-              "explanation": "The policy lifecycle is draft, approve, publish, enforce, monitor, and review. Approving before drafting is impossible, publishing before approving is unauthorized, and enforcing before publishing is premature.",
+              "explanation": "After Publish, the lifecycle Communicates the policy (training, announcements, FAQs) before Enforce, Monitor and Review. Draft and Approve already happened, and Review closes the cycle later.",
               "optionReasons": [
-                "Draft, approve, publish, enforce, monitor, review.",
-                "Approval cannot precede drafting. This approach does not meet the specified analytical database requirement.",
-                "Publishing before approval makes an unapproved policy live. This approach does not meet the specified analytical database requirement.",
-                "Enforcement cannot precede publication. This approach does not meet the specified analytical database requirement."
+                "Communicate follows Publish: training and announcements roll the policy out.",
+                "Draft is the opening step, long since completed.",
+                "Approve precedes Publish, so it cannot come after it.",
+                "Review is the final annual/triggered step, after enforcement and monitoring."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
             {
-              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: which role is accountable for the business glossary, data-quality rules, and master-data survivorship within a subject area?",
+              "prompt": "In an enterprise database and data analytics deployment, your team must meet the following requirement: analysts who consume Customer data raise requirement changes and report defects to the steward. Which role are they performing?",
               "options": [
                 "Data Owner",
-                "Data Steward",
                 "Data Consumer",
+                "Data Steward",
                 "Data Custodian"
               ],
               "correct": 1,
               "difficulty": 4,
-              "explanation": "The data steward is the operational owner of a subject area, maintaining the glossary, quality rules, issue resolution, and survivorship. The owner is accountable, the custodian implements, and the consumer uses.",
+              "explanation": "Data consumers use data products and feed back requirements, defects and compliance needs. The owner decides policy, the steward operates quality, and the custodian runs technology.",
               "optionReasons": [
-                "The owner is accountable for policy and budget. This approach does not meet the specified analytical database requirement.",
-                "The steward runs glossary, quality, and survivorship.",
-                "The consumer analyzes and uses the data. This approach does not meet the specified analytical database requirement.",
-                "The custodian implements databases and pipelines. This approach does not meet the specified analytical database requirement."
+                "The owner is accountable for policy/budget, not a feedback source.",
+                "Consumers use the data and supply feedback and requirements.",
+                "The steward receives and acts on consumer feedback rather than originating as a user.",
+                "The custodian implements technology and does not represent business usage."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Stewardship"
             },
@@ -8184,17 +8184,17 @@
               "options": [
                 "Anonymization is reversible; tokenization is not",
                 "Tokenization deletes the original data; anonymization keeps it",
-                "Anonymization permanently removes identifiability; tokenization replaces values with reversible tokens",
+                "Anonymization irreversible; tokenization reversible",
                 "They are the same process under different names"
               ],
               "correct": 2,
               "difficulty": 5,
               "explanation": "Anonymization permanently alters data so individuals are no longer identifiable and re-identification is not intended. Tokenization replaces sensitive values with non-sensitive tokens that can be mapped back through a token vault, so it is reversible.",
               "optionReasons": [
-                "Anonymization is intended to be irreversible; tokenization is reversible. This approach does not meet the specified analytical database requirement.",
-                "Tokenization keeps the original in a vault, mapped to tokens. This approach does not meet the specified analytical database requirement.",
-                "Anonymization removes identifiability permanently; tokenization uses reversible tokens.",
-                "They differ: anonymization is permanent, tokenization is reversible. This approach does not meet the specified analytical database requirement."
+                "Anonymisation is intended irreversible: values are altered so individuals cannot be re-identified.",
+                "Tokenisation retains originals in a secure vault mapped to tokens, so it is reversible by design.",
+                "Anonymisation permanently removes identifiability while tokenisation substitutes reversible tokens.",
+                "They differ fundamentally in reversibility and vault retention."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
@@ -8210,10 +8210,10 @@
               "difficulty": 5,
               "explanation": "Attribute-based access control evaluates user, resource, and environmental attributes to decide access, enabling fine-grained context-aware rules. Role-based access control assigns permissions by job role; mandatory and discretionary are alternative models.",
               "optionReasons": [
-                "Role-based access control assigns permissions by job role. This approach does not meet the specified analytical database requirement.",
-                "Mandatory access control uses fixed security classifications. This approach does not meet the specified analytical database requirement.",
-                "Discretionary access control lets owners grant access. This approach does not meet the specified analytical database requirement.",
-                "ABAC uses user, resource, and environmental attributes."
+                "RBAC grants by job role alone, ignoring resource and environmental attributes.",
+                "Mandatory access control uses fixed security labels/clearances, not contextual attributes.",
+                "Discretionary control lets resource owners decide grants ad hoc.",
+                "ABAC evaluates attributes of user, resource and environment for context-aware decisions."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Access Governance"
             },
@@ -8229,10 +8229,10 @@
               "difficulty": 4,
               "explanation": "A data use agreement, or data sharing agreement, governs the scope, purpose, and duration of sharing with third parties, often alongside an NDA or DPA. Retention, quality, and classification address other governance concerns.",
               "optionReasons": [
-                "A data use agreement governs external sharing scope and purpose.",
-                "Retention policy sets how long data is kept internally. This approach does not meet the specified analytical database requirement.",
-                "Quality policy sets standards and thresholds. This approach does not meet the specified analytical database requirement.",
-                "Classification policy sets sensitivity labels. This approach does not meet the specified analytical database requirement."
+                "A data use (sharing) agreement fixes scope, purpose and duration of external sharing, often with NDA/DPA terms.",
+                "Retention policy governs internal keeping periods, not vendor sharing terms.",
+                "Quality policy sets data standards and thresholds, not sharing scope.",
+                "Classification sets sensitivity labels that inform, but do not themselves constitute, the sharing agreement."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
@@ -8248,10 +8248,10 @@
               "difficulty": 5,
               "explanation": "Data minimization collects and retains only what is needed for a specific, legitimate purpose, reducing privacy risk and compliance scope. Maximization collects everything; localization concerns where data resides; monetization concerns selling data.",
               "optionReasons": [
-                "Maximization collects as much as possible, the opposite. This approach does not meet the specified analytical database requirement.",
-                "Minimization collects only what is necessary for the purpose.",
-                "Localization concerns geographic storage, not scope. This approach does not meet the specified analytical database requirement.",
-                "Monetization concerns generating revenue from data. This approach does not meet the specified analytical database requirement."
+                "Maximisation (collect everything) is the opposite of the stated principle.",
+                "Data minimisation collects and keeps only what a legitimate, stated purpose requires.",
+                "Localisation governs where data may geographically reside, not how much is collected.",
+                "Monetisation concerns deriving revenue from data, not limiting collection."
               ],
               "source": "CompTIA Data+ Objectives - Domain 5.3 Data Policies"
             },
@@ -8267,48 +8267,48 @@
               "difficulty": 2,
               "explanation": "Maturity level 1 is Initial, described as ad-hoc and reactive with no policies.",
               "optionReasons": [
-                "Wrong: Managed adds basic policies and assigned stewards.",
-                "Wrong: Defined adds standardised processes, automation and a catalog.",
-                "Correct: the Initial maturity level is characterised by ad-hoc, reactive processes and no policies.",
-                "Wrong: Quantitatively Managed adds KPI-driven management."
+                "Wrong: Managed (Level 2) already adds basic policies and assigned stewards.",
+                "Wrong: Defined (Level 3) adds standardised processes, automation and a catalog.",
+                "Correct: Level 1 Initial is ad-hoc, reactive and policy-free.",
+                "Wrong: Quantitatively Managed (Level 4) is KPI-driven management."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "A data steward maintains the business glossary, resolves data quality issues and manages master data survivorship rules. Which role does this describe?",
+              "prompt": "A company classifies data as Public, Internal, Confidential and Restricted. Which policy type assigns these sensitivity labels?",
               "options": [
-                "Data owner",
-                "Data custodian",
-                "Data consumer",
-                "Data steward"
+                "Data retention policy",
+                "Data quality policy",
+                "Data access policy",
+                "Data classification policy"
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "The data steward operates at the subject-area level, handling quality rules, definitions and MDM survivorship.",
+              "explanation": "Data classification assigns sensitivity labels (Public through Restricted) with matching handling rules. Retention covers keeping periods, quality covers standards, and access covers who may reach data.",
               "optionReasons": [
-                "Wrong: the data owner is accountable for policy decisions and budget at the domain level.",
-                "Wrong: the data custodian is the technical owner handling implementation and security.",
-                "Wrong: the data consumer provides feedback and requirements from the business side.",
-                "Correct: the data steward is accountable for the subject area's quality rules, glossary and survivorship."
+                "Retention policy sets keeping periods and disposal, not sensitivity labels.",
+                "Quality policy sets completeness/accuracy standards, not labels.",
+                "Access policy governs who can access data under the labels, not the labels themselves.",
+                "Classification policy defines the sensitivity labels and their handling rules."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "A company assigns sensitivity labels such as Public, Internal, Confidential and Restricted to data. Which policy type is this?",
+              "prompt": "A company mandates cloud-first storage, approved tools only, and enforced naming conventions across platforms. Which policy type is this?",
               "options": [
-                "Data classification",
-                "Data access",
-                "Data retention",
-                "Data quality"
+                "Data architecture policy",
+                "Data classification policy",
+                "Data access policy",
+                "Data quality policy"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Data classification is the policy type that assigns sensitivity labels and handling rules.",
+              "explanation": "An architecture policy standardises storage, integration, modelling and tooling choices such as cloud-first and naming conventions. Classification labels sensitivity, access governs permissions, and quality sets data standards.",
               "optionReasons": [
-                "Correct: data classification sets sensitivity labels and matching handling rules.",
-                "Wrong: data access policies define who can access what.",
-                "Wrong: data retention policies define how long data is kept and how it is disposed.",
-                "Wrong: data quality policies set standards and thresholds for data."
+                "Architecture policy sets storage/tooling/naming standards enterprise-wide.",
+                "Classification assigns sensitivity labels, not platform standards.",
+                "Access policy governs permissions, not approved-tool lists.",
+                "Quality policy sets data-quality thresholds, not architecture choices."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
@@ -8326,27 +8326,27 @@
               "optionReasons": [
                 "Wrong: draft is the first step of the lifecycle.",
                 "Correct: the final policy lifecycle step is Review, which is annual or trigger-based.",
-                "Wrong: approve is a later step than publish.",
+                "Wrong: approve comes before publish in the lifecycle, and neither is the final step.",
                 "Wrong: publish makes the policy available but is not the final step."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
             {
-              "prompt": "A company must preserve records subject to a legal hold even after the normal retention period expires. What does the legal hold process require the team to do?",
+              "prompt": "A company must keep tax and SOX financial records for 7-10 years from fiscal year-end, then securely shred or crypto-erase them. Which retention-schedule category is this?",
               "options": [
-                "Delete the records after the retention period",
-                "Archive the records to cold storage",
-                "Suspend deletion during the legal hold",
-                "Encrypt the records for storage"
+                "Customer PII",
+                "Analytics / derived data",
+                "Financial records",
+                "Audit logs"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "A legal hold suspends deletion so records under litigation are preserved until the hold is released.",
+              "explanation": "Financial records carry a 7-10 year SOX/tax retention triggered at fiscal year-end with secure disposal. Customer PII ties to relationship length, analytics to 2-3 years, and audit logs to 1-3 year compliance windows.",
               "optionReasons": [
-                "Wrong: deleting after retention defeats the purpose of a hold.",
-                "Wrong: archiving is a normal retention action, not a hold response.",
-                "Correct: a legal hold immediately suspends deletion while preservation is required.",
-                "Wrong: encryption is a security control, not a hold process."
+                "Customer PII retention follows relationship duration plus legal duties, not SOX periods.",
+                "Analytics/derived data is kept 2-3 years for model refresh cycles.",
+                "Financial records under SOX/tax are kept 7-10 years from fiscal year-end, then securely disposed.",
+                "Audit logs follow shorter 1-3 year compliance retention."
               ],
               "source": "https://www.comptia.org/certifications/data"
             },
