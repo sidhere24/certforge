@@ -5521,7 +5521,7 @@
       "lessons": [
         {
           "title": "Data Preparation (Depth 1)",
-          "content": "Worked reasoning on data preparation.",
+          "content": "## Where preparation starts\nEvery model begins as messy source data: application tables, event streams, log files, uploaded documents. Preparation turns those sources into a dataset a training job can trust. The tutor's point of view is simple: know where each byte lives, know what shape it is in, and know how you will prove the dataset is clean before you spend compute on training.\n\n## The key ideas\n**Amazon S3 (Simple Storage Service)** - the object store built around buckets and keys, used as the landing zone for raw, cleaned, and training data.\n**AWS Glue** - a serverless extract, transform, and load service that crawls data sources, builds a catalog, and runs Spark or Python jobs to transform data.\n**Amazon Athena** - a serverless query service that runs SQL directly over files in Amazon S3 without provisioning a database.\n**Serverless** - a service model where the provider runs and scales the underlying machines, so you configure jobs and queries rather than servers.\n**Parquet** - a columnar file format that stores data by column, so a query reading three columns of a fifty-column table only reads those three.\n**Data leakage (target leakage)** - contamination of training features with information that would not be available when the model makes a real prediction, which inflates offline scores and collapses in production.\n\nA healthy pipeline has three zones. Raw data lands unchanged so a bad transform can be re-run from the original. Processed data holds cleaned, typed, deduplicated records. Training data holds the final split, written once and versioned, so two runs of the same job train on the same bytes. AWS Glue crawlers keep the catalog schema in step as files change, and Athena is the fastest way to sanity-check row counts, null rates, and partitions before a training job starts.\n\n## Choosing formats and splits\nColumnar formats such as Parquet suit repeated scans over wide tables because they skip columns and compress well. Plain CSV is fine for a one-off small exchange but carries no schema, so types must be inferred every read. Split data before you fit any encoder or scaler, then fit those transformers on the training portion only; fitting them on the full dataset is a classic leakage path the exam loves to hide inside an innocent pipeline description.\n\n## Exam traps\n- A service that stores objects in buckets is storage, not compute: jobs read from it, they do not live in it.\n- Crawling discovers schema; it does not clean values. Cleaning belongs in the transform job.\n- Partition pruning only helps when queries filter on the partition columns you actually wrote.",
           "questions": [
             {
               "prompt": "The AWS service that stores data in buckets is best described as which of the following?",
@@ -5649,11 +5649,19 @@
                 "Correct: Scaling is feature scaling."
               ]
             }
+          ],
+          "overview": "This lesson builds the end-to-end data preparation workflow: landing raw sources in Amazon S3, transforming them with AWS Glue and Athena, choosing formats, and splitting clean datasets for training.",
+          "tasks": [
+            "Land a raw CSV extract in an Amazon S3 bucket and list the prefix layout you will use for raw, processed, and training zones.",
+            "Run an AWS Glue crawler over the raw prefix and confirm the generated Data Catalog table schema matches the file columns.",
+            "Query the raw files with Amazon Athena and count rows per partition to spot missing partitions before training.",
+            "Convert one CSV dataset to Parquet with an AWS Glue Spark job and compare file size and column types against the original.",
+            "Split a labelled dataset into train and validation sets with a fixed random seed and record the row counts in each split."
           ]
         },
         {
           "title": "Model Training (Depth 1)",
-          "content": "Worked reasoning on model training.",
+          "content": "## What a training run actually does\nTraining adjusts a model's internal parameters so its predictions match the labels in your data. In managed services you do not run the loop yourself: you point a job at input channels, set **hyperparameters** - settings chosen before training starts, such as learning rate and tree depth, that the training loop does not learn by itself - and the service runs the loop on rented instances and streams metrics back to you.\n\n## The key ideas\n**SageMaker training job** - a managed run that executes your container or built-in algorithm code on chosen instances, reading data from Amazon S3 channels and writing the model artifact back to Amazon S3.\n**Overfitting** - the failure mode where a model memorizes training examples and performs well on them while performing poorly on unseen data, usually shown by training error falling while validation error rises.\n**Underfitting** - the failure mode where a model is too simple, or too heavily regularized, to capture the pattern, so both training and validation scores stay poor.\n**Regularization** - a penalty added to the loss during training that shrinks parameter values and trades a little training accuracy for better generalization.\n**Early stopping** - halting training when a validation metric stops improving, keeping the best checkpoint instead of the last one.\n\nThe shape of a good run is predictable. Training loss falls fast, then levels. Validation loss falls alongside it, plateaus, and eventually rises as the model starts memorizing noise. That turning point is your evidence for early stopping and for trying regularization, a smaller model, or more training data. Note the metric you will trust before you launch: the validation set decides which job wins, and the test set is touched once, at the end, to report an honest estimate.\n\n## Managed versus self-managed training\nBuilt-in algorithms and your own container both run as training jobs, but you own different parts. With a built-in algorithm you supply data channels and hyperparameters. With your own container you also own the training script and must name the channels (/opt/ml/input/data/train is the conventional training channel path) and emit metrics the service can chart. Spot/third-party frameworks such as PyTorch and TensorFlow follow the same contract: read channels, train, write the artifact.\n\n## Exam traps\n- Hyperparameters are set by you before the run; parameters are learned during it. Answers that swap the two are wrong.\n- A rising validation curve with falling training loss is overfitting, not a data problem to fix by adding features.",
           "questions": [
             {
               "prompt": "The AWS service that builds and trains models is best described as which of the following?",
@@ -5781,11 +5789,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson covers the first training workflow: staging data in Amazon S3, launching a managed training job, following hyperparameters and metrics, and telling overfitting from underfitting.",
+          "tasks": [
+            "Stage a training dataset and validation dataset in Amazon S3 and write the channel paths into a training job configuration.",
+            "Launch a SageMaker training job with one instance type and record the final validation metric from the job output.",
+            "Plot training loss against validation loss from the job metrics and mark the epoch where validation loss starts rising.",
+            "Train a second job with stronger regularization and compare its validation metric against the first job at the same epoch.",
+            "Save the best training job configuration, including instance type, hyperparameters, and input channels, as a reusable template."
           ]
         },
         {
           "title": "Deployment (Depth 1)",
-          "content": "Worked reasoning on deployment.",
+          "content": "## From artifact to service\nA trained model is a file. Deployment turns that file into something a calling application can reach over the network, with capacity sized to the traffic, latency budget met, and a way to roll back when a new version misbehaves. The exam tests whether you can match the serving pattern to the workload instead of reaching for the same endpoint every time.\n\n## The key ideas\n**Real-time endpoint** - a long-running hosted model behind an HTTPS invocation API that answers one request at a time with low latency, billed per instance-hour whether or not requests arrive.\n**Serverless inference** - a managed option that runs your model inside a scaling function-like host, charging per request and per duration, and scaling to zero when idle at the cost of cold starts.\n**Batch transform** - an offline serving mode that runs inference over a stored dataset on rented instances and writes results back to storage, billed for the job duration.\n**Autoscaling** - automatically changing the number of instances behind an endpoint in response to traffic metrics, so capacity follows demand instead of a fixed guess.\n**Cold start** - the delay before the first request is served while the runtime loads the model into memory, common in scale-to-zero options.\n\nLatency decides most questions. Interactive applications that need an answer inside the request cycle belong on real-time endpoints, provisioned or serverless. Nightly scoring of a warehouse table belongs on batch transform. Idle-heavy, spiky, low-volume traffic often suits serverless inference because you pay nothing while it sleeps. Size instances from measured requests per minute and model memory, then let autoscaling absorb the peaks rather than buying a permanent fleet for the busiest hour.\n\n## Exam traps\n- A batch job is not a low-latency endpoint with a different name; questions mentioning immediate per-row answers rule it out.\n- Serverless removes instance management, not the model container: you still supply a model and an inference image.",
           "questions": [
             {
               "prompt": "The SageMaker feature that serves predictions is best described as which of the following?",
@@ -5913,11 +5929,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson introduces putting a trained model into service: choosing real-time endpoints, serverless inference, or batch transform, and matching instance size and scaling to the traffic pattern.",
+          "tasks": [
+            "Deploy a trained model to a real-time endpoint with one instance and send it a single sample prediction request.",
+            "Redeploy the same model with serverless inference settings and compare cold-start behaviour against the provisioned endpoint.",
+            "Run a batch transform job over a held-out input file in Amazon S3 and confirm the output records land in the output prefix.",
+            "Record peak requests per minute for the endpoint and size the instance count so capacity covers that peak with headroom.",
+            "Delete the test endpoint and confirm the model artifact in Amazon S3 remains available for a future deployment."
           ]
         },
         {
           "title": "Monitoring (Depth 1)",
-          "content": "Worked reasoning on monitoring.",
+          "content": "## Why offline scores decay\nA model validated last quarter faces this quarter's customers, prices, and behaviour. Monitoring is the discipline of comparing live inputs, live predictions, and live ground truth against what the model was trained and validated on, and reacting before users notice the decay. The exam distinguishes three different failures, because each has a different fix.\n\n## The key ideas\n**Data drift** - a change in the distribution of the model's inputs between training and production, such as a new customer segment or a sensor recalibration.\n**Concept drift** - a change in the relationship between inputs and the true outcome, so the same features no longer mean the same answer even if inputs look unchanged.\n**Model drift** - degradation in prediction quality over time, detected by comparing predictions against ground truth once labels arrive.\n**Baseline statistics** - a frozen summary of training-data distributions (means, quantiles, null rates) that production data is measured against.\n**Data capture** - sampling live endpoint requests and responses to storage so quality checks have real production data to examine.\n\nAmazon SageMaker Model Monitor operationalizes this: capture live traffic, compare feature distributions against baseline statistics, and raise violations when a feature drifts beyond its configured threshold. CloudWatch alarms cover the service layer - invocation volume, errors, and latency - while Model Monitor covers the data and quality layer. Ground-truth labeling jobs close the loop by attaching real outcomes to past predictions so prediction quality can be measured, not guessed.\n\n## Reacting to a violation\nA drift alert is a investigation trigger, not an automatic retrain command. First confirm the capture is representative, then check whether the shift is a logging bug, a genuine population change, or a broken upstream source. Retrain when the world changed and fresh labels exist; fix the pipeline when your own code changed the data.\n\n## Exam traps\n- Steady input distributions with falling accuracy point at concept drift, not data drift.\n- Endpoint errors and latency are service health; feature distribution shift is data health. Do not swap the tools.",
           "questions": [
             {
               "prompt": "The AWS service that collects metrics is best described as which of the following?",
@@ -6045,11 +6069,19 @@
                 "Correct: Following is tracing."
               ]
             }
+          ],
+          "overview": "This lesson covers watching a deployed model in production: invoker-rate and error alarms, data and model quality monitors, drift detection, and the retraining triggers that keep performance honest.",
+          "tasks": [
+            "Enable data capture on a deployed endpoint and confirm captured sample records arrive in the configured Amazon S3 prefix.",
+            "Create a baseline of training-data statistics and run a data-quality check against one captured production sample.",
+            "Build a CloudWatch alarm on endpoint invocation errors and force an error request to watch the alarm fire.",
+            "Compare the distributions of the top three input features between baseline and captured data and record the largest shift.",
+            "Write down the numeric threshold that would trigger a retrain review for this model."
           ]
         },
         {
           "title": "Security (Depth 1)",
-          "content": "Worked reasoning on security.",
+          "content": "## Security thinking for ML systems\nModels run code, read sensitive training data, and answer strangers on the internet, so they inherit the whole AWS security model plus a few ML-specific worries: poisoned training data, stolen model artifacts, and extracted predictions. The exam expects you to apply standard AWS controls correctly to each hop - identity, network, storage, and keys - rather than inventing ML-only mechanisms.\n\n## The key ideas\n**IAM role** - an identity AWS credentials are issued to, assumable by a service or workload so code never carries long-lived access keys.\n**Least privilege** - granting only the permissions a workload needs for the resources it touches, and nothing broader.\n**AWS KMS (Key Management Service)** - the managed key service that creates and controls encryption keys, logging every key use to CloudTrail.\n**VPC endpoint** - a private connection from your virtual private cloud into an AWS service, keeping traffic off the public internet.\n**Encryption at rest** - encrypting stored data, with the storage service holding the cipher or an AWS KMS key protecting it.\n\nJobs and endpoints should run under IAM roles scoped to the exact bucket prefixes, tables, and keys they use. Execution roles attach to SageMaker training jobs, processing jobs, and endpoints; instance or task roles do the same elsewhere. Secrets belong in AWS Secrets Manager or Parameter Store, never in code, notebooks, or environment variables committed to a repository. Interface VPC endpoints with endpoint policies keep model traffic inside the network and let you deny anything the policy does not allow.\n\n## Data and model protection\nEncrypt training data and model artifacts at rest with KMS, and encrypt traffic in transit with TLS - **TLS (Transport Layer Security)** - the encryption protocol that protects data moving between client and service. Treat the model artifact itself as a sensitive asset: restrict who can download it, because a copied model is both an intellectual-property and a privacy incident.\n\n## Exam traps\n- Access keys embedded in code are the wrong answer whenever a role or Secrets Manager is offered.\n- A **security group** - a virtual firewall attached to resources that allows or denies traffic by port, protocol, and source.\n- A security group controls network reachability; an IAM policy controls who may call what. They are not interchangeable.",
           "questions": [
             {
               "prompt": "The AWS service that manages access is best described as which of the following?",
@@ -6177,6 +6209,14 @@
                 "Correct: Reviewing is auditing."
               ]
             }
+          ],
+          "overview": "This lesson covers securing ML workloads on AWS: IAM roles and least-privilege policies, encryption with KMS, VPC endpoints for private traffic, and protecting near endpoints and data at rest.",
+          "tasks": [
+            "Create an IAM role for a training job with access to exactly one Amazon S3 bucket prefix and no broader permissions.",
+            "Encrypt a training dataset prefix with a customer-managed KMS key and confirm reads by the job role still succeed.",
+            "Attach an VPC endpoint policy to a SageMaker interface endpoint and verify an out-of-policy request is denied.",
+            "Rotate a stored API credential into AWS Secrets Manager and update the training code to fetch it at runtime.",
+            "Review a bucket policy and remove any public-read grant you find, then record the principle that justified the removal."
           ]
         }
       ]
@@ -6187,7 +6227,7 @@
       "lessons": [
         {
           "title": "Data Preparation (Depth 2)",
-          "content": "Worked reasoning on data preparation.",
+          "content": "## Preparation quality decides the ceiling\nDepth-1 preparation gets bytes into buckets. This lesson is about the dataset decisions that quietly cap model quality: imbalanced labels, leaked features, and preprocessing that behaves differently in training than in serving. Each one produces a model that looks strong in a notebook and fails with real users.\n\n## The key ideas\n**Class imbalance** - a training set where one label dominates, so a lazy model can score high accuracy by always predicting the majority class while learning nothing useful.\n**Oversampling** - duplicating minority-class examples until classes balance, done only inside the training split to avoid leaking copies across splits.\n**Undersampling** - discarding majority-class examples to balance classes, trading away data for balance.\n**Feature store** - a purpose-built repository that materializes features once and serves identical values to offline training and online inference.\n**Schema drift** - gradual change in source structure - renamed columns, new categories, widened ranges - that breaks downstream assumptions.\n\nOrder of operations protects you. Split first, always, stratified by label so each split keeps the class mix. Fit encoders, scalers, and resamplers on the training split only, then apply them unchanged everywhere else. For rare-event problems, accuracy is a misleading headline metric; track recall for the rare class and precision-recall behaviour instead, because a model that never predicts the rare class can still post a gaudy accuracy.\n\n## Consistency between training and serving\nThe most expensive bug in ML is training-serving skew: the training pipeline imputes missing medians that the serving code fills with zeros, so production inputs land in a different feature space. A single shared preprocessing artifact, ideally served from a feature store, removes the discrepancy by construction.\n\n## Exam traps\n- Resampling before splitting puts exact copies of minority rows in both train and test - leakage dressed as balance.\n- High accuracy on a 99-to-1 dataset often means the model predicts the majority class only.",
           "questions": [
             {
               "prompt": "The process of collecting data is best described as which of the following?",
@@ -6315,11 +6355,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson goes deeper on dataset craft: handling class imbalance, removing leakage paths, managing schema drift over time, and building feature pipelines that stay consistent in training and serving.",
+          "tasks": [
+            "Count labels in a training set and compute the imbalance ratio between the majority and minority classes.",
+            "Resample the minority class with oversampling and confirm the split is performed before any resampling is applied.",
+            "Audit a feature list and delete any feature derived from information unavailable at prediction time.",
+            "Profile taget distribution shifts between two monthly extracts and chart which feature moved the most.",
+            "Write a preprocessing pipeline object that takes raw record in and emits model-ready vector out, and test it on one serving-shaped record."
           ]
         },
         {
           "title": "Model Training (Depth 2)",
-          "content": "Worked reasoning on model training.",
+          "content": "## Running experiments you can trust\nOne train-validation split gives one noisy number. Mature training practice repeats measurements, scales compute deliberately, and survives interruptions. The exam frames these as decisions: how to estimate generalization honestly, how to use more machines, and how to stop spending when learning has levelled off.\n\n## The key ideas\n**Cross-validation** - rotating which slice of data validates the model across several folds, then averaging scores for a stabler estimate of generalization.\n**Data parallelism** - splitting each batch across several workers that each hold a full model copy, then averaging their gradients.\n**Model parallelism** - splitting one model across several workers because the model itself is too large for a single device.\n**Checkpointing** - periodically saving training state (weights plus optimizer state) so an interrupted run resumes instead of restarting.\n**Learning curve** - a plot of training and validation error against epochs or dataset size, used to diagnose overfitting and data hunger.\n\nCross-validation costs several times the compute of a single split, so use it where the dataset is small or the decision is expensive; use a single well-chosen split for big iterative work. Distributed training buys wall-clock speed, not magic accuracy: data parallelism shines when batches are large, model parallelism when weights do not fit. Always checkpoint to durable storage - **checkpoint files in Amazon S3** - because instances fail, spot capacity vanishes, and a three-day run should not restart from zero.\n\n## Reading curves\nValidation error that plateaus early with high training error says underfitting: more capacity or less regularization. A widening gap says overfitting: more data, regularization, or early stopping. Both curves still falling together says the model wants more epochs or more data, the happiest diagnosis of all.\n\n## Exam traps\n- Cross-validation estimates performance; it does not improve a single trained model by itself.\n- Adding workers with data parallelism changes throughput, not the dataset or the loss function.",
           "questions": [
             {
               "prompt": "The process of fitting is best described as which of the following?",
@@ -6447,11 +6495,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson deepens training practice: splitting strategies, cross-validation, distributed training choices, checkpointing, and reading learning curves to pick the next experiment.",
+          "tasks": [
+            "Run a 5-fold cross-validation on a tabular dataset and record the mean and standard deviation of the validation score.",
+            "Train the same model with early stopping enabled and note the epoch of the best checkpoint.",
+            "Scale a training job from one instance to four with data parallelism and compare wall-clock time per epoch.",
+            "Save checkpoints every epoch and restart an interrupted job from the latest checkpoint instead of the beginning.",
+            "Log a learning-rate sweep of three values and identify which produced the smoothest validation curve."
           ]
         },
         {
           "title": "Deployment (Depth 2)",
-          "content": "Worked reasoning on deployment.",
+          "content": "## Shipping without drama\nDeploying a model is a production change like any other: it can break callers, degrade quality, or quietly cost ten times more. Mature teams release gradually, watch the new version next to the old one, and keep rollback one click away. The exam tests the vocabulary of staged releases and what each pattern protects against.\n\n## The key ideas\n**CI/CD** - continuous integration and delivery: automated build, test, and release stages that move code from repository to production through gated steps.\n**Blue-green deployment** - running two complete environments and switching traffic wholesale from the old (blue) to the new (green) once the new one passes checks.\n**Canary release** - shifting a small, measured slice of traffic to the new version first, then widening the slice as metrics hold.\n**Shadow deployment** - sending copies of live requests to a candidate version whose predictions are logged but never returned to callers.\n**Rollback** - restoring the previous known-good version, ideally automatically when agreed error or quality thresholds breach.\n\nPatterns differ in blast radius and evidence. Blue-green gives instant rollback but doubles capacity cost during the switch. Canary limits harm to a slice of users while producing real production metrics. Shadow produces zero user risk and zero returned predictions, perfect for comparing a challenger against the incumbent on live-shaped input before anyone depends on it.\n\n## Gating the pipeline\nA sane pipeline separates stages - train, evaluate, register, approve, deploy, monitor - with evidence required at each gate. Evaluation compares the candidate against the current champion on the same validation set; approval is a human or policy decision recorded in the registry; deployment is then a mechanical, repeatable step rather than a notebook executed by hand at midnight.\n\n## Exam traps\n- Shadow traffic never serves users, so it cannot be the answer for a gradual user-facing rollout.\n- Rollback restores the old artifact; it does not retrain anything.",
           "questions": [
             {
               "prompt": "The process of serving is best described as which of the following?",
@@ -6579,11 +6635,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson covers safe rollout mechanics: blue-green and canary releases, shadow traffic, automated rollback triggers, and pipeline stages that gate a model from notebook to production.",
+          "tasks": [
+            "Deploy model version B to a 10 percent canary slice and confirm version A still serves the remaining traffic.",
+            "Mirror live requests to a shadow endpoint running version B without returning its predictions to callers.",
+            "Define an automatic rollback rule tied to endpoint 5xx error rate and watch it trigger on a deliberately broken artifact.",
+            "Promote a model through register, approve, and deploy stages in a pipeline, recording the approval at each gate.",
+            "Compare canary metrics for version A and B over one hour and write the promote-or-rollback decision with evidence."
           ]
         },
         {
           "title": "Monitoring (Depth 2)",
-          "content": "Worked reasoning on monitoring.",
+          "content": "## From alerts to action\nDepth-1 monitoring watches the endpoint. This lesson connects detection to remedy: statistical checks flag drift, alarms escalate it, ground truth confirms whether predictions actually worsened, and pipelines retrain on fresh data when the world has genuinely moved. The exam asks you to sequence those steps correctly and name the right tool for each.\n\n## The key ideas\n**Data drift** - a shift in input distributions relative to the baseline, measurable without any labels.\n**Concept drift** - a shift in the input-to-outcome relationship, invisible in inputs alone and proven only by labelled outcomes.\n**Ground truth** - the real outcome attached to a past prediction, collected later from business systems or human labeling.\n**Violation threshold** - the configured distance from baseline beyond which a feature is declared drifted and an alarm fires.\n**Retraining pipeline** - an automated sequence that rebuilds the dataset, retrains, re-evaluates, and registers a candidate model when triggered.\n\nDetection order matters. Capture production inputs continuously. Compare them against baseline statistics on a schedule. When drift violations appear, first rule out logging and pipeline bugs, because a broken producer mimics drift perfectly. Then score captured predictions against ground truth: if quality is intact, the world changed in a way the model tolerates; if quality fell, retrain on recent labelled data and promote the candidate through the normal evaluation gate.\n\n## Threshold craft\nThresholds set on hope produce alarm fatigue; thresholds set on baseline variability produce signal. Derive them from the historical spread of each feature statistic, review them after genuine population changes, and tier severity so a single noisy feature warns while broad multi-feature drift pages a human.\n\n## Exam traps\n- Drift in inputs with stable accuracy may need monitoring, not retraining.\n- Falling accuracy with stable inputs is concept drift; only labelled outcomes can reveal it.",
           "questions": [
             {
               "prompt": "The process of watching is best described as which of the following?",
@@ -6657,11 +6721,19 @@
                 "Wrong: Deployment is release."
               ]
             }
+          ],
+          "overview": "This lesson deepens production monitoring: separating data drift from concept drift, setting violation thresholds, wiring alarms to retraining pipelines, and closing the loop with ground-truth labels.",
+          "tasks": [
+            "Schedule a weekly data-quality check that compares captured inputs against baseline statistics and stores the report.",
+            "Create an alarm that fires when a protected feature distribution shifts beyond its configured threshold.",
+            "Attach ground-truth labels to one week of captured predictions and score prediction quality against them.",
+            "Trigger a retraining pipeline run manually from a violation report and record which feature shift justified it.",
+            "Write a runbook entry: symptom, likely cause, first check, and escalation path for a model-quality alarm."
           ]
         },
         {
           "title": "Security (Depth 2)",
-          "content": "Worked reasoning on security.",
+          "content": "## Controls beyond the bucket policy\nBaseline security gives workloads roles and encrypted storage. Depth-2 security assumes attackers go after keys, secrets, and artifacts, and that auditors will ask who touched the model and when. Each control below answers a specific exam-ready threat.\n\n## The key ideas\n**Customer-managed KMS key** - a key you create in AWS KMS, control with key policies, and can rotate, disable, or audit independently of any single service.\n**AWS Secrets Manager** - a managed store that keeps credentials encrypted and rotatable, handing them to workloads at runtime instead of hard-coding them into source files.\n**Amazon Macie** - a managed service that scans Amazon S3 for sensitive data such as personally identifiable information and credentials, reporting findings automatically.\n**CloudTrail** - the AWS log of API activity that records who called what, when, and from where, including model and key operations.\n**Private subnet access** - running workloads with no route to the internet, reaching AWS services through VPC endpoints instead.\n\nKey policies are the control plane for encryption: a KMS key without a policy granting the job role decrypt access encrypts data uselessly, while an overly broad policy decrypts for everyone. Automatic anual rotation - **key rotation** - the scheduled replacement of key material that limits the blast radius of a compromised key - keeps long-lived keys fresh. Macie belongs in the discovery step: before training on a new extract, scan it for secrets and personal data that were never meant to be features.\n\n## Audit and isolation\nTraining inside a private subnet with S3 and KMS interface endpoints removes internet exposure entirely, which matters for regulated data. CloudTrail closes the loop after the fact: every artifact download, key use, and endpoint update leaves an attributable record for investigators.\n\n## Exam traps\n- A bucket policy alone cannot grant KMS decrypt rights; key access is governed by the key policy plus IAM.\n- Scanning finds sensitive data; it does not encrypt or move it. Remediation is a separate step.",
           "questions": [
             {
               "prompt": "The process of protecting is best described as which of the following?",
@@ -6771,6 +6843,14 @@
                 "Wrong: Deployment is release."
               ]
             }
+          ],
+          "overview": "This lesson adds the deeper security controls: KMS key policy and rotation, Secrets Manager, VPC isolation for training and endpoints, Macie scanning, and auditing model access with CloudTrail.",
+          "tasks": [
+            "Create a customer-managed KMS key, attach a key policy granting one job role decrypt rights, and rotate it.",
+            "Move a database password out of a notebook into Secrets Manager and confirm the notebook code reads it at runtime.",
+            "Run Amazon Macie over a bucket of training extracts and review the findings for guessed credential material.",
+            "Place a training job inside a private subnet with a VPC endpoint and verify it still reaches Amazon S3.",
+            "Query CloudTrail for model-artifact downloads over the last week and list every principal that retrieved one."
           ]
         }
       ]
@@ -6781,7 +6861,7 @@
       "lessons": [
         {
           "title": "Data and Features (Depth 3)",
-          "content": "Worked reasoning on data and features.",
+          "content": "## Features are a product, not a notebook cell\nA feature computed inside one notebook dies with the notebook. Production feature work packages transformations into repeatable pipelines, materializes results in a store, and serves the exact same values to training and inference. The exam rewards designs that eliminate skew by construction.\n\n## The key ideas\n**Feature engineering** - creating, selecting, and transforming raw fields into inputs that expose predictive signal, such as recency counts or price ratios.\n**Feature store** - a repository with an offline store for training joins and an online store for low-latency serving of the same feature values.\n**Point-in-time correctness** - ensuring a training row only sees feature values that existed at the prediction moment, never later corrections.\n**Training-serving skew** - divergence between how features are computed for training and for live inference, causing silent production degradation.\n**Transformation pipeline** - a versioned sequence of cleansing, joining, and encoding steps applied identically wherever features are produced.\n\nSageMaker Feature Store splits storage by purpose: the offline store in Amazon S3 supports historical joins for training, while the online store answers single-entity lookups in milliseconds for endpoints. Point-in-time joins matter more than raw speed: joining a feature's latest value into last month's training row leaks the future. Store timestamped feature values and join as of each prediction time.\n\n## Engineering patterns that scale\nWeekly aggregates compute happily in batch Spark jobs; real-time counters update through streaming consumers. Whatever the cadence, keep the transformation definition in one codebase, test it against serving-shaped records, and version it with the model. A feature added without its serving twin is a skew incident waiting for a deploy.\n\n## Exam traps\n- An online-only store cannot reconstruct historical training rows; point-in-time correctness needs the offline store.\n- Copy-pasting transformation code into the endpoint guarantees eventual skew.",
           "questions": [
             {
               "prompt": "The SageMaker capability that prepares data is best described as which of the following?",
@@ -6873,11 +6953,19 @@
                 "Correct: Categories is one hot encoding."
               ]
             }
+          ],
+          "overview": "This lesson focuses on feature engineering at scale: building reusable transformation pipelines, materializing features in a feature store, and serving identical offline and online values.",
+          "tasks": [
+            "Build a Spark transformation that joins click events to user profiles and writes one training-ready Parquet dataset.",
+            "Store the transformed features in SageMaker Feature Store with both offline store in Amazon S3 and online store enabled.",
+            "Fetch one online feature vector for a known entity and confirm it matches the offline value for the same timestamp.",
+            "Implement the training-serving transformation once as a shared pipeline and reuse it in both the training job and endpoint code.",
+            "Backfill thirty days of features into the offline store and confirm point-in-time joins return no future-dated values."
           ]
         },
         {
           "title": "Training and Tuning (Depth 3)",
-          "content": "Worked reasoning on training and tuning.",
+          "content": "## Tuning is search with a budget\nHistorically, tuning meant guessing hyperparameters, running, squinting, repeating. Managed tuning turns that into a defined search: a space of candidate values, an objective metric, a budget of trials or time, and a strategy for picking the next trial. The exam tests whether you can configure that search and avoid fooling yourself with it.\n\n## The key ideas\n**Hyperparameter tuning job** - a managed search that launches many training runs across sampled hyperparameter values and tracks their objective metrics.\n**Search space** - the declared ranges or choices for each hyperparameter, such as learning rate between 0.001 and 0.1.\n**Objective metric** - the single validation statistic the search maximizes or minimizes, declared before trials begin.\n**Bayesian optimization** - a smart search strategy that models past trial results to choose promising next candidates instead of sampling blindly.\n**Warm start** - seeding a new training or tuning run from a previous run's learned state or best configuration rather than from zero.\n\nBudget honestly. Trials cost instance-hours, and the curve of best score versus trial count flattens fast; a budget sized past the knee buys decimals. Pick the objective metric before searching - validation accuracy for balanced classification, AUC for ranking quality - and never tune against the test set, or the search overfits the very data meant to certify the result.\n\n## Strategies compared\nRandom search samples the space independently and embarrasses grid search in high dimensions. Bayesian search exploits structure in past results and usually reaches a good region with fewer trials, at the cost of sequential decision-making. Either way, keep the winning configuration, its trial metrics, and its data snapshot together: a tuned model without provenance cannot be reproduced or defended.\n\n## Exam traps\n- Tuning optimizes the declared validation metric; it does not directly optimize test performance.\n- More trials past the flattening point mostly overfit the validation set.",
           "questions": [
             {
               "prompt": "The SageMaker capability that trains is best described as which of the following?",
@@ -6951,11 +7039,19 @@
                 "Correct: Evaluating is model evaluation."
               ]
             }
+          ],
+          "overview": "This lesson covers systematic tuning: hyperparameter search strategies, tuning budgets, warm starts, objective metrics, and using tuning jobs without overfitting the validation set.",
+          "tasks": [
+            "Define a tuning job over learning rate and tree depth with a stated maximum number of trials and a time budget.",
+            "Compare random search against Bayesian optimization on the same budget and record trials needed to match the best score.",
+            "Warm-start a follow-up tuning job from the best trial configuration and confirm it does not restart from scratch.",
+            "Hold out a final untouched test set and evaluate the tuned winner on it exactly once.",
+            "Chart objective metric against trial number and mark where gains flatten to justify the chosen budget."
           ]
         },
         {
           "title": "Deployment and Inference (Depth 3)",
-          "content": "Worked reasoning on deployment and inference.",
+          "content": "## Picking the serving shape\nDepth-1 deployment separated real-time, serverless, and batch. This lesson adds the variants that show up in harder exam scenarios: many models on one endpoint, pre-compiled artifacts for a hardware target, and the cost arithmetic that decides between them.\n\n## The key ideas\n**Multi-model endpoint** - one endpoint that hosts many models on shared instances, loading each on demand and unloading idle ones, built for fleets of small models.\n**Model compilation** - translating a trained model into an optimized artifact for a specific instance family before deployment, cutting latency and cost.\n**Serverless inference** - pay-per-request hosting that scales to zero, trading cold starts for zero idle cost.\n**Batch transform** - offline inference over stored data, the cheapest shape for bulk scoring.\n**Provisioned endpoint** - always-on instances behind a real-time endpoint, billed per hour with predictable latency.\n\nThe fleet math is decisive. Hundreds of customer-specific models each answering a trickle of requests would bankrupt you as separate provisioned endpoints; a multi-model endpoint shares instances and loads models on demand. Compilation pays when a model serves hot for months: a one-time translation cost amortizes into permanently lower latency. Conversely, a model scoring a static warehouse nightly never needs any of it - batch transform on spot capacity wins on cost alone.\n\n## Latency versus throughput\nReal-time modes optimize single-request latency; batch modes optimize total records per dollar. Serverless sits between: fine latency for interactive use, but cold starts punish strict service-level agreements. Name the latency budget and the monthly volume in your head before naming a technology - the exam hides both numbers in the scenario text.\n\n## Exam traps\n- Multi-model endpoints serve many models from one endpoint; they are not a scaling trick for one huge model.\n- Compilation targets a hardware family; the wrong target means redeploying, not a runtime switch.",
           "questions": [
             {
               "prompt": "The SageMaker capability that serves is best described as which of the following?",
@@ -7011,11 +7107,19 @@
                 "Wrong: Development is a notebook."
               ]
             }
+          ],
+          "overview": "This lesson compares inference modes in depth: real-time endpoints, serverless inference, batch transform, multi-model endpoints, and compiled models, matched to latency, volume, and cost.",
+          "tasks": [
+            "Benchmark one model across real-time, serverless, and batch modes using the same input file and record latency and cost per thousand predictions.",
+            "Host three small models behind one multi-model endpoint and confirm each is invoked by its model name.",
+            "Compile a model for the target instance family and compare its endpoint latency against the uncompiled version.",
+            "Choose fault-tolerance and maximum runtime settings for a batch transform job over ten million records.",
+            "Map last month traffic shape from request logs to an inference mode and write the cost rationale."
           ]
         },
         {
           "title": "Monitoring and Operations (Depth 3)",
-          "content": "Worked reasoning on monitoring and operations.",
+          "content": "## Operating many models, not one demo\nA single endpoint can be babysat by hand. A fleet of models across teams cannot. Operations at this level means every model has registered lineage, visible health, attributed cost, and a written response plan. The exam phrases this as governance meets dashboards: who approved what, which data trained it, what it costs, and what breaks first.\n\n## The key ideas\n**Model registry** - a governed catalog storing model versions, their metrics, artifacts, lineage, and approval state before and during deployment.\n**Lineage** - the recorded chain from dataset version through training run and hyperparameters to the exact deployed artifact.\n**Operational dashboard** - a single view combining service health (invocations, errors, latency), data health (drift), and quality (ground-truth scores).\n**Cost attribution** - assigning instance-hours, storage, and request costs to individual models so spend can be owned and optimized.\n**Runbook** - a pre-written response procedure for common incidents: symptom, first checks, escalation, and rollback authority.\n\nDashboards should separate the three health layers, because each layer implicates a different owner: platform errors page the infrastructure team, drift pages the data team, quality decay pages the model owner. Cost attribution turns arguments into arithmetic: cost per thousand predictions, compared across models, exposes endpoints sized for a peak that never recurs and models whose batch alternative would cut spend by an order of magnitude.\n\n## Lineage as an operational tool\nWhen a prediction is disputed, lineage answers what trained this model, on which data snapshot, with which code. Without it, incident response becomes archaeology. Registries that capture dataset identifiers, hyperparameters, and evaluation reports at training time make every later question answerable in minutes.\n\n## Exam traps\n- A registry stores governance metadata; the artifact itself lives in managed storage such as Amazon S3.\n- Invocation dashboards say nothing about data drift; each health layer needs its own signal.",
           "questions": [
             {
               "prompt": "The SageMaker capability that detects drift is best described as which of the following?",
@@ -7053,6 +7157,14 @@
                 "Wrong: CloudFront is a CDN."
               ]
             }
+          ],
+          "overview": "This lesson covers operating ML at fleet scale: model registries and lineage, dashboards over drift and quality, cost visibility per model, and the operational runbooks that keep many endpoints healthy.",
+          "tasks": [
+            "Register three model versions with their metrics, data snapshot identifiers, and approval states in a model registry.",
+            "Build one dashboard panel per model showing invocation volume, error rate, and top drifted features.",
+            "Attribute endpoint instance-hours and storage cost to each model and rank them by cost per thousand predictions.",
+            "Trace a production prediction back through registry lineage to the training dataset version that produced the model.",
+            "Write the fleet runbook: pager thresholds, first diagnostic, rollback owner, and communication step for a failing model."
           ]
         }
       ]
@@ -7063,7 +7175,7 @@
       "lessons": [
         {
           "title": "Data and Preparation (Depth 4)",
-          "content": "Worked reasoning on data and preparation.",
+          "content": "## Preparation with accountability\nAt depth-4, data preparation is a governed production process: datasets are versioned, quality is asserted with executable constraints, bias is measured before it is learned, and retention is policy rather than habit. The exam scenarios here read like audit findings, and the right answer is the control that prevents the finding.\n\n## The key ideas\n**Data quality constraints** - executable assertions about a dataset (completeness, valid ranges, uniqueness, referential integrity) checked before training consumes it.\n**Dataset versioning** - immutable snapshots of training data so any model can be reproduced from the exact bytes it learned from.\n**Immutable** - describes data that cannot be changed in place; corrections require writing a new version.\n**Bias measurement** - quantifying how outcomes and errors differ across groups in the data before a model amplifies the pattern.\n**Data lineage** - the recorded history of sources, transformations, and owners behind a dataset.\n**Retention policy** - rules declaring how long each dataset class is kept, where it moves as it ages, and when it is deleted.\n\nConstraints belong in the pipeline, not in a wiki page. A completeness rule that fails the job when a key column exceeds its null budget protects every downstream model at once. Bias measurement, for example with tools such as SageMaker Clarify, profiles label and feature distributions across sensitive attributes so disparities are known before training rather than discovered by a regulator.\n\n## Versioning beats overwriting\nTraining corpora that are edited in place cannot reproduce yesterday's model, which breaks audits and incident response alike. Write each curated dataset as a new immutable version, point training configs at explicit versions, and let lifecycle rules age raw extracts into cheaper storage while curated versions persist for the model's lifetime.\n\n## Exam traps\n- Deleting the raw source after cleaning destroys reproducibility; keep governed snapshots.\n- Measuring bias only after deployment finds harm late; the exam expects measurement at preparation time.",
           "questions": [
             {
               "prompt": "The S3 feature that stores many versions is best described as which of the following?",
@@ -7155,11 +7267,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson reaches depth-4 data governance: quality constraints and expectation checks, bias measurement before training, dataset versioning, and retention and access controls over training corpora.",
+          "tasks": [
+            "Define data-quality constraints for completeness, ranges, and uniqueness on a training extract and run the checks.",
+            "Measure label distribution across a sensitive attribute in a dataset and record the disparity before any training.",
+            "Version a corrected dataset as a new snapshot and confirm the previous snapshot remains reproducible.",
+            "Set lifecycle rules moving raw extracts to infrequent-access storage after ninety days.",
+            "Document which source systems feed each training table and who owns each feed."
           ]
         },
         {
           "title": "Training and Evaluation (Depth 4)",
-          "content": "Worked reasoning on training and evaluation.",
+          "content": "## Metrics are decisions, not decoration\nEvaluation answers one question: will this model's errors be acceptable in the world it will serve? Depth-4 evaluation means computing metrics correctly from the confusion matrix, choosing thresholds deliberately, and refusing to let the test set leak into tuning decisions.\n\n## The key ideas\n**Precision** - of the cases the model flagged positive, the fraction truly positive: TP divided by TP plus FP.\n**Recall** - of the truly positive cases, the fraction the model caught: TP divided by TP plus FN.\n**F1 score** - the harmonic mean of precision and recall, a single number that punishes models sacrificing either one.\n**ROC curve** - the tradeoff between true-positive rate and false-positive rate across all thresholds; its area, **AUC** - the probability that a random positive outranks a random negative.\n**Confusion matrix** - the four counts (true positives, true negatives, false positives, false negatives) from which precision, recall, and accuracy are derived.\n\nWorked example: a fraud model yields TP 80, FP 20, FN 10, TN 890 on one thousand transactions. Precision is 80/(80+20) = 0.80, recall is 80/(80+10) = 0.89, and F1 = 2 x 0.80 x 0.89 / (0.80 + 0.89), about 0.84. Lowering the threshold catches more fraud (recall rises) while flagging more innocents (precision falls); the business cost of each error type, not habit, should pick the operating point.\n\n## Honest validation discipline\nTune on validation data, certify once on test data. Random splits flatter time-sensitive problems because tomorrow's rows resemble yesterday's; time-based splits expose decay honestly. Compare candidates against the deployed champion on identical data, and pre-register the acceptance criterion - metric, threshold, minimum sample - before looking at results.\n\n## Exam traps\n- Accuracy hides failure on imbalanced problems; precision-recall behaviour tells the truth.\n- AUC summarizes all thresholds; production runs at one threshold, so report that point too.",
           "questions": [
             {
               "prompt": "The process of training is best described as which of the following?",
@@ -7179,11 +7299,19 @@
                 "Wrong: Monitoring is watching."
               ]
             }
+          ],
+          "overview": "This lesson goes deep on evaluation: precision, recall, F1, ROC and AUC, confusion-matrix reading, threshold selection, and honest offline-to-online validation discipline.",
+          "tasks": [
+            "Build a confusion matrix for a fraud classifier and compute precision, recall, and F1 from its four cells.",
+            "Move the decision threshold and record how precision and recall trade against each other at three operating points.",
+            "Plot an ROC curve and state the AUC for a credit-risk model and for a naive majority-class baseline.",
+            "Split evaluation data by time instead of randomly for a churn model and explain why random splits flatter the score.",
+            "Write the acceptance criterion comparing a candidate model against the champion on the untouched test set."
           ]
         },
         {
           "title": "Deployment and Inference (Depth 4)",
-          "content": "Worked reasoning on deployment and inference.",
+          "content": "## Deployment as reproducible infrastructure\nAt depth-4, deployments are code-reviewed, versioned, and environment-promotion-friendly. Endpoints, scaling policies, roles, and networks are declared in infrastructure definitions, so staging and production differ by configuration values rather than by hand-clicked console history nobody can reproduce.\n\n## The key ideas\n**Infrastructure as code** - declaring resources (endpoints, roles, scaling, networks) in versioned templates that tools apply repeatably.\n**Deployment pipeline** - an automated sequence that builds, tests, approves, and releases a model change through environments.\n**Environment promotion** - moving the same approved artifact through staging into production by changing configuration, not by rebuilding.\n**Event-driven deployment** - triggering pipeline stages from events such as a model being approved in the registry or a metric breach.\n**Immutable artifact** - a model file treated as read-only once registered, so what was approved is provably what deploys.\n\nEvent-driven wiring removes the human teleport step: model approved, deploy starts; drift alarm fires, retraining starts. Pair that with checksum or signature verification of the artifact the pipeline fetches, because a deployment pipeline that happily runs whatever object sits at a path is a supply-chain incident on a timer. Environments should differ only in declared parameters - instance counts, bucket names, alarm topics - while code and artifact stay identical.\n\n## Rollback by version\nBecause artifacts are immutable and versioned, rollback is redeploying the previous registered version through the same pipeline, with the same checks. That symmetry is the whole point: the boring path and the emergency path are the same path.\n\n## Exam traps\n- Editing an endpoint by hand in production creates drift between code and reality that the next deploy silently destroys.\n- Promotion moves the approved artifact; it never retrains or rebuilds it per environment.",
           "questions": [
             {
               "prompt": "The process of batching is best described as which of the following?",
@@ -7203,11 +7331,19 @@
                 "Correct: Batching is batch inference."
               ]
             }
+          ],
+          "overview": "This lesson reaches deployment orchestration depth: pipeline-as-code with infrastructure definitions, event-driven automation, environment promotion, and inference infrastructure sized and secured as code.",
+          "tasks": [
+            "Define endpoint, autoscaling, and IAM role resources as infrastructure code and deploy them into a test account.",
+            "Wire a pipeline so registering an approved model automatically deploys it to staging and notifies reviewers.",
+            "Promote the staging deployment to production by changing only the environment variable, nothing else.",
+            "Destroy the test environment from code and confirm every resource it created is gone.",
+            "Add a pre-deployment check that fails the pipeline when the model artifact checksum does not match the registry record."
           ]
         },
         {
           "title": "Operations and Governance (Depth 4)",
-          "content": "Worked reasoning on operations and governance.",
+          "content": "## Governance is operations with evidence\nDepth-4 operations asks who may change a model, who approved it, what evidence supported the change, and who answers when it harms someone. Governance mechanisms turn those questions from interviews into queries. The exam embeds them as scenario requirements: approvals, audit trails, reviews, and accountable owners.\n\n## The key ideas\n**Model approval workflow** - a gated review in the registry where a named approver accepts evaluation evidence before a version may deploy.\n**Audit trail** - the tamper-evident record of actions (approvals, downloads, deployments, policy changes) retained for investigation and compliance.\n**Responsible AI** - the practice of measuring and managing fairness, privacy, safety, and explainability duties across the model lifecycle.\n**Access review** - periodically re-justifying every permission a human or role holds over models and data, revoking what is unused.\n**Accountability** - a named owner per model responsible for performance, incidents, documentation, and retirement decisions.\n\nControls compose. The registry records approval state; CloudTrail records who actually performed each action; access reviews shrink standing permissions so fewer people could act at all. Bias reports and explainability artifacts filed at approval time prove diligence existed before deployment, not after a complaint. None of these replace monitoring - they govern the humans around the monitor.\n\n## Lifecycle ends too\nGovernance includes retirement: decommissioning endpoints, archiving artifacts and reports per retention policy, and revoking access. A model nobody owns but everybody can invoke is an incident scheduled in advance.\n\n## Exam traps\n- Approval in a registry does not deploy anything by itself; deployment remains a separate gated step.\n- Audit trails prove who acted; preventive policies stop unauthorized action in the first place.",
           "questions": [
             {
               "prompt": "The process of deploying is best described as which of the following?",
@@ -7245,6 +7381,14 @@
                 "Wrong: Deployment is release."
               ]
             }
+          ],
+          "overview": "This lesson covers governance at depth: approval workflows in the registry, audit trails, responsible-AI duties, access reviews, and incident ownership across the model lifecycle.",
+          "tasks": [
+            "Configure a model registry approval workflow requiring an evaluation report and a named approver before deployment.",
+            "Review CloudTrail events for endpoint updates this month and list the principals responsible for each change.",
+            "Schedule a quarterly access review for roles that can download model artifacts and revoke two unused grants.",
+            "Run a bias report on the deployed model across sensitive attributes and file it with the model documentation.",
+            "Document the incident owner, escalation chain, and customer-communication step for a severe model-quality failure."
           ]
         }
       ]
