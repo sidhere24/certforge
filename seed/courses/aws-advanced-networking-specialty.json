@@ -18,7 +18,7 @@
           "title": "VPC Routing Boundaries and Transit Gateway Topologies",
           "position": 0,
           "overview": "Learn how to architect scalable multi-VPC networks using Transit Gateways, route tables, and peering relationships.",
-          "content": "## What this is\nAWS Transit Gateway acts as a regional network transit hub that connects Amazon VPCs and on-premises networks through a single gateway. It simplifies network topology by replacing complex peering meshes with a centralized hub-and-spoke model.\n\n## What you will be able to do\n- Design multi-VPC routing topologies using Transit Gateway route tables\n- Isolate production and non-production traffic using separate TGW route tables\n- Prevent routing loops and handle blackhole routes in dynamic routing environments\n- Configure Equal-Cost Multi-Path (ECMP) routing across multiple VPN tunnels\n\n## Key ideas\n**Transit Gateway Route Table Associations vs Propagations:** An attachment is associated with exactly one route table, which dictates where traffic arriving from that attachment is routed. An attachment can propagate its CIDRs to multiple route tables.\n\n**Appliance VPC & Inspection:** By using Transit Gateway appliance mode, symmetrical traffic flow is maintained across Availability Zones for stateful third-party firewall appliances.\n\n## In practice\nIn a multi-account organization, place the Transit Gateway in a central Network account and share it via AWS RAM. Associate production VPC attachments with a Prod route table that propagates to on-premises Direct Connect gateways, but not to the Dev route table.\n\n## Key terms\n- **Transit Gateway (TGW):** A regional network transit hub connecting VPCs and customer gateways.\n- **Route Table Association:** Maps an attachment to a specific routing table for forwarding decisions.\n- **Route Table Propagation:** Automatically adds an attachment's CIDRs to a route table via BGP or static declaration.",
+          "content": "## What this is\nAWS Transit Gateway is a regional transit hub where many VPC attachments and on-premises gateways meet in one managed place. Instead of wiring every pair of networks together, each network attaches once and routing between attachments is decided by Transit Gateway route tables.\n\n## How routing stays separate\nAn attachment is associated with exactly one Transit Gateway route table, and that association controls where traffic arriving from that attachment can go. Propagation is different: propagating an attachment adds its prefixes to a chosen route table. By associating Production VPCs with one table, Staging VPCs with another, and propagating the Direct Connect attachment into both, each environment can reach on-premises systems without gaining a route to the other environment.\n\n## Key terms\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by its network prefix length.\n- **availability zone** is a physically separate data-center location within a Region, with its own power and cooling.\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often tracking connection state.\n- **Transit Gateway (TGW)** - a regional hub that connects VPCs and customer gateways through managed attachments.\n- **Route Table Association** - maps an attachment to the single Transit Gateway route table used for its outbound decisions.\n- **Route Table Propagation** - adds an attachment's prefixes to a Transit Gateway route table.\n\n## Symmetric inspection\nWhen stateful inspection appliances sit in an Inspection VPC, a forward packet and its return packet must meet the same appliance instance. Transit Gateway Appliance Mode on the attachment helps keep both directions in the same availability zone, avoiding state mismatches that drop sessions. Longest-prefix match still applies inside each VPC route table, and a blackhole propagation can deliberately make a prefix unreachable during a migration.\n\n## In practice\nPlace the Transit Gateway in a central network account and share it with AWS RAM. Review propagated routes after every new attachment, because an unnecessary propagation can quietly join networks that were meant to stay apart.",
           "est_minutes": 25,
           "tasks": [
             "Create a Transit Gateway in a dedicated network management VPC",
@@ -39,10 +39,10 @@
               "difficulty": 3,
               "explanation": "Using dedicated Transit Gateway route tables allows complete layer-3 traffic segmentation. Associating Prod with Table A and Staging with Table B while propagating Direct Connect into both enables hybrid communication while making Prod-to-Staging routes completely unreachable.",
               "optionReasons": [
-                "Correct: Dedicated route tables in Transit Gateway provide clean cryptographic and routing segmentation between environments while sharing hybrid uplinks.",
-                "Wrong: Managing Network ACLs across hundreds of subnets introduces immense administrative overhead and stateful connection tracking issues.",
+                "Correct: Dedicated Transit Gateway route tables provide layer-3 routing segmentation between environments while both tables receive the Direct Connect attachment.",
+                "Wrong: Managing Network ACLs across hundreds of subnets introduces immense administrative overhead and still leaves routes in place between the VPCs.",
                 "Wrong: Deploying multiple Transit Gateways multiplies infrastructure costs and connection limits unnecessarily.",
-                "Wrong: Full mesh VPC peering does not scale and Transit Gateway already provides native route table isolation."
+                "Wrong: Full mesh VPC peering does not scale, and Transit Gateway already provides native route table isolation."
               ],
               "source": "AWS Transit Gateway Documentation"
             },
@@ -122,13 +122,19 @@
               ],
               "source": "AWS VPC Routing & NAT Gateway Guide"
             }
-          ]
+          ],
+          "video": {
+            "title": "Back to Basics: Building a Global Network with AWS Transit Gateway",
+            "url": "https://www.youtube.com/watch?v=yRyr_TjtiDg",
+            "channel": "Amazon Web Services",
+            "duration": 362
+          }
         },
         {
           "title": "Hybrid DNS Resolution and Route 53 Resolver Endpoints",
           "position": 1,
           "overview": "Configure bidirectional DNS resolution between AWS Route 53 Private Hosted Zones and on-premises Active Directory DNS servers.",
-          "content": "## What this is\\nRoute 53 Resolver endpoints provide conditional DNS forwarding between on-premises DNS infrastructure and AWS Route 53 Private Hosted Zones (PHZs).\\n\\n## What you will be able to do\\n- Deploy Route 53 Resolver Inbound Endpoints to resolve AWS names from on-premises\\n- Configure Route 53 Resolver Outbound Endpoints and Forwarding Rules for on-premises domain names\\n- Troubleshoot DNS resolution timeouts across Direct Connect and VPN connections\\n\\n## Key concepts\\n**Inbound Endpoints:** Supply IP addresses in your VPC that on-premises DNS forwarders query to resolve internal AWS domains.\\n**Outbound Endpoints:** Dedicated ENIs that forward DNS queries matching Route 53 Resolver rules to on-premises DNS servers.",
+          "content": "## What this is\nRoute 53 Resolver endpoints bridge two naming worlds: names inside VPCs and names on-premises. Workloads in a VPC normally ask the Amazon-provided resolver, while on-premises servers have their own resolvers, so each side needs a deliberate path to query the other side.\n\n## Key terms\n- **DNS** - the Domain Name System, which translates a name such as `app.corp.internal` into IP addresses.\n- **security group** is a stateful filter attached to a network interface that allows or denies traffic for that interface.\n- **availability zone** is a physically separate data-center location within a Region with independent power and cooling.\n- **Private Hosted Zone** - a Route 53 zone whose records are visible only inside associated VPCs, not on the public internet.\n- **Resolver Inbound Endpoint** - VPC addresses that on-premises resolvers query to resolve Private Hosted Zone records.\n- **Resolver Outbound Endpoint** - endpoints in a VPC that forward queries matching a Resolver rule to on-premises resolvers.\n\n## Two directions, two mechanisms\nFor on-premises to AWS resolution, on-premises resolvers forward queries for an internal AWS suffix to Inbound Endpoint addresses. For AWS to on-premises resolution, an Outbound Endpoint plus a forwarding rule sends matching VPC queries across Direct Connect or VPN to the on-premises resolvers. The VPC resolver address ending in .2 works only inside the VPC and cannot be queried directly from a data center.\n\n## Availability and troubleshooting\nDeploy endpoint addresses in at least two availability zones; a single address is a single point of failure. When forwarded queries return SERVFAIL, check the endpoint security group first: it must allow outbound UDP and TCP port 53 to the on-premises servers, and the VPC route table must carry the on-premises prefix toward the hybrid attachment. Route 53 Resolver Query Logging to CloudWatch Logs or S3 shows which names were asked, by whom, and with what result, which helps spot beaconing or misconfigured resolvers.",
           "est_minutes": 20,
           "tasks": [
             "Create a Route 53 Resolver Inbound Endpoint across two subnets",
@@ -142,16 +148,16 @@
               "options": [
                 "Point all on-premises DNS servers directly to the Amazon Route 53 Resolver IP (.2) in the VPC over Direct Connect.",
                 "Deploy Route 53 Resolver Inbound Endpoints for on-premises queries, and Route 53 Resolver Outbound Endpoints with a forwarding rule for corp.internal.",
-                "Configure an S3 Gateway Endpoint to host an automated BIND DNS export file downloaded hourly by on-premises cron jobs.",
+                "Deploy only Outbound Endpoints for corp.internal, and point on-premises servers straight at the VPC .2 resolver over Direct Connect.",
                 "Deploy custom BIND DNS EC2 instances in public subnets with public elastic IPs exposed to the internet."
               ],
               "correct": 1,
               "difficulty": 3,
               "explanation": "Route 53 Resolver Inbound Endpoints provide VPC IP addresses for on-premises DNS servers to query, while Outbound Endpoints forward queries for corp.internal from VPCs back to on-premises DNS servers.",
               "optionReasons": [
-                "Wrong: The VPC .2 Resolver address is link-local and cannot be queried over Direct Connect or VPN.",
+                "Wrong: The VPC .2 Resolver address is link-local to the VPC and cannot be queried over Direct Connect or VPN from on-premises servers.",
                 "Correct: Route 53 Resolver Inbound and Outbound Endpoints are the native, highly available AWS solution for bidirectional hybrid DNS.",
-                "Wrong: S3 BIND file exports do not provide dynamic, real-time DNS resolution.",
+                "Wrong: Outbound endpoints handle only AWS-to-on-premises queries, and on-premises servers still cannot query the VPC-local .2 resolver over Direct Connect.",
                 "Wrong: Custom BIND instances increase maintenance overhead and public exposure unnecessarily."
               ],
               "source": "Route 53 Resolver Hybrid Architectures"
@@ -219,7 +225,7 @@
                 "VPC Flow Logs set to capture all rejected packets on port 80.",
                 "Route 53 Resolver Query Logging configured to export logs to an Amazon CloudWatch log group or S3 bucket.",
                 "Amazon GuardDuty malware protection for EBS volumes.",
-                "AWS WAF Web ACL associated with the VPC router interface."
+                "AWS WAF Web ACL on an Application Load Balancer that logs HTTP request headers."
               ],
               "correct": 1,
               "difficulty": 2,
@@ -228,11 +234,17 @@
                 "Wrong: VPC Flow Logs show layer-4 IP traffic, not application-layer DNS domain names queried.",
                 "Correct: Route 53 Resolver Query Logging provides complete visibility into VPC DNS query flows.",
                 "Wrong: EBS malware protection scans disk volumes at rest, not real-time network DNS traffic.",
-                "Wrong: AWS WAF protects ALBs, API Gateways, and CloudFront, not VPC recursive DNS resolvers."
+                "Wrong: AWS WAF inspects HTTP requests at web endpoints, not VPC resolver queries, so instance DNS query names would not be recorded."
               ],
               "source": "AWS Route 53 Query Logging Documentation"
             }
-          ]
+          ],
+          "video": {
+            "title": "Hybrid DNS with Route 53 Resolver: Setup & Whiteboard | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=lZtHCpXal-c",
+            "channel": "AWS Events",
+            "duration": 3606
+          }
         }
       ]
     },
@@ -245,7 +257,7 @@
           "title": "Gateway Load Balancer and Appliance Insertion",
           "position": 0,
           "overview": "Design bump-in-the-wire network inspection using AWS Gateway Load Balancer (GWLB) and GENEVE encapsulation.",
-          "content": "## What this is\nAWS Gateway Load Balancer (GWLB) allows transparent insertion, scaling, and health monitoring of third-party virtual appliances (e.g., next-generation firewalls, IDS/IPS).\n\n## Key concepts\n**GENEVE Protocol:** GWLB encapsulates original packets inside GENEVE packets (UDP port 6081) preserving client IP and metadata.\n**Routing:** Ingress traffic is directed to GWLB endpoints (GWLBE) via VPC route tables before reaching destination workloads.",
+          "content": "## What this is\nAWS Gateway Load Balancer inserts third-party appliances into a traffic path without changing destination addresses. You route traffic to a Gateway Load Balancer endpoint, GENEVE encapsulation carries the original packet plus metadata to an appliance target, and the appliance returns it for delivery to the real destination.\n\n## Key terms\n- **load balancer** is a managed service that distributes traffic across a group of healthy targets.\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often with connection-state tracking.\n- **Gateway Load Balancer (GWLB)** - a load balancer that scales and health-checks virtual appliances and forwards traffic to them with GENEVE encapsulation.\n- **GENEVE** - the encapsulation protocol GWLB uses on UDP port 6081 to wrap customer packets while preserving the original headers.\n- **Gateway Load Balancer Endpoint (GWLBE)** - a VPC endpoint that consumer-VPC route tables point at to send traffic into the inspection path.\n\n## Steering traffic in and out\nEast-west traffic is steered by pointing consumer-VPC routes at a GWLBE. Internet ingress needs ingress routing: an ingress route table associated with the internet gateway sends traffic for the workload subnet CIDR to the GWLBE instead of delivering it directly. Return traffic must also pass the appliances, so routes in both directions need attention.\n\n**CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/24`, which describes an address range by network prefix length.\n\n## Health and mirroring\nGWLB target health uses HealthyHostCount and UnHealthyHostCount in CloudWatch; a falling healthy count means fewer appliances are carrying the packet rate. VPC Traffic Mirroring is the out-of-band cousin: it copies packets from a source interface to a target appliance for analysis, and it is supported on Nitro-based instances. Inline GWLB inspection changes the path; mirroring only copies packets.",
           "est_minutes": 25,
           "tasks": [
             "Deploy a Gateway Load Balancer in the security inspection VPC",
@@ -295,19 +307,19 @@
             {
               "prompt": "What happens to TCP session state if an appliance target registered behind a Gateway Load Balancer becomes unhealthy?",
               "options": [
-                "Existing connections established with that appliance are rerouted to a healthy appliance or dropped according to deregistration delay settings.",
-                "Existing TCP sessions are reset immediately with TCP RST packets.",
-                "Traffic continues flowing to the unhealthy appliance until the TCP timeout expires.",
-                "The Gateway Load Balancer shuts down all traffic to the entire VPC."
+                "Existing connections are rerouted to a healthy appliance or dropped according to deregistration delay settings.",
+                "New flows skip the unhealthy target, but established flows keep being sent to it until they time out.",
+                "The load balancer replicates appliance session state so established flows continue seamlessly on a healthy target.",
+                "The Gateway Load Balancer injects TCP RST segments into established flows so clients retry through a healthy target."
               ],
               "correct": 0,
               "difficulty": 3,
               "explanation": "When an appliance becomes unhealthy, GWLB removes it from the target group. Active flows are terminated or shifted according to target group deregistration settings.",
               "optionReasons": [
-                "Correct: GWLB stops routing new connections to unhealthy targets and drains or closes active flows.",
-                "Wrong: GWLB does not inject TCP RST packets into the customer payload.",
-                "Wrong: Unhealthy targets do not continue receiving traffic once failed checks are verified.",
-                "Wrong: GWLB does not shut down other VPC networking components."
+                "Correct: GWLB stops routing new connections to unhealthy targets and drains or closes active flows according to deregistration settings.",
+                "Wrong: Once health checks fail, the target is removed from rotation; established flows are not left pinned to the failed appliance until timeout.",
+                "Wrong: GWLB does not replicate appliance state, so a different appliance has no memory of the stateful inspection session behind a flow.",
+                "Wrong: GWLB forwards GENEVE-encapsulated customer packets transparently and does not fabricate TCP RST segments in customer traffic."
               ],
               "source": "AWS GWLB Target Health Monitoring"
             },
@@ -321,7 +333,7 @@
               ],
               "correct": 1,
               "difficulty": 3,
-              "explanation": "VPC Traffic Mirroring is supported only on Nitro-based EC2 instance types (and a small subset of non-Nitro instances like m4/c4 with specific driver updates).",
+              "explanation": "VPC Traffic Mirroring is supported on Nitro-based EC2 instances, whose hypervisor copies packets in hardware without burdening the guest. The mirror target can sit in another subnet or VPC, and mirror filters can match any protocol, including UDP and ICMP.",
               "optionReasons": [
                 "Wrong: The mirror target can be located in a different subnet or VPC connected via Transit Gateway.",
                 "Correct: The AWS Nitro System is required to provide hardware-accelerated traffic mirroring without impacting guest VM performance.",
@@ -349,7 +361,13 @@
               ],
               "source": "AWS Gateway Load Balancer CloudWatch Metrics"
             }
-          ]
+          ],
+          "video": {
+            "title": "Getting Started with AWS Gateway Load Balancer",
+            "url": "https://www.youtube.com/watch?v=f4DduW2M5WI",
+            "channel": "Amazon Web Services",
+            "duration": 666
+          }
         }
       ]
     },
@@ -360,7 +378,7 @@
         {
           "title": "Previous Year Questions - ANS VPC and Routing",
           "overview": "Exam-style questions on VPC CIDR planning, route table evaluation, gateways, peering, Transit Gateway, and stateless versus stateful filtering.",
-          "content": "This lesson drills the routing foundations an Advanced Networking candidate must reason about quickly: address-space design, longest-prefix-match behaviour, the difference between internet and NAT gateways, the non-transitive nature of VPC peering, the hub model of Transit Gateway, and how network ACLs differ from security groups.",
+          "content": "## How to use this lesson\nWork each item before reading its explanation, then write one sentence explaining why each wrong choice fails. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Routing ideas in play\n- **CIDR** - Classless Inter-Domain Routing notation such as `172.16.0.0/12`, which describes an address range by network prefix length. Non-overlapping blocks carved from public or private ranges are what let many VPCs be peered or attached to one hub.\n- **DNS** - the Domain Name System, which translates names into IP addresses. Inside a VPC using AmazonProvidedDNS, resolution happens through the VPC resolver rather than an outside resolver.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n\nRoute tables use longest-prefix match: a /16 route beats a covering /8 route for addresses inside the /16. An internet gateway serves resources holding public addresses in both directions, while a NAT gateway gives private resources outbound-only internet access through source translation. Remembered shape: public subnet to internet gateway, private subnet to NAT gateway.\n\n## Peering and hub limits\n**VPC peering** - a direct connection between two VPCs that carries routes only between those two VPCs and is not transitive. Traffic from spoke A cannot pass through a transit VPC to spoke B over peering. Transit Gateway solves the scaling problem by acting as a hub with one attachment per network instead of a full mesh. Network ACLs are the stateless, subnet-level filters with allow and deny rules, evaluated at the subnet boundary before security groups.",
           "est_minutes": 20,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -407,9 +425,9 @@
               "prompt": "Which statement correctly distinguishes an internet gateway from a NAT gateway in a VPC?",
               "options": [
                 "A NAT gateway allows unsolicited inbound connections from the internet to reach private instances.",
-                "An internet gateway provides bidirectional internet access for instances with public IPv4 addresses, while a NAT gateway provides outbound-only internet access for private subnets.",
+                "An internet gateway provides bidirectional access for instances with public IPv4 addresses, while a NAT gateway provides outbound-only access for private subnets.",
                 "An internet gateway performs source network address translation for instances in private subnets.",
-                "A NAT gateway is required for an instance to be assigned a public IPv4 address."
+                "A NAT gateway is required for an instance to be assigned a public IPv4 address for internet access."
               ],
               "correct": 1,
               "difficulty": 2,
@@ -442,10 +460,10 @@
             {
               "prompt": "What is the primary benefit of using an AWS Transit Gateway instead of a full mesh of VPC peering connections in a large multi-account environment?",
               "options": [
-                "It automatically encrypts all inter-VPC traffic with managed key rotation.",
+                "It automatically encrypts all inter-VPC traffic with managed key rotation between attachments.",
                 "It automatically assigns public IPv4 addresses to instances in the peered VPCs.",
-                "It removes the need for route tables in each attached VPC.",
-                "It acts as a regional hub that connects many VPCs and on-premises networks through a single gateway, reducing the number of point-to-point connections to manage."
+                "It removes the need for route tables in each attached VPC and in on-premises routers.",
+                "It acts as a regional hub connecting many VPCs and on-premises networks through a single gateway."
               ],
               "correct": 3,
               "difficulty": 2,
@@ -460,10 +478,10 @@
             {
               "prompt": "Which statement about network ACLs and security groups is correct?",
               "options": [
-                "Network ACLs are stateless and operate at the subnet level, while security groups are stateful and operate at the instance (ENI) level.",
-                "Network ACLs are stateful while security groups are stateless.",
-                "Both network ACLs and security groups support only allow rules.",
-                "Security groups are evaluated before network ACLs for inbound traffic."
+                "Network ACLs are stateless and operate at the subnet level, while security groups are stateful at the instance (ENI) level.",
+                "Network ACLs are stateful while security groups are stateless at the subnet level.",
+                "Both network ACLs and security groups support only allow rules and no deny rules.",
+                "Security groups are evaluated before network ACLs for inbound traffic to an instance."
               ],
               "correct": 0,
               "difficulty": 2,
@@ -475,12 +493,18 @@
                 "Incorrect: For inbound traffic the network ACL is evaluated before the security group."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "AWS re:Invent 2021 - Networking foundations",
+            "url": "https://www.youtube.com/watch?v=4QoFt8so9hI",
+            "channel": "AWS Events",
+            "duration": 3654
+          }
         },
         {
           "title": "Previous Year Questions - ANS Connectivity and DNS",
           "overview": "Exam-style questions on Direct Connect components, Site-to-Site VPN, hybrid design, Route 53 routing policies, private hosted zones, and in-VPC DNS resolution order.",
-          "content": "This lesson covers the connectivity and name-resolution layer: the physical and logical building blocks of Direct Connect, how Site-to-Site VPN terminates in AWS, how to combine both for resilient hybrid links, the Route 53 routing policies, the scope of private hosted zones, and the order in which a VPC resolves names.",
+          "content": "## How to use this lesson\nAnswer each item first, then check the explanation and name the trap in every wrong choice. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Direct Connect building blocks\n- **DNS** - the Domain Name System, which translates names such as `app.aws.internal` into IP addresses.\n- **virtual private network** is a private-feeling tunnel carried over shared infrastructure, such as an IPsec Site-to-Site VPN over the internet.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.20.0.0/16`, which describes an address range by network prefix length.\n\nThe physical circuit is the cross-connect at the Direct Connect location. Virtual interfaces are logical VLAN constructs layered on that circuit: a private virtual interface targets one VPC through a virtual private gateway, a transit virtual interface targets a Direct Connect gateway, and a public virtual interface targets public resources. Site-to-Site VPN tunnels terminate on a virtual private gateway or a Transit Gateway, never on an internet gateway or NAT gateway, and two tunnels are provisioned for availability.\n\n## Naming and hybrid patterns\nCombine Direct Connect as the private primary with a VPN as backup when low, steady latency matters. For name resolution, a Private Hosted Zone answers only inside its associated VPCs through the Amazon-provided resolver at the VPC base address plus two; that resolver checks private zones and Resolver rules before public DNS. Route 53 latency-based routing sends each user to the Region with the lowest measured latency, unlike weighted, simple, or failover policies.",
           "est_minutes": 20,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -580,10 +604,10 @@
             {
               "prompt": "Within an Amazon VPC using default settings, which sequence correctly describes how an EC2 instance resolves a DNS name?",
               "options": [
-                "It queries public DNS first and falls back to the VPC resolver only on failure.",
-                "It queries the instance's security group for name-to-address mappings.",
-                "It queries the Amazon-provided DNS resolver (VPC base address plus two), which checks Private Hosted Zones, then Resolver rules, then public DNS.",
-                "It queries the subnet's network ACL before contacting any DNS server."
+                "It queries public DNS first and falls back to the VPC resolver only on failure or timeout.",
+                "It queries the instance security group, which stores name-to-address mappings for attached instances.",
+                "It queries the Amazon-provided resolver (VPC base plus two), which checks Private Hosted Zones, Resolver rules, then public DNS.",
+                "It queries the subnet network ACL, which resolves names before contacting any DNS server."
               ],
               "correct": 2,
               "difficulty": 3,
@@ -595,12 +619,18 @@
                 "Incorrect: Network ACLs filter packets and play no role in name resolution."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Hybrid DNS with Route 53 Resolver: Setup & Whiteboard | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=lZtHCpXal-c",
+            "channel": "AWS Events",
+            "duration": 3606
+          }
         },
         {
           "title": "Previous Year Questions - ANS Security and Operations",
           "overview": "Exam-style questions on VPC Flow Logs, Traffic Mirroring, AWS Network Firewall, WAF placement, network CloudWatch metrics, and data-transfer cost optimisation.",
-          "content": "This lesson addresses the operational and security tooling an Advanced Networking specialist must select correctly: flow-log capture, out-of-band traffic mirroring, managed network firewalling, where WAF can attach, which metrics reveal NAT or load-balancer problems, and how to cut data-transfer charges.",
+          "content": "## How to use this lesson\nChoose an answer, read the explanation, then restate why each other choice cannot work. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Choosing the right security tool\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often tracking connection state.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n\nVPC Flow Logs record accepted and rejected IP traffic metadata at an interface, subnet, or VPC scope, but they never contain packet payloads. VPC Traffic Mirroring instead copies actual packets to an out-of-band appliance. AWS Network Firewall is the managed, stateful VPC-level service with rule groups and intrusion-prevention engines, while AWS WAF attaches only where HTTP or HTTPS terminates, such as CloudFront, Application Load Balancers, API Gateway stages, and AppSync APIs.\n\n## Metrics and costs\nOn a NAT gateway, ErrorPortAllocation and PacketsDropCount signal that source ports or capacity have been exhausted; load-balancer and web-tier counters belong to other services. Inter-availability-zone data transfer is charged between zones in the same VPC, so placing tiers in the same availability zone removes that charge directly. Regional moves, NAT detours, and peering changes do not address the underlying charge. **availability zone** is a physically separate data-center location within a Region.",
           "est_minutes": 20,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -715,7 +745,13 @@
                 "Incorrect: VPC peering does not change the AZ-based transfer charging between the tiers."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Network observability dashboards for VPC Flow Logs & AWS Network Firewall | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=Ru6LxXDQIYE",
+            "channel": "AWS Events",
+            "duration": 3584
+          }
         }
       ]
     },
@@ -726,7 +762,7 @@
         {
           "title": "ANS VPC (Depth 1)",
           "overview": "Exam-style questions on VPC CIDR planning, route table evaluation, internet gateways versus NAT gateways, VPC peering transitivity, Transit Gateway hubs, and network ACLs versus security groups.",
-          "content": "This lesson drills the routing foundations an Advanced Networking candidate must reason about quickly: non-overlapping address-space design, longest-prefix-match behaviour, the difference between internet and NAT gateways, the non-transitive nature of VPC peering, the hub model of Transit Gateway, and how stateless network ACLs differ from stateful security groups.",
+          "content": "## How to use this lesson\nAttempt every item on its own first, then compare reasoning with the explanation. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Address and route foundations\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/8`, which describes an address range by network prefix length. A /21 gives 2,048 addresses, which matters when sizing VPCs for a known instance count.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n- **public IP address** is an address assigned to a resource that makes it reachable from the internet.\n- **private IP address** is an address used inside a VPC that is not reachable directly from the internet.\n\nLongest-prefix match decides forwarding when routes overlap, so a more specific route to a NAT gateway can win over a broader route to a hub. Public subnets route to an internet gateway for bidirectional access; private subnets route to a NAT gateway for outbound-only access, because instances there have no public address for the internet gateway to reach.\n\n## Peering, hubs, and filters\nVPC peering is one-to-one and not transitive, so chains of peerings do not carry traffic end to end. Transit Gateway replaces a full peering mesh with a regional hub and accepts VPN or Direct Connect attachments. For inbound traffic, a network ACL is evaluated before a security group; ACLs are stateless and support deny rules, while security groups are stateful and allow-only. A deny at the subnet boundary therefore stops a packet even when the instance filter would allow it.",
           "est_minutes": 18,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -775,7 +811,7 @@
                 "Both public and private subnets route 0.0.0.0/0 to the internet gateway.",
                 "Both public and private subnets route 0.0.0.0/0 to a NAT gateway.",
                 "Private subnets route 0.0.0.0/0 to the internet gateway using private IP addresses only.",
-                "Public subnets route 0.0.0.0/0 to the internet gateway; private subnets route 0.0.0.0/0 to a NAT gateway in a public subnet."
+                "Public subnets route 0.0.0.0/0 to the internet gateway; private subnets route 0.0.0.0/0 to a NAT gateway."
               ],
               "correct": 3,
               "difficulty": 2,
@@ -841,12 +877,18 @@
                 "Incorrect: Network ACL deny rules apply to both inbound and outbound traffic."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Back to Basics: Building a Global Network with AWS Transit Gateway",
+            "url": "https://www.youtube.com/watch?v=yRyr_TjtiDg",
+            "channel": "Amazon Web Services",
+            "duration": 362
+          }
         },
         {
           "title": "ANS Connectivity (Depth 1)",
           "overview": "Exam-style questions on AWS Direct Connect components, Site-to-Site VPN termination, hybrid primary/backup design, Route 53 routing policies, private hosted zones, and VPC DNS resolution order.",
-          "content": "This lesson covers the connectivity and name-resolution layer: the physical and logical building blocks of Direct Connect, how Site-to-Site VPN terminates in AWS, how to combine Direct Connect and VPN for resilient hybrid links, the Route 53 routing policies, the VPC scope of private hosted zones, and the order in which a VPC resolves names.",
+          "content": "## How to use this lesson\nSolve each scenario before opening the explanation, and note the exact word in the prompt that points to the winning service. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Hybrid link anatomy\n- **DNS** - the Domain Name System, which translates names such as `apps.internal` into IP addresses.\n- **virtual private network** is a private-feeling tunnel over shared infrastructure, such as an IPsec Site-to-Site VPN over the internet.\n- **CIDR** - Classless Inter-Domain Routing notation such as `192.168.0.0/16`, which describes an address range by network prefix length.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n\nA cross-connect is the physical fiber at the Direct Connect location; virtual interfaces and gateways are logical layers above it. IPsec tunnels terminate on a virtual private gateway or Transit Gateway. The resilient hybrid pattern puts Direct Connect first for dedicated, private, low-latency bandwidth and a VPN behind it for failover over the internet.\n\n## Resolution order\nWith AmazonProvidedDNS, an instance asks the VPC resolver at the base address plus two. That resolver answers from associated Private Hosted Zones, applies Resolver rules, and only then falls back to public DNS. On-premises servers cannot use that VPC-local resolver directly; they need Route 53 Resolver Inbound Endpoints over the hybrid link. For users spread across Regions, latency-based routing sends each user to the lowest-latency endpoint.",
           "est_minutes": 18,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -931,7 +973,7 @@
                 "The Private Hosted Zone must be made public so on-premises DNS can reach it.",
                 "VPC peering between VPC-A and VPC-B is required before on-premises hosts can resolve.",
                 "The on-premises server must use Google Public DNS instead of its local resolver.",
-                "Route 53 Resolver Inbound Endpoints in the VPCs so on-premises DNS servers can query the Private Hosted Zone over Direct Connect."
+                "Route 53 Resolver Inbound Endpoints in the VPCs, queried by on-premises DNS over Direct Connect."
               ],
               "correct": 3,
               "difficulty": 4,
@@ -946,10 +988,10 @@
             {
               "prompt": "An EC2 instance in a VPC using default DNS settings (AmazonProvidedDNS) queries the name www.internal, which exists in a Private Hosted Zone associated with the VPC. Which sequence describes the resolution?",
               "options": [
-                "The instance queries the Amazon-provided DNS resolver (VPC base address plus two), which answers from the Private Hosted Zone without consulting public DNS.",
-                "The instance queries public DNS first and falls back to the VPC resolver only on failure.",
-                "The instance queries its security group for name-to-address mappings.",
-                "The instance queries the subnet network ACL before contacting any DNS server."
+                "The instance queries the Amazon-provided resolver (base plus two), which answers from the Private Hosted Zone before public DNS.",
+                "It queries public DNS first and falls back to the VPC resolver only on failure or timeout.",
+                "It queries its security group, which stores name-to-address mappings for attached instances.",
+                "It queries the subnet network ACL, which resolves names before contacting any DNS server."
               ],
               "correct": 0,
               "difficulty": 3,
@@ -961,12 +1003,18 @@
                 "Incorrect: Network ACLs filter packets and play no role in DNS name resolution."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Hybrid DNS with Route 53 Resolver: Setup & Whiteboard | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=lZtHCpXal-c",
+            "channel": "AWS Events",
+            "duration": 3606
+          }
         },
         {
           "title": "ANS Security (Depth 1)",
           "overview": "Exam-style questions on VPC Flow Logs, Traffic Mirroring, AWS Network Firewall, AWS WAF placement, NAT gateway CloudWatch metrics, and inter-AZ data transfer costs.",
-          "content": "This lesson addresses the operational and security tooling an Advanced Networking specialist must select correctly: flow-log capture for accepted and rejected IP traffic, out-of-band traffic mirroring, stateful managed network firewalling with intrusion prevention, where WAF web ACLs can attach, which NAT gateway metrics reveal drops from resource limits, and how to cut inter-AZ data transfer charges.",
+          "content": "## How to use this lesson\nPick the best service for each scenario, then read why the close alternatives fail. These are original practice items written for this course, not reproduced questions from a past official AWS exam.\n\n## Visibility tools\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often tracking connection state.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n- **TLS** - Transport Layer Security, the protocol that encrypts connections such as HTTPS between clients and servers.\n\nVPC Flow Logs capture accept and reject metadata with source and destination addresses, ports, and packet counts. They do not copy packet contents. Traffic Mirroring copies packets to an inspection target without disturbing the original flow, which suits out-of-band intrusion detection. Resolver Query Logging covers DNS questions specifically, so it complements flow logs rather than replacing them.\n\n## Inline controls and charges\nAWS Network Firewall gives managed stateful inspection with intrusion-prevention rule groups across VPC subnets, including east-west paths. AWS WAF belongs on resources that terminate HTTP or HTTPS, such as CloudFront, Application Load Balancers, API Gateway stages, and AppSync APIs; it does not attach to NAT gateways or private hosted zones. NAT gateway ErrorPortAllocation together with PacketsDropCount shows port exhaustion. Finally, co-locating tiers in one availability zone avoids inter-zone transfer charges that peering or NAT routes cannot remove.",
           "est_minutes": 18,
           "tasks": [
             "Attempt each question, then verify against the explanation",
@@ -1081,7 +1129,13 @@
                 "Incorrect: VPC peering does not change the AZ-based transfer charging between the tiers."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Network observability dashboards for VPC Flow Logs & AWS Network Firewall | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=Ru6LxXDQIYE",
+            "channel": "AWS Events",
+            "duration": 3584
+          }
         }
       ]
     },
@@ -1092,7 +1146,7 @@
         {
           "title": "AWS VPC and Routing (Depth 2)",
           "overview": "Eight original items on VPC design, routing, and gateways.",
-          "content": "Each item describes a VPC situation. Choose the best AWS feature or action.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Work each scenario, choose one option, then justify why the other three cannot satisfy the requirement.\n\n## Gateway roles\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/8`, which describes an address range by network prefix length.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n- **private IP address** is an address used inside a VPC that is not reachable directly from the internet.\n\nIsolation between VPCs that must never talk is simplest when nothing connects them: no peering, no shared gateway, and no route. An internet gateway provides bidirectional internet access to resources with public addresses, while a NAT gateway provides outbound-only access for private subnets and sits in a public subnet. Transit Gateway becomes worthwhile when no point-to-point mesh can scale.\n\n## Routing rules\nVPC peering is not transitive, so A to B and B to C peerings never create an A to C path. Network ACLs are stateless and subnet-level; security groups are stateful and attached to interfaces. A subnet route pointing a prefix at Transit Gateway sends matching traffic into the hub for delivery to other attachments. With default VPC DNS settings, AmazonProvidedDNS resolves both internal VPC names and public names.",
           "est_minutes": 20,
           "tasks": [
             "Select the right gateway/route",
@@ -1100,155 +1154,161 @@
           ],
           "questions": [
             {
-              "prompt": "Which best isolates traffic between two VPCs that must not communicate?",
+              "prompt": "Two VPCs must never exchange traffic, but each must keep its own internet egress. Which design isolates them at the routing layer with least ongoing effort?",
               "options": [
-                "Peer them and open all ports",
-                "Use one shared subnet",
-                "Attach both to one TGW route table with full routes",
-                "Deploy them with no peering, route, or shared gateway between them"
+                "Peer the VPCs and deny all traffic between them with security groups on every instance.",
+                "Attach both VPCs to the same Transit Gateway route table and rely on security groups to block between them.",
+                "Place both sets of instances in one shared subnet and separate them with network ACL rules.",
+                "Leave the VPCs unpeered with no shared gateway or route between them, each with its own egress."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Isolation is achieved by not connecting them (no peering/route/shared gateway).",
+              "explanation": "Routing isolation is strongest when no path exists. With no peering, shared gateway, or route, the VPCs cannot exchange traffic regardless of instance filters, and each VPC keeps its own independent internet egress.",
               "optionReasons": [
-                "Incorrect: Peering connects them.",
-                "Incorrect: Shared subnet connects.",
-                "Incorrect: Full routes connect.",
-                "Correct: No connection between them."
+                "Incorrect: Peering creates routes between the VPCs, so isolation depends on every instance filter being correct forever.",
+                "Incorrect: A shared route table propagates routes between both VPCs; security-group mistakes would immediately open a path.",
+                "Incorrect: A shared subnet still provides a routed path, and ACL edits are easy to get wrong for ephemeral return ports.",
+                "Correct: With no peering, shared gateway, or route between them, the VPCs have no routed path to each other, while each keeps separate egress."
               ]
             },
             {
-              "prompt": "The difference between an internet gateway and a NAT gateway is that the NAT gateway:",
+              "prompt": "A private subnet needs outbound internet access but must accept no unsolicited inbound connections. How does a NAT gateway differ from an internet gateway here?",
               "options": [
-                "Allows outbound-only internet for private subnets (no inbound)",
-                "Allows inbound from the internet to private subnets",
-                "Is free",
-                "Replaces the route table"
+                "It allows outbound-only internet access for private subnets and accepts no inbound-initiated connections.",
+                "It allows unsolicited inbound connections from the internet to reach private instances directly.",
+                "It gives each private instance its own public IPv4 address that is reachable from the internet.",
+                "It performs one-to-one translation so a public instance can receive inbound connections."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A NAT gateway provides outbound-only internet for private subnets.",
+              "explanation": "A NAT gateway provides outbound-only internet access for private subnets: private instances initiate connections, the gateway translates the source address, and return traffic matches the initiated connection. An internet gateway instead serves resources that hold public addresses in both directions.",
               "optionReasons": [
-                "Correct: Outbound-only for private.",
-                "Incorrect: Inbound is IGW.",
-                "Incorrect: Not free.",
-                "Incorrect: Not a route table."
+                "Correct: A NAT gateway translates outbound connections from private instances and creates no inbound path from the internet.",
+                "Incorrect: Accepting unsolicited inbound connections is the internet gateway pattern for public resources, not NAT.",
+                "Incorrect: NAT hides private instances behind the gateway address; it does not assign each instance a reachable public address.",
+                "Incorrect: One-to-one translation for publicly reachable instances is performed by an internet gateway, not a NAT gateway."
               ]
             },
             {
-              "prompt": "The AWS Transit Gateway is preferred over many VPC peering connections because it:",
+              "prompt": "Why is Transit Gateway preferred over a full mesh of VPC peering connections as the VPC count grows?",
               "options": [
-                "Only connects two VPCs",
-                "Is a hub that connects many VPCs/VPN/DX with one route table model",
-                "Removes the need for subnets",
-                "Is a firewall"
+                "It connects only two VPCs at a time but provides higher bandwidth than peering.",
+                "It is a hub connecting many VPCs, VPNs, and Direct Connect gateways with one managed attachment each.",
+                "It eliminates the need for VPC route tables in every attached network.",
+                "It automatically encrypts all traffic routed between its attachments."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "TGW is a central hub for many attachments with route tables.",
+              "explanation": "Transit Gateway acts as a regional hub: every VPC, VPN, or Direct Connect gateway attaches once, so connection count grows linearly instead of as a full peering mesh, and TGW route tables control which attachments can reach each other.",
               "optionReasons": [
-                "Incorrect: Not only two.",
-                "Correct: Hub for many attachments.",
-                "Incorrect: Subnets remain.",
-                "Incorrect: Not a firewall."
+                "Incorrect: One-to-one connections are the peering model; Transit Gateway attachments connect many networks to one hub.",
+                "Correct: Each network attaches once to the hub, replacing an N-squared peering mesh with a single managed attachment and route tables.",
+                "Incorrect: Attached VPCs still need route tables pointing the relevant prefixes at the Transit Gateway attachment.",
+                "Incorrect: Transit Gateway does not encrypt routed traffic; encryption must come from IPsec VPN tunnels where required."
               ]
             },
             {
-              "prompt": "VPC peering is not transitive. If A-B and B-C are peered, A cannot reach C because:",
+              "prompt": "VPC-A is peered with VPC-B and VPC-B is peered with VPC-C. Why can VPC-A not reach VPC-C through VPC-B?",
               "options": [
-                "Peering is encrypted",
-                "A has no route table",
-                "Peering does not propagate routes transitively",
-                "C is in another region always"
+                "Peering connections propagate routes transitively when route tables on VPC-B are configured.",
+                "VPC-B can forward between peerings only if an internet gateway is attached to it.",
+                "Peering does not propagate routes transitively, so VPC-A has no path through VPC-B to VPC-C.",
+                "A VPC can participate in only one peering connection at a time, so VPC-B cannot relay traffic."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Peering routes are not transitive; A must peer directly with C or use a TGW.",
+              "explanation": "VPC peering is a one-to-one, non-transitive relationship. VPC-A must peer directly with VPC-C or both must attach to a Transit Gateway for A-to-C traffic to flow.",
               "optionReasons": [
-                "Incorrect: Not about encryption.",
-                "Incorrect: A has a route table.",
-                "Correct: Non-transitive.",
-                "Incorrect: Not always region."
+                "Incorrect: Peering routes are exchanged only between the two peered VPCs; they are never propagated onward through an intermediate VPC.",
+                "Incorrect: An internet gateway serves public internet traffic and cannot create a private transit path between peered VPCs.",
+                "Correct: Because peering is non-transitive, VPC-A can reach only VPC-B directly and has no route through VPC-B to VPC-C.",
+                "Incorrect: A VPC can hold many peering connections up to quota; the limit that matters here is transitivity, not count."
               ]
             },
             {
-              "prompt": "Network ACLs differ from security groups because NACLs are:",
+              "prompt": "How do network ACLs differ from security groups in scope and state handling?",
               "options": [
-                "Stateful and instance-level",
-                "Only for outbound",
-                "Application-layer",
-                "Stateless and subnet-level"
+                "They are stateful and attach to instances, tracking return traffic automatically.",
+                "They apply only to outbound traffic and cannot filter inbound requests to a subnet.",
+                "They inspect HTTP headers and bodies at the application layer before requests reach instances.",
+                "They are stateless and attach to subnets, so return traffic needs explicit ephemeral-port rules."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "NACLs are stateless and apply at the subnet; SGs are stateful at the ENI.",
+              "explanation": "Network ACLs are stateless, subnet-level filters that support allow and deny rules in both directions. Security groups are the stateful, instance-level counterpart that automatically permits return traffic for allowed connections.",
               "optionReasons": [
-                "Incorrect: That is SGs.",
-                "Incorrect: Both directions.",
-                "Incorrect: Not app-layer.",
-                "Correct: Stateless, subnet-level."
+                "Incorrect: Stateful, instance-attached filtering describes security groups, including automatic allowance of return traffic.",
+                "Incorrect: Network ACLs filter both inbound and outbound traffic at the subnet boundary, not outbound traffic only.",
+                "Incorrect: Application-layer HTTP inspection is a WAF or ALB function; network ACLs filter packets by address, port, and protocol.",
+                "Correct: Network ACLs are stateless subnet-level filters, so both directions and ephemeral return ports must be allowed explicitly."
               ]
             },
             {
-              "prompt": "A subnet route 10.0.0.0/8 points to a Transit Gateway. This route is used to:",
+              "prompt": "A subnet route 10.0.0.0/8 points to a Transit Gateway. What does traffic matching that route do?",
               "options": [
-                "Send matching traffic to the TGW for other VPCs/on-prem",
-                "Block all traffic",
-                "Reach the internet",
-                "Assign IPs"
+                "It is forwarded to the Transit Gateway for delivery through the attachment that owns the matching prefix.",
+                "It leaves through an internet gateway because the prefix is reachable over the public internet.",
+                "A NAT gateway translates the destination address and sends it toward the destination VPC.",
+                "The Transit Gateway assigns a new source address from the destination VPC range before forwarding."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "The route directs matching traffic to the TGW.",
+              "explanation": "The subnet route directs the 10.0.0.0/8 prefix to the Transit Gateway attachment. The hub then uses its own route tables to forward that traffic through the VPC, VPN, or Direct Connect attachment that propagates the destination prefix.",
               "optionReasons": [
-                "Correct: To the TGW.",
-                "Incorrect: Not blocking.",
-                "Incorrect: Not internet (IGW/NAT).",
-                "Incorrect: Not IP assignment."
+                "Correct: The route sends matching destinations into the hub, and the Transit Gateway route table selects the attachment that owns that prefix.",
+                "Incorrect: An internet gateway route would send traffic to the public internet, not to VPCs or on-premises networks behind the hub.",
+                "Incorrect: NAT gateways translate private source addresses for internet egress; they do not deliver traffic to VPC attachments.",
+                "Incorrect: Transit Gateway forwards packets with their original source address; it never assigns source addresses from a destination range."
               ]
             },
             {
-              "prompt": "To give private-subnet instances internet access without public IPs, use a:",
+              "prompt": "Private-subnet instances with no public IPv4 address must download patches from the internet. Which setup provides that access?",
               "options": [
-                "Internet gateway directly on the instance",
-                "NAT gateway in a public subnet",
-                "EIP on the instance",
-                "VPC peering"
+                "Route 0.0.0.0/0 to an internet gateway and assign each instance a public IPv4 address.",
+                "Route 0.0.0.0/0 to a NAT gateway placed in a public subnet.",
+                "Peer the VPC with a public VPC and route patch traffic through its internet gateway.",
+                "Add an egress-only internet gateway and route IPv4 patch traffic to it."
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "A NAT gateway in a public subnet provides outbound internet.",
+              "explanation": "A NAT gateway in a public subnet gives private-subnet instances outbound internet access: the subnet default route targets the NAT gateway, which translates source addresses and returns responses for initiated connections.",
               "optionReasons": [
-                "Incorrect: IGW is for public subnets.",
-                "Correct: NAT gateway.",
-                "Incorrect: EIP is public.",
-                "Incorrect: Peering is not internet."
+                "Incorrect: This works only by giving instances public addresses and inbound reachability, which the requirement excludes.",
+                "Correct: A NAT gateway in a public subnet translates outbound connections from private instances without assigning them public addresses.",
+                "Incorrect: Peering is non-transitive and the peer's internet gateway cannot be used as a routed internet path for this VPC.",
+                "Incorrect: An egress-only internet gateway serves IPv6 traffic only; it cannot carry the instances' IPv4 patch downloads."
               ]
             },
             {
-              "prompt": "A VPC with default DNS uses AmazonProvidedDNS, which resolves:",
+              "prompt": "A VPC uses the default AmazonProvidedDNS resolver. Which names can it resolve?",
               "options": [
-                "Only external names",
-                "Nothing",
-                "Internal VPC DNS and public names",
-                "Only IPs"
+                "Only public internet names; internal VPC names must be resolved by a custom resolver.",
+                "Names in a Private Hosted Zone only; public names require a custom resolver instead.",
+                "Internal VPC names, Private Hosted Zone records, and public internet names.",
+                "Only IP addresses already assigned to instances in the same subnet."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "AmazonProvidedDNS resolves internal and public names.",
+              "explanation": "With AmazonProvidedDNS, instances query the VPC resolver, which answers from associated Private Hosted Zones and Resolver rules and then falls back to public DNS, so internal and public names both resolve.",
               "optionReasons": [
-                "Incorrect: Not only external.",
-                "Incorrect: It resolves.",
-                "Correct: Internal and public.",
-                "Incorrect: Not only IPs."
+                "Incorrect: AmazonProvidedDNS resolves internal VPC names itself; it does not forward every query to a custom resolver.",
+                "Incorrect: A Private Hosted Zone is checked first, but unresolved names still fall back to public DNS resolution.",
+                "Correct: The VPC resolver at base-plus-two answers internal and private zone names, applies Resolver rules, then resolves public names.",
+                "Incorrect: DNS resolution is by name through the VPC resolver, not limited to addresses of instances in the same subnet."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Back to Basics: Building a Global Network with AWS Transit Gateway",
+            "url": "https://www.youtube.com/watch?v=yRyr_TjtiDg",
+            "channel": "Amazon Web Services",
+            "duration": 362
+          }
         },
         {
           "title": "AWS Hybrid Connectivity (Depth 2)",
           "overview": "Eight original items on Direct Connect, VPN, and hybrid routing.",
-          "content": "Each item tests a hybrid-connectivity concept. Choose the best option.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. For each scenario, name the service that matches the physical, logical, or routing requirement before checking the explanation.\n\n## Direct Connect and VPN\n- **virtual private network** is a private-feeling tunnel over shared infrastructure, such as an IPsec Site-to-Site VPN over the internet.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n\nDirect Connect gives private, dedicated bandwidth with steadier latency than an internet VPN, while a Site-to-Site VPN is the encrypted IPsec option when traffic must cross the public internet. The cross-connect is the physical circuit; virtual interfaces are logical VLANs on top of it, and a virtual interface is what attaches the connection to a VPC or Direct Connect gateway. Two tunnels or two circuits, on diverse paths, provide real redundancy.\n\n## Paths and private services\nOn-premises prefixes in a VPC route table point at a virtual private gateway or a Transit Gateway attachment, not at internet or NAT gateways. A transit-VPC design through a central VPC can work for small footprints, but custom routing and a shared bottleneck become the price as spokes grow. For a SaaS provider that offers private connectivity, an interface VPC endpoint powered by PrivateLink keeps traffic off the internet without a NAT detour.",
           "est_minutes": 20,
           "tasks": [
             "Choose DX vs VPN",
@@ -1256,155 +1316,161 @@
           ],
           "questions": [
             {
-              "prompt": "For private, high-bandwidth, consistent-latency hybrid connectivity, use:",
+              "prompt": "An on-premises data center needs private, high-bandwidth connectivity to AWS with consistent latency that does not traverse the public internet. Which service should be primary?",
               "options": [
-                "Site-to-Site VPN over the internet",
-                "VPC peering",
-                "A NAT gateway",
-                "AWS Direct Connect"
+                "Site-to-Site VPN over the public internet with IPsec encryption.",
+                "VPC peering between the VPC and a transit VPC in the same account.",
+                "A NAT gateway in a public subnet routing the VPC default route to the internet.",
+                "AWS Direct Connect over a dedicated physical circuit to a Direct Connect location."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Direct Connect gives dedicated, consistent private bandwidth.",
+              "explanation": "Direct Connect is the private, dedicated primary link for consistent high bandwidth and latency. A Site-to-Site VPN can still back it up, but over the internet it cannot provide dedicated private performance.",
               "optionReasons": [
-                "Incorrect: VPN is over the internet.",
-                "Incorrect: Peering is intra-AWS.",
-                "Incorrect: Not NAT.",
-                "Correct: Direct Connect."
+                "Incorrect: A VPN is encrypted, but it still traverses the public internet, so bandwidth and latency vary with internet conditions.",
+                "Incorrect: VPC peering connects VPCs inside AWS only and cannot reach an on-premises data center at all.",
+                "Incorrect: A NAT gateway provides outbound internet access for a VPC; it creates no on-premises connectivity path.",
+                "Correct: Direct Connect carries traffic over a dedicated private circuit, giving consistent bandwidth and latency off the public internet."
               ]
             },
             {
-              "prompt": "An encrypted IPsec link between on-premises and a VPC over the internet is a:",
+              "prompt": "An on-premises router must form an encrypted IPsec network-to-network tunnel to a VPC over the public internet. Which connectivity type is this?",
               "options": [
-                "Site-to-Site VPN",
-                "Direct Connect",
-                "VPC peering",
-                "Transit Gateway peering"
+                "Site-to-Site VPN between the customer gateway router and the AWS virtual private gateway.",
+                "Direct Connect over a dedicated physical circuit at a colocation facility.",
+                "Client VPN from individual user devices to VPC resources.",
+                "VPC peering between two VPCs in the same or different accounts."
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "A Site-to-Site VPN is IPsec over the internet.",
+              "explanation": "An encrypted IPsec tunnel between an on-premises router and AWS over the public internet is a Site-to-Site VPN, terminated on the AWS side by a virtual private gateway or Transit Gateway.",
               "optionReasons": [
-                "Correct: Site-to-Site VPN.",
-                "Incorrect: DX is private circuit.",
-                "Incorrect: Not peering.",
-                "Incorrect: Not TGW peering."
+                "Correct: Site-to-Site VPN terminates IPsec tunnels from a customer gateway router on a virtual private gateway or Transit Gateway.",
+                "Incorrect: Direct Connect uses a dedicated physical circuit and carries private traffic; it does not tunnel over the public internet.",
+                "Incorrect: Client VPN connects individual user devices with client software, not two networks through routers.",
+                "Incorrect: VPC peering joins two VPCs inside AWS and cannot terminate an on-premises router's IPsec tunnel."
               ]
             },
             {
-              "prompt": "The dedicated physical circuit in Direct Connect is the:",
+              "prompt": "In a Direct Connect design, what is the dedicated physical circuit linking the customer network to the Direct Connect location called?",
               "options": [
-                "Virtual interface",
-                "DX connection (cross-connect)",
-                "VPN tunnel",
-                "Route table"
+                "A virtual interface, which is a logical VLAN configured on the circuit.",
+                "The Direct Connect connection, physically terminated by a cross-connect at the location.",
+                "A Direct Connect gateway aggregating virtual interfaces in the AWS Region.",
+                "An IPsec VPN tunnel carried over the public internet to a virtual private gateway."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "The DX connection is the physical cross-connect; virtual interfaces run over it.",
+              "explanation": "The cross-connect at the Direct Connect location is the physical layer-1 circuit. Virtual interfaces, gateways, and BGP sessions are logical layers built on top of that physical connection.",
               "optionReasons": [
-                "Incorrect: That is logical.",
-                "Correct: DX connection.",
-                "Incorrect: VPN is logical.",
-                "Incorrect: Not a route table."
+                "Incorrect: A virtual interface is a logical VLAN-based configuration layered on the physical circuit, not the circuit itself.",
+                "Correct: The Direct Connect connection is the physical circuit, terminated at the location by a cross-connect to the AWS port.",
+                "Incorrect: A Direct Connect gateway is a global logical construct associating virtual interfaces to reach multiple VPCs and Regions.",
+                "Incorrect: An IPsec tunnel is a logical encrypted tunnel over the internet, not a dedicated physical circuit."
               ]
             },
             {
-              "prompt": "For two redundant IPsec tunnels to on-premises, you should:",
+              "prompt": "A company needs redundant IPsec connectivity from its on-premises router to AWS so a single tunnel or path failure does not disconnect the network. Which design provides that redundancy?",
               "options": [
-                "Use one tunnel only",
-                "Disable one",
-                "Configure two tunnels across two customer gateways/paths",
-                "Use a NAT gateway"
+                "A single Site-to-Site VPN tunnel with retransmission handling router failures.",
+                "Two tunnels that both terminate on one customer router behind a single ISP uplink.",
+                "Two tunnels on diverse customer gateways and network paths, each terminating on the AWS side.",
+                "A single Direct Connect virtual interface with two VLANs on one physical circuit."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Redundancy uses two tunnels (and ideally two DX circuits).",
+              "explanation": "Resilience requires removing single points of failure at every layer. Two tunnels on diverse customer gateways and network paths keep IPsec connectivity up if either a tunnel, device, or provider path fails.",
               "optionReasons": [
-                "Incorrect: One is not redundant.",
-                "Incorrect: Not disabled.",
-                "Correct: Two tunnels/paths.",
-                "Incorrect: Not NAT."
+                "Incorrect: A single tunnel is a single point of failure; retransmission inside IPsec cannot recover from a failed device or path.",
+                "Incorrect: Two tunnels behind one router and one uplink still share a device and last-mile path, so one failure disconnects both.",
+                "Correct: Two tunnels across diverse gateways and paths remove both tunnel and path single points of failure.",
+                "Incorrect: Two VLANs on one circuit provide logical separation only; a circuit failure still removes the whole connection."
               ]
             },
             {
-              "prompt": "A transit VPC connects spoke VPCs via a central VPC. The main drawback is:",
+              "prompt": "A central transit VPC forwards traffic between spoke VPCs over peering connections. What is a main operational drawback of this design?",
               "options": [
-                "No connectivity",
-                "It is free",
-                "It removes subnets",
-                "Complex routing and a potential bottleneck"
+                "Spoke VPCs need no route-table changes because peering propagates routes automatically.",
+                "Spoke-to-spoke traffic is automatically encrypted and inspected by the transit VPC.",
+                "Each spoke still needs its own subnet design, which Transit Gateway would eliminate.",
+                "Routing through the central VPC adds complex static routes and can become a bottleneck."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "A transit VPC adds routing complexity and a possible bottleneck (TGW is preferred).",
+              "explanation": "Routing spoke-to-spoke traffic through one transit VPC concentrates complex static routes and all flows through a single VPC, creating a bottleneck and a single point of failure that a Transit Gateway hub avoids.",
               "optionReasons": [
-                "Incorrect: It connects.",
-                "Incorrect: Not free.",
-                "Incorrect: Subnets remain.",
-                "Correct: Complexity/bottleneck."
+                "Incorrect: Peering routes exist only between the two peered VPCs, so every spoke and the transit VPC need explicit static routes.",
+                "Incorrect: The transit VPC does not automatically encrypt or inspect forwarded packets; that requires its own appliance design.",
+                "Incorrect: Subnet design remains necessary in every VPC under either design; Transit Gateway never eliminates subnets.",
+                "Correct: Hub-and-spoke forwarding through a transit VPC means dense static routing, a shared throughput bottleneck, and a central failure point."
               ]
             },
             {
-              "prompt": "To route traffic to on-premises over DX, a subnet route table points:",
+              "prompt": "A subnet must reach on-premises prefixes over Direct Connect. Where should its route table point those prefixes?",
               "options": [
-                "To a virtual private gateway or TGW attachment",
-                "To an internet gateway",
-                "To a NAT gateway",
-                "To a peering connection only"
+                "To the virtual private gateway (private VIF) or the Transit Gateway attachment (transit VIF).",
+                "To an internet gateway attached to the VPC for a public-internet path.",
+                "To a NAT gateway in a public subnet for translated internet egress.",
+                "To a VPC peering connection, expecting transitive forwarding to on-premises."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "On-prem routes target the VGW or TGW.",
+              "explanation": "On-premises prefixes in a VPC route table point at the hybrid attachment those prefixes were learned through: the virtual private gateway for a private VIF, or the Transit Gateway for a transit VIF.",
               "optionReasons": [
-                "Correct: VGW/TGW.",
-                "Incorrect: Not IGW.",
-                "Incorrect: Not NAT.",
-                "Incorrect: Not only peering."
+                "Correct: Private virtual interfaces target the VPC's virtual private gateway, and transit virtual interfaces target the Transit Gateway attachment.",
+                "Incorrect: An internet gateway carries traffic to the public internet, not over a private Direct Connect circuit to on-premises prefixes.",
+                "Incorrect: A NAT gateway translates outbound internet traffic; it is not a target for private on-premises destinations.",
+                "Incorrect: Peering connections are non-transitive and cannot forward traffic onward to on-premises networks."
               ]
             },
             {
-              "prompt": "A company needs a private, low-latency link to a SaaS provider that supports PrivateLink. The best option is:",
+              "prompt": "A workload must reach a SaaS provider privately over AWS PrivateLink without internet egress. Which option provides that path?",
               "options": [
-                "An internet gateway",
-                "An interface VPC endpoint (PrivateLink)",
-                "A NAT gateway",
-                "A customer gateway"
+                "An internet gateway route with a public endpoint for the SaaS provider.",
+                "An interface VPC endpoint (PrivateLink) in the workload VPC.",
+                "A NAT gateway in a public subnet for outbound internet access.",
+                "A customer gateway object representing the on-premises router."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "PrivateLink (interface endpoint) gives private access to the service.",
+              "explanation": "AWS PrivateLink interface endpoints give the VPC private addresses for the provider's service, so traffic stays on the AWS private network instead of egressing through a NAT gateway or internet gateway.",
               "optionReasons": [
-                "Incorrect: Not IGW.",
-                "Correct: Interface endpoint.",
-                "Incorrect: Not NAT.",
-                "Incorrect: Not CGW."
+                "Incorrect: Routing through an internet gateway sends traffic over the public internet, which the requirement excludes.",
+                "Correct: An interface endpoint creates private ENIs in the VPC connected to the provider's PrivateLink service.",
+                "Incorrect: A NAT gateway provides outbound internet access, so traffic would still leave over the internet.",
+                "Incorrect: A customer gateway is a configuration object describing the on-premises side of a VPN or Direct Connect setup, not a data-path service endpoint."
               ]
             },
             {
-              "prompt": "A Direct Connect connection at a partner location requires a:",
+              "prompt": "A Direct Connect connection at a partner location is provisioned. What logical construct must be created for traffic to reach a VPC?",
               "options": [
-                "Route 53 zone",
-                "EBS volume",
-                "Virtual interface (VIF) to attach to the VPC",
-                "Lambda function"
+                "A Route 53 private hosted zone associated with the VPC for the connection.",
+                "A customer gateway object alone, with no virtual interface on the connection.",
+                "A private virtual interface (VIF) on the connection, associated with the VPC virtual private gateway.",
+                "A Transit Gateway attachment, which replaces any virtual interface on the connection."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "A VIF attaches the DX connection to the VPC.",
+              "explanation": "Traffic cannot flow over a bare physical circuit. A private virtual interface on the connection, associated with the VPC's virtual private gateway, provides the logical path and BGP session into the VPC.",
               "optionReasons": [
-                "Incorrect: Not Route 53.",
-                "Incorrect: Not EBS.",
-                "Correct: VIF.",
-                "Incorrect: Not Lambda."
+                "Incorrect: A private hosted zone is a DNS construct and plays no part in attaching a Direct Connect circuit to a VPC.",
+                "Incorrect: A customer gateway object alone terminates nothing; a virtual interface is required to carry traffic on the connection.",
+                "Correct: A private VIF is the logical VLAN on the connection bound to the VPC's virtual private gateway, over which routes are learned.",
+                "Incorrect: A Transit Gateway can be reached only through a transit VIF and Direct Connect gateway; an attachment never replaces the VIF."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Set Up Direct Connect to VPN Failover Using Transit Gateway | AWS",
+            "url": "https://www.youtube.com/watch?v=pJ93CTfKjJg",
+            "channel": "Amazon Web Services",
+            "duration": 344
+          }
         },
         {
           "title": "AWS DNS and Load Balancing (Depth 2)",
           "overview": "Eight original items on Route 53, Resolver, and load balancers.",
-          "content": "Each item tests a DNS or load-balancing concept. Choose the best option.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Decide which naming or balancing mechanism fits each requirement, then read the explanation.\n\n## Name resolution\n- **DNS** - the Domain Name System, which translates names such as `www.example.com` into IP addresses.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **availability zone** is a physically separate data-center location within a Region.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n\nA Private Hosted Zone associated with two VPCs resolves in both, because association is what grants visibility. Route 53 latencies matter at the policy level: latency-based routing sends users to the nearest Region by measured latency, while weighted routing splits by percentage and failover routing picks a standby only after failure. Resolver endpoints exist to forward queries between on-premises resolvers and VPC resolvers across the hybrid boundary.\n\n## Balancing and inspection\nDeploy Resolver endpoints in at least two availability zones for high availability. An Application Load Balancer works at layer 7 on HTTP content, unlike layer-4 balancers that only look at transport connections. Gateway Load Balancer encapsulates packets with GENEVE over UDP port 6081 for appliance insertion. A **CNAME** - a record that maps one domain name to another domain name. Stateful appliances behind a Gateway Load Balancer keep per-flow state, so when a target fails, existing flows may break because the replacement target never saw the original handshake.",
           "est_minutes": 20,
           "tasks": [
             "Apply Route 53 routing policies",
@@ -1412,155 +1478,161 @@
           ],
           "questions": [
             {
-              "prompt": "To route users to the nearest of three Regions, use Route 53:",
+              "prompt": "Users in three Regions should be sent to the AWS Region that gives each user the lowest network latency. Which Route 53 routing policy does this?",
               "options": [
-                "Simple routing",
-                "Weighted routing only",
-                "Failover only",
-                "Latency-based routing"
+                "Simple routing returning a fixed value for every query.",
+                "Weighted routing distributing responses by assigned proportions.",
+                "Failover routing returning a primary unless health checks fail.",
+                "Latency-based routing returning the lowest-latency Region endpoint."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Latency-based routing sends users to the lowest-latency Region.",
+              "explanation": "Latency-based routing returns the record for the AWS Region with the lowest measured network latency for that user, which is not what weighted, simple, or failover policies optimize.",
               "optionReasons": [
-                "Incorrect: Simple returns one.",
-                "Incorrect: Weighted is by %. ",
-                "Incorrect: Failover is for outage.",
-                "Correct: Latency-based."
+                "Incorrect: Simple routing returns the same configured values regardless of where the user is or measured latency.",
+                "Incorrect: Weighted routing splits responses by fixed proportions the operator sets, not by measured per-user latency.",
+                "Incorrect: Failover routing answers with a primary until health checks fail, then switches to a standby endpoint.",
+                "Correct: Latency-based routing measures latency from the user's network to each Region and returns the lowest-latency endpoint."
               ]
             },
             {
-              "prompt": "A Route 53 Private Hosted Zone associated with two VPCs resolves:",
+              "prompt": "A Route 53 Private Hosted Zone is associated with two VPCs. Where can its records be resolved?",
               "options": [
-                "In both associated VPCs",
-                "Only in one VPC",
-                "Only publicly",
-                "Nowhere"
+                "In both associated VPCs, by instances using the Amazon-provided resolver.",
+                "Only in the VPC where the zone was originally created.",
+                "From the public internet by any resolver worldwide.",
+                "Only from on-premises servers, without any additional endpoint."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "A private hosted zone resolves in all associated VPCs.",
+              "explanation": "A private hosted zone answers queries only inside its associated VPCs via the Amazon-provided resolver. Each associated VPC therefore resolves the same records, while the public internet cannot.",
               "optionReasons": [
-                "Correct: Both VPCs.",
-                "Incorrect: Not only one.",
-                "Incorrect: Not public.",
-                "Incorrect: It resolves."
+                "Correct: Every VPC associated with the zone can resolve its records through the Amazon-provided VPC resolver.",
+                "Incorrect: Association, not creation, grants visibility; a second associated VPC resolves the same private records.",
+                "Incorrect: Private hosted zone records are deliberately not resolvable from the public internet.",
+                "Incorrect: On-premises resolution requires a Route 53 Resolver inbound endpoint; Direct Connect alone does not expose private zones."
               ]
             },
             {
-              "prompt": "Route 53 Resolver endpoints are used to:",
+              "prompt": "What are Route 53 Resolver endpoints used for in a hybrid network?",
               "options": [
-                "Store EBS",
-                "Forward DNS between on-premises and VPC",
-                "Scale EC2",
-                "Replace DHCP"
+                "Hosting public authoritative DNS zones for internet domain names.",
+                "Forwarding DNS queries between on-premises resolvers and VPC resolvers across the hybrid link.",
+                "Assigning public IP addresses to EC2 instances in private subnets.",
+                "Replacing DHCP options sets for assigning instance IP addresses."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Resolver endpoints forward DNS queries across the hybrid boundary.",
+              "explanation": "Route 53 Resolver endpoints bridge hybrid name resolution: inbound endpoints serve on-premises queries for VPC zones, and outbound endpoints forward VPC queries matching Resolver rules to on-premises DNS servers.",
               "optionReasons": [
-                "Incorrect: Not EBS.",
-                "Correct: Forward DNS.",
-                "Incorrect: Not EC2 scaling.",
-                "Incorrect: Not DHCP."
+                "Incorrect: Public authoritative hosting is the job of public hosted zones; resolver endpoints forward queries instead.",
+                "Correct: Inbound endpoints let on-premises resolvers query VPC zones, and outbound endpoints forward VPC queries to on-premises resolvers.",
+                "Incorrect: Resolver endpoints are ENIs for DNS forwarding; they never assign public IP addresses to instances.",
+                "Incorrect: Resolver endpoints do not replace DHCP options; instances keep using the VPC resolver address unless custom DNS servers are configured."
               ]
             },
             {
-              "prompt": "For high availability, Route 53 Resolver endpoints should be:",
+              "prompt": "How should Route 53 Resolver endpoints be deployed for high availability?",
               "options": [
-                "Single-AZ only",
-                "One endpoint total",
-                "Deployed in at least two AZs",
-                "Deleted after use"
+                "In a single Availability Zone, with several IP addresses for load sharing.",
+                "As one endpoint IP address in the VPC, sized for peak query volume.",
+                "With endpoint IP addresses in at least two Availability Zones in the VPC.",
+                "In separate Regions, because one endpoint cannot span Availability Zones."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Deploy endpoints across at least two AZs for HA.",
+              "explanation": "Deploying resolver endpoint addresses across at least two Availability Zones ensures hybrid DNS keeps resolving if one zone fails, whereas single-zone or single-address designs remain single points of failure.",
               "optionReasons": [
-                "Incorrect: Not single-AZ.",
-                "Incorrect: More than one.",
-                "Correct: Two AZs.",
-                "Incorrect: Not deleted."
+                "Incorrect: Several addresses in one zone still share that zone's fate and provide no protection against a zone failure.",
+                "Incorrect: A single endpoint address is a single point of failure regardless of how much query volume it can handle.",
+                "Correct: Endpoint addresses in at least two Availability Zones provide automatic failover if one zone is lost.",
+                "Incorrect: An endpoint lives in one VPC and spans its Availability Zones; separate Regions each need their own endpoints, which is not the requirement."
               ]
             },
             {
-              "prompt": "The Gateway Load Balancer encapsulates traffic using:",
+              "prompt": "Which encapsulation does Gateway Load Balancer use to forward packets to appliance targets?",
               "options": [
-                "IPsec",
-                "TCP 443 only",
-                "GRE only",
-                "GENEVE over UDP 6081"
+                "VXLAN over UDP port 4789, as in many data-center fabrics.",
+                "IPsec over UDP port 500 for encrypted appliance tunnels.",
+                "GRE tunnelled by IP protocol 47 between load balancer and targets.",
+                "GENEVE over UDP port 6081, preserving the original packet headers."
               ],
               "correct": 3,
               "difficulty": 3,
-              "explanation": "GWLB uses GENEVE (UDP 6081) to forward to appliances.",
+              "explanation": "Gateway Load Balancer forwards packets to appliance targets encapsulated in GENEVE over UDP port 6081, which preserves the original packet while adding metadata the appliance needs.",
               "optionReasons": [
-                "Incorrect: Not IPsec.",
-                "Incorrect: Not only 443.",
-                "Incorrect: Not GRE.",
-                "Correct: GENEVE/UDP 6081."
+                "Incorrect: VXLAN on UDP 4789 is common in data-center fabrics, but Gateway Load Balancer standardized on GENEVE.",
+                "Incorrect: IPsec on UDP 500 builds encrypted VPN tunnels; GWLB appliance forwarding is not an IPsec tunnel.",
+                "Incorrect: GRE (IP protocol 47) is a generic tunneling protocol, but it is not the one GWLB uses to reach appliance targets.",
+                "Correct: GWLB wraps customer packets in GENEVE over UDP port 6081, carrying the original headers plus flow metadata to the target."
               ]
             },
             {
-              "prompt": "A stateful appliance behind a Gateway Load Balancer keeps session state. If the target fails, the existing flows:",
+              "prompt": "A stateful firewall appliance behind a Gateway Load Balancer fails. What can happen to flows already established through it?",
               "options": [
-                "May break because the new target lacks the session state",
-                "Always persist",
-                "Are unaffected",
-                "Are duplicated"
+                "They may break, because any healthy replacement appliance lacks that flow's inspection state.",
+                "They continue to the failed appliance until each flow times out naturally.",
+                "The load balancer replicates session state so flows continue seamlessly on a healthy target.",
+                "New flows and established flows are both rebalanced evenly across remaining targets."
               ],
               "correct": 0,
               "difficulty": 3,
-              "explanation": "A new target lacks the prior state, so flows may break (design for flow stickiness).",
+              "explanation": "Stateful appliances hold per-flow inspection state that a replacement target does not have. When a target fails, established flows through it can therefore break even though new flows move to healthy appliances.",
               "optionReasons": [
-                "Correct: May break (state lost).",
-                "Incorrect: Not always persist.",
-                "Incorrect: They can break.",
-                "Incorrect: Not duplicated."
+                "Correct: A replacement appliance never saw the original flow, so its stateful inspection cannot continue it and the flow may break.",
+                "Incorrect: Once health checks fail, the target leaves rotation; GWLB does not keep sending established flows to a failed appliance.",
+                "Incorrect: GWLB does not synchronize or replicate appliance session state between targets.",
+                "Incorrect: Established flows are pinned to their appliance by the GENEVE flow hash; only new flows rebalance to healthy targets."
               ]
             },
             {
-              "prompt": "An Application Load Balancer routes based on:",
+              "prompt": "An Application Load Balancer makes routing decisions based on what?",
               "options": [
-                "Layer-4 only",
-                "Layer-7 (HTTP/HTTPS) content",
-                "IP only",
-                "DNS only"
+                "Transport-layer (layer 4) TCP or UDP connection details only.",
+                "Layer-7 HTTP/HTTPS content such as host headers and URL paths.",
+                "Source IP addresses of clients, without examining request content.",
+                "DNS names resolved by Route 53 before traffic reaches the balancer."
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "ALB operates at layer 7 (HTTP).",
+              "explanation": "An Application Load Balancer operates at layer 7: it terminates HTTP/HTTPS and routes each request using content such as the host header and URL path to the right target group.",
               "optionReasons": [
-                "Incorrect: That is NLB.",
-                "Correct: Layer-7 content.",
-                "Incorrect: Not only IP.",
-                "Incorrect: Not DNS."
+                "Incorrect: Decisions from TCP/UDP connection details alone describe a layer-4 Network Load Balancer, not an ALB.",
+                "Correct: An ALB inspects HTTP/HTTPS requests at layer 7 and routes on host headers, paths, query strings, and headers.",
+                "Incorrect: Source-address filtering happens at security groups and network ACLs; the ALB's distinguishing input is HTTP content.",
+                "Incorrect: Route 53 resolves the ALB's name before traffic arrives; the balancer itself routes on the HTTP request it receives."
               ]
             },
             {
-              "prompt": "To route a domain to an ALB with a health-checked failover to a static site, use Route 53:",
+              "prompt": "A domain must resolve to an Application Load Balancer normally, switching to a static standby site only when the ALB health checks fail. Which Route 53 routing policy fits?",
               "options": [
-                "Simple routing",
-                "Weighted routing",
-                "Failover routing with health checks",
-                "Geolocation"
+                "Simple routing returning the same value for every query.",
+                "Weighted routing splitting responses by assigned percentages.",
+                "Failover routing with health checks switching between primary and standby.",
+                "Geolocation routing returning records by the user's continent or country."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Failover routing with health checks switches on failure.",
+              "explanation": "Failover routing with health checks is the active/standby policy: Route 53 answers with the ALB record while health checks pass and switches answers to the static standby when the primary fails.",
               "optionReasons": [
-                "Incorrect: Simple is single.",
-                "Incorrect: Weighted is by %.",
-                "Correct: Failover with health checks.",
-                "Incorrect: Geolocation is by location."
+                "Incorrect: Simple routing cannot associate health checks to switch between a primary ALB and a standby site.",
+                "Incorrect: Weighted routing sends a fixed percentage to each record; it does not react to ALB health failures.",
+                "Correct: Failover routing returns the primary while its health checks pass and the standby record when they fail.",
+                "Incorrect: Geolocation routing selects records by the query source location, not by endpoint health."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Amazon Route 53 Tutorial | AWS Route 53 Types & Routing Policies | K21Academy",
+            "url": "https://www.youtube.com/watch?v=-ozHYi1ljnM",
+            "channel": "K21Academy",
+            "duration": 2218
+          }
         },
         {
           "title": "AWS Network Security (Depth 2)",
           "overview": "Eight original items on WAF, Network Firewall, and monitoring.",
-          "content": "Each item tests a network-security concept. Choose the best option.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Match each requirement to the control that actually operates at that layer and location.\n\n## Layered controls\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often tracking connection state.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **TLS** - Transport Layer Security, the protocol that encrypts connections such as HTTPS between clients and servers.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n\nAWS WAF inspects HTTP and HTTPS requests on resources that terminate those protocols. AWS Network Firewall is the managed stateful service for VPC traffic in general, including traffic that never touches a web tier. VPC Flow Logs record accepted and rejected traffic metadata, while Traffic Mirroring copies packets to a target for out-of-band analysis.\n\n## Health signals\nA NAT gateway dropping connections while ErrorPortAllocation rises is usually exhausting its source ports, so the fix involves more gateways or fewer concurrent destinations rather than a DNS change. AWS Shield Standard supplies automatic DDoS protection, whereas inline inspection of inbound internet traffic calls for routing through a Gateway Load Balancer with security appliances. A stateful security group automatically allows return traffic for a connection it permitted, which is exactly what a stateless subnet filter cannot do on its own.",
           "est_minutes": 20,
           "tasks": [
             "Select the right security service",
@@ -1568,150 +1640,156 @@
           ],
           "questions": [
             {
-              "prompt": "AWS WAF is associated with to inspect and filter HTTP/HTTPS at:",
+              "prompt": "Where can an AWS WAF web ACL be associated to inspect and filter HTTP/HTTPS requests?",
               "options": [
-                "A NAT gateway",
-                "A VPC route table",
-                "An EC2 instance only",
-                "CloudFront, ALB, or API Gateway"
+                "On a NAT gateway handling outbound traffic from a private subnet.",
+                "On a VPC route table controlling subnet-level packet forwarding.",
+                "Directly on EC2 instances by attaching it in their security groups.",
+                "On CloudFront distributions, Application Load Balancers, or API Gateway stages."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "WAF attaches to CloudFront, ALB, and API Gateway.",
+              "explanation": "AWS WAF web ACLs attach to resources that terminate HTTP/HTTPS, such as CloudFront distributions, Application Load Balancers, and API Gateway stages, so requests can be inspected before reaching the application.",
               "optionReasons": [
-                "Incorrect: Not NAT.",
-                "Incorrect: Not route table.",
-                "Incorrect: Not only EC2.",
-                "Correct: CloudFront/ALB/APIGW."
+                "Incorrect: A NAT gateway handles outbound address translation for private subnets and does not terminate HTTP requests for WAF inspection.",
+                "Incorrect: Route tables forward packets between subnets and gateways; they cannot host a web ACL or inspect HTTP content.",
+                "Incorrect: WAF never attaches through an instance security group; it associates with resources that terminate HTTP/HTTPS requests.",
+                "Correct: AWS WAF associates with CloudFront, Application Load Balancers, API Gateway stages, and similar HTTP-terminating resources."
               ]
             },
             {
-              "prompt": "AWS Network Firewall provides:",
+              "prompt": "What does AWS Network Firewall provide for VPC traffic?",
               "options": [
-                "A managed, stateful firewall for VPC traffic",
-                "A DNS service",
-                "A load balancer",
-                "A storage service"
+                "A managed, stateful firewall service enforcing rules across VPC subnets.",
+                "A web application firewall inspecting HTTP requests at an ALB.",
+                "A managed name-resolution service for VPC and public DNS queries.",
+                "A managed load balancer distributing traffic across instance targets."
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Network Firewall is a managed stateful VPC firewall.",
+              "explanation": "AWS Network Firewall is AWS's managed, stateful VPC firewall with intrusion-prevention rule groups. It should not be confused with WAF for HTTP endpoints, Route 53 Resolver for DNS, or a load balancer for traffic distribution.",
               "optionReasons": [
-                "Correct: Managed stateful firewall.",
-                "Incorrect: Not DNS.",
-                "Incorrect: Not an LB.",
-                "Incorrect: Not storage."
+                "Correct: AWS Network Firewall is a managed stateful firewall that inspects VPC traffic, including east-west and egress flows, with rule groups.",
+                "Incorrect: Inspecting HTTP requests at an ALB describes AWS WAF, which works only where HTTP terminates.",
+                "Incorrect: Name resolution for VPC and public queries is Route 53 Resolver's job, not a firewall service.",
+                "Incorrect: Distributing traffic across targets is Elastic Load Balancing; Network Firewall filters traffic instead of balancing it."
               ]
             },
             {
-              "prompt": "VPC Flow Logs capture:",
+              "prompt": "What do VPC Flow Logs capture for network traffic?",
               "options": [
-                "Only DNS",
-                "Accepted and rejected traffic metadata",
-                "Only HTTP bodies",
-                "Nothing"
+                "Only DNS queries made by instances in the VPC, with no other traffic recorded.",
+                "Accepted and rejected IP traffic metadata, including addresses, ports, and packet counts.",
+                "Full HTTP request bodies and headers carried by application traffic.",
+                "Complete packet payloads for every connection through the interface."
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Flow logs record accept/reject traffic metadata.",
+              "explanation": "VPC Flow Logs capture accepted and rejected traffic metadata at the interface, subnet, or VPC level. They contain addresses, ports, and counts, but never DNS names, HTTP bodies, or packet payloads.",
               "optionReasons": [
-                "Incorrect: Not only DNS.",
-                "Correct: Accept/reject metadata.",
-                "Incorrect: Not bodies.",
-                "Incorrect: It logs."
+                "Incorrect: DNS query names belong to Route 53 Resolver Query Logging; flow logs record IP traffic metadata for all protocols.",
+                "Correct: Flow logs record per-flow metadata such as source and destination addresses, ports, protocol, packet and byte counts, and accept or reject actions.",
+                "Incorrect: Flow logs never contain request bodies; they record layer-3 and layer-4 metadata only.",
+                "Incorrect: No packet payloads are captured, which is why a packet copy needs Traffic Mirroring instead."
               ]
             },
             {
-              "prompt": "Traffic mirroring on an EC2 instance is used to:",
+              "prompt": "What is VPC Traffic Mirroring used for on an EC2 instance?",
               "options": [
-                "Block all traffic",
-                "Encrypt the disk",
-                "Send a copy of traffic to a target for inspection",
-                "Replace the instance"
+                "Filtering traffic inline and dropping packets that match firewall rules.",
+                "Translating private source addresses to public addresses for egress.",
+                "Sending a copy of interface traffic to a mirror target for out-of-band inspection.",
+                "Blocking outbound connections to malicious destinations in real time."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Mirroring copies traffic to a target appliance for analysis.",
+              "explanation": "Traffic Mirroring sends a copy of an instance's network traffic to a mirror target for out-of-band inspection. It neither filters inline, translates addresses, nor blocks connections itself.",
               "optionReasons": [
-                "Incorrect: Not blocking.",
-                "Incorrect: Not disk.",
-                "Correct: Copy for inspection.",
-                "Incorrect: Not replacement."
+                "Incorrect: Inline filtering and dropping is a firewall's job; mirroring copies packets without touching the original flow.",
+                "Incorrect: Address translation for egress is performed by NAT gateways, not by copying packets to a mirror target.",
+                "Correct: Traffic Mirroring duplicates packets from a source ENI to a target appliance for out-of-band analysis while the original traffic continues.",
+                "Incorrect: Real-time blocking of malicious destinations requires an inline firewall such as Network Firewall, not a packet copy."
               ]
             },
             {
-              "prompt": "A NAT gateway is dropping connections and CloudWatch shows high error rate. The likely cause is:",
+              "prompt": "A NAT gateway is dropping connections and CloudWatch shows a rising error rate. Which pattern indicates source-port exhaustion on the gateway?",
               "options": [
-                "A DNS typo",
-                "Low disk",
-                "A power event",
-                "Port allocation errors (exhausted ports)"
+                "ErrorPortAllocation stays at zero while PacketsDropCount rises sharply.",
+                "HealthyHostCount falls to zero for targets registered behind the gateway.",
+                "The gateway's route table lacks a default route to the internet gateway.",
+                "ErrorPortAllocation rises as available NAT source ports are exhausted."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "NAT gateway ErrorPortAllocation indicates port exhaustion.",
+              "explanation": "When a NAT gateway runs out of source ports, CloudWatch ErrorPortAllocation rises and connections are dropped. The fix is more NAT gateways or fewer concurrent destinations per gateway, not a DNS or disk change.",
               "optionReasons": [
-                "Incorrect: Not DNS.",
-                "Incorrect: Not disk.",
-                "Incorrect: Not power.",
-                "Correct: Port allocation."
+                "Incorrect: Port exhaustion specifically increments ErrorPortAllocation; drops with that metric at zero point to a different limit.",
+                "Incorrect: HealthyHostCount is a load-balancer target-group metric; a NAT gateway has no registered targets to become unhealthy.",
+                "Incorrect: Without a default route to the internet gateway no traffic would leave, but established flows would not first show port-allocation errors.",
+                "Correct: ErrorPortAllocation counts allocation failures as the gateway exhausts its pool of NAT source ports for destinations."
               ]
             },
             {
-              "prompt": "AWS Shield Standard provides:",
+              "prompt": "What does AWS Shield Standard provide to AWS customers?",
               "options": [
-                "Automatic DDoS protection at no extra cost",
-                "A WAF",
-                "A firewall",
-                "A VPN"
+                "Automatic DDoS protection for AWS resources at no additional charge.",
+                "A managed web application firewall with custom inspection rules.",
+                "A stateful network firewall inspecting VPC subnet traffic.",
+                "A 24/7 DDoS response team with advanced mitigation support."
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Shield Standard is automatic DDoS protection for all customers.",
+              "explanation": "AWS Shield Standard gives automatic DDoS protection to all AWS customers at no extra cost. WAF rules, Network Firewall inspection, and the Shield Advanced response team are separate paid or distinct capabilities.",
               "optionReasons": [
-                "Correct: Automatic DDoS.",
-                "Incorrect: WAF is separate.",
-                "Incorrect: Not a firewall.",
-                "Incorrect: Not a VPN."
+                "Correct: Shield Standard automatically protects AWS resources against common DDoS attacks at no additional charge for every customer.",
+                "Incorrect: Custom HTTP inspection rules are AWS WAF's function; Shield Standard is DDoS protection, not a web ACL service.",
+                "Incorrect: Stateful inspection of VPC subnet traffic is AWS Network Firewall's function, separate from Shield.",
+                "Incorrect: A 24/7 response team is the paid Shield Advanced tier, not the automatic Standard baseline."
               ]
             },
             {
-              "prompt": "To inspect all inbound internet traffic to a VPC, the best design is:",
+              "prompt": "How should all inbound internet traffic to application VPCs be inspected inline by centrally managed security appliances?",
               "options": [
-                "Use only NACLs",
-                "Route through a Gateway Load Balancer with security appliances",
-                "Use only security groups",
-                "Disable logging"
+                "Allow it at network ACLs and security groups without an appliance tier.",
+                "Route it through a Gateway Load Balancer endpoint to security appliances before delivery.",
+                "Permit it through security groups only, logging accepted flows afterwards.",
+                "Forward it through NAT gateways in public subnets for address translation."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "GWLB with appliances inspects inbound traffic.",
+              "explanation": "Inline inspection of inbound internet traffic uses ingress routing to steer traffic through a Gateway Load Balancer and its security appliances before it reaches the workload VPC.",
               "optionReasons": [
-                "Incorrect: Not only NACLs.",
-                "Correct: GWLB with appliances.",
-                "Incorrect: Not only SGs.",
-                "Incorrect: Not disable logging."
+                "Incorrect: Network ACLs and security groups are basic allow/deny filters; neither performs deep inline appliance inspection.",
+                "Correct: Ingress routing sends internet traffic to a Gateway Load Balancer endpoint, through appliance targets, and only then to the workload subnets.",
+                "Incorrect: Security groups alone cannot inspect payloads, and logging accepted flows afterwards is reactive rather than inline inspection.",
+                "Incorrect: NAT gateways translate outbound addresses for private subnets; they do not inspect inbound traffic with appliances."
               ]
             },
             {
-              "prompt": "A security group is stateful, meaning:",
+              "prompt": "What does it mean that a security group is stateful?",
               "options": [
-                "Every packet is checked independently",
-                "It is subnet-level",
-                "Return traffic is automatically allowed",
-                "It cannot block traffic"
+                "Every packet is evaluated independently, including return traffic.",
+                "The filter is applied at the subnet boundary for all instances.",
+                "Return traffic for an allowed connection is automatically permitted.",
+                "The security group can only allow traffic and can never block a packet."
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Stateful SGs allow return traffic automatically.",
+              "explanation": "A stateful security group tracks connections: once outbound traffic is allowed, its return traffic passes automatically. Stateless subnet ACLs have no such tracking and need explicit ephemeral-port rules.",
               "optionReasons": [
-                "Incorrect: That is stateless.",
-                "Incorrect: Not subnet-level.",
-                "Correct: Return traffic allowed.",
-                "Incorrect: It can block."
+                "Incorrect: Evaluating every packet independently, including return traffic, is the stateless behavior of a network ACL.",
+                "Incorrect: Subnet-boundary application describes network ACLs; security groups attach to instances and their network interfaces.",
+                "Correct: Stateful means return traffic belonging to an allowed connection is permitted automatically without a separate rule.",
+                "Incorrect: Security groups contain only allow rules, but traffic matching no rule is implicitly denied, so packets certainly can be blocked."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Getting Started with AWS Gateway Load Balancer",
+            "url": "https://www.youtube.com/watch?v=f4DduW2M5WI",
+            "channel": "Amazon Web Services",
+            "duration": 666
+          }
         }
       ]
     },
@@ -1721,8 +1799,8 @@
       "lessons": [
         {
           "title": "VPC (Depth 3)",
-          "overview": "VPC and routing.",
-          "content": "Six original AWS VPC items.",
+          "overview": "Exam-style practice on VPC gateways, route tables, peering, and IPv6 egress for foundational routing questions.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Answer each routing question by picturing the route table entry that must exist.\n\n## Gateways decide reachability\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **public IP address** is an address assigned to a resource that makes it reachable from the internet.\n- **private IP address** is an address used inside a VPC that is not reachable directly from the internet.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n\nAn internet gateway is what connects a VPC to the internet for resources holding public addresses. A NAT gateway instead gives private subnets outbound-only internet access, with the default route `0.0.0.0/0` pointing at the NAT gateway target. That default route is the entry most private subnets rely on for patch downloads and API calls.\n\n## Connecting VPCs\nVPC peering connects two VPCs directly, and a subnet reaches the internet directly only when it is a public subnet with a route to an internet gateway. Every subnet uses an associated route table, explicitly assigned or the main table. For IPv6 traffic that may go out but never accept inbound connections, an egress-only internet gateway is the matching component.",
           "est_minutes": 18,
           "tasks": [
             "Identify the concept",
@@ -1731,119 +1809,125 @@
           ],
           "questions": [
             {
-              "prompt": "Which component enables a VPC to reach the internet?",
+              "prompt": "Which component must a VPC have for resources with public IPv4 addresses to exchange traffic with the internet in both directions?",
               "options": [
-                "NAT gateway",
-                "VPC peering",
-                "Transit gateway",
-                "Internet gateway"
+                "A NAT gateway in a public subnet translating private source addresses.",
+                "A VPC peering connection to another VPC in the same Region.",
+                "A Transit Gateway hub routing between multiple attached VPCs.",
+                "An internet gateway attached to the VPC and routed to from public subnets."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Internet gateway.",
+              "explanation": "Resources with public IPv4 addresses reach the internet in both directions through an internet gateway attached to the VPC. NAT gateways, peering, and Transit Gateway each solve different connectivity problems.",
               "optionReasons": [
-                "Incorrect: NAT is for private subnets.",
-                "Incorrect: Peering connects VPCs.",
-                "Incorrect: TGW connects VPCs.",
-                "Correct: Internet gateway."
+                "Incorrect: A NAT gateway gives private subnets outbound-only access; it cannot accept inbound connections to public resources.",
+                "Incorrect: VPC peering connects two VPCs privately and provides no internet path at all.",
+                "Incorrect: Transit Gateway routes between attached VPCs and on-premises networks, not between a VPC and the public internet.",
+                "Correct: An internet gateway attached to the VPC, with a route from the public subnet, provides bidirectional internet exchange."
               ]
             },
             {
-              "prompt": "Which route table entry sends traffic to a NAT gateway?",
+              "prompt": "Instances in a private subnet with no public IPv4 address must reach internet patch servers. Which route-table entry gives them that outbound path?",
               "options": [
-                "Destination 0.0.0.0/0 target NAT",
-                "Destination 10.0.0.0/16 target NAT",
-                "Destination 192.168.0.0/16 target NAT",
-                "Destination 172.16.0.0/12 target NAT"
+                "Destination 0.0.0.0/0, target NAT gateway in a public subnet.",
+                "Destination 10.0.0.0/16, target NAT gateway in a public subnet.",
+                "Destination 192.168.0.0/16, target NAT gateway in a public subnet.",
+                "Destination 172.16.0.0/12, target NAT gateway in a public subnet."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Default route to NAT.",
+              "explanation": "Private instances reach the internet through the default route 0.0.0.0/0 pointing at a NAT gateway in a public subnet. Specific private-range routes to a NAT gateway would never match public patch-server destinations.",
               "optionReasons": [
-                "Correct: 0.0.0.0/0 to NAT.",
-                "Incorrect: Specific routes are not default.",
-                "Incorrect: Specific routes are not default.",
-                "Incorrect: Specific routes are not default."
+                "Correct: The default route sends all internet destinations to the NAT gateway, which translates outbound connections for private instances.",
+                "Incorrect: A 10.0.0.0/16 route overlaps the VPCs' own private space and never matches public internet patch-server addresses.",
+                "Incorrect: A 192.168.0.0/16 route matches only that private range, leaving public internet destinations with no route.",
+                "Incorrect: A 172.16.0.0/12 route matches private addresses only, so internet destinations still have no outbound path."
               ]
             },
             {
-              "prompt": "Which feature connects two VPCs?",
+              "prompt": "Which feature directly connects two VPCs so they can route traffic to each other's CIDR ranges?",
               "options": [
-                "Internet gateway",
-                "VPC peering",
-                "NAT gateway",
-                "Egress-only gateway"
+                "An internet gateway attached to one VPC for public internet access.",
+                "VPC peering between the two VPCs, with routes added on both sides.",
+                "A NAT gateway in a public subnet translating private instance addresses.",
+                "An egress-only internet gateway for outbound-only IPv6 internet traffic."
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "VPC peering.",
+              "explanation": "VPC peering directly connects two VPCs. Traffic flows only after each VPC's route table contains a route to the other VPC's CIDR pointing at the peering connection.",
               "optionReasons": [
-                "Incorrect: Internet is for internet.",
-                "Correct: Peering.",
-                "Incorrect: NAT is for private.",
-                "Incorrect: Egress is for IPv6."
+                "Incorrect: An internet gateway connects a VPC to the public internet; it does not join two VPCs to each other.",
+                "Correct: VPC peering creates a direct routed connection between two VPCs once both sides add routes to the peering target.",
+                "Incorrect: A NAT gateway translates addresses for internet egress from one VPC; it connects nothing between VPCs.",
+                "Incorrect: An egress-only internet gateway serves outbound-only IPv6 internet traffic, not inter-VPC routing."
               ]
             },
             {
-              "prompt": "Which subnet type has direct internet access?",
+              "prompt": "A subnet's instances must accept new connections initiated from the internet. What subnet type and route must they have?",
               "options": [
-                "Private subnet",
-                "Isolated subnet",
-                "Public subnet",
-                "VPN subnet"
+                "A private subnet whose default route points to a NAT gateway.",
+                "An isolated subnet with only a local route and no gateway route.",
+                "A public subnet whose route table points 0.0.0.0/0 to an internet gateway.",
+                "A subnet defined by its VPN attachment rather than its route table."
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "Public.",
+              "explanation": "A subnet is public when its route table sends 0.0.0.0/0 to an internet gateway and its instances hold public addresses. Private subnets use a NAT gateway for outbound-only access and accept no new inbound internet connections.",
               "optionReasons": [
-                "Incorrect: Private has no direct.",
-                "Incorrect: Isolated has no access.",
-                "Correct: Public.",
-                "Incorrect: VPN is not a subnet type."
+                "Incorrect: A NAT gateway accepts no unsolicited inbound connections, so private-subnet instances stay unreachable from the internet.",
+                "Incorrect: An isolated subnet has no internet route at all, so nothing initiated from the internet can reach it.",
+                "Correct: A public subnet is defined by its route to an internet gateway, which allows new inbound connections to public addresses.",
+                "Incorrect: VPN attachment does not classify a subnet; public versus private is determined by the internet-gateway route."
               ]
             },
             {
-              "prompt": "Which route table is associated with a subnet?",
+              "prompt": "When an administrator creates a custom route table, what controls which subnets use it for their outbound routing decisions?",
               "options": [
-                "Main route table",
-                "Edge route table",
-                "Gateway route table",
-                "Subnet route table"
+                "The VPC's internet gateway attachment, which applies one table to all subnets.",
+                "The security groups attached to instances in those subnets.",
+                "The VPC peering connections accepted by the VPC.",
+                "The VPC peering connections accepted by the VPC, applied to every subnet."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Subnet route table.",
+              "explanation": "Every subnet is associated with exactly one route table: an explicitly associated custom table, or the main table by default. A newly created custom table routes nothing until it is associated with subnets.",
               "optionReasons": [
-                "Incorrect: Main is default.",
-                "Incorrect: Edge is for TGW.",
-                "Incorrect: Gateway is not a type.",
-                "Correct: Subnet."
+                "Incorrect: An internet gateway attachment does not impose a route table on subnets; association is a per-subnet setting.",
+                "Incorrect: Security groups filter instance traffic but have no role in selecting a subnet's route table.",
+                "Incorrect: Peering connections are route targets inside a table; they do not decide which table a subnet uses.",
+                "Correct: Each subnet uses its explicitly associated route table, falling back to the VPC main route table when none is associated."
               ]
             },
             {
-              "prompt": "Which feature provides IPv6 egress only?",
+              "prompt": "Private IPv6 instances must initiate outbound internet connections but accept none inbound. Which component provides IPv6 egress only?",
               "options": [
-                "Egress-only internet gateway",
-                "Internet gateway",
-                "NAT gateway",
-                "VPC peering"
+                "An egress-only internet gateway associated with the VPC.",
+                "A standard internet gateway allowing inbound IPv6 connections.",
+                "A NAT gateway translating IPv4 addresses for private subnets.",
+                "A VPC peering connection to another VPC in the Region."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Egress-only.",
+              "explanation": "An egress-only internet gateway is the IPv6 counterpart of outbound-only access: private instances can initiate connections to the internet, but the internet cannot initiate connections back to them.",
               "optionReasons": [
-                "Correct: Egress-only.",
-                "Incorrect: Internet is bidirectional.",
-                "Incorrect: NAT is IPv4.",
-                "Incorrect: Peering connects VPCs."
+                "Correct: An egress-only internet gateway lets private IPv6 instances initiate outbound connections while blocking inbound-initiated ones.",
+                "Incorrect: A standard internet gateway permits inbound IPv6 connections to globally routable addresses, which the requirement excludes.",
+                "Incorrect: NAT gateways translate IPv4 address space; they are not the mechanism for IPv6 egress-only access.",
+                "Incorrect: VPC peering connects VPCs privately and provides no internet egress of either protocol version."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "AWS re:Invent 2021 - Networking foundations",
+            "url": "https://www.youtube.com/watch?v=4QoFt8so9hI",
+            "channel": "AWS Events",
+            "duration": 3654
+          }
         },
         {
           "title": "Hybrid (Depth 3)",
-          "overview": "Hybrid connectivity.",
-          "content": "Six original AWS hybrid items.",
+          "overview": "Exam-style practice on VPN, Direct Connect, and Transit Gateway for foundational hybrid connectivity questions.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Separate the physical, logical, and tunnel layers before choosing an option.\n\n## Ways to reach AWS\n- **virtual private network** is a private-feeling tunnel over shared infrastructure, such as an IPsec Site-to-Site VPN over the internet.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **CIDR** - Classless Inter-Domain Routing notation such as `192.168.0.0/16`, which describes an address range by network prefix length.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n\nSite-to-Site VPN connects an on-premises router to AWS over the internet with IPsec, while Direct Connect provides a dedicated physical circuit with private bandwidth. Transit Gateway acts as the hub that routes between many VPCs and on-premises networks, replacing fragile chains of gateways. Internet gateways, NAT gateways, and peering connections each solve a different problem and none of them creates a private hybrid link by itself.\n\n## Tunnel types\nSite-to-Site VPN is the device-to-device, hardware-oriented option for connecting networks. Client VPN is the software-oriented option for individual user devices that need access to VPC resources. Naming the endpoints first, a router versus a laptop, usually reveals which tunnel type a scenario describes.",
           "est_minutes": 18,
           "tasks": [
             "Identify the service",
@@ -1852,119 +1936,125 @@
           ],
           "questions": [
             {
-              "prompt": "Which service connects on-premises to AWS?",
+              "prompt": "An on-premises router must connect its network to AWS over the public internet with encrypted tunnels. Which service provides this?",
               "options": [
-                "Internet gateway",
-                "Site-to-Site VPN",
-                "NAT gateway",
-                "VPC peering"
+                "An internet gateway, which routes public subnet traffic to the internet.",
+                "Site-to-Site VPN, with IPsec tunnels between the customer gateway and a virtual private gateway.",
+                "A NAT gateway providing outbound internet access for private subnets.",
+                "VPC peering connecting two VPCs within AWS."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Site-to-Site VPN.",
+              "explanation": "An encrypted network-to-network connection over the public internet is a Site-to-Site VPN between the customer gateway and the AWS-side virtual private gateway or Transit Gateway.",
               "optionReasons": [
-                "Incorrect: Internet is for internet.",
-                "Correct: VPN.",
-                "Incorrect: NAT is for private.",
-                "Incorrect: Peering connects VPCs."
+                "Incorrect: An internet gateway serves internet traffic for a VPC and cannot terminate an on-premises router's encrypted tunnels.",
+                "Correct: Site-to-Site VPN builds IPsec tunnels from the customer gateway router to a virtual private gateway or Transit Gateway over the internet.",
+                "Incorrect: A NAT gateway translates outbound addresses for private instances; it forms no connection to an on-premises router.",
+                "Incorrect: VPC peering joins two VPCs inside AWS and never reaches an on-premises network."
               ]
             },
             {
-              "prompt": "Which service provides dedicated connectivity?",
+              "prompt": "Which service provides a dedicated physical circuit between an on-premises network and AWS, avoiding the public internet?",
               "options": [
-                "Site-to-Site VPN",
-                "Internet gateway",
-                "Direct Connect",
-                "NAT gateway"
+                "Site-to-Site VPN tunnels carried over the public internet.",
+                "An internet gateway attached to a public VPC subnet.",
+                "AWS Direct Connect, provisioned to a Direct Connect location.",
+                "A NAT gateway placed in a public subnet for egress."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Direct Connect.",
+              "explanation": "Direct Connect provides the dedicated physical circuit between on-premises premises and AWS. VPN and internet/NAT gateways operate over shared internet paths instead.",
               "optionReasons": [
-                "Incorrect: VPN is over internet.",
-                "Incorrect: Internet is for internet.",
-                "Correct: Direct Connect.",
-                "Incorrect: NAT is for private."
+                "Incorrect: VPN tunnels ride the public internet, so they are not a dedicated physical circuit.",
+                "Incorrect: An internet gateway is a VPC edge router for public subnets, not a physical link to on-premises premises.",
+                "Correct: Direct Connect is a dedicated physical circuit from the customer network to a Direct Connect location.",
+                "Incorrect: A NAT gateway sits inside a public subnet translating VPC egress addresses; it connects to no on-premises facility."
               ]
             },
             {
-              "prompt": "Which component routes between VPCs and on-premises?",
+              "prompt": "Which hub routes traffic between many VPCs and on-premises networks through a single managed attachment point?",
               "options": [
-                "Internet gateway",
-                "NAT gateway",
-                "VPC peering",
-                "Transit gateway"
+                "An internet gateway routing a public subnet to the internet.",
+                "A NAT gateway translating private subnet source addresses.",
+                "VPC peering between one pair of VPCs in a Region.",
+                "Transit Gateway, with VPC, VPN, and Direct Connect attachments."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Transit gateway.",
+              "explanation": "Transit Gateway acts as the single managed hub: VPCs and on-premises VPN or Direct Connect gateways attach once each, and TGW route tables steer traffic between them.",
               "optionReasons": [
-                "Incorrect: Internet is for internet.",
-                "Incorrect: NAT is for private.",
-                "Incorrect: Peering connects VPCs.",
-                "Correct: TGW."
+                "Incorrect: An internet gateway attaches one VPC to the public internet; it is not a multi-network hub.",
+                "Incorrect: A NAT gateway translates egress addresses for one VPC's private subnets and routes nothing between networks.",
+                "Incorrect: Peering joins exactly two VPCs and cannot aggregate many VPCs and on-premises networks at one point.",
+                "Correct: Transit Gateway is the regional hub where many VPC and hybrid attachments meet under managed route tables."
               ]
             },
             {
-              "prompt": "Which VPN type is hardware-based?",
+              "prompt": "Which VPN type connects two networks, typically a customer router to AWS, rather than individual user devices?",
               "options": [
-                "Site-to-Site VPN",
-                "Client VPN",
-                "App Mesh",
-                "Cloud Map"
+                "Site-to-Site VPN terminating on a virtual private gateway or Transit Gateway.",
+                "Client VPN connecting individual user devices to VPC resources.",
+                "AWS App Mesh managing service-to-service communication in a mesh.",
+                "AWS Cloud Map registering application service endpoints for discovery."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Site-to-Site.",
+              "explanation": "Site-to-Site VPN is the network-to-network option between a customer router and AWS, while Client VPN serves individual user devices. App Mesh and Cloud Map are application services, not VPNs.",
               "optionReasons": [
-                "Correct: Site-to-Site.",
-                "Incorrect: Client is software.",
-                "Incorrect: Mesh is service.",
-                "Incorrect: Map is service."
+                "Correct: Site-to-Site VPN joins two networks, terminating IPsec tunnels at a virtual private gateway or Transit Gateway.",
+                "Incorrect: Client VPN connects individual user devices running client software, which is the other endpoint model.",
+                "Incorrect: App Mesh is a service mesh for application communication; it terminates no VPN tunnels.",
+                "Incorrect: Cloud Map is a service-discovery registry for application endpoints, not a network-to-network VPN."
               ]
             },
             {
-              "prompt": "Which VPN type is software-based?",
+              "prompt": "Which VPN type connects individual user devices, running client software, to resources inside a VPC?",
               "options": [
-                "Site-to-Site VPN",
-                "Client VPN",
-                "Direct Connect",
-                "Transit gateway"
+                "Site-to-Site VPN between a customer router and AWS gateway.",
+                "Client VPN, authenticating user devices for access to VPC resources.",
+                "AWS Direct Connect over a dedicated physical circuit.",
+                "Transit Gateway acting as a hub between VPC attachments."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Client VPN.",
+              "explanation": "Client VPN is the user-device VPN: employees' devices authenticate and connect to VPC resources. Site-to-Site VPN, Direct Connect, and Transit Gateway interconnect networks instead.",
               "optionReasons": [
-                "Incorrect: Site-to-Site is hardware.",
-                "Correct: Client.",
-                "Incorrect: Direct is dedicated.",
-                "Incorrect: TGW is network."
+                "Incorrect: Site-to-Site VPN joins whole networks through routers, not individual user devices.",
+                "Correct: Client VPN authenticates user devices and extends access to resources in the VPC for each connected device.",
+                "Incorrect: Direct Connect is a dedicated physical circuit for fixed sites, not a per-user device connection.",
+                "Incorrect: Transit Gateway is a routing hub between network attachments; it does not connect user devices."
               ]
             },
             {
-              "prompt": "Which service provides a hub-and-spoke topology?",
+              "prompt": "Which service gives a hub-and-spoke topology in which spokes attach once to a central hub?",
               "options": [
-                "Internet gateway",
-                "NAT gateway",
-                "Transit gateway",
-                "VPC peering"
+                "An internet gateway attached to a single VPC.",
+                "A NAT gateway in a public subnet of one VPC.",
+                "Transit Gateway, centrally routing between all attached spokes.",
+                "A full mesh of VPC peering connections between every pair."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Transit gateway.",
+              "explanation": "Transit Gateway provides the hub-and-spoke model: spokes attach once to the central gateway instead of maintaining a full mesh of peering connections between every pair.",
               "optionReasons": [
-                "Incorrect: Internet is for internet.",
-                "Incorrect: NAT is for private.",
-                "Correct: TGW.",
-                "Incorrect: Peering connects VPCs."
+                "Incorrect: An internet gateway attaches one VPC to the internet and creates no spoke topology.",
+                "Incorrect: A NAT gateway serves one VPC's private-subnet egress and cannot act as a hub for spokes.",
+                "Correct: Each spoke attaches once to Transit Gateway, which centrally routes between all attachments.",
+                "Incorrect: A full peering mesh is the point-to-point alternative whose connection count hub-and-spoke design avoids."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Set Up Direct Connect to VPN Failover Using Transit Gateway | AWS",
+            "url": "https://www.youtube.com/watch?v=pJ93CTfKjJg",
+            "channel": "Amazon Web Services",
+            "duration": 344
+          }
         },
         {
           "title": "DNS (Depth 3)",
-          "overview": "DNS and load balancing.",
-          "content": "Five original AWS DNS items.",
+          "overview": "Exam-style practice on Route 53, routing policies, and load balancer layers for foundational naming questions.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Identify the naming service, routing policy, or balancing layer each item asks about.\n\n## Resolution basics\n- **DNS** - the Domain Name System, which translates names such as `api.example.com` into IP addresses.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n- **CNAME** - a record that maps one domain name to another domain name.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **availability zone** is a physically separate data-center location within a Region.\n\nRoute 53 is the AWS DNS service. Latency-based routing sends users toward multiple Regions and picks the lowest-latency endpoint for each user, which differs from simple, weighted, or failover policies that ignore measured latency or react only to failure.\n\n## Balancing layers\nAn Application Load Balancer operates at layer 7 and can route on HTTP content such as host and path. A Network Load Balancer operates at layer 4 on TCP and UDP streams. Gateway Load Balancer works at layer 3 for appliance insertion rather than normal application balancing. When a name must point at an AWS resource such as a load balancer, an Alias record is the Route 53 mechanism built for that target.",
           "est_minutes": 15,
           "tasks": [
             "Identify the service",
@@ -1973,96 +2063,102 @@
           ],
           "questions": [
             {
-              "prompt": "Which service provides DNS?",
+              "prompt": "Which AWS service is the managed authoritative DNS service for public and private hosted zones?",
               "options": [
-                "CloudFront",
-                "ELB",
-                "Direct Connect",
-                "Route 53"
+                "Amazon CloudFront distributing cached web content from edge locations.",
+                "Elastic Load Balancing distributing traffic across healthy targets.",
+                "AWS Direct Connect providing a dedicated physical hybrid circuit.",
+                "Amazon Route 53, hosting public and private DNS zones."
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Route 53.",
+              "explanation": "Route 53 provides authoritative DNS for public zones and private hosted zones. CloudFront, load balancing, and Direct Connect move traffic after or beside resolution but host no zones.",
               "optionReasons": [
-                "Incorrect: CloudFront is CDN.",
-                "Incorrect: ELB is load.",
-                "Incorrect: Direct is network.",
-                "Correct: Route 53."
+                "Incorrect: CloudFront distributes cached content from edge locations; it answers no DNS queries of its own.",
+                "Incorrect: Elastic Load Balancing distributes traffic to targets once clients have resolved a name; it is not a DNS service.",
+                "Incorrect: Direct Connect is a physical hybrid circuit and provides no name resolution.",
+                "Correct: Amazon Route 53 is the managed DNS service for public hosted zones and VPC-scoped private hosted zones."
               ]
             },
             {
-              "prompt": "Which Route 53 routing policy sends to multiple regions?",
+              "prompt": "Users must be routed to the AWS Region endpoint with the lowest network latency for each user. Which Route 53 routing policy should be used?",
               "options": [
-                "Latency-based",
-                "Simple",
-                "Failover",
-                "Weighted"
+                "Latency-based routing, selecting the measured lowest-latency Region.",
+                "Simple routing returning the same configured values for every query.",
+                "Failover routing returning a standby endpoint only after health failure.",
+                "Weighted routing splitting responses by assigned traffic proportions."
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Latency.",
+              "explanation": "Latency-based routing picks, for each user, the AWS Region endpoint with the lowest measured network latency. Simple, failover, and weighted policies optimize for fixed answers, health, or proportions instead.",
               "optionReasons": [
-                "Correct: Latency.",
-                "Incorrect: Simple is single.",
-                "Incorrect: Failover is primary/secondary.",
-                "Incorrect: Weighted is percentage."
+                "Correct: Latency-based routing measures user-to-Region latency and returns the Region with the lowest latency for that user.",
+                "Incorrect: Simple routing returns fixed configured values with no latency measurement or health awareness.",
+                "Incorrect: Failover routing returns a primary record until health checks fail, then a standby; it never optimizes latency.",
+                "Incorrect: Weighted routing splits responses by operator-set percentages, not by measured latency to each Region."
               ]
             },
             {
-              "prompt": "Which load balancer is layer 7?",
+              "prompt": "Which load balancer type routes HTTP requests using layer-7 content such as host headers and URL paths?",
               "options": [
-                "Network Load Balancer",
-                "Application Load Balancer",
-                "Gateway Load Balancer",
-                "Classic Load Balancer"
+                "Network Load Balancer operating on layer-4 TCP/UDP flows.",
+                "Application Load Balancer operating on layer-7 HTTP content.",
+                "Gateway Load Balancer inserting layer-3 inspection appliances.",
+                "Classic Load Balancer, the legacy generation with basic routing features."
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "ALB.",
+              "explanation": "The Application Load Balancer is the layer-7 option: it routes HTTP requests using host headers, URL paths, and other request content. NLB and GWLB operate at layers 4 and 3 respectively.",
               "optionReasons": [
-                "Incorrect: NLB is layer 4.",
-                "Correct: ALB.",
-                "Incorrect: GWLB is layer 3.",
-                "Incorrect: Classic is legacy."
+                "Incorrect: A Network Load Balancer works at layer 4 on TCP/UDP flows and cannot route on HTTP host or path.",
+                "Correct: An Application Load Balancer works at layer 7 and routes HTTP requests by host header, path, and other content.",
+                "Incorrect: A Gateway Load Balancer forwards layer-3 packets to virtual appliances; it does not route HTTP requests by content.",
+                "Incorrect: The Classic Load Balancer is the legacy generation whose limited layer-7 support was superseded by the ALB."
               ]
             },
             {
-              "prompt": "Which load balancer is layer 4?",
+              "prompt": "Which load balancer type operates at layer 4 and routes raw TCP or UDP streams without inspecting HTTP content?",
               "options": [
-                "Application Load Balancer",
-                "Gateway Load Balancer",
-                "Network Load Balancer",
-                "Classic Load Balancer"
+                "Application Load Balancer routing layer-7 HTTP requests by content.",
+                "Gateway Load Balancer forwarding layer-3 packets to appliances.",
+                "Network Load Balancer handling layer-4 TCP/UDP connections.",
+                "Classic Load Balancer, the legacy combined TCP/HTTP design."
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "NLB.",
+              "explanation": "A Network Load Balancer is the layer-4 choice for TCP and UDP streams. ALB routes HTTP content at layer 7, GWLB forwards layer-3 packets to appliances, and the Classic balancer is the legacy generation.",
               "optionReasons": [
-                "Incorrect: ALB is layer 7.",
-                "Incorrect: GWLB is layer 3.",
-                "Correct: NLB.",
-                "Incorrect: Classic is legacy."
+                "Incorrect: An Application Load Balancer terminates HTTP at layer 7, so it is not a raw layer-4 stream balancer.",
+                "Incorrect: A Gateway Load Balancer forwards layer-3 packets with GENEVE to appliances rather than balancing TCP/UDP streams.",
+                "Correct: A Network Load Balancer operates at layer 4, forwarding TCP and UDP streams without inspecting HTTP content.",
+                "Incorrect: The Classic Load Balancer is the legacy combined design; the current dedicated layer-4 stream balancer is the NLB."
               ]
             },
             {
-              "prompt": "Which Route 53 record type maps to an AWS resource?",
+              "prompt": "Which Route 53 record type can point a zone apex name directly at an AWS resource such as a load balancer?",
               "options": [
-                "A",
-                "AAAA",
-                "CNAME",
-                "Alias"
+                "An A record returning IPv4 addresses for the name.",
+                "An AAAA record returning IPv6 addresses for the name.",
+                "A CNAME record mapping one name to another name.",
+                "An Alias record pointing the name at an AWS target resource."
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Alias.",
+              "explanation": "An Alias record is the Route 53 record type designed to point a name, even the zone apex, directly at an AWS resource like a load balancer. A and AAAA return addresses, and CNAME cannot sit at the apex.",
               "optionReasons": [
-                "Incorrect: A is IP.",
-                "Incorrect: AAAA is IPv6.",
-                "Incorrect: CNAME is name.",
-                "Correct: Alias."
+                "Incorrect: An A record returns IPv4 addresses; it cannot point a name directly at a load balancer resource, least of all at the zone apex.",
+                "Incorrect: An AAAA record returns IPv6 addresses and has the same apex limitation as an A record.",
+                "Incorrect: A CNAME maps a name to another name but cannot be used at the zone apex, where other records must coexist.",
+                "Correct: An Alias record points a name, including the zone apex, directly at an AWS target such as a load balancer."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Amazon Route 53 Tutorial | AWS Route 53 Types & Routing Policies | K21Academy",
+            "url": "https://www.youtube.com/watch?v=-ozHYi1ljnM",
+            "channel": "K21Academy",
+            "duration": 2218
+          }
         }
       ]
     },
@@ -2072,8 +2168,8 @@
       "lessons": [
         {
           "title": "AWS VPC and Routing (Depth 4)",
-          "overview": "VPC and routing.",
-          "content": "Original AWS VPC and routing items.",
+          "overview": "Exam-style practice on VPC routing rules, local routes, subnet CIDRs, and peering route updates.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Trace each packet through the route table before looking at the explanation.\n\n## Local and default routes\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.10.0.0/24`, which describes an address range by network prefix length.\n- **private IP address** is an address used inside a VPC that is not reachable directly from the internet.\n- **public IP address** is an address assigned to a resource that makes it reachable from the internet.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n\nEvery route table carries a local route for the VPC CIDR, and that local route cannot be deleted. Because it is more specific than a default route, traffic between instances in the same subnet stays local instead of detouring through a NAT gateway. A valid subnet CIDR must fall inside the VPC CIDR; addresses from unrelated ranges can never be subnets of that VPC.\n\n## Subnet arithmetic and gateways\nAWS reserves five addresses in every subnet for functions such as the network address, VPC router, DNS server, and broadcast (**DNS** - the Domain Name System, which translates names into IP addresses), so usable capacity is always the block size minus five. IPv6 egress without inbound exposure uses an egress-only internet gateway. After two VPCs peer, both sides need route-table entries toward the peering connection; a route on only one side leaves return traffic with nowhere to go.",
           "est_minutes": 30,
           "tasks": [
             "Identify the concept",
@@ -2085,9 +2181,9 @@
               "prompt": "A subnet has the CIDR 10.10.0.0/24 and a route table with a default route 0.0.0.0/0 to a NAT gateway. An instance in that subnet sends a request to 10.10.0.50, another instance in the same subnet. Where does the traffic go?",
               "options": [
                 "It stays local and is delivered directly to the instance",
-                "It goes to the NAT gateway",
-                "It goes to the internet gateway",
-                "It is dropped"
+                "It goes to the NAT gateway as the default-route target.",
+                "It goes to the internet gateway attached to the VPC.",
+                "It is dropped because no route matches the destination."
               ],
               "correct": 0,
               "difficulty": 2,
@@ -2096,7 +2192,7 @@
                 "Correct: the local route keeps same-subnet traffic local.",
                 "Incorrect: the default route is less specific than the local route.",
                 "Incorrect: the internet gateway is not used for same-subnet traffic.",
-                "Incorrect: the traffic is valid and delivered."
+                "Incorrect: The traffic is valid and matches the local route, so it is delivered rather than dropped."
               ]
             },
             {
@@ -2129,19 +2225,19 @@
               "difficulty": 2,
               "explanation": "AWS reserves 5 IP addresses in every subnet (network, VPC router, DNS, future use, and broadcast), so a /28 with 16 addresses leaves 11 usable.",
               "optionReasons": [
-                "Incorrect: 2 is not the reserved count.",
-                "Incorrect: 4 is not the reserved count.",
-                "Correct: AWS reserves 5 addresses per subnet.",
-                "Incorrect: 16 is the total number of addresses in a /28."
+                "Incorrect: Two would cover only the network and broadcast addresses, not the five addresses AWS reserves in every VPC subnet.",
+                "Incorrect: Four understates the reservation; AWS reserves five addresses per subnet, leaving eleven usable in a /28.",
+                "Correct: AWS reserves 5 addresses per subnet (network, VPC router, DNS, future use, and broadcast), so a /28 with 16 addresses leaves 11 usable.",
+                "Incorrect: 16 is the total number of addresses in a /28, including the five AWS reserves and the eleven usable host addresses."
               ]
             },
             {
               "prompt": "What does the 'local' route in a VPC route table represent?",
               "options": [
-                "A route to the internet",
-                "A route to on-premises",
-                "A route added by the customer",
-                "The route for communication within the VPC CIDR, which cannot be deleted"
+                "A route to the internet through an internet gateway.",
+                "A route to on-premises networks through a gateway.",
+                "A route added manually by the customer when creating the VPC.",
+                "The automatically created route for the VPC CIDR, which cannot be deleted."
               ],
               "correct": 3,
               "difficulty": 1,
@@ -2156,19 +2252,19 @@
             {
               "prompt": "A company wants IPv6 egress-only access to the internet from a private subnet without allowing inbound IPv6 connections. Which component should be used?",
               "options": [
-                "egress-only internet gateway",
-                "internet gateway",
+                "Egress-only internet gateway",
+                "Internet gateway",
                 "NAT gateway",
-                "transit gateway"
+                "Transit gateway"
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "An egress-only internet gateway allows outbound IPv6 traffic to the internet while blocking inbound IPv6 connections.",
               "optionReasons": [
-                "Correct: an egress-only internet gateway provides IPv6 egress only.",
-                "Incorrect: an internet gateway allows inbound IPv6 connections.",
-                "Incorrect: a NAT gateway is for IPv4, not IPv6.",
-                "Incorrect: a transit gateway connects VPCs and networks, not internet egress."
+                "Correct: An egress-only internet gateway provides IPv6 egress only, blocking inbound-initiated IPv6 connections.",
+                "Incorrect: An internet gateway allows inbound IPv6 connections to instances holding public IPv6 addresses.",
+                "Incorrect: A NAT gateway translates IPv4 traffic; it cannot provide IPv6 egress-only access.",
+                "Incorrect: A Transit Gateway connects VPCs and hybrid networks; it provides no direct internet egress."
               ]
             },
             {
@@ -2181,20 +2277,26 @@
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Traffic requires routes in both VPCs' route tables pointing to the peering connection; security groups must also allow it, but routing is the key step.",
+              "explanation": "Traffic requires routes in both VPCs' route tables pointing at the peering connection, and security groups that permit the traffic. Routing on only one side leaves return traffic with no path back.",
               "optionReasons": [
                 "Incorrect: one-sided routes leave return traffic with no path.",
                 "Correct: both VPCs need routes to the peering connection.",
                 "Incorrect: security groups alone cannot create a route.",
-                "Incorrect: DNS is unrelated to routing."
+                "Incorrect: DNS settings do not create routes, so changing them cannot make peered-VPC traffic flow."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "AWS re:Invent 2021 - Networking foundations",
+            "url": "https://www.youtube.com/watch?v=4QoFt8so9hI",
+            "channel": "AWS Events",
+            "duration": 3654
+          }
         },
         {
           "title": "AWS Hybrid Connectivity (Depth 4)",
-          "overview": "Hybrid connectivity.",
-          "content": "Original AWS hybrid connectivity items.",
+          "overview": "Exam-style practice on Direct Connect redundancy, BGP preference, gateways, and virtual interfaces.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Focus on which layer, physical or logical, each scenario describes.\n\n## Redundancy and preference\n- **virtual private network** is a private-feeling tunnel over shared infrastructure, such as an IPsec Site-to-Site VPN over the internet.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **availability zone** is a physically separate data-center location within a Region.\n\nA second Direct Connect connection at a different location protects against a single circuit or site failure, even though it does not by itself guarantee more usable bandwidth. Inside one autonomous system, local preference is the BGP attribute used to prefer one exit path over another. Direct Connect gateway is the global construct that lets one Direct Connect connection reach VPCs in multiple Regions through transit virtual interfaces.\n\n## Attachment points\nA transit virtual interface connects to a Direct Connect gateway, while a private virtual interface attaches to a single VPC through its virtual private gateway. That virtual private gateway is the AWS-side concentrator for Site-to-Site VPN and for private virtual interfaces. In a VPC route table, prefixes for on-premises networks over Direct Connect point at the virtual private gateway, not at internet-facing gateways.",
           "est_minutes": 30,
           "tasks": [
             "Identify the concept",
@@ -2205,19 +2307,19 @@
             {
               "prompt": "A company wants to add a second Direct Connect connection for redundancy at a different Direct Connect location. What is the primary benefit?",
               "options": [
-                "Increased bandwidth guaranteed",
-                "Lower cost",
-                "Protection against a single location or circuit failure",
-                "Automatic VPN termination"
+                "Guaranteed higher bandwidth on the existing circuit.",
+                "Lower connection cost than a single Direct Connect circuit.",
+                "Protection against a single location or circuit failure.",
+                "Automatic VPN termination on the customer router."
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "A second connection at a distinct location protects against a failure of one location or circuit, improving resilience.",
               "optionReasons": [
-                "Incorrect: redundancy does not by itself guarantee more bandwidth.",
-                "Incorrect: a second connection adds cost.",
-                "Correct: a second location protects against a single-site failure.",
-                "Incorrect: VPN termination is handled by a VGW, not by adding a connection."
+                "Incorrect: Redundancy does not by itself guarantee more bandwidth; a second circuit buys failure protection, not guaranteed throughput.",
+                "Incorrect: A second connection adds cost rather than lowering it, so cost is not the benefit being purchased.",
+                "Correct: A second connection at a distinct location protects against a failure of one location or circuit, improving resilience.",
+                "Incorrect: VPN termination is handled by a virtual private gateway or Transit Gateway, not by adding a Direct Connect connection."
               ]
             },
             {
@@ -2232,28 +2334,28 @@
               "difficulty": 3,
               "explanation": "Local preference is the attribute used to select the preferred exit path within the same autonomous system.",
               "optionReasons": [
-                "Incorrect: AS path length is used between autonomous systems.",
-                "Incorrect: MED influences inbound path selection from a neighbor AS.",
-                "Incorrect: next hop identifies the next router, not a preference.",
-                "Correct: local preference chooses the preferred path within an AS."
+                "Incorrect: AS path length is compared between autonomous systems when paths leave or enter an AS, not for preference inside one AS.",
+                "Incorrect: MED is advertised to a neighboring AS to influence how that neighbor sends traffic back, not internal preference.",
+                "Incorrect: Next hop identifies the next router to hand traffic to; it expresses no preference by itself.",
+                "Correct: Local preference is the attribute an AS uses to choose its preferred exit path within that AS."
               ]
             },
             {
               "prompt": "A Direct Connect gateway is used to connect to VPCs in multiple regions. What does it allow?",
               "options": [
-                "Connectivity to multiple VPCs across regions through a single Direct Connect connection",
-                "Connectivity only within one region",
-                "Replacement for the virtual private gateway",
-                "Encryption of all traffic"
+                "Connectivity from one Direct Connect connection to VPCs in multiple Regions.",
+                "Connectivity only within a single Region and its VPCs.",
+                "Replacement for the virtual private gateway in every VPC.",
+                "Encryption of all traffic between the connection and the VPCs."
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "A Direct Connect gateway is a global resource that connects a Direct Connect connection to multiple VPCs across regions.",
               "optionReasons": [
                 "Correct: it links one Direct Connect connection to many VPCs across regions.",
-                "Incorrect: it is not limited to one region.",
-                "Incorrect: it complements, not replaces, the virtual private gateway.",
-                "Incorrect: it does not encrypt traffic."
+                "Incorrect: A Direct Connect gateway is a global construct and is not limited to one Region or its VPCs.",
+                "Incorrect: It complements rather than replaces the virtual private gateway, which remains the VPC-side endpoint for private VIFs.",
+                "Incorrect: A Direct Connect gateway routes traffic between a connection and VPCs; it does not encrypt that traffic."
               ]
             },
             {
@@ -2277,16 +2379,16 @@
             {
               "prompt": "What is the purpose of a virtual private gateway (VGW)?",
               "options": [
-                "It terminates Direct Connect",
-                "It routes within a VPC",
+                "It assigns public IPv4 addresses to instances in the VPC.",
+                "It routes traffic within a VPC between its subnets.",
                 "It is the AWS-side VPN concentrator that attaches to a VPC for Site-to-Site VPN",
-                "It provides DNS"
+                "It provides DNS resolution for instances in a VPC."
               ],
               "correct": 2,
               "difficulty": 2,
               "explanation": "The virtual private gateway is the AWS side of a Site-to-Site VPN connection and attaches to the VPC.",
               "optionReasons": [
-                "Incorrect: Direct Connect terminates at a Direct Connect gateway, not a VGW.",
+                "Incorrect: Public IPv4 assignment is an instance addressing choice; the virtual private gateway's role is terminating VPN tunnels for the VPC.",
                 "Incorrect: intra-VPC routing uses the local route.",
                 "Correct: the VGW is the AWS-side VPN concentrator for a VPC.",
                 "Incorrect: DNS is provided by the Route 53 Resolver."
@@ -2295,10 +2397,10 @@
             {
               "prompt": "A company needs to route traffic between its on-premises network and a VPC over Direct Connect. Which route target should the VPC subnet route table use?",
               "options": [
-                "internet gateway",
+                "Internet gateway",
                 "NAT gateway",
-                "egress-only internet gateway",
-                "virtual private gateway"
+                "Egress-only internet gateway",
+                "Virtual private gateway"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -2310,12 +2412,18 @@
                 "Correct: on-premises routes target the virtual private gateway."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Set Up Direct Connect to VPN Failover Using Transit Gateway | AWS",
+            "url": "https://www.youtube.com/watch?v=pJ93CTfKjJg",
+            "channel": "Amazon Web Services",
+            "duration": 344
+          }
         },
         {
           "title": "AWS DNS and Load Balancing (Depth 4)",
-          "overview": "DNS and load balancing.",
-          "content": "Original AWS DNS and load balancing items.",
+          "overview": "Exam-style practice on Route 53 policies, Alias records, and choosing between load balancer types.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Match each traffic-splitting requirement to the policy built for it.\n\n## Route 53 policies\n- **DNS** - the Domain Name System, which translates names such as `www.example.com` into IP addresses.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n- **CNAME** - a record that maps one domain name to another domain name.\n- **CIDR** - Classless Inter-Domain Routing notation such as `10.0.0.0/16`, which describes an address range by network prefix length.\n- **availability zone** is a physically separate data-center location within a Region.\n\nMultivalue answer returns multiple healthy records in random order, so clients naturally spread across endpoints. Weighted routing splits traffic by assigned proportions, which suits sending a fixed share such as 10 percent to a test version. Failover routing keeps a primary and standby pair and shifts only when health checks fail. Each policy answers a different question: random healthy set, fixed proportion, lowest latency, or standby on failure.\n\n## Balancing and apex names\nA Network Load Balancer handles layer-4 TCP and UDP traffic, while an Application Load Balancer adds layer-7 rules based on host and path. Classic Load Balancer and Gateway Load Balancer solve older or appliance-oriented problems. For the zone apex, an Alias record can point `example.com` itself at an AWS resource, something a CNAME at the apex cannot do.",
           "est_minutes": 30,
           "tasks": [
             "Identify the concept",
@@ -2326,100 +2434,100 @@
             {
               "prompt": "Which Route 53 routing policy returns multiple IP addresses in a random order to distribute load across healthy resources?",
               "options": [
-                "multivalue answer",
-                "simple",
-                "weighted",
-                "failover"
+                "Multivalue answer",
+                "Simple routing",
+                "Weighted routing",
+                "Failover routing"
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "The multivalue answer policy returns up to eight healthy records in a random order, distributing load.",
               "optionReasons": [
-                "Correct: multivalue answer returns random healthy records.",
-                "Incorrect: simple returns all records without health-based selection.",
-                "Incorrect: weighted distributes by assigned weights.",
-                "Incorrect: failover returns a primary or standby."
+                "Correct: Multivalue answer returns up to eight healthy records in random order, distributing load across healthy endpoints.",
+                "Incorrect: Simple routing returns all configured values without health-based selection or randomization for load distribution.",
+                "Incorrect: Weighted routing distributes responses by assigned weights, not by returning a random set of healthy records.",
+                "Incorrect: Failover routing returns a primary record, or a standby only after the primary becomes unhealthy."
               ]
             },
             {
               "prompt": "A company wants to send 10% of traffic to a new application version for testing. Which Route 53 policy should be used?",
               "options": [
-                "latency",
-                "weighted",
-                "failover",
-                "geolocation"
+                "Latency-based routing",
+                "Weighted routing",
+                "Failover routing",
+                "Geolocation routing"
               ],
               "correct": 1,
               "difficulty": 2,
               "explanation": "Weighted routing assigns a weight to each record, so a 10% share is achieved with weights of 10 and 90.",
               "optionReasons": [
-                "Incorrect: latency routes to the lowest-latency endpoint.",
-                "Correct: weighted routing splits traffic by weight.",
-                "Incorrect: failover is for primary/standby.",
-                "Incorrect: geolocation routes by user location."
+                "Incorrect: Latency routing always picks the lowest-latency endpoint; it cannot hold a fixed 10 percent share for testing.",
+                "Correct: Weighted routing splits traffic by weight, so weights of 10 and 90 send 10 percent to the new version.",
+                "Incorrect: Failover routing is primary/standby behavior on health failure, not a percentage split for testing.",
+                "Incorrect: Geolocation routing selects endpoints by user location, not by a controlled traffic percentage."
               ]
             },
             {
               "prompt": "Which load balancer operates at layer 4 and routes based on TCP and UDP traffic?",
               "options": [
-                "ALB",
-                "CLB",
-                "NLB",
-                "GLB"
+                "Application Load Balancer (ALB)",
+                "Classic Load Balancer (CLB)",
+                "Network Load Balancer (NLB)",
+                "Gateway Load Balancer (GLB)"
               ],
               "correct": 2,
               "difficulty": 1,
               "explanation": "The Network Load Balancer (NLB) operates at layer 4 and handles TCP and UDP.",
               "optionReasons": [
-                "Incorrect: ALB operates at layer 7.",
-                "Incorrect: CLB is a legacy layer 4/7 balancer.",
-                "Correct: NLB is the layer 4 TCP/UDP load balancer.",
-                "Incorrect: GLB inserts appliances at layer 3."
+                "Incorrect: ALB operates at layer 7 on HTTP content, not layer 4 on TCP/UDP streams.",
+                "Incorrect: CLB is the legacy balancer with combined basic features; it is not the current dedicated layer-4 TCP/UDP choice.",
+                "Correct: NLB is the layer-4 load balancer that forwards TCP and UDP connections without HTTP inspection.",
+                "Incorrect: GLB inserts appliances at layer 3 using GENEVE encapsulation rather than balancing TCP/UDP streams."
               ]
             },
             {
               "prompt": "Which load balancer supports content-based routing with host-based and path-based rules?",
               "options": [
-                "NLB",
-                "GLB",
-                "CLB",
-                "ALB"
+                "Network Load Balancer (NLB)",
+                "Gateway Load Balancer (GLB)",
+                "Classic Load Balancer (CLB)",
+                "Application Load Balancer (ALB)"
               ],
               "correct": 3,
               "difficulty": 1,
               "explanation": "The Application Load Balancer (ALB) supports content-based routing using host and path rules at layer 7.",
               "optionReasons": [
-                "Incorrect: NLB routes at layer 4 without content rules.",
-                "Incorrect: GLB is for appliance insertion.",
-                "Incorrect: CLB has limited layer 7 features.",
-                "Correct: ALB supports host and path based routing."
+                "Incorrect: NLB routes at layer 4 without HTTP content rules such as host or path conditions.",
+                "Incorrect: GLB is for transparent appliance insertion at layer 3, not content-based HTTP routing.",
+                "Incorrect: CLB has only limited legacy routing features and lacks the ALB's host- and path-based rule engine.",
+                "Correct: ALB supports content-based routing with host-based and path-based listener rules at layer 7."
               ]
             },
             {
               "prompt": "What is a key benefit of a Route 53 alias record over a CNAME record for an apex domain?",
               "options": [
                 "It allows the zone apex to point to an AWS resource, which CNAME cannot do",
-                "It is always free",
-                "It supports any external domain",
-                "It provides encryption"
+                "It works at any name, including non-apex names where a CNAME also works.",
+                "It supports pointing at any external domain on the internet.",
+                "It provides encryption for traffic to the target resource."
               ],
               "correct": 0,
               "difficulty": 2,
               "explanation": "An alias record lets the zone apex (for example, example.com) point to an AWS resource, whereas a CNAME cannot be used at the apex.",
               "optionReasons": [
-                "Correct: alias records allow apex pointing, which CNAME cannot.",
-                "Incorrect: alias records are not always free.",
-                "Incorrect: alias records target AWS resources, not arbitrary domains.",
-                "Incorrect: alias records do not provide encryption."
+                "Correct: Alias records allow the zone apex to point at an AWS resource, which CNAME records cannot do at the apex.",
+                "Incorrect: Working at non-apex names is something CNAME already does; the alias benefit is apex support.",
+                "Incorrect: Alias records target AWS resources (or other Route 53 resources in the same zone), not arbitrary external domains.",
+                "Incorrect: An alias record is a DNS pointer; it provides no encryption, which must come from TLS at the endpoint."
               ]
             },
             {
               "prompt": "A company needs health-checked DNS failover from a primary region to a standby region. Which Route 53 policy should be used?",
               "options": [
-                "weighted",
-                "failover",
-                "latency",
-                "multivalue"
+                "Weighted routing",
+                "Failover routing",
+                "Latency-based routing",
+                "Multivalue answer"
               ],
               "correct": 1,
               "difficulty": 1,
@@ -2428,15 +2536,21 @@
                 "Incorrect: weighted splits by weight, not health failover.",
                 "Correct: failover routing provides primary/standby behavior.",
                 "Incorrect: latency routes to the lowest-latency endpoint.",
-                "Incorrect: multivalue returns random healthy records."
+                "Incorrect: Multivalue answer returns several healthy records in random order, not a primary and standby pair."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Amazon Route 53 Tutorial | AWS Route 53 Types & Routing Policies | K21Academy",
+            "url": "https://www.youtube.com/watch?v=-ozHYi1ljnM",
+            "channel": "K21Academy",
+            "duration": 2218
+          }
         },
         {
           "title": "AWS Network Security (Depth 4)",
-          "overview": "Network security.",
-          "content": "Original AWS network security items.",
+          "overview": "Exam-style practice on security group defaults, Shield, WAF geo match, flow logs, and network ACLs.",
+          "content": "## How to use this lesson\nThese are original practice items written for this course. Place each control at its real location in the path before choosing.\n\n## Stateful defaults\n- **firewall** is a control that inspects traffic against rules and allows or blocks flows, often tracking connection state.\n- **security group** is a stateful, instance-level filter attached to a network interface.\n- **DNS** - the Domain Name System, which translates names into IP addresses.\n- **load balancer** is a managed service that distributes traffic across healthy targets.\n- **TLS** - Transport Layer Security, the protocol that encrypts connections such as HTTPS between clients and servers.\n\nA new security group starts with no inbound rules at all and an outbound rule allowing all traffic. That default keeps new instances unreachable until a deliberate inbound rule is added. Network ACLs supply the matching stateless layer at the subnet boundary, where they can filter traffic for every instance in the subnet before it reaches an interface. Only security groups in that pair are stateful, so return traffic passes automatically there but needs explicit allowance in an ACL.\n\n## Edge protections\nAWS Shield Advanced adds enhanced DDoS protection and access to a response team for public-facing resources such as load balancers, beyond the automatic baseline of Shield Standard. AWS WAF geo match rules block requests by country at web endpoints. VPC Flow Logs deliver traffic records to CloudWatch Logs or S3, giving investigators accept and reject decisions with addresses and ports.",
           "est_minutes": 30,
           "tasks": [
             "Identify the concept",
@@ -2447,19 +2561,19 @@
             {
               "prompt": "By default, a newly created security group has which rule configuration?",
               "options": [
-                "Allow all inbound and outbound",
-                "Deny all inbound and outbound",
-                "No inbound rules (all inbound denied) and an allow-all outbound rule",
-                "Allow all inbound, deny outbound"
+                "Allow all inbound and outbound traffic by default.",
+                "Deny all inbound and outbound traffic by default.",
+                "No inbound rules, with all outbound traffic allowed by default.",
+                "Allow all inbound traffic and deny outbound by default."
               ],
               "correct": 2,
               "difficulty": 1,
               "explanation": "A new security group denies all inbound by default and allows all outbound by default.",
               "optionReasons": [
-                "Incorrect: inbound is not open by default.",
-                "Incorrect: outbound is allowed by default.",
+                "Incorrect: A new security group starts with no inbound rules, so inbound is denied by default rather than open.",
+                "Incorrect: Inbound is denied by default, but outbound traffic is allowed, so deny-all-outbound does not describe a new security group.",
                 "Correct: inbound is denied and outbound is allowed by default.",
-                "Incorrect: inbound is denied by default, not allowed."
+                "Incorrect: Inbound is denied by default rather than allowed, and outbound is allowed rather than denied."
               ]
             },
             {
@@ -2483,46 +2597,46 @@
             {
               "prompt": "VPC Flow Logs can be published to which destinations?",
               "options": [
-                "CloudWatch Logs and S3",
-                "only CloudWatch",
-                "only S3",
-                "only Kinesis"
+                "CloudWatch Logs, S3, or Kinesis Data Firehose",
+                "CloudWatch Logs only, with no other destinations",
+                "S3 only, with no other destinations",
+                "An SQS queue attached directly to the VPC"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "VPC Flow Logs can be delivered to Amazon CloudWatch Logs and Amazon S3.",
+              "explanation": "VPC Flow Logs can be delivered to Amazon CloudWatch Logs, Amazon S3, or Kinesis Data Firehose. Options limiting delivery to a single one of those miss the other supported destinations.",
               "optionReasons": [
-                "Correct: Flow Logs go to CloudWatch Logs and S3.",
-                "Incorrect: CloudWatch is one option, not the only one.",
-                "Incorrect: S3 is one option, not the only one.",
-                "Incorrect: Kinesis is not a Flow Logs destination."
+                "Correct: Flow Logs can be delivered to CloudWatch Logs, Amazon S3, or Kinesis Data Firehose.",
+                "Incorrect: CloudWatch Logs is one destination, but flow logs are not limited to it.",
+                "Incorrect: S3 is one destination, but flow logs are not limited to it either.",
+                "Incorrect: An SQS queue is not a flow log delivery destination; logs are delivered to the three services listed in the correct option."
               ]
             },
             {
               "prompt": "A company wants to block requests from a specific country to its Application Load Balancer. Which service and feature should it use?",
               "options": [
-                "security group",
+                "Security group",
                 "AWS WAF geo match",
-                "NACL",
-                "Shield"
+                "Network ACL",
+                "AWS Shield"
               ],
               "correct": 1,
               "difficulty": 2,
               "explanation": "AWS WAF geo match conditions can block requests originating from specific countries.",
               "optionReasons": [
-                "Incorrect: security groups filter by IP and port, not country.",
-                "Correct: WAF geo match blocks by country.",
-                "Incorrect: NACLs filter by IP and port, not country.",
-                "Incorrect: Shield is for DDoS, not geo blocking."
+                "Incorrect: Security groups filter by IP address and port at the instance level; they have no country concept.",
+                "Correct: WAF geo match conditions evaluate the country the request originates from and can block specific countries at the ALB.",
+                "Incorrect: Network ACLs filter IP addresses and ports at the subnet boundary; they cannot match on country.",
+                "Incorrect: Shield protects against DDoS attacks; it does not block web requests by country of origin."
               ]
             },
             {
               "prompt": "A company wants to filter traffic at the subnet boundary before it reaches an EC2 instance. Which control applies at the subnet level?",
               "options": [
-                "security group",
-                "WAF",
-                "network ACL",
-                "Shield"
+                "Security group",
+                "AWS WAF",
+                "Network ACL",
+                "AWS Shield"
               ],
               "correct": 2,
               "difficulty": 1,
@@ -2531,28 +2645,34 @@
                 "Incorrect: security groups apply at the instance (ENI) level.",
                 "Incorrect: WAF applies to load balancers, not subnets.",
                 "Correct: network ACLs filter at the subnet boundary.",
-                "Incorrect: Shield is DDoS protection."
+                "Incorrect: Shield is DDoS protection at the edge; it does not filter traffic at subnet boundaries inside a VPC."
               ]
             },
             {
               "prompt": "Which of the following is stateful: a security group or a network ACL?",
               "options": [
-                "network ACL",
-                "both",
-                "neither",
-                "security group"
+                "Network ACL",
+                "Both",
+                "Neither",
+                "Security group"
               ],
               "correct": 3,
               "difficulty": 1,
               "explanation": "Security groups are stateful (return traffic is automatically allowed), while network ACLs are stateless.",
               "optionReasons": [
-                "Incorrect: network ACLs are stateless.",
-                "Incorrect: only security groups are stateful.",
-                "Incorrect: security groups are stateful.",
-                "Correct: security groups are stateful."
+                "Incorrect: Network ACLs are stateless, so return traffic needs explicit ephemeral-port rules.",
+                "Incorrect: Only security groups are stateful; network ACLs evaluate every packet independently.",
+                "Incorrect: Security groups track connections and allow their return traffic automatically, so one of the pair is stateful.",
+                "Correct: Security groups are stateful (return traffic is automatically allowed), while network ACLs are stateless."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Network observability dashboards for VPC Flow Logs & AWS Network Firewall | The Routing Loop",
+            "url": "https://www.youtube.com/watch?v=Ru6LxXDQIYE",
+            "channel": "AWS Events",
+            "duration": 3584
+          }
         }
       ]
     }
