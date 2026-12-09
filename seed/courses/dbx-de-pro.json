@@ -1946,7 +1946,7 @@
               "difficulty": 2,
               "explanation": "Clean Rooms run approved notebook code in a central environment over shared data, and collaborators must approve a notebook before it can run -- including the creator of the clean room. That no-trust rule prevents any party from quietly executing code over the others' data.",
               "optionReasons": [
-                "Wrong: approval is not reserved for the creator alone.",
+                "Wrong: Approval in a clean room is a collaborative review step, so it is not reserved for the notebook creator alone.",
                 "Wrong: a single approval is not sufficient; every collaborator must approve.",
                 "Correct: all collaborators must approve the notebook before it runs, per the documented no-trust model.",
                 "Wrong: notebooks do not run automatically; explicit approval is required."
@@ -2300,7 +2300,7 @@
               "explanation": "LEAD accesses a value from a subsequent row within the same window partition, ordered by date, so it returns the next order date for each customer. LAG looks backward, RANK assigns positions, and FIRST_VALUE returns the first row's value rather than the next row's.",
               "optionReasons": [
                 "Wrong: LAG looks at the previous row, which would give the last order date rather than the next.",
-                "Wrong: RANK returns a rank, not a neighboring row's value.",
+                "Wrong: RANK returns each row's rank, with gaps after ties, not the value from a following row in the partition.",
                 "Wrong: FIRST_VALUE returns the first row in the frame, not the following row.",
                 "Correct: LEAD returns a value from a later row in the partition, which is the next order date."
               ],
@@ -2930,7 +2930,7 @@
               "explanation": "system.billing.usage records billable usage in DBUs, while system.billing.list_prices holds the price list used to turn usage into cost. Joining them attributes spend to jobs, warehouses, and workloads. Audit and query history tables do not contain prices.",
               "optionReasons": [
                 "Wrong: usage records consumption, not the prices used to convert it to cost.",
-                "Wrong: audit records access events, not pricing.",
+                "Wrong: system.access.audit records access events such as logins and table reads, while pricing lives in the billing tables.",
                 "Wrong: query history records statement executions, not DBU prices.",
                 "Correct: list_prices holds the price list that turns usage records into cost figures."
               ],
@@ -2955,7 +2955,7 @@
               "explanation": "The system catalog includes a lakeflow schema whose tables record pipeline and job runs across workspaces in the region, including system.lakeflow.pipelines, system.lakeflow.jobs, and system.lakeflow.job_tasks. Access, compute, and query schemas hold audit, compute estate, and statement records instead.",
               "optionReasons": [
                 "Wrong: access holds audit and lineage records, not lakeflow run records.",
-                "Wrong: compute holds clusters, pools, and warehouse tables.",
+                "Wrong: system.compute holds cluster, pool and warehouse records, not the pipeline and job run history that system.lakeflow keeps.",
                 "Correct: system.lakeflow is the schema for pipeline and job run tables.",
                 "Wrong: query holds statement executions, such as system.query.history."
               ],
@@ -3913,7 +3913,7 @@
               "explanation": "The automatic change data feed uses the same table_changes() table-valued function and readChangeFeed option as the legacy change data feed, supporting batch queries, Structured Streaming, and Databricks-to-Databricks OpenSharing. Migration does not require new read code.",
               "optionReasons": [
                 "Wrong: readStream is not the only path; the batch APIs are unchanged.",
-                "Wrong: no new SQL function is introduced for automatic CDF.",
+                "Wrong: Automatic CDF keeps the same read APIs, so no new SQL function is required to query the change feed.",
                 "Correct: the reading APIs are identical between the legacy and automatic change data feed.",
                 "Wrong: batch reads are supported through table_changes and readChangeFeed."
               ],
@@ -5358,7 +5358,7 @@
               "explanation": "databricks bundle validate checks the bundle configuration for errors without deploying, creating, or updating resources, which is exactly what a pre-merge CI check needs. Init scaffolds projects, run executes jobs, and there is no standard deploy --dry-run flag to rely on.",
               "optionReasons": [
                 "Wrong: init scaffolds a new project instead of validating an existing one.",
-                "Wrong: run executes a job task and changes state.",
+                "Wrong: bundle run actually executes the job task in the target, so it changes workspace state instead of only validating the YAML.",
                 "Wrong: there is no documented deploy --dry-run flag for bundles.",
                 "Correct: validate reports configuration problems without touching workspace resources."
               ],
@@ -5749,17 +5749,17 @@
               "options": [
                 "MERGE INTO",
                 "OPTIMIZE only",
-                "Auto loader",
+                "Auto Loader",
                 "Version history with VERSION AS OF"
               ],
               "correct": 3,
               "difficulty": 2,
               "explanation": "Delta Lake retains version history, and a table can be read at a specific version using VERSION AS OF or TIMESTAMP AS OF.",
               "optionReasons": [
-                "Incorrect: MERGE INTO upserts data.",
-                "Incorrect: OPTIMIZE compacts files.",
-                "Incorrect: Auto loader ingests files incrementally.",
-                "Correct: VERSION AS OF reads an earlier table version."
+                "Wrong: MERGE INTO upserts rows into a target table; it does not expose earlier versions of a table.",
+                "Wrong: OPTIMIZE compacts small files into larger ones; it does not read a table as it existed at an earlier version.",
+                "Wrong: Auto Loader incrementally ingests new files from cloud storage; it does not query historical table versions.",
+                "Correct: Delta keeps version history, and VERSION AS OF reads the table as it existed at that earlier version."
               ]
             },
             {
@@ -5774,10 +5774,10 @@
               "difficulty": 2,
               "explanation": "Unity Catalog organises data in a three-level namespace: catalog, schema, and table or view.",
               "optionReasons": [
-                "Incorrect: Cluster policies govern compute.",
-                "Incorrect: Job clusters run jobs.",
-                "Correct: Catalog and schema form the namespace.",
-                "Incorrect: Secret scopes store secrets."
+                "Wrong: A cluster policy constrains compute configuration; it does not group tables and views in Unity Catalog.",
+                "Wrong: A job cluster is compute created for a job run; it is not a Unity Catalog namespace object.",
+                "Correct: Unity Catalog uses a three-level namespace, so schemas inside catalogs group tables and views.",
+                "Wrong: A secret scope stores credentials for notebooks; it does not organise tables and views."
               ]
             },
             {
@@ -5792,10 +5792,10 @@
               "difficulty": 2,
               "explanation": "MERGE INTO performs upserts by matching source and target rows on a condition and inserting or updating accordingly.",
               "optionReasons": [
-                "Incorrect: COPY INTO ingests files.",
-                "Incorrect: OPTIMIZE compacts small files.",
-                "Incorrect: VACUUM removes old files.",
-                "Correct: MERGE INTO performs matched inserts and updates."
+                "Wrong: COPY INTO loads files from storage into a table; it does not merge rows into an existing target.",
+                "Wrong: OPTIMIZE compacts small files into larger ones; it performs no row-level matching or upsert.",
+                "Wrong: VACUUM deletes unreferenced old files; it does not apply inserts or updates to rows.",
+                "Correct: MERGE INTO matches source rows to target rows and applies updates or inserts on the result."
               ]
             },
             {
@@ -5810,10 +5810,10 @@
               "difficulty": 2,
               "explanation": "Auto Loader incrementally and efficiently ingests new data files as they arrive in cloud object storage.",
               "optionReasons": [
-                "Incorrect: Time travel reads old versions.",
-                "Correct: Auto Loader ingests new files incrementally.",
-                "Incorrect: Unity Catalog governs data.",
-                "Incorrect: A SQL warehouse runs queries."
+                "Wrong: Time travel reads an older snapshot of a table; it does not ingest new files from cloud storage.",
+                "Correct: Auto Loader watches cloud storage and incrementally ingests only the new files it discovers.",
+                "Wrong: Unity Catalog governs data assets and privileges; it is not an ingestion engine.",
+                "Wrong: A SQL warehouse is compute for running SQL queries; it does not ingest files into a Delta table."
               ]
             },
             {
@@ -5828,10 +5828,10 @@
               "difficulty": 2,
               "explanation": "Bronze holds raw ingested data, silver holds cleaned and conformed data, and gold holds business-level aggregates.",
               "optionReasons": [
-                "Incorrect: Bronze is raw.",
-                "Incorrect: Gold is business aggregates.",
-                "Correct: Silver is the cleaned, conformed layer.",
-                "Incorrect: Raw is not a medallion layer."
+                "Wrong: Bronze holds raw ingested data; cleaning and conforming happen in the next layer.",
+                "Wrong: Gold holds business-level aggregates and marts, not cleaned and conformed detail data.",
+                "Correct: Silver is the cleaned and conformed layer where validated, deduplicated entities live.",
+                "Wrong: Raw describes the source data before refinement, and it is not one of the medallion layers."
               ]
             },
             {
@@ -5846,10 +5846,10 @@
               "difficulty": 2,
               "explanation": "VACUUM deletes files that are no longer referenced by the table and older than the retention period.",
               "optionReasons": [
-                "Incorrect: OPTIMIZE compacts files.",
-                "Incorrect: MERGE upserts rows.",
-                "Incorrect: RESTORE rolls back to a version.",
-                "Correct: VACUUM removes unreferenced old files."
+                "Wrong: OPTIMIZE compacts small files; it does not delete files that are no longer referenced.",
+                "Wrong: MERGE applies row-level updates and inserts; it does not remove unreferenced data files.",
+                "Wrong: RESTORE rolls the table back to an earlier version; it does not reclaim unreferenced files.",
+                "Correct: VACUUM removes data files no longer referenced by the log once they pass the retention threshold."
               ]
             },
             {
@@ -5864,10 +5864,10 @@
               "difficulty": 2,
               "explanation": "Databricks Jobs and workflows schedule and orchestrate tasks, including on a cron schedule or by file arrival.",
               "optionReasons": [
-                "Incorrect: Cluster policies govern compute configuration.",
-                "Correct: Jobs schedule and orchestrate tasks.",
-                "Incorrect: Secret scopes store credentials.",
-                "Incorrect: Repos version notebooks."
+                "Wrong: Cluster policies constrain compute configuration; they do not schedule or trigger tasks.",
+                "Correct: Jobs and workflows schedule tasks, run them in dependency order, and react to events.",
+                "Wrong: Secret scopes store credentials for notebooks; they do not schedule or orchestrate work.",
+                "Wrong: Repos hold Git-versioned code; they do not schedule tasks or respond to events."
               ]
             },
             {
@@ -5882,10 +5882,10 @@
               "difficulty": 2,
               "explanation": "The Delta transaction log is an ordered record of committed changes that provides ACID guarantees and enables time travel.",
               "optionReasons": [
-                "Incorrect: It does not store raw inputs.",
-                "Incorrect: It is not a relational index.",
+                "Wrong: The transaction log stores commit metadata about data files, not the raw input rows themselves.",
+                "Wrong: The log is an ordered commit history, not a relational index over the table's rows.",
                 "Correct: The log records commits and provides ACID guarantees.",
-                "Incorrect: It is essential for consistency."
+                "Wrong: The log is essential: readers rely on it for a consistent snapshot and ACID guarantees."
               ]
             }
           ]
