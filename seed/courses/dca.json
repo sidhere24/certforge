@@ -62,7 +62,7 @@
               "source": "Docker Docs: Multi-stage builds - Copying from other stages"
             },
             {
-              "prompt": "Which instruction should be used to define the default executable for a container, allowing arguments to be overridden at runtime?",
+              "prompt": "Which instruction defines the container's fixed main executable, to which any arguments given at `docker run` are appended rather than replacing it?",
               "options": [
                 "ENTRYPOINT",
                 "CMD",
@@ -113,7 +113,7 @@
               "optionReasons": [
                 "Includes Go toolchain and build dependencies; larger than distroless",
                 "Full Ubuntu distribution; significantly larger",
-                "Correct: Distroless static contains only libc and SSL certs; no shell or package manager",
+                "Correct: distroless static ships only what a static binary needs (CA certificates and tzdata) - no shell, package manager, or libc",
                 "Slim Debian still includes package manager and shell; larger than distroless"
               ],
               "source": "Docker Docs: Multi-stage builds - Use minimal base images"
@@ -141,8 +141,8 @@
             {
               "prompt": "A Dockerfile uses `FROM ubuntu:latest` as its base image. Why is this discouraged for production images?",
               "options": [
-                "The base image can change without notice, breaking reproducibility",
-                "The image will be larger than necessary",
+                "The base can change silently, breaking reproducibility",
+                "The resulting production image will be larger than necessary",
                 "Ubuntu images do not support multi-stage builds",
                 "The latest tag is not available on Docker Hub"
               ],
@@ -177,7 +177,13 @@
               "source": "Docker Docs: Dockerfile reference - HEALTHCHECK"
             }
           ],
-          "source_key": "d1s1"
+          "source_key": "d1s1",
+          "video": {
+            "title": "Top 8 Docker Best Practices for using Docker in Production",
+            "url": "https://www.youtube.com/watch?v=8vXoMqWgbQQ",
+            "channel": "TechWorld with Nana",
+            "duration": 1106
+          }
         },
         {
           "title": "Image tagging, registry operations, and distribution",
@@ -272,9 +278,9 @@
             {
               "prompt": "How do you configure the Docker daemon to allow pushing to an insecure registry at `registry.local:5000` without TLS?",
               "options": [
-                "Set DOCKER_INSECURE_REGISTRY=registry.local:5000",
+                "Set the environment variable DOCKER_INSECURE_REGISTRY=registry.local:5000",
                 "Run docker login --insecure registry.local:5000",
-                "Add \"insecure-registries\": [\"registry.local:5000\"] to /etc/docker/daemon.json",
+                "Add \"insecure-registries\": [\"registry.local:5000\"] to daemon.json",
                 "Pass --insecure-registry flag to docker push"
               ],
               "correct": 2,
@@ -292,9 +298,9 @@
               "prompt": "What is the purpose of an image digest (e.g., `sha256:abc123...`)?",
               "options": [
                 "To provide a human-readable version identifier",
-                "To enable multi-architecture image pulls",
+                "To enable multi-architecture image pulls from a manifest list",
                 "To compress image layers during transfer",
-                "To uniquely and immutably identify a specific image manifest"
+                "To uniquely identify one exact image manifest"
               ],
               "correct": 3,
               "difficulty": 1,
@@ -310,9 +316,9 @@
             {
               "prompt": "When `DOCKER_CONTENT_TRUST=1` is set, what happens during `docker push`?",
               "options": [
-                "The image is signed and the signature is pushed to a Notary server",
+                "The image is signed and the signature is pushed to Notary",
                 "The image is encrypted before upload",
-                "The image is scanned for vulnerabilities before push",
+                "The image layers are scanned for vulnerabilities before the push",
                 "The push is blocked unless the registry supports TLS"
               ],
               "correct": 0,
@@ -358,6 +364,12 @@
             ],
             "code": "# 1. Sign in (Docker Hub prompts; CI pipes a token with --password-stdin)\ndocker login\n\n# 2. Push the image you tagged\ndocker push myorg/myapp:v1.2.3\n\n# 3. Read the manifest the registry actually stored\ndocker manifest inspect myorg/myapp:v1.2.3\n\n# 4. Pull by digest - the only reference that cannot change under you\ndocker pull myorg/myapp@sha256:98c82581ced4783b50223ed2bdd02714444bb2d44319443550a0f4deff0f8f28",
             "output": "Login Succeeded\n\nThe push refers to repository [docker.io/myorg/myapp]\n6aa5fb37d746: Pushed\n7c8a7a187756: Pushed\nv1.2.3: digest: sha256:98c82581ced4783b50223ed2bdd02714444bb2d44319443550a0f4deff0f8f28 size: 1573\n\n{\n  \"schemaVersion\": 2,\n  \"mediaType\": \"application/vnd.docker.distribution.manifest.v2+json\",\n  \"config\": { \"digest\": \"sha256:4c739bbe1b3f59f993400a7f2af1b89efbfb49b8a2704e25bd0a7610411c09cc\", \"size\": 6789 },\n  \"layers\": [\n    { \"digest\": \"sha256:6aa5fb37d746707ee0935ab0f0ed4f54328458e03934525ff9429618decdd430\", \"size\": 29145232 },\n    { \"digest\": \"sha256:7c8a7a187756d7da9435498cd46474ad8c3d5ba81d2418a60ecfc079e97ec567\", \"size\": 1024 }\n  ]\n}\n\ndocker.io/myorg/myapp@sha256:98c82581ced4783b50223ed2bdd02714444bb2d44319443550a0f4deff0f8f28: Pulling from myorg/myapp\nDigest: sha256:98c82581ced4783b50223ed2bdd02714444bb2d44319443550a0f4deff0f8f28\nStatus: Image is up to date for myorg/myapp@sha256:98c82581ced4783b50223ed2bdd02714444bb2d44319443550a0f4deff0f8f28"
+          },
+          "video": {
+            "title": "Private Repository explained | Registry on AWS - Docker in Practice || Docker Tutorial 11",
+            "url": "https://www.youtube.com/watch?v=vWSRWpOPHws",
+            "channel": "TechWorld with Nana",
+            "duration": 954
           }
         },
         {
@@ -396,10 +408,10 @@
             {
               "prompt": "A Dockerfile has two RUN commands: `RUN apt-get update` and `RUN apt-get install -y curl`. Why is this less efficient than combining them?",
               "options": [
-                "The second RUN cannot access packages downloaded by the first",
+                "The second RUN cannot access packages downloaded by the first RUN step",
                 "Docker does not cache RUN commands separately",
                 "Combined RUN commands run in parallel",
-                "Creates two layers instead of one, and the package cache remains in the first layer"
+                "Two layers are created and the apt cache stays in the first layer"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -435,8 +447,8 @@
               "prompt": "What is the primary benefit of using a BuildKit cache mount (`--mount=type=cache`) for package managers?",
               "options": [
                 "Reduces final image size",
-                "Speeds up subsequent builds by reusing downloaded packages",
-                "Enables multi-architecture builds",
+                "Reusing downloaded packages speeds up later builds",
+                "Enables multi-architecture builds for several platforms at once",
                 "Signs the image manifest"
               ],
               "correct": 1,
@@ -460,11 +472,11 @@
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Distroless static images contain only the minimal runtime (libc, SSL certs) with no shell, package manager, or utilities. For a static Go binary, this is smaller than Alpine (which includes musl libc and apk).",
+              "explanation": "Distroless static images contain only the minimal runtime files a static binary needs (such as CA certificates and tzdata) with no shell, package manager, or libc. For a static Go binary, this is smaller than Alpine (which includes musl libc and apk).",
               "optionReasons": [
                 "Includes Go toolchain; much larger than runtime-only images",
                 "Alpine includes shell and package manager; larger than distroless static",
-                "Correct: distroless static is minimal runtime for static binaries; no shell or package manager",
+                "Correct: distroless static is the minimal runtime for static binaries; no shell or package manager",
                 "Debian slim includes package manager and glibc; larger than distroless"
               ],
               "source": "Docker Docs: Multi-stage builds - Minimal base images"
@@ -479,7 +491,7 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "`--squash` merges all filesystem layers into a single new layer. This reduces size but eliminates layer sharing benefits with other images. It is an experimental feature requiring BuildKit.",
+              "explanation": "`--squash` merges all filesystem layers into a single new layer. This reduces size but eliminates layer sharing benefits with other images. It is an experimental flag; squashing trades layer sharing and cache reuse for a smaller single-layer image.",
               "optionReasons": [
                 "Squash affects all layers, not just RUN",
                 "Squash merges layers; it does not just compress them",
@@ -510,8 +522,8 @@
             {
               "prompt": "What information does the `dive` tool provide that `docker history` does not?",
               "options": [
-                "Layer creation commands and sizes",
-                "File-level changes per layer and wasted space analysis",
+                "Layer creation commands and their individual sizes",
+                "Per-layer file changes and wasted-space analysis",
                 "Base image digest and architecture",
                 "Image vulnerability scan results"
               ],
@@ -539,6 +551,12 @@
             ],
             "code": "# 1. What is in the image, layer by layer\ndocker history myapp:latest\n\n# 2. The layer digests the inspector sees\ndocker inspect --format='{{json .RootFS.Layers}}' myapp:latest\n\n# 3. Rebuild with BuildKit and squash the layers\nDOCKER_BUILDKIT=1 docker build --squash -t myapp:squashed .\n\n# 4. Compare the sizes\ndocker image ls myapp",
             "output": "IMAGE          CREATED        CREATED BY                                      SIZE      COMMENT\n4c739bbe1b3f   2 hours ago    CMD [\"nginx\" \"-g\" \"daemon off;\"]                  0B        buildkit.dockerfile.v0\n<missing>      2 hours ago    RUN /bin/sh -c apt-get update && apt-get inst…   45.2MB    buildkit.dockerfile.v0\n<missing>      2 hours ago    FROM sha256:7c8a7a187756                         72.8MB\n\n[\"sha256:6aa5fb37d746707ee0935ab0f0ed4f54328458e03934525ff9429618decdd430\",\"sha256:7c8a7a187756d7da9435498cd46474ad8c3d5ba81d2418a60ecfc079e97ec567\"]\n\n[+] Building 6.2s (8/8) FINISHED\n => [internal] load build definition from Dockerfile\n => => transferring dockerfile: 412B\n => [internal] load metadata for docker.io/library/nginx:latest\n => [1/1] RUN apt-get update && apt-get install -y curl\n => exporting to image\n => => naming to docker.io/library/myapp:squashed\n\nREPOSITORY   TAG        IMAGE ID       CREATED         SIZE\nmyapp        squashed   9b2f4c1d7e80   3 seconds ago   98.4MB\nmyapp        latest     4c739bbe1b3f   2 hours ago     142.6MB"
+          },
+          "video": {
+            "title": "Docker Image BEST Practices - From 1.2GB to 10MB",
+            "url": "https://www.youtube.com/watch?v=t779DVjCKCs",
+            "channel": "Better Stack",
+            "duration": 435
           }
         }
       ]
@@ -603,10 +621,10 @@
             {
               "prompt": "How do you configure an HTTP proxy for the Docker daemon on a systemd-based system?",
               "options": [
-                "Create a systemd drop-in with Environment=\"HTTP_PROXY=http://proxy:3128\"",
+                "A systemd drop-in setting Environment=\"HTTP_PROXY=http://proxy:3128\"",
                 "Add \"proxy\": \"http://proxy:3128\" to daemon.json",
                 "Set HTTP_PROXY in /etc/environment",
-                "Pass --env HTTP_PROXY=http://proxy:3128 to dockerd"
+                "Pass --env HTTP_PROXY=http://proxy:3128 as a dockerd command-line flag"
               ],
               "correct": 0,
               "difficulty": 2,
@@ -642,8 +660,8 @@
               "prompt": "What is the effect of setting `\"userland-proxy\": false` in daemon.json?",
               "options": [
                 "Disables the Docker CLI proxy command",
-                "Prevents containers from accessing the internet",
-                "Disables hairpin NAT for container-to-container communication on the same host",
+                "Prevents containers on the host from accessing the internet at all",
+                "Disables the userland proxy used for hairpin NAT on one host",
                 "Disables the Docker Hub proxy cache"
               ],
               "correct": 2,
@@ -690,7 +708,7 @@
               "optionReasons": [
                 "Correct: docker info shows complete daemon configuration",
                 "docker version shows client/daemon version only",
-                "docker system info is an alias for docker info",
+                "Incorrect: there is no `docker system info` subcommand (`docker system` provides df and prune); daemon configuration is shown by `docker info`",
                 "daemon.json only shows explicit overrides, not defaults"
               ],
               "source": "Docker Docs: docker info"
@@ -699,8 +717,8 @@
               "prompt": "What is the purpose of the `default-address-pools` daemon setting?",
               "options": [
                 "Sets the default IP address for the Docker daemon API",
-                "Defines the default IP address range for bridge networks created without explicit subnet",
-                "Configures the default registry mirror addresses",
+                "Default subnet pools for new bridge networks",
+                "Configures the default registry mirror addresses for pulls",
                 "Specifies the default address pool for container MAC addresses"
               ],
               "correct": 1,
@@ -727,6 +745,12 @@
             ],
             "code": "# 1. What is installed\ndocker version\n\n# 2. The daemon's own view\ndocker info --format '{{.ServerVersion}} {{.Driver}} {{.LoggingDriver}}'\n\n# 3. Is the service alive?\nsystemctl status docker --no-pager\n\n# 4. The last lines the daemon wrote\njournalctl -u docker -n 4 --no-pager",
             "output": "Client: Docker Engine - Community\n Version:           27.3.1\n API version:       1.47\n Go version:        go1.22.7\n OS/Arch:           linux/amd64\nServer: Docker Engine - Community\n Engine:\n  Version:          27.3.1\n  API version:      1.47 (minimum version 1.24)\n  Storage Driver:   overlay2\n\n27.3.1 overlay2 json-file\n\n● docker.service - Docker Application Container Engine\n     Loaded: loaded (/usr/lib/systemd/system/docker.service; enabled; preset: enabled)\n     Active: active (running) since Mon 2026-12-07 09:02:11 UTC; 12min ago\n       Docs: https://docs.docker.com\n   Main PID: 812 (dockerd)\n\nDec 07 09:02:11 host dockerd[812]: level=info msg=\"Starting up\"\nDec 07 09:02:11 host dockerd[812]: level=info msg=\"containerd started\"\nDec 07 09:02:12 host dockerd[812]: level=info msg=\"Loading containers: done.\"\nDec 07 09:02:12 host dockerd[812]: level=info msg=\"API listen on /run/docker.sock\""
+          },
+          "video": {
+            "title": "Docker Engine for Linux Servers Setup and Tips",
+            "url": "https://www.youtube.com/watch?v=YeF7ObTnDwc",
+            "channel": "Bret Fisher",
+            "duration": 894
           }
         },
         {
@@ -849,10 +873,10 @@
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "When the active log file reaches 10MB, it's rotated (renamed). Up to 3 rotated files are kept (plus the active one = 4 files max). Older files are deleted. Total max ~40MB per container.",
+              "explanation": "When the active log file reaches 10MB it is rotated. `max-file=3` caps the total number of log files present (active plus rotated) at 3 per container, deleting the oldest beyond that.",
               "optionReasons": [
                 "Reversed: max-size=10m, max-file=3",
-                "Per-container, not global; 4 files max (3 rotated + active)",
+                "Incorrect: limits are per container, and max-file caps the total files present at 3 - it is not a 30MB budget across all containers",
                 "Compression requires separate `compress=true` option",
                 "Correct: rotates at 10MB, keeps 3 rotated files"
               ],
@@ -882,7 +906,7 @@
               "options": [
                 "/var/log/docker/<container-id>.log",
                 "/var/lib/docker/containers/<container-id>/<container-id>-json.log",
-                "/var/lib/docker/logs/<container-name>.log",
+                "/var/lib/docker/logs/<container-name>.log (keyed by container name)",
                 "/etc/docker/logs/<container-id>.json"
               ],
               "correct": 1,
@@ -909,6 +933,12 @@
             ],
             "code": "# 1. The daemon's default driver\ndocker info --format '{{.LoggingDriver}}'\n\n# 2. A container with rotation limits instead of an unbounded log\ndocker run -d --name nginx-lab --log-driver json-file --log-opt max-size=10m --log-opt max-file=5 nginx\n\n# 3. Where those logs actually live\ndocker inspect --format='{{.LogPath}}' nginx-lab\n\n# 4. The last three lines\ndocker logs --tail 3 nginx-lab",
             "output": "json-file\n\nfbf1f03cdcb25fb905b120ea01e98ed25869e179c45f3567a4e906a79069d325\n\n/var/lib/docker/containers/fbf1f03cdcb25fb905b120ea01e98ed25869e179c45f3567a4e906a79069d325/fbf1f03cdcb25fb905b120ea01e98ed25869e179c45f3567a4e906a79069d325-json.log\n\n172.17.0.1 - - [07/Dec/2026:09:14:02 +0000] \"GET / HTTP/1.1\" 200 615 \"-\" \"curl/8.5.0\"\n172.17.0.1 - - [07/Dec/2026:09:14:05 +0000] \"GET /favicon.ico HTTP/1.1\" 404 555 \"-\" \"curl/8.5.0\"\n2026/12/07 09:14:06 [error] 29#29: *1 open() \"/usr/share/nginx/html/missing\" failed (2: No such file or directory)"
+          },
+          "video": {
+            "title": "Docker Logging - \"docker logs\" Command | Log Drivers | Logging Strategies",
+            "url": "https://www.youtube.com/watch?v=Zlj39xXPu2k",
+            "channel": "Better Stack",
+            "duration": 1530
           }
         },
         {
@@ -930,8 +960,8 @@
               "options": [
                 "Pins the container to CPU cores 2 and 5",
                 "Sets the container's CPU priority to 2.5x the default",
-                "Allows the container to use up to 2.5 CPU cores worth of compute time",
-                "Reserves 2.5 CPU cores exclusively for the container"
+                "Use up to 2.5 cores' worth of CPU time",
+                "Reserves 2.5 CPU cores exclusively for this container's processes"
               ],
               "correct": 2,
               "difficulty": 2,
@@ -966,10 +996,10 @@
             {
               "prompt": "What is the difference between `--memory` and `--memory-reservation`?",
               "options": [
-                "`--memory` is a hard limit; `--memory-reservation` is a soft limit enforced under memory pressure",
+                "`--memory` hard limit; `--memory-reservation` soft limit under pressure",
                 "No difference; they are aliases",
                 "`--memory` is soft; `--memory-reservation` is hard",
-                "`--memory-reservation` controls swap; `--memory` controls RAM"
+                "`--memory-reservation` controls swap usage while `--memory` controls RAM"
               ],
               "correct": 0,
               "difficulty": 2,
@@ -1006,7 +1036,7 @@
               "options": [
                 "The container is OOM-killed first",
                 "The container automatically gets more memory from the host",
-                "The container cannot be OOM-killed; it may block indefinitely or cause host instability",
+                "It cannot be OOM-killed and may stall the host",
                 "The host kernel panics immediately"
               ],
               "correct": 2,
@@ -1059,7 +1089,7 @@
               "source": "Docker Docs: docker stats"
             },
             {
-              "prompt": "In Docker Compose, how do you set a hard memory limit of 1 GB and a soft reservation of 512 MB?",
+              "prompt": "In a Compose file that deploys a Swarm stack, how do you set a hard memory limit of 1 GB and a soft reservation of 512 MB?",
               "options": [
                 "mem_limit: 1g\nmem_reservation: 512m",
                 "deploy:\n  resources:\n    limits:\n      memory: 1g\n    reservations:\n      memory: 512m",
@@ -1090,6 +1120,12 @@
             ],
             "code": "# 1. Run with 1.5 CPUs and a 512 MB memory limit\ndocker run -d --name limited --cpus=1.5 --memory=512m nginx\n\n# 2. What the daemon actually recorded\ndocker inspect --format='{{.HostConfig.CpuShares}} {{.HostConfig.Memory}}' limited\n\n# 3. Live usage against the limit\ndocker stats --no-stream limited\n\n# 4. Raise the CPU limit - memory is not live-resizable\ndocker update --cpus=2 limited",
             "output": "9f73ae1057b489299776269bb99de69771f500e11697c5172e9054a4ea11dda9\n\n0 536870912\n\nCONTAINER ID   NAME      CPU %     MEM USAGE / LIMIT   MEM %     NET I/O       BLOCK I/O   PIDS\n9f73ae1057b4   limited   0.00%     3.7MiB / 512MiB     0.72%     1.09kB / 0B   0B / 0B     3\n\nlimited"
+          },
+          "video": {
+            "title": "Docker Resource Limits: CPU Throttling, OOM Kills, PIDs and docker stats | Docker Zero to Pro",
+            "url": "https://www.youtube.com/watch?v=UnbgY40hiOo",
+            "channel": "Dabeer AI",
+            "duration": 547
           }
         },
         {
@@ -1113,8 +1149,8 @@
               "options": [
                 "Replicated runs on managers; global runs on workers",
                 "Replicated uses VIP; global uses DNSRR",
-                "Replicated runs N tasks total; global runs one task on every node",
-                "Replicated is for stateless; global is for stateful"
+                "Replicated: N tasks total; global: one per node",
+                "Replicated services are for stateless workloads; global for stateful ones"
               ],
               "correct": 2,
               "difficulty": 2,
@@ -1237,7 +1273,7 @@
                 "Correct: service ps shows task list with node placement",
                 "service inspect shows service spec, not task list",
                 "service tasks is not a valid command",
-                "docker ps with filter works but service ps is the native command"
+                "Incorrect: `docker ps` lists containers on the local node only and has no service filter, so it cannot show a service's cluster-wide tasks; `docker service ps` does"
               ],
               "source": "Docker Docs: docker service ps"
             },
@@ -1273,6 +1309,12 @@
             ],
             "code": "# 1. Start a single-node swarm (the lab host)\ndocker swarm init --advertise-addr 192.168.1.10\n\n# 2. Create a replicated service\ndocker service create --name web --replicas 3 -p 8080:80 nginx\n\n# 3. List and inspect\ndocker service ls\ndocker service ps web\n\n# 4. Scale it\ndocker service scale web=5",
             "output": "Swarm initialized: current node (k3j9x2m8p4q7r1t6v0w5y3b8) is now a manager.\nTo add a worker to this swarm, run the following command:\n    docker swarm join --token SWMTKN-1-49nlk2... 192.168.1.10:2377\n\nx7k2m9q4p1v8n3r6t0w5y2b4\n\nID             NAME      MODE         REPLICAS   IMAGE          PORTS\nx7k2m9q4p1v8   web       replicated   3/3        nginx:latest   *:8080->80/tcp\n\nID             NAME     IMAGE          NODE      DESIRED STATE   CURRENT STATE\nq1w2e3r4t5y6   web.1    nginx:latest   node1     Running         Running 8 seconds ago\na1s2d3f4g5h6   web.2    nginx:latest   node1     Running         Running 8 seconds ago\nz1x2c3v4b5n6   web.3    nginx:latest   node1     Running         Running 8 seconds ago\n\nweb scaled to 5\noverall progress: 5 out of 5 tasks\n1/5: running   [==================================================>]\n2/5: running   [==================================================>]\n3/5: running   [==================================================>]\n4/5: running   [==================================================>]\n5/5: running   [==================================================>]\nverify: Service converged"
+          },
+          "video": {
+            "title": "Docker Swarm Mode: EASY Tutorial",
+            "url": "https://www.youtube.com/watch?v=_YsPt7dIvqU",
+            "channel": "Christian Lempa",
+            "duration": 1833
           }
         }
       ]
@@ -1299,9 +1341,9 @@
             {
               "prompt": "What is the key difference between the default `bridge` network and a user-defined bridge network?",
               "options": [
-                "Default bridge has better performance",
+                "The default bridge has better performance than custom networks",
                 "User-defined bridges cannot be removed",
-                "User-defined bridges support automatic DNS resolution by container name",
+                "Automatic DNS resolution by container name",
                 "Default bridge supports overlay networking"
               ],
               "correct": 2,
@@ -1375,9 +1417,9 @@
             {
               "prompt": "What does the `--attachable` flag do when creating an overlay network?",
               "options": [
-                "Allows the network to be attached to multiple Swarm clusters",
+                "The network can be attached to multiple separate Swarm clusters",
                 "Attaches the network to the ingress network automatically",
-                "Allows standalone containers (not services) to connect to the overlay network",
+                "Standalone containers can join the overlay network",
                 "Enables automatic attachment of new nodes to the network"
               ],
               "correct": 2,
@@ -1461,6 +1503,12 @@
             ],
             "code": "# 1. What exists by default\ndocker network ls\n\n# 2. A user-defined bridge with its own subnet\ndocker network create --driver bridge --subnet 172.20.0.0/16 --gateway 172.20.0.1 my-bridge\n\n# 3. Inspect what was created\ndocker network inspect --format='{{.Driver}} {{range .IPAM.Config}}{{.Subnet}}{{end}}' my-bridge\n\n# 4. Attach a container at create time\ndocker run -d --network my-bridge --name web nginx",
             "output": "NETWORK ID     NAME      DRIVER    SCOPE\n8f6a2c1d9b04   bridge    bridge    local\nc1d2e3f4a5b6   host      host      local\na9b8c7d6e5f4   none      null      local\n\nd4e5f6a7b8c9\n\nbridge 172.20.0.0/16\n\n7e0e2fe46a077e5d048935550df96c17074f23129d3c1a3e1d16cc79ab82bfee"
+          },
+          "video": {
+            "title": "Docker Networking Tutorial, ALL Network Types explained!",
+            "url": "https://www.youtube.com/watch?v=5grbXvV_DSk",
+            "channel": "Christian Lempa",
+            "duration": 1185
           }
         },
         {
@@ -1595,9 +1643,9 @@
             {
               "prompt": "A container on network `frontend` cannot resolve a service name `api` that exists on network `backend`. What is the most likely cause?",
               "options": [
-                "The container is not connected to the `backend` network",
+                "It is not connected to the `backend` network",
                 "The embedded DNS server is down",
-                "The service `api` is not running",
+                "The `api` service is not currently running any tasks",
                 "DNSRR mode is not enabled"
               ],
               "correct": 0,
@@ -1606,7 +1654,7 @@
               "optionReasons": [
                 "Correct: DNS resolution only works for networks the container is attached to",
                 "Embedded DNS runs per-container; unlikely to be down",
-                "If service wasn't running, it would resolve to VIP but connection would fail",
+                "Incorrect: whether the service is running affects task availability, not which networks' names resolve - the container is simply not attached to `backend`",
                 "DNSRR vs VIP doesn't affect cross-network resolution"
               ],
               "source": "Docker Docs: Docker networks - Multi-network DNS"
@@ -1616,7 +1664,7 @@
               "options": [
                 "docker service ps web",
                 "docker service inspect web --format '{{.Endpoint.VirtualIPs}}'",
-                "docker network inspect ingress",
+                "docker network inspect ingress --format {{.Name}} (shows the ingress network)",
                 "docker inspect web"
               ],
               "correct": 1,
@@ -1643,6 +1691,12 @@
             ],
             "code": "# 1. A user-defined network (the default bridge has no name resolution)\ndocker network create mynet\n\n# 2. Two containers on it\ndocker run -d --network mynet --name db postgres\ndocker run -d --network mynet --name web nginx\n\n# 3. The resolver the container was given\ndocker exec web cat /etc/resolv.conf\n\n# 4. Resolve the sibling by name\ndocker exec web nslookup db",
             "output": "b7c8d9e0f1a2\n\n916982c93c6c336ac80ceee9a15f1c73be679d92e4d8a76368e748e5c12cf826\n\nf26b47fc17d270ef096e8637c3dd26fb373ecd5ba2134e5bbca794dcd5061b5d\n\nnameserver 127.0.0.11\noptions ndots:0\n\nServer:\t\t127.0.0.11\nAddress:\t127.0.0.11:53\nNon-authoritative answer:\nName:\tdb\nAddress: 172.18.0.2"
+          },
+          "video": {
+            "title": "Service Discovery for Docker via DNS",
+            "url": "https://www.youtube.com/watch?v=Nw42q1ofrV0",
+            "channel": "Michael Crosby",
+            "duration": 1372
           }
         },
         {
@@ -1664,8 +1718,8 @@
               "prompt": "What is the primary difference between ingress mode and host mode when publishing a service port in Docker Swarm?",
               "options": [
                 "Ingress mode uses VIP; host mode uses DNSRR",
-                "Ingress mode is for TCP only; host mode supports UDP",
-                "Ingress mode publishes the port on every node; host mode publishes only on nodes running the task",
+                "Ingress mode is TCP-only while host mode also supports UDP traffic",
+                "Ingress: port on every node; host: only task nodes",
                 "Ingress mode requires an external load balancer; host mode does not"
               ],
               "correct": 2,
@@ -1701,8 +1755,8 @@
             {
               "prompt": "A Swarm service uses the default endpoint mode (VIP). How does a client container on the same overlay network connect to this service?",
               "options": [
-                "Resolves service name to a single Virtual IP; kernel IPVS load balances to a task",
-                "Resolves service name to multiple IPs and chooses one",
+                "Resolves to one Virtual IP balanced by kernel IPVS",
+                "Resolves to multiple task IPs and the client chooses one of them",
                 "Connects directly to the task's container IP",
                 "Queries the Docker API for task locations"
               ],
@@ -1759,9 +1813,9 @@
               "prompt": "A service has 3 replicas and uses VIP endpoint mode. One task fails its health check. How does this affect load balancing?",
               "options": [
                 "The VIP is removed; service becomes unreachable",
-                "Traffic continues to be sent to the unhealthy task",
+                "Traffic continues to be sent to the unhealthy task until it recovers on its own",
                 "DNSRR mode is automatically enabled",
-                "The task's IP is removed from the VIP's IPVS table; traffic goes to the 2 healthy tasks"
+                "Removed from the VIP's IPVS table; healthy tasks serve traffic"
               ],
               "correct": 3,
               "difficulty": 2,
@@ -1825,6 +1879,12 @@
             ],
             "code": "# 1. Publish a port: it opens on EVERY node\ndocker service create --name web -p 8080:80 nginx\n\n# 2. Inspect the routing mesh\ndocker service inspect web --format '{{json .Endpoint.Ports}}'\n\n# 3. DNS round-robin instead of the VIP\ndocker service create --name api --endpoint-mode dnsrr --network my-overlay myimage",
             "output": "m4n7b2v9c1x6z8l3k5j0h4g2\n\n[{\"Protocol\":\"tcp\",\"TargetPort\":80,\"PublishedPort\":8080,\"PublishMode\":\"ingress\"}]\n\np9o8i7u6y5t4r3e2w1q0a9s8"
+          },
+          "video": {
+            "title": "Scaling Docker #4 - Docker Service Discovery and Load Balancing",
+            "url": "https://www.youtube.com/watch?v=R39VRocQtrQ",
+            "channel": "LearnCode.academy",
+            "duration": 422
           }
         },
         {
@@ -1846,8 +1906,8 @@
               "prompt": "A container on the default `bridge` network cannot resolve another container by name. What is the most likely cause?",
               "options": [
                 "The embedded DNS server is not running",
-                "The container's /etc/resolv.conf is misconfigured",
-                "The default bridge network does not support automatic DNS resolution",
+                "The container's /etc/resolv.conf is misconfigured by hand",
+                "The default bridge has no automatic DNS resolution",
                 "The containers are on different hosts"
               ],
               "correct": 2,
@@ -1903,8 +1963,8 @@
               "prompt": "What is the purpose of the `DOCKER-USER` iptables chain?",
               "options": [
                 "Manages container-to-container communication",
-                "Allows user-defined firewall rules that persist across Docker restarts",
-                "Handles NAT for published ports",
+                "User firewall rules that persist across daemon restarts",
+                "Handles NAT translation for all published container ports",
                 "Controls Swarm cluster communication"
               ],
               "correct": 1,
@@ -1940,9 +2000,9 @@
             {
               "prompt": "A container can reach external hosts by IP but not by hostname. What is the first thing to check?",
               "options": [
-                "The container's /etc/hosts file",
+                "The container's static /etc/hosts file entries for external names",
                 "The host's /etc/hosts file",
-                "The Docker daemon's MTU setting",
+                "The Docker daemon MTU setting configured in daemon.json",
                 "The container's /etc/resolv.conf nameserver entry"
               ],
               "correct": 3,
@@ -2007,6 +2067,12 @@
             ],
             "code": "# 1. What the published port maps to\ndocker port web\n\n# 2. Ask the embedded DNS directly\ndocker exec web nslookup db 127.0.0.11\n\n# 3. What is listening inside the container\ndocker exec web ss -tlnp\n\n# 4. The host rule that makes the port work\niptables -t nat -L DOCKER -n -v",
             "output": "80/tcp -> 0.0.0.0:8080\n\nServer:\t\t127.0.0.11\nAddress:\t127.0.0.11:53\nNon-authoritative answer:\nName:\tdb\nAddress: 172.18.0.2\n\nState   Recv-Q  Send-Q   Local Address:Port   Peer Address:Port  Process\nLISTEN  0       511            0.0.0.0:80          0.0.0.0:*      users:((\"nginx\",pid=1,fd=6))\n\nChain DOCKER (2 references)\n pkts bytes target     prot opt in     out     source               destination\n    0     0 RETURN     all  --  docker0 *       0.0.0.0/0            0.0.0.0/0\n    4   240 DNAT       tcp  --  !docker0 *       0.0.0.0/0            0.0.0.0/0            tcp dpt:8080 to:172.17.0.2:80"
+          },
+          "video": {
+            "title": "Tips for troubleshooting Docker Networking issues",
+            "url": "https://www.youtube.com/watch?v=d-sgEwmvBko",
+            "channel": "Sreenivas Makam",
+            "duration": 1390
           }
         }
       ]
@@ -2090,16 +2156,16 @@
             {
               "prompt": "How do you mount a volume as read-only in a container using the `--mount` syntax?",
               "options": [
-                "--mount type=volume,source=myvol,target=/data,ro",
+                "--mount type=volume,source=myvol,target=/data,rw",
                 "--mount type=volume,source=myvol,target=/data,readonly",
                 "--mount type=volume,source=myvol,target=/data,read-only",
                 "--mount type=volume,source=myvol,target=/data,mode=ro"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "The `--mount` syntax uses `readonly` (or `ro`) as a flag. The correct key is `readonly` (or `ro`). Both `readonly` and `ro` work, but `readonly` is the explicit form.",
+              "explanation": "The `--mount` long syntax uses the `readonly` flag to mount read-only (the short `-v` syntax uses `:ro`).",
               "optionReasons": [
-                "ro also works but readonly is the explicit form; both are acceptable but readonly is listed first",
+                "Incorrect: `rw` explicitly mounts the volume read-write; the read-only flag in `--mount` syntax is `readonly`",
                 "Correct: readonly is the flag for read-only mounts",
                 "read-only is not the correct key",
                 "mode=ro is not valid"
@@ -2195,6 +2261,12 @@
             ],
             "code": "# 1. The driver in use\ndocker info --format '{{.Driver}}'\n\n# 2. A named volume\ndocker volume create mydata\n\n# 3. Mount it into a container\ndocker run -d -v mydata:/data --name writer nginx\n\n# 4. Where it actually landed\ndocker inspect --format='{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{end}}' writer",
             "output": "overlay2\n\nmydata\n\n6a1735113ecdb68e0a9f380e2e1edb10de36ca945bad1c1e3e9a4762812d691a\n\nvolume mydata /data"
+          },
+          "video": {
+            "title": "Docker Storage: Bind Mounts vs. Named Volumes!",
+            "url": "https://www.youtube.com/watch?v=WgbymXi7mK4",
+            "channel": "KodeKloud",
+            "duration": 166
           }
         }
       ]
@@ -2240,10 +2312,10 @@
             {
               "prompt": "What is the primary purpose of cgroups in containerization?",
               "options": [
-                "Isolate network interfaces",
+                "Isolating network interfaces from other containers",
                 "Map container UIDs to host UIDs",
                 "Filter system calls",
-                "Limit and account resource usage (CPU, memory, I/O)"
+                "Limiting and accounting resource usage"
               ],
               "correct": 3,
               "difficulty": 1,
@@ -2298,9 +2370,9 @@
               "prompt": "In rootless Docker, how is the container's root user (UID 0) mapped on the host?",
               "options": [
                 "Directly to host root (UID 0)",
-                "To the current user's UID",
-                "To an unprivileged host UID via user namespace mapping (e.g., 100000)",
-                "To a random UID each container start"
+                "Directly to the current user's host UID (1000)",
+                "An unprivileged host UID via user-namespace mapping",
+                "To a random host UID chosen at each container start"
               ],
               "correct": 2,
               "difficulty": 2,
@@ -2335,8 +2407,8 @@
             {
               "prompt": "What is the effect of running a container with `--pid=host`?",
               "options": [
-                "The container shares the host's PID namespace (can see all host processes)",
-                "The container shares the host's network stack",
+                "Shares the host PID namespace; sees all host processes",
+                "Shares the host's network stack and all of its interfaces",
                 "The container shares the host's filesystem",
                 "The container runs as host root"
               ],
@@ -2383,6 +2455,12 @@
             ],
             "code": "# 1. Start a container\ndocker run -d --name ns-lab nginx\n\n# 2. Its process id on the HOST\ndocker inspect --format '{{.State.Pid}}' ns-lab\n\n# 3. The namespaces that process belongs to\nlsns -p 24187\n\n# 4. What PID 1 sees from inside\ndocker exec ns-lab readlink /proc/1/ns/pid",
             "output": "0a3340f0352ccbea5f60089383c6648e5c00fb433e6b5251c473a3c3184a1b44\n\n24187\n\n        NS TYPE   NPROCS   PID USER COMMAND\n4026531834 time      168     1 root /sbin/init\n4026531835 cgroup    168     1 root /sbin/init\n4026531992 net       168     1 root /sbin/init\n4026532193 pid         3 24187 root nginx: master process nginx -g daemon off;\n\npid:[4026532193]"
+          },
+          "video": {
+            "title": "Cgroups, namespaces, and beyond: what are containers made from?",
+            "url": "https://www.youtube.com/watch?v=sK5i-N34im8",
+            "channel": "Docker",
+            "duration": 3264
           }
         },
         {
@@ -2404,8 +2482,8 @@
               "prompt": "What is the primary security benefit of running Docker in rootless mode?",
               "options": [
                 "Containers start faster",
-                "Images are automatically scanned for vulnerabilities",
-                "The Docker daemon and containers run as non-root user, eliminating root privilege escalation risk",
+                "Container images are automatically scanned for vulnerabilities",
+                "Daemon and containers run unprivileged; no host-root escalation",
                 "Network performance is improved"
               ],
               "correct": 2,
@@ -2460,7 +2538,7 @@
             {
               "prompt": "Which security option prevents a container from gaining new privileges (e.g., via setuid binaries)?",
               "options": [
-                "--cap-drop=ALL",
+                "--cap-drop=ALL applied to every container capability",
                 "--security-opt no-new-privileges:true",
                 "--read-only",
                 "--user 1000:1000"
@@ -2481,8 +2559,8 @@
               "options": [
                 "Cannot run containers",
                 "Cannot use volumes",
-                "Cannot publish ports below 1024 without additional configuration",
-                "Cannot pull images from registries"
+                "Ports below 1024 need extra configuration",
+                "Cannot pull images from remote registries at all"
               ],
               "correct": 2,
               "difficulty": 2,
@@ -2518,8 +2596,8 @@
               "prompt": "What is the purpose of the `/etc/subuid` and `/etc/subgid` files?",
               "options": [
                 "Define subordinate UID/GID ranges for user namespace mapping",
-                "List Docker daemon users",
-                "Configure container resource limits",
+                "List the users allowed to run and administer the Docker daemon",
+                "Configure container CPU and memory resource limits for the daemon",
                 "Store Docker registry credentials"
               ],
               "correct": 0,
@@ -2546,6 +2624,12 @@
             ],
             "code": "# 1. The security features the daemon reports\ndocker info --format '{{.SecurityOptions}}'\n\n# 2. Run hardened: read-only root, no capabilities, no new privileges\ndocker run -d --name hardened --read-only --cap-drop ALL --security-opt no-new-privileges nginx\n\n# 3. What the container was actually given\ndocker inspect --format='{{.HostConfig.Privileged}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}' hardened\n\n# 4. The filesystem refuses the write\ndocker exec hardened sh -c 'echo hi > /tmp/x'",
             "output": "[name=seccomp,profile=builtin name=cgroupns]\n\neba03af782c1ada872a0c739c3c4278fac430350a5b89ce9a5a73fcac6fff329\n\nfalse true [ALL]\n\nsh: 1: cannot create /tmp/x: Read-only file system"
+          },
+          "video": {
+            "title": "Rootless Containers from Scratch - Liz Rice, Aqua Security",
+            "url": "https://www.youtube.com/watch?v=jeTKgAEyhsA",
+            "channel": "The Linux Foundation",
+            "duration": 2030
           }
         }
       ]
@@ -2569,148 +2653,154 @@
             {
               "prompt": "In a multi-stage build, artifacts are copied from a previous stage with:",
               "options": [
-                "ADD --from",
-                "COPY --from",
-                "RUN --from",
-                "FROM --copy"
+                "ADD --from=<stage> /app /app",
+                "COPY --from=<stage> /app /app",
+                "RUN --from=<stage> /app /app",
+                "FROM --copy=<stage> /app /app"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "COPY --from copies from a stage.",
+              "explanation": "Only COPY accepts --from to copy files out of an earlier stage, addressed by stage name or zero-based index. The other forms are not valid Dockerfile instructions.",
               "optionReasons": [
-                "Incorrect: Not ADD.",
-                "Correct: COPY --from.",
-                "Incorrect: Not RUN.",
-                "Incorrect: Not FROM."
+                "Incorrect: ADD has no --from flag; cross-stage copies are done with COPY --from.",
+                "Correct: COPY --from=<stage> copies artifacts from an earlier build stage into the current one.",
+                "Incorrect: RUN executes a build-time command and has no --from flag.",
+                "Incorrect: FROM starts a stage and has no --copy option."
               ]
             },
             {
-              "prompt": "The instruction that sets the default executable is:",
+              "prompt": "The instruction that sets the default command a container runs (overridable with docker run arguments) is:",
               "options": [
-                "CMD",
-                "RUN",
-                "COPY",
-                "ENV"
+                "CMD (default command at container start)",
+                "RUN (a build-time command in a layer)",
+                "COPY (files copied into the image)",
+                "ENV (a variable set for processes)"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "CMD sets the default command.",
+              "explanation": "CMD sets the default command or arguments; anything passed to docker run replaces it. RUN already executed during the build, and COPY and ENV never start the container process.",
               "optionReasons": [
-                "Correct: CMD.",
-                "Incorrect: RUN executes at build.",
-                "Incorrect: COPY copies.",
-                "Incorrect: ENV sets vars."
+                "Correct: CMD provides the default command, which docker run arguments can override.",
+                "Incorrect: RUN executes while the image is being built, not when the container starts.",
+                "Incorrect: COPY only places files into image layers; it does not define a start command.",
+                "Incorrect: ENV sets an environment variable; it does not choose the process to run."
               ]
             },
             {
               "prompt": "A build arg is passed with:",
               "options": [
-                "--env",
-                "--build-arg",
-                "--volume",
-                "--name"
+                "--env (runtime variable)",
+                "--build-arg KEY=value",
+                "--volume (mount storage)",
+                "--name (name the build)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "--build-arg passes build args.",
+              "explanation": "Build arguments are supplied at build time with --build-arg KEY=value and can be used by Dockerfile instructions such as ARG expansions; they are not runtime environment variables.",
               "optionReasons": [
-                "Incorrect: --env is runtime.",
-                "Correct: --build-arg.",
-                "Incorrect: --volume is storage.",
-                "Incorrect: --name is naming."
+                "Incorrect: --env sets variables for a running container or build container environment, not build arguments.",
+                "Correct: --build-arg KEY=value passes a value into the build.",
+                "Incorrect: --volume mounts storage into a container; it passes no build-time values.",
+                "Incorrect: --name names the container or build tag target; it does not pass a value."
               ]
             },
             {
               "prompt": "A .dockerignore file:",
               "options": [
-                "Includes all files",
-                "Encrypts the image",
+                "Includes every file from the context",
+                "Encrypts the image contents at rest",
                 "Excludes files from the build context",
-                "Sets the tag"
+                "Sets the image tag used on push"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": ".dockerignore excludes files.",
+              "explanation": "A .dockerignore file lists patterns that are excluded from the build context sent to the builder, which speeds up builds and keeps local files out of image layers.",
               "optionReasons": [
-                "Incorrect: Not include all.",
-                "Incorrect: Not encryption.",
-                "Correct: Excludes.",
-                "Incorrect: Not tag."
+                "Incorrect: entries in .dockerignore exclude files; they never force-include the whole context.",
+                "Incorrect: .dockerignore performs no encryption of image contents.",
+                "Correct: matching files and directories are kept out of the build context.",
+                "Incorrect: tagging is done with docker tag or -t; .dockerignore has no effect on tags."
               ]
             },
             {
               "prompt": "A HEALTHCHECK runs:",
               "options": [
-                "A build step",
-                "A push",
-                "A login",
-                "A command to test container health"
+                "A step executed while the image builds",
+                "A probe run when an image is pushed",
+                "A login check run by the registry",
+                "A command testing container health"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "HEALTHCHECK tests health.",
+              "explanation": "HEALTHCHECK records a command the daemon runs periodically inside the running container; repeated failures mark the container unhealthy. It is neither a build step nor part of pushing.",
               "optionReasons": [
-                "Incorrect: Not build.",
-                "Incorrect: Not push.",
-                "Incorrect: Not login.",
-                "Correct: Health test."
+                "Incorrect: build steps use RUN during image creation; HEALTHCHECK runs later, against the live container.",
+                "Incorrect: pushing uploads the image to a registry and runs no container health probe.",
+                "Incorrect: registry logins authenticate the client; they do not test container health.",
+                "Correct: HEALTHCHECK runs a command inside the container to report whether it is healthy."
               ]
             },
             {
               "prompt": "An image digest (sha256) is used to:",
               "options": [
-                "Pin an exact image version",
-                "Set the tag",
-                "Name the container",
-                "Set the port"
+                "Pin one exact image by content digest",
+                "Set the human-readable image tag",
+                "Name the container started from it",
+                "Assign the host port it publishes"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Digests pin exact content.",
+              "explanation": "A sha256 digest is the content hash of one exact image manifest. Referencing an image by digest always resolves to that same content, unlike a tag, which can be moved.",
               "optionReasons": [
-                "Correct: Pin exact.",
-                "Incorrect: Not tag.",
-                "Incorrect: Not name.",
-                "Incorrect: Not port."
+                "Correct: the digest pins the exact image content, so pulls are reproducible.",
+                "Incorrect: tags are the human-readable labels; a digest identifies content, not a label.",
+                "Incorrect: containers are named with --name at run time; a digest plays no part.",
+                "Incorrect: ports are published with -p at run time; a digest does not assign ports."
               ]
             },
             {
               "prompt": "A multi-stage build's main benefit is:",
               "options": [
-                "A larger image",
-                "A smaller final image",
-                "No caching",
-                "No layers"
+                "A larger final image than one stage",
+                "A smaller final production image",
+                "A build with no intermediate caching",
+                "An image containing no layers at all"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Smaller final image.",
+              "explanation": "In a multi-stage build the toolchain and intermediate files stay in disposable builder stages, and only the finished artifact is copied into the final stage, producing a much smaller production image.",
               "optionReasons": [
-                "Incorrect: Not larger.",
-                "Correct: Smaller.",
-                "Incorrect: Caching exists.",
-                "Incorrect: Layers exist."
+                "Incorrect: leaving build tools behind would enlarge the image; multi-stage builds do the opposite.",
+                "Correct: the final stage contains only the runtime artifact, so the shipped image is smaller.",
+                "Incorrect: each stage still uses layer caching; nothing about multi-stage builds disables it.",
+                "Incorrect: images are always made of layers; multi-stage builds just discard whole stages."
               ]
             },
             {
               "prompt": "docker push uploads an image to:",
               "options": [
-                "A volume",
-                "A network",
-                "A registry",
-                "A container"
+                "A Docker volume on the host",
+                "A Docker network segment",
+                "An image registry server",
+                "A running container process"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "push uploads to a registry.",
+              "explanation": "docker push uploads an image to the registry named in its reference (for example Docker Hub or a private registry). Volumes store data, networks move traffic, and containers are processes, not upload targets.",
               "optionReasons": [
-                "Incorrect: Not volume.",
-                "Incorrect: Not network.",
-                "Correct: Registry.",
-                "Incorrect: Not container."
+                "Incorrect: volumes hold persistent data for containers; images are not pushed into them.",
+                "Incorrect: networks connect containers; a push targets a registry, not a network.",
+                "Correct: docker push uploads the image to a registry repository.",
+                "Incorrect: a container is a running process created from an image, not a place images are pushed to."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Top 8 Docker Best Practices for using Docker in Production",
+            "url": "https://www.youtube.com/watch?v=8vXoMqWgbQQ",
+            "channel": "TechWorld with Nana",
+            "duration": 1106
+          }
         },
         {
           "title": "Engine and Swarm (Depth 2)",
@@ -2727,148 +2817,154 @@
             {
               "prompt": "A replicated service runs:",
               "options": [
-                "One task per node",
-                "No tasks",
-                "A single task",
-                "A specified number of tasks"
+                "Exactly one task on every node",
+                "No tasks until the service is scaled",
+                "One single task cluster-wide",
+                "A specified number of replica tasks"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Replicated = N tasks.",
+              "explanation": "A replicated service maintains a specified number of identical tasks (the replica count) across eligible nodes, for example with --replicas 3.",
               "optionReasons": [
-                "Incorrect: That is global.",
-                "Incorrect: Not none.",
-                "Incorrect: Not single.",
-                "Correct: N tasks."
+                "Incorrect: one task per node describes a global service, not a replicated one.",
+                "Incorrect: a replicated service runs its desired number of tasks; zero tasks is a scaled-to-zero state, not the mode itself.",
+                "Incorrect: a replicated service can run many tasks; a single guaranteed task is not its definition.",
+                "Correct: replicated mode runs the specified number of replica tasks."
               ]
             },
             {
               "prompt": "A global service runs:",
               "options": [
-                "One task per node",
-                "A fixed number",
-                "No tasks",
-                "Only on managers"
+                "One task on every eligible node",
+                "A fixed number of replica tasks",
+                "No tasks at all in the cluster",
+                "Tasks only on manager nodes"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Global = one per node.",
+              "explanation": "A global service runs exactly one task on every node that satisfies its placement constraints, which suits node-level agents such as log or metrics collectors.",
               "optionReasons": [
-                "Correct: One per node.",
-                "Incorrect: That is replicated.",
-                "Incorrect: Not none.",
-                "Incorrect: Not only managers."
+                "Correct: global mode places one task on each eligible node.",
+                "Incorrect: a fixed replica count is the replicated mode, not global.",
+                "Incorrect: a global service still runs tasks - one per node - so \"no tasks\" is wrong.",
+                "Incorrect: global tasks run on any eligible node, managers and workers alike, unless constraints say otherwise."
               ]
             },
             {
               "prompt": "A rolling update with update-parallelism 2 updates:",
               "options": [
-                "All at once",
-                "Two tasks at a time",
-                "One at a time",
-                "None"
+                "All tasks at once, ignoring parallelism",
+                "Two tasks at a time per batch",
+                "Exactly one task in total, then stop",
+                "No tasks until the service is recreated"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Parallelism 2 = two at a time.",
+              "explanation": "--update-parallelism 2 is the maximum number of tasks Swarm replaces simultaneously during a rolling update; the rest follow in later batches (after any configured delay).",
               "optionReasons": [
-                "Incorrect: Not all.",
-                "Correct: Two at a time.",
-                "Incorrect: Not one.",
-                "Incorrect: Tasks update."
+                "Incorrect: parallelism 0 would update everything at once; a value of 2 caps each batch at two tasks.",
+                "Correct: at most two tasks are updated at a time during the rolling update.",
+                "Incorrect: one-at-a-time is parallelism 1, and the update continues until every task runs the new spec.",
+                "Incorrect: rolling updates replace tasks in place; the service is not recreated from scratch."
               ]
             },
             {
               "prompt": "A service constrained to a label runs:",
               "options": [
-                "On all nodes",
-                "On no nodes",
-                "Only on nodes with that label",
-                "On managers only"
+                "On all nodes, labelled or not",
+                "On no nodes in the cluster at all",
+                "Only on nodes carrying that label",
+                "Only on manager nodes, by default"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Constraints target labelled nodes.",
+              "explanation": "A placement constraint such as --constraint 'node.labels.disk==ssd' restricts scheduling to nodes whose labels match, so tasks land only on suitably labelled hardware.",
               "optionReasons": [
-                "Incorrect: Not all.",
-                "Incorrect: Not none.",
-                "Correct: Labelled nodes.",
-                "Incorrect: Not only managers."
+                "Incorrect: without constraints tasks may land anywhere; with this constraint, unlabelled nodes are excluded.",
+                "Incorrect: matching nodes still receive tasks; the constraint narrows placement, it does not empty the service.",
+                "Correct: tasks are placed only on nodes carrying the required label.",
+                "Incorrect: node role is a separate constraint dimension; a label constraint says nothing about managers."
               ]
             },
             {
               "prompt": "The default endpoint mode for a Swarm service is:",
               "options": [
-                "DNSRR",
-                "Host",
-                "None",
-                "VIP"
+                "DNSRR (multiple task IPs)",
+                "Host mode port publishing",
+                "None (no endpoint at all)",
+                "VIP (one virtual IP)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Default is VIP.",
+              "explanation": "The default Swarm service endpoint mode is VIP: the service name resolves to a single virtual IP that the routing mesh forwards to a healthy task. DNSRR is the opt-in alternative.",
               "optionReasons": [
-                "Incorrect: DNSRR is optional.",
-                "Incorrect: Host is an option.",
-                "Incorrect: A mode exists.",
-                "Correct: VIP."
+                "Incorrect: DNSRR returns every task IP for client-side balancing, but it must be requested explicitly.",
+                "Incorrect: host is a port-publishing mode, not a service endpoint mode.",
+                "Incorrect: there is no \"none\" endpoint mode; every service endpoint is VIP or DNSRR.",
+                "Correct: VIP is the default service endpoint mode."
               ]
             },
             {
               "prompt": "live-restore keeps containers running:",
               "options": [
-                "Across a daemon restart",
-                "Only during build",
-                "Never",
-                "Only at boot"
+                "Across a daemon restart or upgrade",
+                "Only while an image is building",
+                "Never - containers always stop",
+                "Only at the moment of first boot"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "live-restore survives daemon restarts.",
+              "explanation": "With \"live-restore\": true in daemon.json, running containers keep running while the Docker daemon restarts or upgrades, and the daemon reconnects to them afterwards.",
               "optionReasons": [
-                "Correct: Daemon restart.",
-                "Incorrect: Not build.",
-                "Incorrect: It does keep.",
-                "Incorrect: Not only boot."
+                "Correct: live-restore keeps containers running across a daemon restart.",
+                "Incorrect: image builds are unrelated to daemon restarts and container liveness.",
+                "Incorrect: without live-restore containers stop with the daemon, but live-restore exists precisely to prevent that.",
+                "Incorrect: the setting applies to every daemon restart, not only to first boot."
               ]
             },
             {
               "prompt": "The default logging driver on Linux is:",
               "options": [
-                "syslog",
-                "json-file",
-                "none",
-                "journald"
+                "syslog (remote log server)",
+                "json-file (data-root log files)",
+                "none (discard all output)",
+                "journald (the systemd journal)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Default is json-file.",
+              "explanation": "On Linux the default Docker logging driver is json-file, which stores container stdout/stderr as JSON files under the daemon data root unless a container or service overrides it.",
               "optionReasons": [
-                "Incorrect: Not syslog.",
-                "Correct: json-file.",
-                "Incorrect: Not none.",
-                "Incorrect: Not journald default."
+                "Incorrect: syslog is available for forwarding to a log server but is not the default.",
+                "Correct: json-file is the default logging driver on Linux.",
+                "Incorrect: the none driver discards output only when explicitly configured.",
+                "Incorrect: journald integrates with systemd's journal only when selected; it is not the default."
               ]
             },
             {
               "prompt": "docker stats shows:",
               "options": [
-                "Only the image",
-                "Only the network",
-                "CPU, memory, and I/O usage",
-                "Nothing"
+                "Only the image name and layers",
+                "Only per-network traffic counters",
+                "Live CPU, memory and block I/O use",
+                "Nothing until a container exits"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "stats shows resource usage.",
+              "explanation": "docker stats streams live resource usage for running containers - CPU percentage, memory use, and network and block I/O counters - refreshing continuously until interrupted.",
               "optionReasons": [
-                "Incorrect: Not only image.",
-                "Incorrect: Not only network.",
-                "Correct: Resource usage.",
-                "Incorrect: It shows data."
+                "Incorrect: image and layer inventory is shown by docker images, not docker stats.",
+                "Incorrect: network counters appear in stats output, but stats is about resource use overall, not only traffic.",
+                "Correct: docker stats reports live CPU, memory, and I/O usage per container.",
+                "Incorrect: stats updates continuously while containers run; it does not wait for exit."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Swarm Mode: EASY Tutorial",
+            "url": "https://www.youtube.com/watch?v=_YsPt7dIvqU",
+            "channel": "Christian Lempa",
+            "duration": 1833
+          }
         },
         {
           "title": "Networking (Depth 2)",
@@ -2885,166 +2981,172 @@
             {
               "prompt": "A user-defined bridge network provides:",
               "options": [
-                "No DNS",
-                "Only host access",
-                "No isolation",
-                "Automatic DNS resolution between containers"
+                "No name resolution between containers",
+                "Only direct access to the host network",
+                "No isolation from other bridge networks",
+                "Automatic DNS by container name"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "User-defined bridges give DNS.",
+              "explanation": "Containers on a user-defined bridge resolve each other by container name through Docker's embedded DNS, and each bridge stays isolated from the others. The default bridge offers neither the DNS convenience nor explicit membership.",
               "optionReasons": [
-                "Incorrect: DNS exists.",
-                "Incorrect: Not only host.",
-                "Incorrect: It isolates.",
-                "Correct: DNS between containers."
+                "Incorrect: the embedded DNS server on user-defined bridges resolves container names automatically.",
+                "Incorrect: a bridge is a private virtual network; host access happens only through published ports or routing rules, not by joining the bridge.",
+                "Incorrect: each user-defined bridge is its own isolated broadcast domain.",
+                "Correct: user-defined bridges provide automatic DNS resolution by container name."
               ]
             },
             {
               "prompt": "The host network driver:",
               "options": [
-                "Shares the host's network namespace",
-                "Isolates the container",
-                "Uses overlay",
-                "Uses macvlan"
+                "Shares the host network namespace",
+                "Fully isolates the container network",
+                "Tunnels traffic over an overlay mesh",
+                "Attaches containers to the physical LAN"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Host shares the host namespace.",
+              "explanation": "The host driver gives the container the host's own network namespace - same interfaces, same ports, same localhost - with no separate virtual network.",
               "optionReasons": [
-                "Correct: Shares host.",
-                "Incorrect: Not isolated.",
-                "Incorrect: Not overlay.",
-                "Incorrect: Not macvlan."
+                "Correct: host mode shares the host network namespace with the container.",
+                "Incorrect: the container network is deliberately not isolated; it is the host network.",
+                "Incorrect: overlay tunneling is the overlay driver's job across Swarm nodes, not host mode.",
+                "Incorrect: appearing directly on the physical LAN with its own MAC is macvlan, not host mode."
               ]
             },
             {
               "prompt": "An overlay network is used for:",
               "options": [
-                "Single-host only",
-                "Multi-host Swarm communication",
-                "No communication",
-                "Storage"
+                "Single-host containers on one machine",
+                "Multi-host Swarm service communication",
+                "Containers with networking fully disabled",
+                "Persistent storage shared across nodes"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Overlay connects Swarm hosts.",
+              "explanation": "Overlay networks stretch one virtual network across multiple Swarm nodes using VXLAN encapsulation, so services on different hosts can reach each other as if on one LAN.",
               "optionReasons": [
-                "Incorrect: Not single-host.",
-                "Correct: Multi-host.",
-                "Incorrect: It communicates.",
-                "Incorrect: Not storage."
+                "Incorrect: single-host communication does not need overlay encapsulation; bridges cover it.",
+                "Correct: overlay networks exist for multi-host Swarm service communication.",
+                "Incorrect: disabled networking is the none driver; overlay provides full connectivity.",
+                "Incorrect: storage sharing is handled by volumes, not by overlay networks."
               ]
             },
             {
               "prompt": "The embedded DNS server listens on:",
               "options": [
-                "8.8.8.8",
-                "0.0.0.0",
-                "127.0.0.11",
-                "1.1.1.1"
+                "8.8.8.8 (a public resolver)",
+                "0.0.0.0 (the unspecified address)",
+                "127.0.0.11 (Docker embedded DNS)",
+                "1.1.1.1 (a public resolver)"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Embedded DNS is 127.0.0.11.",
+              "explanation": "Docker's embedded DNS server inside containers listens on 127.0.0.11, as shown in /etc/resolv.conf. It resolves container and service names locally and forwards the rest.",
               "optionReasons": [
-                "Incorrect: 8.8.8.8 is Google.",
-                "Incorrect: Not 0.0.0.0.",
-                "Correct: 127.0.0.11.",
-                "Incorrect: Not 1.1.1.1."
+                "Incorrect: 8.8.8.8 is a public upstream resolver the embedded server may forward to, not the listener itself.",
+                "Incorrect: 0.0.0.0 is the unspecified \"all interfaces\" address, not a DNS listener a container queries.",
+                "Correct: the embedded DNS server listens on 127.0.0.11.",
+                "Incorrect: 1.1.1.1 is another public resolver, not Docker's in-container DNS address."
               ]
             },
             {
               "prompt": "DNSRR endpoint mode returns:",
               "options": [
-                "A single VIP",
-                "No records",
-                "The host IP",
-                "Multiple task IPs (round-robin)"
+                "A single virtual IP for the service",
+                "No DNS records for the service name",
+                "Only the IP of the host running it",
+                "One A record per task (round-robin)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "DNSRR returns task IPs.",
+              "explanation": "With --endpoint-mode dnsrr the service name resolves to one A record per task IP, so the client (or its library) chooses which task to connect to, instead of receiving a single VIP.",
               "optionReasons": [
-                "Incorrect: That is VIP.",
-                "Incorrect: Records exist.",
-                "Incorrect: Not host IP.",
-                "Correct: Task IPs."
+                "Incorrect: a single virtual IP is the default VIP endpoint mode, not DNSRR.",
+                "Incorrect: DNSRR deliberately publishes a record per task; the name resolves fine.",
+                "Incorrect: DNSRR returns task IPs on the service network, not the host's own address.",
+                "Correct: DNSRR returns multiple task IPs for client-side round-robin."
               ]
             },
             {
               "prompt": "The ingress network in Swarm:",
               "options": [
-                "Routes published ports to tasks",
-                "Stores data",
-                "Manages users",
-                "Builds images"
+                "Routes published ports to service tasks",
+                "Stores persistent data for services",
+                "Manages user accounts and passwords",
+                "Builds images from Dockerfiles"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "Ingress routes published ports.",
+              "explanation": "The ingress network is the special Swarm overlay created automatically at swarm init; it implements the routing mesh that makes a published port reachable on every node and forwards traffic to healthy tasks.",
               "optionReasons": [
-                "Correct: Routes ports.",
-                "Incorrect: Not storage.",
-                "Incorrect: Not users.",
-                "Incorrect: Not build."
+                "Correct: the ingress network routes published ports from any node to service tasks.",
+                "Incorrect: persistent service data lives in volumes, not in the ingress network.",
+                "Incorrect: Swarm user and role management is a control-plane concern, not the ingress network.",
+                "Incorrect: building images is the builder's job; ingress only forwards traffic."
               ]
             },
             {
               "prompt": "A container with --network none has:",
               "options": [
-                "Full internet",
-                "No networking",
-                "Host networking",
-                "Overlay"
+                "Full internet access via NAT",
+                "No networking beyond loopback",
+                "The host's own network namespace",
+                "Membership in an overlay network"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "none = no networking.",
+              "explanation": "--network none gives a container no external interfaces at all - only its loopback - which suits offline processing jobs that must not reach any network.",
               "optionReasons": [
-                "Incorrect: Not internet.",
-                "Correct: No networking.",
-                "Incorrect: Not host.",
-                "Incorrect: Not overlay."
+                "Incorrect: with no network attached there is no NAT path to the internet.",
+                "Correct: the none driver disables networking apart from loopback.",
+                "Incorrect: sharing the host namespace is the host driver, the opposite extreme.",
+                "Incorrect: none joins no overlay (or any other) network."
               ]
             },
             {
               "prompt": "A macvlan network:",
               "options": [
-                "Is only internal",
-                "Uses overlay",
-                "Gives containers MAC addresses on the physical LAN",
-                "Is host-only"
+                "A purely internal host-only network",
+                "An overlay tunnel between Swarm nodes",
+                "Own MAC addresses on the physical LAN",
+                "A host-only loopback-style network"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "macvlan gives LAN MACs.",
+              "explanation": "A macvlan network attaches containers directly to the physical LAN, each with its own MAC address, so switches and routers see them as real endpoints on that segment.",
               "optionReasons": [
-                "Incorrect: Not only internal.",
-                "Incorrect: Not overlay.",
-                "Correct: LAN MACs.",
-                "Incorrect: Not host-only."
+                "Incorrect: macvlan containers appear on the external LAN; they are not confined to a host-only segment.",
+                "Incorrect: overlay tunnels traffic between hosts with VXLAN; macvlan uses real frames on one LAN.",
+                "Correct: macvlan gives each container a MAC address on the physical LAN.",
+                "Incorrect: host sharing is the host driver; macvlan keeps a separate namespace with a LAN-visible MAC."
               ]
             },
             {
               "prompt": "A container can reach external IPs but not names. The issue is:",
               "options": [
-                "The cable",
-                "The power",
-                "The image",
-                "DNS resolution"
+                "The containers are on different networks",
+                "No container publishes the needed port",
+                "The service name is misspelled in config",
+                "DNS resolution from the container fails"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "Names failing = DNS.",
+              "explanation": "If packets reach IP addresses fine but names do not resolve, routing works and name resolution is broken - check the container's /etc/resolv.conf and the embedded DNS server at 127.0.0.11.",
               "optionReasons": [
-                "Incorrect: Not cable.",
-                "Incorrect: Not power.",
-                "Incorrect: Not image.",
-                "Correct: DNS."
+                "Incorrect: being on different networks breaks peer-to-peer names, not external name resolution, which is forwarded by the embedded DNS.",
+                "Incorrect: port publishing governs inbound connections to a port; it does not affect resolving names.",
+                "Incorrect: a typo breaks only that one name; here name resolution in general fails while IP connectivity works.",
+                "Correct: reachable IPs with unresolvable names point at failed DNS resolution."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Networking Tutorial, ALL Network Types explained!",
+            "url": "https://www.youtube.com/watch?v=5grbXvV_DSk",
+            "channel": "Christian Lempa",
+            "duration": 1185
+          }
         },
         {
           "title": "Storage and Security (Depth 2)",
@@ -3061,148 +3163,154 @@
             {
               "prompt": "A Docker volume is:",
               "options": [
-                "Managed storage by Docker",
-                "A host path only",
-                "A network",
-                "An image"
+                "Storage managed by Docker itself",
+                "A path on the host mounted directly",
+                "A virtual network for containers",
+                "An image layer baked into a build"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "Volumes are Docker-managed.",
+              "explanation": "A named volume is storage managed by Docker: created with docker volume create, stored in Docker's own storage area, and able to outlive and be shared between containers.",
               "optionReasons": [
-                "Correct: Docker-managed.",
-                "Incorrect: Not only host path.",
-                "Incorrect: Not network.",
-                "Incorrect: Not image."
+                "Correct: named volumes are managed by Docker itself.",
+                "Incorrect: a specific host path mounted in is a bind mount, not a managed volume.",
+                "Incorrect: networks carry traffic between containers; they store no data.",
+                "Incorrect: image layers are read-only build output; a volume is separate runtime storage."
               ]
             },
             {
               "prompt": "A bind mount is:",
               "options": [
-                "A Docker volume",
-                "A host path mounted into a container",
-                "A network",
-                "An image"
+                "A volume managed by Docker",
+                "A host path mounted into the container",
+                "A virtual network for containers",
+                "An image layer baked into a build"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "Bind mount = host path.",
+              "explanation": "A bind mount exposes an existing host directory or file inside the container at a chosen path, so the host owns the files and their permissions and lifecycle apply directly.",
               "optionReasons": [
-                "Incorrect: That is a volume.",
-                "Correct: Host path.",
-                "Incorrect: Not network.",
-                "Incorrect: Not image."
+                "Incorrect: a Docker-managed storage area is a named volume; a bind mount references a host path you choose.",
+                "Correct: a bind mount mounts a host path into the container.",
+                "Incorrect: networks connect containers; they do not expose host directories.",
+                "Incorrect: image layers come from the build; bind mounts attach host files at run time."
               ]
             },
             {
               "prompt": "A tmpfs mount stores data:",
               "options": [
-                "On disk",
-                "In an image",
-                "In host memory (RAM)",
-                "In a volume"
+                "On the host's disk in a volume",
+                "Inside the image's own layers",
+                "In the host's memory (RAM)",
+                "On a network file share server"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "tmpfs is RAM-backed.",
+              "explanation": "A tmpfs mount is backed by the host's memory (RAM), so it is fast and disappears completely when the container stops - nothing is written to disk.",
               "optionReasons": [
-                "Incorrect: Not disk.",
-                "Incorrect: Not image.",
-                "Correct: RAM.",
-                "Incorrect: Not volume."
+                "Incorrect: volumes persist data on disk under Docker's management, unlike tmpfs.",
+                "Incorrect: image layers are immutable build artifacts; tmpfs data never enters them.",
+                "Correct: tmpfs stores data in host memory (RAM).",
+                "Incorrect: a network share is a remote filesystem (such as NFS), not host memory."
               ]
             },
             {
               "prompt": "A read-only volume is mounted with:",
               "options": [
-                ":rw",
-                ":z",
-                ":shared",
-                ":ro"
+                ":rw (read-write mount)",
+                ":z (SELinux relabel flag)",
+                ":shared (propagation mode)",
+                ":ro (read-only mount)"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": ":ro = read-only.",
+              "explanation": "In short mount syntax (-v) the :ro suffix mounts the target read-only; :rw is the read-write counterpart, while :z and :shared control SELinux labelling and mount propagation respectively.",
               "optionReasons": [
-                "Incorrect: :rw is read-write.",
-                "Incorrect: Not :z.",
-                "Incorrect: Not :shared.",
-                "Correct: :ro."
+                "Incorrect: :rw mounts the target read-write, the opposite of read-only.",
+                "Incorrect: :z relabels content for SELinux (in the shared-label sense); it does not make the mount read-only.",
+                "Incorrect: :shared sets mount propagation so mounts replicate between peer mounts; it does not restrict writes.",
+                "Correct: :ro mounts the volume or bind target read-only."
               ]
             },
             {
               "prompt": "The most dangerous Linux capability is:",
               "options": [
-                "CAP_SYS_ADMIN",
-                "CAP_NET_RAW",
-                "CAP_CHOWN",
-                "CAP_SETUID"
+                "CAP_SYS_ADMIN (near-root power)",
+                "CAP_NET_RAW (raw sockets)",
+                "CAP_CHOWN (change file owners)",
+                "CAP_SETUID (change user IDs)"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "CAP_SYS_ADMIN is near-root.",
+              "explanation": "CAP_SYS_ADMIN covers mounting filesystems, administering namespaces, loading kernel modules and many other privileged operations, making it effectively near-root inside the container - the capability to avoid granting.",
               "optionReasons": [
-                "Correct: CAP_SYS_ADMIN.",
-                "Incorrect: Not NET_RAW.",
-                "Incorrect: Not CHOWN.",
-                "Incorrect: Not SETUID."
+                "Correct: CAP_SYS_ADMIN is the broadest, most dangerous capability.",
+                "Incorrect: CAP_NET_RAW only permits raw and packet sockets - useful, but far narrower.",
+                "Incorrect: CAP_CHOWN only allows changing file ownership.",
+                "Incorrect: CAP_SETUID allows changing user IDs, which is sensitive but still far narrower than SYS_ADMIN."
               ]
             },
             {
               "prompt": "A user namespace maps:",
               "options": [
-                "Host root to container root",
-                "Container UID 0 to an unprivileged host UID",
-                "No UIDs",
-                "All to 0"
+                "Host UID 0 directly into container UID 0",
+                "Container root to an unprivileged host UID",
+                "No UID mapping is performed at all",
+                "Every container UID to host UID 0"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Userns maps container root to host unprivileged.",
+              "explanation": "A user namespace maps container IDs onto a subordinate host range from /etc/subuid and /etc/subgid, so container root (UID 0) becomes an ordinary unprivileged host UID such as 100000.",
               "optionReasons": [
-                "Incorrect: Not host root.",
-                "Correct: Container 0 to host unpriv.",
-                "Incorrect: UIDs are mapped.",
-                "Incorrect: Not all 0."
+                "Incorrect: mapping host root straight through is exactly what user namespaces exist to prevent.",
+                "Correct: container UID 0 is mapped to an unprivileged host UID.",
+                "Incorrect: the whole point of a user namespace is the UID/GID mapping it performs.",
+                "Incorrect: only the container-side IDs map into the subordinate range; they do not all collapse onto host root."
               ]
             },
             {
               "prompt": "A read-only root filesystem (--read-only) means:",
               "options": [
-                "It is faster",
-                "It is encrypted",
-                "The container FS cannot be modified",
-                "It is shared"
+                "The container runs noticeably faster",
+                "The filesystem is encrypted at rest",
+                "Writes to the root filesystem fail",
+                "The filesystem is shared with the host"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Read-only FS prevents writes.",
+              "explanation": "--read-only mounts the container's root filesystem so writes to it fail at runtime; writable locations must be provided explicitly with volumes or tmpfs mounts.",
               "optionReasons": [
-                "Incorrect: Not speed.",
-                "Incorrect: Not encryption.",
-                "Correct: No writes.",
-                "Incorrect: Not shared."
+                "Incorrect: read-only filesystems do not inherently speed a container up.",
+                "Incorrect: --read-only has nothing to do with encryption.",
+                "Correct: with --read-only the container root filesystem cannot be modified.",
+                "Incorrect: the root filesystem remains private to the container; it is simply unwritable."
               ]
             },
             {
               "prompt": "no-new-privileges prevents:",
               "options": [
-                "All access",
-                "Networking",
-                "Storage",
-                "Gaining new privileges via setuid"
+                "All container access to the host",
+                "Outbound container network access",
+                "All writes to mounted storage volumes",
+                "Escalation via setuid binaries"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "It blocks privilege escalation.",
+              "explanation": "no-new-privileges sets the no_new_privs bit so a process cannot gain privileges it did not start with - for example through setuid binaries or file capabilities - even if such files exist in the image.",
               "optionReasons": [
-                "Incorrect: Not all access.",
-                "Incorrect: Not networking.",
-                "Incorrect: Not storage.",
-                "Correct: No new privileges."
+                "Incorrect: the container still runs and can access what its configuration allows; only privilege gain is blocked.",
+                "Incorrect: network access is governed by networks and publishing, not by no-new-privileges.",
+                "Incorrect: writes to volumes and mounts are unaffected; the flag concerns privileges, not storage.",
+                "Correct: no-new-privileges prevents gaining new privileges via setuid (and similar) mechanisms."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Storage: Bind Mounts vs. Named Volumes!",
+            "url": "https://www.youtube.com/watch?v=WgbymXi7mK4",
+            "channel": "KodeKloud",
+            "duration": 166
+          }
         }
       ]
     },
@@ -3225,130 +3333,136 @@
             {
               "prompt": "Which command builds an image from a Dockerfile?",
               "options": [
-                "docker build",
-                "docker run",
-                "docker pull",
-                "docker push"
+                "docker build (build from a Dockerfile)",
+                "docker run (start a container now)",
+                "docker pull (download an image)",
+                "docker push (upload an image)"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "docker build.",
+              "explanation": "docker build assembles an image by executing a Dockerfile's instructions in order, producing a tagged image ready to run or push.",
               "optionReasons": [
-                "Correct: docker build.",
-                "Incorrect: run starts container.",
-                "Incorrect: pull downloads.",
-                "Incorrect: push uploads."
+                "Correct: docker build creates an image from a Dockerfile.",
+                "Incorrect: docker run starts a container from an existing image; it builds nothing.",
+                "Incorrect: docker pull downloads an existing image from a registry.",
+                "Incorrect: docker push uploads a local image to a registry."
               ]
             },
             {
               "prompt": "Which command lists images?",
               "options": [
-                "docker ps",
-                "docker images",
-                "docker ps -a",
-                "docker logs"
+                "docker ps (list running containers)",
+                "docker images (list stored images)",
+                "docker ps -a (list all containers)",
+                "docker logs (show container output)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "docker images.",
+              "explanation": "docker images lists images stored on the local host with repository, tag, size and ID; container listings and logs are separate commands.",
               "optionReasons": [
-                "Incorrect: ps is containers.",
-                "Correct: images.",
-                "Incorrect: ps -a is all containers.",
-                "Incorrect: logs is output."
+                "Incorrect: docker ps lists running containers, not stored images.",
+                "Correct: docker images lists the images available locally.",
+                "Incorrect: docker ps -a lists all containers including stopped ones, still not images.",
+                "Incorrect: docker logs prints a container's stdout/stderr."
               ]
             },
             {
               "prompt": "Which command removes an image?",
               "options": [
-                "docker rm",
-                "docker stop",
-                "docker rmi",
-                "docker kill"
+                "docker rm (remove a container)",
+                "docker stop (stop a container)",
+                "docker rmi (remove an image)",
+                "docker kill (force-stop a container)"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "docker rmi.",
+              "explanation": "docker rmi removes an image from local storage (by tag, ID or digest); container lifecycle commands such as rm, stop and kill act on containers, not images.",
               "optionReasons": [
-                "Incorrect: rm is container.",
-                "Incorrect: stop is container.",
-                "Correct: rmi.",
-                "Incorrect: kill is container."
+                "Incorrect: docker rm removes a container, not its image.",
+                "Incorrect: docker stop ends a container process gracefully; the image remains.",
+                "Correct: docker rmi removes an image.",
+                "Incorrect: docker kill force-terminates a container process; the image is untouched."
               ]
             },
             {
               "prompt": "Which instruction sets the default command?",
               "options": [
-                "RUN",
-                "COPY",
-                "ADD",
-                "CMD"
+                "RUN (execute something now)",
+                "COPY (add files to the image)",
+                "ADD (add files or a URL)",
+                "CMD (the default command)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "CMD.",
+              "explanation": "CMD sets the default command or arguments a container runs at start, and docker run arguments replace it. RUN, COPY and ADD act at build time and never define the start command.",
               "optionReasons": [
-                "Incorrect: RUN executes.",
-                "Incorrect: COPY copies.",
-                "Incorrect: ADD adds.",
-                "Correct: CMD."
+                "Incorrect: RUN executes during the image build to bake a layer; it is not the container's start command.",
+                "Incorrect: COPY places files from the build context into the image.",
+                "Incorrect: ADD is like COPY, with optional URL/tar handling; it does not set a default command.",
+                "Correct: CMD defines the default command (or default arguments)."
               ]
             },
             {
               "prompt": "Which instruction sets the entrypoint?",
               "options": [
-                "ENTRYPOINT",
-                "CMD",
-                "RUN",
-                "COPY"
+                "ENTRYPOINT (the fixed executable)",
+                "CMD (the default arguments)",
+                "RUN (a build-time command)",
+                "COPY (files into the image)"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "ENTRYPOINT.",
+              "explanation": "ENTRYPOINT fixes the executable a container always runs; docker run arguments are appended to it as arguments rather than replacing it, unlike CMD which they override.",
               "optionReasons": [
-                "Correct: ENTRYPOINT.",
-                "Incorrect: CMD is default.",
-                "Incorrect: RUN executes.",
-                "Incorrect: COPY copies."
+                "Correct: ENTRYPOINT sets the fixed executable for the container.",
+                "Incorrect: CMD supplies default arguments or a default command that runtime arguments can replace.",
+                "Incorrect: RUN is executed at image-build time, never at container start.",
+                "Incorrect: COPY only copies files into image layers."
               ]
             },
             {
-              "prompt": "Which instruction reduces image size?",
+              "prompt": "Which approach most reduces the final image size?",
               "options": [
-                "Single stage",
-                "Multi-stage build",
-                "No stage",
-                "Large stage"
+                "Keeping the compiler in the final stage image",
+                "Multi-stage build copying only the artifact",
+                "Skipping .dockerignore so everything is layered",
+                "Using ADD for every file instead of COPY"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Multi-stage.",
+              "explanation": "A multi-stage build compiles in a disposable stage and copies only the finished artifact into a slim runtime stage, so compilers, headers and sources never ship.",
               "optionReasons": [
-                "Incorrect: Single is larger.",
-                "Correct: Multi-stage.",
-                "Incorrect: No stage is not a build.",
-                "Incorrect: Large is larger."
+                "Incorrect: keeping the compiler toolchain in the final image is exactly the bloat multi-stage builds remove.",
+                "Correct: copying only the built artifact into the final stage produces the smallest image.",
+                "Incorrect: skipping .dockerignore sends more local files into the build, enlarging layers, not shrinking them.",
+                "Incorrect: ADD versus COPY changes file handling features, not which build artifacts are present."
               ]
             },
             {
               "prompt": "Which command tags an image?",
               "options": [
-                "docker build",
-                "docker run",
-                "docker tag",
-                "docker pull"
+                "docker build (create a new image)",
+                "docker run (start a container)",
+                "docker tag (add another image name)",
+                "docker pull (download an image)"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "docker tag.",
+              "explanation": "docker tag assigns an additional name (repository:tag reference) to an existing local image without rebuilding it, which is how an image is prepared for a registry namespace.",
               "optionReasons": [
-                "Incorrect: build builds.",
-                "Incorrect: run starts.",
-                "Correct: tag.",
-                "Incorrect: pull downloads."
+                "Incorrect: docker build creates a new image; it is not how you rename an existing one.",
+                "Incorrect: docker run starts a container from an image.",
+                "Correct: docker tag adds another name to an existing image.",
+                "Incorrect: docker pull downloads an image from a registry into local storage."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Crash Course for Absolute Beginners [NEW]",
+            "url": "https://www.youtube.com/watch?v=pg19Z8LL06w",
+            "channel": "TechWorld with Nana",
+            "duration": 4059
+          }
         },
         {
           "title": "Engine (Depth 3)",
@@ -3365,130 +3479,136 @@
             {
               "prompt": "Which command runs a container?",
               "options": [
-                "docker build",
-                "docker pull",
-                "docker push",
-                "docker run"
+                "docker build (build an image from a Dockerfile)",
+                "docker pull (download an image)",
+                "docker push (upload an image)",
+                "docker run (create and start a container)"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "docker run.",
+              "explanation": "docker run creates a container from an image and starts its process in one step; adding -d runs it detached.",
               "optionReasons": [
-                "Incorrect: build builds.",
-                "Incorrect: pull downloads.",
-                "Incorrect: push uploads.",
-                "Correct: run."
+                "Incorrect: docker build produces an image from a Dockerfile; it starts no container.",
+                "Incorrect: docker pull downloads an image from a registry.",
+                "Incorrect: docker push uploads a local image to a registry.",
+                "Correct: docker run creates and starts a container."
               ]
             },
             {
               "prompt": "Which command lists running containers?",
               "options": [
-                "docker ps",
-                "docker images",
-                "docker logs",
-                "docker inspect"
+                "docker ps (running containers)",
+                "docker images (stored images)",
+                "docker logs (container output)",
+                "docker inspect (full object details)"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "docker ps.",
+              "explanation": "docker ps lists the containers currently running on this host (add -a for stopped ones too); images, logs and inspection details come from their own commands.",
               "optionReasons": [
-                "Correct: ps.",
-                "Incorrect: images is images.",
-                "Incorrect: logs is output.",
-                "Incorrect: inspect is details."
+                "Correct: docker ps lists running containers.",
+                "Incorrect: docker images lists stored images, not running containers.",
+                "Incorrect: docker logs shows one container's captured output.",
+                "Incorrect: docker inspect dumps full JSON details for an object rather than listing containers."
               ]
             },
             {
               "prompt": "Which command stops a container?",
               "options": [
-                "docker rm",
-                "docker stop",
-                "docker rmi",
-                "docker kill"
+                "docker rm (remove the container)",
+                "docker stop (graceful stop)",
+                "docker rmi (remove an image)",
+                "docker kill (immediate force stop)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "docker stop.",
+              "explanation": "docker stop asks a container to shut down gracefully (SIGTERM, then SIGKILL after a grace period); removing the container afterwards is docker rm.",
               "optionReasons": [
-                "Incorrect: rm removes.",
-                "Correct: stop.",
-                "Incorrect: rmi removes image.",
-                "Incorrect: kill is force."
+                "Incorrect: docker rm deletes a (stopped) container object; it does not gracefully stop a running one.",
+                "Correct: docker stop gracefully stops a running container.",
+                "Incorrect: docker rmi removes an image, leaving containers and their layers untouched.",
+                "Incorrect: docker kill sends a signal immediately (SIGKILL by default) without the graceful shutdown period."
               ]
             },
             {
-              "prompt": "Which command initializes Swarm?",
+              "prompt": "Which command initializes Swarm on the first manager node?",
               "options": [
-                "docker swarm join",
-                "docker swarm leave",
-                "docker swarm init",
-                "docker swarm update"
+                "docker swarm join (join as a node)",
+                "docker swarm leave (leave the swarm)",
+                "docker swarm init (first manager creates it)",
+                "docker swarm update (change swarm settings)"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "docker swarm init.",
+              "explanation": "docker swarm init bootstraps a new Swarm on the first manager node and prints the join token for other nodes; join, leave and update act afterwards.",
               "optionReasons": [
-                "Incorrect: join joins.",
-                "Incorrect: leave leaves.",
-                "Correct: init.",
-                "Incorrect: update updates."
+                "Incorrect: docker swarm join adds a node to an existing swarm using a token.",
+                "Incorrect: docker swarm leave removes the current node from its swarm.",
+                "Correct: docker swarm init creates the swarm on the first manager.",
+                "Incorrect: docker swarm update changes swarm-wide settings such as node availability handling; it does not create the swarm."
               ]
             },
             {
               "prompt": "Which command creates a service?",
               "options": [
-                "docker run",
-                "docker build",
-                "docker pull",
-                "docker service create"
+                "docker run (single container)",
+                "docker build (create an image)",
+                "docker pull (download an image)",
+                "docker service create (Swarm service)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "docker service create.",
+              "explanation": "docker service create defines a Swarm service - desired replicas, image, networks and placement - and Swarm keeps that many tasks running across the cluster.",
               "optionReasons": [
-                "Incorrect: run is container.",
-                "Incorrect: build builds.",
-                "Incorrect: pull downloads.",
-                "Correct: service create."
+                "Incorrect: docker run manages one container on one host, with no cluster reconciliation.",
+                "Incorrect: docker build creates images; it defines no running workload.",
+                "Incorrect: docker pull downloads images from a registry.",
+                "Correct: docker service create creates a Swarm service."
               ]
             },
             {
               "prompt": "Which command scales a service?",
               "options": [
-                "docker service scale",
-                "docker service create",
-                "docker service rm",
-                "docker service update"
+                "docker service scale (set replica count)",
+                "docker service create (new service)",
+                "docker service rm (remove a service)",
+                "docker service update (change config)"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "docker service scale.",
+              "explanation": "docker service scale <service>=<count> changes a replicated service's desired replica count, and Swarm starts or stops tasks to match.",
               "optionReasons": [
-                "Correct: scale.",
-                "Incorrect: create makes.",
-                "Incorrect: rm removes.",
-                "Incorrect: update updates."
+                "Correct: docker service scale sets the replica count.",
+                "Incorrect: docker service create defines a new service rather than resizing an existing one.",
+                "Incorrect: docker service rm deletes the service entirely.",
+                "Incorrect: docker service update edits service configuration (image, resources, placement); scaling has its own command."
               ]
             },
             {
               "prompt": "Which command lists services?",
               "options": [
-                "docker ps",
-                "docker service ls",
-                "docker images",
-                "docker logs"
+                "docker ps (running containers)",
+                "docker service ls (list services)",
+                "docker images (stored images)",
+                "docker logs (container output)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "docker service ls.",
+              "explanation": "docker service ls lists Swarm services with their mode, desired replicas, current state and published ports; containers, images and logs use separate commands.",
               "optionReasons": [
-                "Incorrect: ps is containers.",
-                "Correct: service ls.",
-                "Incorrect: images is images.",
-                "Incorrect: logs is output."
+                "Incorrect: docker ps lists containers on this node, not cluster services.",
+                "Correct: docker service ls lists services in the swarm.",
+                "Incorrect: docker images lists locally stored images.",
+                "Incorrect: docker logs shows one container's output."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Tutorial for Beginners [FULL COURSE in 3 Hours]",
+            "url": "https://www.youtube.com/watch?v=3c-iBn73dDE",
+            "channel": "TechWorld with Nana",
+            "duration": 9975
+          }
         },
         {
           "title": "Networking (Depth 3)",
@@ -3503,132 +3623,138 @@
           ],
           "questions": [
             {
-              "prompt": "Which network driver is default?",
+              "prompt": "Which network driver is the default for a container with no --network flag?",
               "options": [
-                "host",
-                "overlay",
-                "bridge",
-                "none"
+                "host (shares the host network)",
+                "overlay (multi-host Swarm mesh)",
+                "bridge (the default driver)",
+                "none (no networking at all)"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "bridge.",
+              "explanation": "Without an explicit --network, a container joins the default bridge network on its host, which allows outbound access and published-port inbound access.",
               "optionReasons": [
-                "Incorrect: host is host.",
-                "Incorrect: overlay is swarm.",
-                "Correct: bridge.",
-                "Incorrect: none is no network."
+                "Incorrect: host networking is used only when explicitly requested with --network host.",
+                "Incorrect: overlay networks are a multi-host Swarm feature, not the single-host default.",
+                "Correct: bridge is the default network driver.",
+                "Incorrect: the none driver disables networking only when explicitly chosen."
               ]
             },
             {
-              "prompt": "Which network driver is for Swarm?",
+              "prompt": "Which network driver is used for multi-host Swarm communication?",
               "options": [
-                "bridge",
-                "host",
-                "none",
-                "overlay"
+                "bridge (single-host default)",
+                "host (host network namespace)",
+                "none (loopback only)",
+                "overlay (multi-host Swarm)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "overlay.",
+              "explanation": "The overlay driver creates multi-host networks spanning Swarm nodes with VXLAN encapsulation, letting services communicate across machines.",
               "optionReasons": [
-                "Incorrect: bridge is default.",
-                "Incorrect: host is host.",
-                "Incorrect: none is no network.",
-                "Correct: overlay."
+                "Incorrect: bridge networks are confined to a single host.",
+                "Incorrect: host mode shares one host's namespace and cannot span nodes.",
+                "Incorrect: none provides no networking beyond loopback.",
+                "Correct: overlay is the multi-host driver for Swarm."
               ]
             },
             {
-              "prompt": "Which network driver shares host network?",
+              "prompt": "Which network driver shares the host network?",
               "options": [
-                "host",
-                "bridge",
-                "overlay",
-                "none"
+                "host (shares host networking)",
+                "bridge (isolated virtual bridge)",
+                "overlay (multi-host mesh)",
+                "none (no networking)"
               ],
               "correct": 0,
               "difficulty": 2,
-              "explanation": "host.",
+              "explanation": "--network host puts the container in the host's network namespace: same interfaces and ports, no virtual Ethernet pair or NAT between container and host.",
               "optionReasons": [
-                "Correct: host.",
-                "Incorrect: bridge is default.",
-                "Incorrect: overlay is swarm.",
-                "Incorrect: none is no network."
+                "Correct: the host driver shares the host network namespace.",
+                "Incorrect: bridge gives the container a virtual interface on an isolated bridge network.",
+                "Incorrect: overlay tunnels traffic between Swarm hosts; it does not share the host namespace.",
+                "Incorrect: none isolates the container from all networking except loopback."
               ]
             },
             {
               "prompt": "Which network driver disables networking?",
               "options": [
-                "bridge",
-                "none",
-                "host",
-                "overlay"
+                "bridge (default virtual bridge)",
+                "none (networking disabled)",
+                "host (host namespace shared)",
+                "overlay (Swarm multi-host)"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "none.",
+              "explanation": "The none driver attaches no network interfaces apart from loopback, so the container can neither reach nor be reached by other hosts or containers.",
               "optionReasons": [
-                "Incorrect: bridge is default.",
-                "Correct: none.",
-                "Incorrect: host is host.",
-                "Incorrect: overlay is swarm."
+                "Incorrect: the default bridge provides a virtual network with outbound connectivity.",
+                "Correct: none disables networking beyond loopback.",
+                "Incorrect: host mode exposes the full host network, the opposite of disabling it.",
+                "Incorrect: overlay provides multi-host connectivity for Swarm services."
               ]
             },
             {
               "prompt": "Which command creates a network?",
               "options": [
-                "docker network ls",
-                "docker network rm",
-                "docker network create",
-                "docker network inspect"
+                "docker network ls (list networks)",
+                "docker network rm (remove a network)",
+                "docker network create (new network)",
+                "docker network inspect (show details)"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "docker network create.",
+              "explanation": "docker network create makes a new user-defined network (bridge by default; add --driver for overlay or macvlan), optionally with subnets, gateways and options.",
               "optionReasons": [
-                "Incorrect: ls lists.",
-                "Incorrect: rm removes.",
-                "Correct: create.",
-                "Incorrect: inspect shows."
+                "Incorrect: docker network ls lists existing networks.",
+                "Incorrect: docker network rm deletes a network with no attached containers.",
+                "Correct: docker network create creates a new network.",
+                "Incorrect: docker network inspect shows a network's configuration and attached containers."
               ]
             },
             {
               "prompt": "Which command lists networks?",
               "options": [
-                "docker network create",
-                "docker network rm",
-                "docker network inspect",
-                "docker network ls"
+                "docker network create (new network)",
+                "docker network rm (remove a network)",
+                "docker network inspect (show details)",
+                "docker network ls (list networks)"
               ],
               "correct": 3,
               "difficulty": 1,
-              "explanation": "docker network ls.",
+              "explanation": "docker network ls lists networks on the host with their ID, name, driver and scope - the quick inventory before inspecting or attaching containers.",
               "optionReasons": [
-                "Incorrect: create makes.",
-                "Incorrect: rm removes.",
-                "Incorrect: inspect shows.",
-                "Correct: ls."
+                "Incorrect: docker network create makes a new network rather than listing any.",
+                "Incorrect: docker network rm removes a network.",
+                "Incorrect: docker network inspect shows details of one named network.",
+                "Correct: docker network ls lists networks."
               ]
             },
             {
               "prompt": "Which command removes a network?",
               "options": [
-                "docker network rm",
-                "docker network create",
-                "docker network ls",
-                "docker network inspect"
+                "docker network rm (remove a network)",
+                "docker network create (new network)",
+                "docker network ls (list networks)",
+                "docker network inspect (show details)"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "docker network rm.",
+              "explanation": "docker network rm deletes a user-defined network once no containers are attached to it; built-in networks such as bridge, host and none cannot be removed.",
               "optionReasons": [
-                "Correct: rm.",
-                "Incorrect: create makes.",
-                "Incorrect: ls lists.",
-                "Incorrect: inspect shows."
+                "Correct: docker network rm removes a network.",
+                "Incorrect: docker network create creates a new network.",
+                "Incorrect: docker network ls lists networks without changing them.",
+                "Incorrect: docker network inspect displays configuration; it removes nothing."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker networking is CRAZY!! (you NEED to learn it)",
+            "url": "https://www.youtube.com/watch?v=bKFMS5C4CG0",
+            "channel": "NetworkChuck",
+            "duration": 2352
+          }
         },
         {
           "title": "Storage (Depth 3)",
@@ -3645,130 +3771,136 @@
             {
               "prompt": "Which volume type is managed by Docker?",
               "options": [
-                "Bind mount",
-                "Named volume",
-                "Tmpfs",
-                "Host path"
+                "Bind mount (a host path)",
+                "Named volume (Docker-managed)",
+                "Tmpfs (memory-backed storage)",
+                "Overlay network (Swarm networking)"
               ],
               "correct": 1,
               "difficulty": 2,
-              "explanation": "Named volume.",
+              "explanation": "A named volume is created and stored by Docker itself (docker volume create), so data persists across container removal and can be shared or backed up without depending on a host directory.",
               "optionReasons": [
-                "Incorrect: Bind is host path.",
-                "Correct: Named volume.",
-                "Incorrect: Tmpfs is memory.",
-                "Incorrect: Host path is bind."
+                "Incorrect: a bind mount is a host path you manage yourself, not storage Docker administers.",
+                "Correct: a named volume is Docker-managed storage.",
+                "Incorrect: tmpfs is memory-backed scratch space, not a managed persistent volume.",
+                "Incorrect: an overlay network carries traffic between Swarm nodes; it stores no container data."
               ]
             },
             {
               "prompt": "Which volume type maps a host path?",
               "options": [
-                "Named volume",
-                "Tmpfs",
-                "Bind mount",
-                "Docker volume"
+                "Named volume (Docker-managed)",
+                "Tmpfs (memory-backed storage)",
+                "Bind mount (host path)",
+                "Anonymous volume (Docker-managed, unnamed)"
               ],
               "correct": 2,
               "difficulty": 2,
-              "explanation": "Bind mount.",
+              "explanation": "A bind mount attaches a specific host directory or file into the container, so the container reads and writes exactly that host path with the host's permissions.",
               "optionReasons": [
-                "Incorrect: Named is Docker.",
-                "Incorrect: Tmpfs is memory.",
-                "Correct: Bind.",
-                "Incorrect: Docker volume is named."
+                "Incorrect: a named volume lives in Docker's storage area; you do not choose a host path for it.",
+                "Incorrect: tmpfs is RAM-backed and has no host path behind it.",
+                "Correct: a bind mount maps a host path into the container.",
+                "Incorrect: an anonymous volume is also Docker-managed storage, created implicitly without a host path."
               ]
             },
             {
-              "prompt": "Which volume type is in memory?",
+              "prompt": "Which volume type is stored in memory?",
               "options": [
-                "Named volume",
-                "Bind mount",
-                "Docker volume",
-                "Tmpfs"
+                "Named volume (on disk)",
+                "Bind mount (host disk path)",
+                "Anonymous volume (on disk)",
+                "Tmpfs (host memory / RAM)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Tmpfs.",
+              "explanation": "Tmpfs mounts are backed by the host's RAM, making them fast and completely volatile - their contents vanish when the container stops.",
               "optionReasons": [
-                "Incorrect: Named is Docker.",
-                "Incorrect: Bind is host.",
-                "Incorrect: Docker volume is named.",
-                "Correct: Tmpfs."
+                "Incorrect: named volumes persist on disk under Docker's management.",
+                "Incorrect: a bind mount exposes files on the host's disk filesystem.",
+                "Incorrect: anonymous volumes also persist on disk in Docker's storage area.",
+                "Correct: tmpfs stores data in host memory (RAM)."
               ]
             },
             {
               "prompt": "Which command creates a volume?",
               "options": [
-                "docker volume create",
-                "docker volume ls",
-                "docker volume rm",
-                "docker volume inspect"
+                "docker volume create (new volume)",
+                "docker volume ls (list volumes)",
+                "docker volume rm (remove a volume)",
+                "docker volume inspect (show details)"
               ],
               "correct": 0,
               "difficulty": 1,
-              "explanation": "docker volume create.",
+              "explanation": "docker volume create makes a named volume, optionally with a driver and options (for example --driver local --opt type=nfs for a network share).",
               "optionReasons": [
-                "Correct: create.",
-                "Incorrect: ls lists.",
-                "Incorrect: rm removes.",
-                "Incorrect: inspect shows."
+                "Correct: docker volume create creates a volume.",
+                "Incorrect: docker volume ls lists existing volumes.",
+                "Incorrect: docker volume rm deletes a volume that no container is using.",
+                "Incorrect: docker volume inspect shows a volume's driver, mountpoint and labels."
               ]
             },
             {
               "prompt": "Which command lists volumes?",
               "options": [
-                "docker volume create",
-                "docker volume ls",
-                "docker volume rm",
-                "docker volume inspect"
+                "docker volume create (new volume)",
+                "docker volume ls (list volumes)",
+                "docker volume rm (remove a volume)",
+                "docker volume inspect (show details)"
               ],
               "correct": 1,
               "difficulty": 1,
-              "explanation": "docker volume ls.",
+              "explanation": "docker volume ls lists local volumes with their driver and mountpoint, whether or not any container currently uses them.",
               "optionReasons": [
-                "Incorrect: create makes.",
-                "Correct: ls.",
-                "Incorrect: rm removes.",
-                "Incorrect: inspect shows."
+                "Incorrect: docker volume create makes a new volume rather than listing existing ones.",
+                "Correct: docker volume ls lists volumes.",
+                "Incorrect: docker volume rm removes an unused volume.",
+                "Incorrect: docker volume inspect shows details of one named volume."
               ]
             },
             {
               "prompt": "Which command removes a volume?",
               "options": [
-                "docker volume create",
-                "docker volume ls",
-                "docker volume rm",
-                "docker volume inspect"
+                "docker volume create (new volume)",
+                "docker volume ls (list volumes)",
+                "docker volume rm (remove a volume)",
+                "docker volume inspect (show details)"
               ],
               "correct": 2,
               "difficulty": 1,
-              "explanation": "docker volume rm.",
+              "explanation": "docker volume rm deletes a named volume once no container references it, freeing the disk space Docker held for that data.",
               "optionReasons": [
-                "Incorrect: create makes.",
-                "Incorrect: ls lists.",
-                "Correct: rm.",
-                "Incorrect: inspect shows."
+                "Incorrect: docker volume create makes a new volume.",
+                "Incorrect: docker volume ls lists volumes.",
+                "Correct: docker volume rm removes a volume.",
+                "Incorrect: docker volume inspect only displays a volume's details."
               ]
             },
             {
-              "prompt": "Which security feature isolates containers?",
+              "prompt": "Which kernel feature gives each container its own isolated view of processes, mounts and networks?",
               "options": [
-                "Volume",
-                "Network",
-                "Image",
-                "Namespace"
+                "Volumes (persistent storage)",
+                "Networks (separate traffic paths)",
+                "Images (packaged filesystems)",
+                "Namespaces (separate kernel views)"
               ],
               "correct": 3,
               "difficulty": 2,
-              "explanation": "Namespace.",
+              "explanation": "Namespaces wrap kernel resources - process IDs, mount tables, network stacks, hostnames, user IDs - so each container sees its own isolated view while sharing one host kernel.",
               "optionReasons": [
-                "Incorrect: Volume is storage.",
-                "Incorrect: Network is network.",
-                "Incorrect: Image is image.",
-                "Correct: Namespace."
+                "Incorrect: volumes decide where persistent data lives; they create no process or filesystem isolation boundary.",
+                "Incorrect: a network restricts which traffic paths exist, but the kernel view that isolates a container's processes and mounts comes from namespaces.",
+                "Incorrect: images are packaged read-only filesystems; they enforce no runtime isolation between processes.",
+                "Correct: namespaces provide the per-container isolation view."
               ]
             }
-          ]
+          ],
+          "video": {
+            "title": "Docker Volumes explained in 6 minutes",
+            "url": "https://www.youtube.com/watch?v=p2PH_YPCsis",
+            "channel": "TechWorld with Nana",
+            "duration": 363
+          }
         }
       ]
     }
