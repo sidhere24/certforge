@@ -4177,12 +4177,14 @@
       "lessons": [
         {
           "title": "Organization and IAM (Depth 2)",
-          "overview": "Eight original scenario items on org/IAM.",
-          "content": "Each item describes a GCP org/IAM situation. Choose the best answer.",
+          "overview": "Deepen organization, folder, project, IAM, service-account, and organization-policy choices for production Google Cloud estates.",
+          "content": "## Where control lives in the hierarchy\nGoogle Cloud arranges ownership as **Organization** - the root resource for a company or institution, **Folders** - optional groupings under the organization or another folder, and **Projects** - the required containers that hold resources and carry their own billing. Every resource has one parent, so a policy or role binding set higher up is inherited by everything below it. A folder-level grant therefore reaches all projects under that folder, not just one project someone happens to remember.\n\nTwo different control types flow down this hierarchy. IAM bindings answer \"who may do what on which resource\". Organization policies answer \"what is allowed at all\", for example whether a service may be used or whether public exposure is permitted. They complement each other: IAM alone cannot express a platform-wide guardrail, and a guardrail alone does not say which person or workload may act.\n\n## People, workloads, and least privilege\n**Least privilege** - giving an identity only the permissions needed for its actual tasks, and nothing broader. In practice that means preferring a predefined role that fits, and reaching for a **custom role** - a tailor-made set of permissions you define when no predefined role matches the need without excess - only when the fit is genuinely poor. Granting a broad role such as Owner to convenience your way past a permission error trades a minute of friction for a standing blast radius.\n\nHumans and workloads authenticate differently. A person signs in as themselves; a workload acts as a **service account** - an identity intended for applications and services making Google Cloud API calls, not for a human login. Service-account keys deserve special suspicion: a **service account key** - a long-lived credential file that can be copied anywhere it is downloaded - never expires on its own and is hard to account for, so prefer attached service accounts and workload identity, which issue short-lived tokens instead.\n\n## Guardrails that win over grants\nModern organization policy includes deny policies. A **deny policy** - a policy that blocks specific permissions for principals even when an IAM role would otherwise allow them - is the mechanism for hard platform rules such as \"no principal may create public-facing resources here\". Because a deny wins over an allow, use it for safety invariants, and use allow bindings for everyday access design. Before rolling any of this out, test the constraint on a sandbox folder, check which identities are affected, and document the exception path.\n\n## Checklist in practice\nSketch your hierarchy on paper before creating projects, assign folders by lifecycle or team boundary, and write down what each level inherits. Audit existing bindings for broad roles, remove unused service-account keys, and confirm every workload explains why it needs each permission it holds.",
           "est_minutes": 20,
           "tasks": [
-            "Apply the hierarchy",
-            "Use least privilege"
+            "Place a new project under the correct folder and explain which policies it inherits",
+            "Grant a team only the predefined or custom role permissions its workload actually needs",
+            "Replace exported service-account keys with short-lived workload credentials where possible",
+            "Test a deny policy or organization policy constraint before applying it broadly"
           ],
           "questions": [
             {
@@ -4333,12 +4335,14 @@
         },
         {
           "title": "SRE (Depth 2)",
-          "overview": "Eight original scenario items on SRE.",
-          "content": "Each item describes an SRE situation. Choose the best answer.",
+          "overview": "Apply SLI, SLO, and error-budget maths to reliability decisions, incident follow-up, and reducing manual toil in production services.",
+          "content": "## Measuring what users feel\nReliability work starts from the user's experience, not from a server dashboard. A **Service Level Indicator (SLI)** - a quantitative measure of a specific aspect of service level, such as the proportion of successful requests - tells you what actually happened. An **SLO** - a target value for an SLI over a period, such as 99.9% of requests succeeding in 30 days - tells you what you are aiming for. A **Service Level Agreement (SLA)** - a formal agreement with consequences, often commercial, tied to a service level - sits outside that pair: an SLI is measured, an SLO is targeted, and an SLA is promised.\n\nChoose SLIs that follow a real user journey: a search that returns answers, a checkout that completes, a stream that starts. A CPU graph may explain a breach, but it rarely defines one, because users do not feel CPU - they feel latency, errors, and missing results.\n\n## Error budgets turn reliability into arithmetic\nThe **error budget** - the amount of unreliability your SLO allows, calculated as 1 minus the SLO applied to real traffic - makes trade-offs concrete. With a 99.9% SLO over 3,000,000 requests, the budget is 0.1% of traffic: 3,000 failed requests. Spend it all and you have met the target exactly; there is nothing left for the next risky launch.\n\nThat budget is a shared decision tool, not a report card. While budget remains, the team can ship features and experiments. When it is exhausted or nearly so, the pre-agreed policy should pause feature work and prioritise reliability until the service recovers. Decide that policy while everyone is calm; inventing it mid-incident invites argument at the worst moment.\n\n## Learning instead of blaming\nRepeated manual work that scales with service size is **toil** - manual, repetitive, automatable operational work with low lasting value. Track it, cap it, and automate the worst offenders first, because toil grows linearly while headcount does not.\n\nAfter a serious incident, hold a blameless postmortem: reconstruct the timeline, identify contributing conditions, and assign follow-up actions that reduce the chance or blast radius of recurrence. A good SLO is user-tied and achievable rather than perfect, secret, or frozen forever; review it as traffic, product risk, and user expectations change, and use Cloud Monitoring to measure the SLI continuously rather than sampling logs by hand.",
           "est_minutes": 20,
           "tasks": [
-            "Define SLIs/SLOs",
-            "Use error budgets"
+            "Pick a user-facing SLI for a checkout or query journey and define how it is measured",
+            "Set an SLO below perfection and calculate the resulting error budget for a month",
+            "Write the error-budget policy action that triggers when the budget is nearly spent",
+            "Run a blameless postmortem that names one automation to remove a recurring toil item"
           ],
           "questions": [
             {
@@ -4489,12 +4493,14 @@
         },
         {
           "title": "CI/CD (Depth 2)",
-          "overview": "Eight original scenario items on CI/CD.",
-          "content": "Each item describes a CI/CD situation. Choose the best answer.",
+          "overview": "Design build, test, approval, and staged rollout pipelines that deploy safely to Google Cloud without long-lived credentials or mutable image tags.",
+          "content": "## Build and test on every change\n**CI/CD** - continuous integration and continuous delivery/deployment: automatically building and testing each change, then delivering or deploying it through controlled stages. Continuous integration means every proposed change gets a build and a test run, so defects surface while the change is still small. A pipeline that only builds on release day, or that skips tests to save minutes, discovers problems at the most expensive possible point.\n\nBuilds also need identity. A pipeline service account should use short-lived credentials through workload identity where available, rather than a stored key or a shared password committed to a repository. When a build pulls a private container image, it must authenticate to the registry through that identity; unsigned or unauthenticated pulls either fail or tempt someone to make the image public.\n\n## Ship in stages, verify as you go\nA **canary release** - sending a small share of traffic to the new version while the majority stays on the known-good version - limits blast radius while still exposing real users to the change in a controlled way. **Blue-green deployment** - running two complete environments and switching traffic from one to the other - trades extra capacity for a fast, clean switch and an equally clean switch back. Both patterns beat sending all traffic to an unproven version at once.\n\nNeither pattern is safe without verification. A deployment verification job checks health signals - error rates, latency, and smoke tests - before rollout proceeds, and should trigger a halt or rollback when they degrade. For sensitive changes, an approval gate adds a named human decision to the record before production; a verbal thumbs-up leaves no auditable trace.\n\n## Pin what you deployed\nTags can move. A **digest** - a content hash that identifies an exact container image build - cannot be quietly repointed the way a mutable tag such as latest can. Pinning by digest makes the deployed artifact **immutable** - incapable of changing without producing a different identifier - so the image you tested is provably the image you ran. Record the digest in the deployment, promote the same digest from staging to production, and you can answer \"exactly what ran at 14:00?\" with evidence instead of memory.",
           "est_minutes": 20,
           "tasks": [
-            "Build pipelines",
-            "Deploy safely"
+            "Configure a continuous-integration pipeline that builds and tests on every proposed change",
+            "Stage a canary rollout with automatic health verification before traffic is increased",
+            "Remove stored registry keys and use short-lived workload credentials in the pipeline",
+            "Pin deployed container images by digest and require a named approval for production"
           ],
           "questions": [
             {
@@ -4645,12 +4651,14 @@
         },
         {
           "title": "Observability and Cost (Depth 2)",
-          "overview": "Eight original scenario items on observability/cost.",
-          "content": "Each item describes an observability/cost situation. Choose the best answer.",
+          "overview": "Troubleshoot live systems with metrics, logs, and traces, then control spend with budgets, labels, rightsizing, and committed-use discounts.",
+          "content": "## Three lenses on one system\n**Metrics** - numeric measurements sampled over time, such as request counts and latency percentiles - show whether a service is healthy. **Logs** - timestamped records of individual events - show what a specific component said happened. **Traces** - records of one request's path and timing across services - show where time went inside a distributed call. A **log-based metric** - a metric derived by counting log entries that match a filter - bridges the second and third lenses, turning unstructured error lines into something you can chart and alert on.\n\nMissing data is data too. A metric that goes silent for several minutes may mean the exporter died, the service crashed, or the pipeline broke; investigate the gap rather than assuming calm. To move logs where they are useful, a **log sink** - a routing rule that sends matching log entries to a destination such as a storage bucket or another project - must be scoped deliberately, because an over-broad sink quietly copies sensitive content everywhere.\n\nDistributed tracing completes the picture: spans nest inside a trace, and the slowest span usually names the service to examine first. Correlate by request identifier across metrics, logs, and traces before changing code; fixing the loudest symptom in the wrong service is a classic way to spend an incident.\n\n## Spend follows shape, not surprises\nA **committed use discount (CUD)** - a price reduction earned by committing to a minimum level of steady resource use - fits predictable, always-on workloads, while spiky or one-off usage usually belongs on-demand so you are not paying for capacity you never touch. A **budget alert** - a notification triggered when spend approaches or passes a configured threshold - warns before the invoice does, but it does not itself block spending; pair alerts with owners who act on them.\n\n**Rightsizing** - resizing resources so capacity matches measured need rather than initial guesses - uses utilization recommendations and observed peaks, leaving headroom for real variability instead of shrinking everything blindly. Finally, labels are your bookkeeping: a consistent **label** - a key-value pair attached to resources - such as team, environment, or owner lets billing reports group costs by the label, turning one opaque invoice into per-team accountability you can act on.",
           "est_minutes": 18,
           "tasks": [
-            "Use logs/metrics",
-            "Optimise cost"
+            "Trace one slow request across services and identify which span consumed the time",
+            "Create a log-based metric from an error log pattern and alert on its absence as well as its spike",
+            "Route logs with a sink to the destination your incident process actually reads",
+            "Tag resources with owner and cost labels, then review budget alerts against actual usage"
           ],
           "questions": [
             {
@@ -4807,13 +4815,14 @@
       "lessons": [
         {
           "title": "SRE (Depth 3)",
-          "overview": "Site reliability engineering.",
-          "content": "Three original GCP SRE items.",
+          "overview": "Consolidate deeper SRE judgement: choosing SLIs, setting SLOs that price risk, and staging deployments so failures stay small and reversible.",
+          "content": "## Targets, measures, and promises are different things\nStart by separating three ideas learners often merge. An **SLI** - a measured indicator of a service level aspect, such as the proportion of successful requests - is an observation. An **SLO** - a target reliability objective for an SLI over a window, such as 99.95% successful requests in 30 days - is a decision about how good is good enough. A **Service Level Agreement (SLA)** - a formal commitment, often financial, made to customers about service level - is a promise with consequences. The **error budget** - the allowed unreliability implied by an SLO, meaning 1 minus the SLO times valid traffic - is the arithmetic that connects the target to daily choices.\n\nMaximum acceptable downtime is therefore expressed through the SLO: a 99.9% monthly SLO budgets roughly 43 minutes of full outage, or an equivalent mix of partial failures. Chasing 100% sounds rigorous but usually buys extreme cost for reliability users never asked for, and it leaves no sanctioned room to experiment.\n\n## Spend the budget deliberately\nWhile error budget remains, controlled risk is the point of having it: ship features, run experiments, and learn. When the budget is exhausted, reliability work takes priority over new features until the service is back inside its target. Write that policy down in advance, including who can call a pause and what evidence restarts feature work.\n\n## Make failure small before it happens\nDeployment technique decides how large a failure can become. Manual, big-bang releases expose every user to every defect at once. A **canary deployment** - releasing a new version to a small share of traffic first, observing health signals, then expanding gradually - contains bad changes to a slice of users and gives automatic verification time to halt or roll back. Pair the canary with dashboards built from your SLIs, so \"is this safe to expand?\" is answered with the measures users actually feel, not with hope.",
           "est_minutes": 9,
           "tasks": [
-            "Identify the SRE concept",
-            "Apply the practice",
-            "State the conclusion"
+            "Define an SLI for a user journey and state the measurement window behind it",
+            "Set an SLO and derive its error budget from expected traffic volume",
+            "Stage a risky change with a canary and pre-agreed rollback criteria",
+            "Document what happens to feature work when the error budget runs out"
           ],
           "questions": [
             {
