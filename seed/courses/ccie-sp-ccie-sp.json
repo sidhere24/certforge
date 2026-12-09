@@ -17,13 +17,13 @@
         {
           "title": "Segment Routing Architecture (SR-MPLS & SRv6)",
           "position": 0,
-          "overview": "Deploy Segment Routing over MPLS and IPv6 data planes, Prefix-SIDs, Adjacency-SIDs, and TI-LFA protection.",
-          "content": "## What this is\nSegment Routing (SR) revolutionizes service provider architectures by eliminating midpoint state signaling protocols like LDP and RSVP-TE. Source nodes steer packets along explicit paths using ordered lists of instructions (segments), distributed natively via IGP extensions (IS-IS or OSPF).\n\n## What you will be able to do\n- Configure Segment Routing Global Blocks (SRGB) and allocate Prefix-SIDs and Adjacency-SIDs\n- Implement Topology-Independent Loop-Free Alternate (TI-LFA) guaranteeing sub-50ms link and node protection\n- Deploy SRv6 (Segment Routing over IPv6) using 128-bit SIDs within the Segment Routing Header (SRH)\n- Steer customer traffic onto SR-TE policies using BGP Color Extended Communities and Binding SIDs (BSIDs)",
+          "overview": "Use Segment Routing on MPLS and IPv6 cores, assign Prefix-SIDs and Adjacency-SIDs, and protect links and nodes with TI-LFA.",
+          "content": "## The idea in one pass\nSegment Routing is a source-routing design for the provider core. The ingress router places an ordered list of instructions into the packet, and each transit router acts only on the top instruction. That removes the need for LDP label distribution and for RSVP-TE soft state at every midpoint on the path.\n\n**Segment Routing (SR)** - a forwarding paradigm where a source node imposes an ordered segment list and transit nodes execute the top segment without holding per-path signalling state.\n**IGP** - an interior gateway protocol such as IS-IS or OSPF that carries reachability and Segment Routing extensions inside the provider domain.\n**Segment Routing Global Block (SRGB)** - the label range reserved domain-wide from which globally significant SIDs are allocated.\n\n## SIDs you must be able to tell apart\n**Prefix-SID** - a globally significant SID bound to a node prefix, normally a loopback, so the IGP shortest path is followed to that node.\n**Adjacency-SID** - a locally significant SID bound to one specific link, forcing traffic out of that exact interface.\n**Binding SID (BSID)** - a SID that stands for a whole SR policy or segment list, so another policy can steer into it with one instruction.\n\nOn IOS XR you enable the SR extension under IS-IS or OSPF, confirm the SRGB is consistent on every node, and check that prefix SIDs are advertised for the loopbacks the core depends on. An inconsistent SRGB makes the same index mean different labels on different routers, which is a classic lab fault with a very visible forwarding symptom.\n\n## SR-MPLS and SRv6 data planes\nIn SR-MPLS the segment list is an MPLS label stack; the top label is swapped or popped at each hop. In SRv6 a SID is a native IPv6 address built from a locator plus function bits, and the active list travels in the Segment Routing Header (SRH). **SRH** - the IPv6 routing header that carries an ordered SRv6 segment list, with a pointer to the active segment.\n\n## Protection and traffic engineering\n**TI-LFA** - Topology-Independent Loop-Free Alternate, a repair technique that pre-computes the exact post-convergence path and encodes it as a segment list for sub-50 ms local repair. Because the repair list is computed from the post-convergence topology, TI-LFA covers link, node and SRLG failures that classic LFA misses. For deliberate steering, an SR-TE policy is identified by endpoint and colour, advertised by BGP, and traffic with a matching colour is steered onto its BSID. Always verify the repair list after a failure simulation rather than trusting the configuration alone: check the FIB repair entry, then confirm traffic still reaches the egress.",
           "est_minutes": 35,
           "tasks": [
-            "Configure IS-IS Segment Routing extensions with Prefix-SIDs on Cisco IOS XR routers",
-            "Enable TI-LFA on core transit interfaces and verify pre-computed backup paths in the FIB",
-            "Inspect SRv6 encapsulation and Segment Routing Extension Headers in Wireshark packet captures"
+            "Configure IS-IS Segment Routing extensions with Prefix-SIDs on Cisco IOS XR routers in the lab",
+            "Enable TI-LFA on core transit interfaces and verify the pre-computed repair path in the FIB",
+            "Capture SR-MPLS and SRv6 packets and trace the segment list from ingress to egress in Wireshark"
           ],
           "source_key": "CCIE-SP-d1s1",
           "questions": [
@@ -89,13 +89,13 @@
         {
           "title": "BGP EVPN and Service Provider Core Transport",
           "position": 1,
-          "overview": "Implement BGP EVPN for Layer 2/Layer 3 VPN services, EVPN-VPWS, and PCEP path computation engines.",
-          "content": "## What this is\nMultiprotocol BGP EVPN is the unified control-plane framework across service provider cores and data centers. In service provider backbones, EVPN replaces legacy targeted LDP for pseudowire services (EVPN-VPWS) and provides carrier-grade multi-homing with all-active load balancing.\n\n## What you will be able to do\n- Configure MP-BGP address-family l2vpn evpn peering on Cisco IOS XR routers\n- Deploy EVPN-VPWS for point-to-point pseudowire services with Ethernet Segment Identifier (ESI) multi-homing\n- Integrate Path Computation Elements (PCE) using PCEP (RFC 5440) for centralized SR-TE path optimization\n- Enforce disjoint paths using Shared Risk Link Groups (SRLGs) to protect against fiber conduit cuts",
+          "overview": "Run BGP EVPN for Layer 2 and Layer 3 services, replace targeted LDP pseudowires with EVPN-VPWS, and compute SR-TE paths with a PCE.",
+          "content": "## Why EVPN in the core\nEVPN gives the provider one BGP-based control plane for LAN-like services, point-to-point circuits and routed VPN services. Instead of building a targeted LDP session for every pseudowire, PEs learn reachability and MAC addresses from MP-BGP updates, which scales better and converges faster after a failure.\n\n**EVPN** - a BGP address family that advertises Layer 2 reachability and Ethernet Segment membership so PEs can forward without flooding every frame.\n**PE** - Provider Edge router that attaches customer sites to provider services.\n**Pseudowire (PW)** - a logical emulation of a point-to-point Layer 2 circuit across the provider core.\n\n## EVPN-VPWS and multi-homing\n**EVPN-VPWS** - a point-to-point EVPN service (RFC 8214) that replaces targeted LDP signalling with BGP and supports all-active multi-homing.\n**ESI** - Ethernet Segment Identifier, a value that names one multi-homed segment served by two or more PEs.\n**DF** - Designated Forwarder, the single PE elected per segment and VLAN to forward broadcast, unknown unicast and multicast traffic.\n\nWhen a customer site dual-homes to two PEs, both PEs advertise the same ESI. Type-1 auto-discovery routes tell every PE which PEs belong to the segment, Type-4 Ethernet Segment routes carry the ESI and load-balancing information, and the DF election stops two PEs flooding the same frame. Aliasing lets a remote PE pick any supporting PE for known unicast, which is the basis of all-active load balancing.\n\n## Path computation with a PCE\n**PCC** - Path Computation Client, normally the ingress router that asks for a computed path.\n**PCE** - Path Computation Element, a controller or server that computes traffic-engineered paths from topology and link state.\n**PCEP** - Path Computation Element Communication Protocol (RFC 5440), the protocol between a PCC and a PCE for path requests, replies and state reports.\n\nA PCE can return an explicit segment list for an SR-TE policy and then learn, through PCEP reports, whether that policy is up. **SRLG** - Shared Risk Link Group, a set of links sharing one physical risk such as a duct or conduit, used to keep a backup path off the same failure point as the working path. Constraint checks against SRLGs are what stop a computed backup path quietly reusing the fibre cut that just failed.",
           "est_minutes": 35,
           "tasks": [
-            "Configure an EVPN-VPWS service with AC-to-PW binding on a Cisco IOS XR router",
-            "Inspect BGP EVPN Type-1 Auto-Discovery and Type-4 Ethernet Segment route advertisements",
-            "Configure a PCEP connection from an IOS XR PCC to a Cisco Crosswork PCE controller"
+            "Configure an EVPN-VPWS service with attachment-circuit to pseudowire binding on a Cisco IOS XR router",
+            "Inspect BGP EVPN Type-1 auto-discovery and Type-4 Ethernet Segment routes in the BGP table",
+            "Configure a PCEP session from an IOS XR path computation client to a PCE controller and verify live state reports"
           ],
           "source_key": "CCIE-SP-d1s2",
           "questions": [
@@ -204,12 +204,12 @@
       "lessons": [
         {
           "title": "Previous Year Questions - CCIE Service Provider (Part 2)",
-          "overview": "Practice-style questions on service provider core technologies: IGP and MPLS label distribution, BGP VPN and routing designs, QoS, multicast, and SP security and services.",
-          "content": "This lesson covers LDP versus RSVP-TE, OSPF LSA types in an MPLS core, IS-IS levels, SR-MPLS versus SRv6, route reflectors and confederations, BGP communities, route distinguishers versus route targets, VPLS versus EVPN, MQC class-maps and policy-maps, hierarchical QoS, WRED, shapers versus policers, PIM modes and RP selection, IGMP snooping, uRPF modes, and Control Plane Policing.",
+          "overview": "Answer original practice items on IGPs, MPLS labels, BGP VPN design, QoS, multicast and provider security, then justify every distractor.",
+          "content": "## How to use this lesson\nThis lesson contains original practice questions written for this course and modelled on the topic areas examined for CCIE Service Provider; they are not reproduced examination papers. Work each item on its own first, commit to an answer, and only then read the explanation. For every missed item, write one sentence explaining why the option you chose is wrong.\n\n**LDP** - Label Distribution Protocol, a hop-by-hop protocol that binds labels to IGP destinations without reserving bandwidth.\n**RSVP-TE** - a signalling protocol that sets up explicit label-switched paths and can reserve bandwidth on each hop.\n\n## Topic map for the items\nThe items move through the core in a deliberate order. Label distribution and IGP area structure come first, because everything else in the core rides on IS-IS or OSPF reachability. Segment Routing items then contrast the SR-MPLS label stack with the SRv6 header, before BGP items cover route reflectors, confederations, well-known communities and VPNv4 identity.\n\n**Route Distinguisher (RD)** - an 8-byte value prepended to a customer prefix so identical IPv4 addresses from different customers stay unique in VPNv4.\n**Route Target (RT)** - an extended community that controls which VRFs import and export a route.\n**Cluster ID** - an identifier a route reflector stamps on reflected routes so a reflected route looping back is recognised and dropped.\n\n## QoS, multicast and self-protection\nLater items cover the Modular QoS CLI split between classification and policy actions, hierarchical policies, WRED thresholds, and shaping compared with policing. **WRED** - Weighted Random Early Detection, a queue discipline that drops packets with rising probability between minimum and maximum thresholds. Multicast items cover PIM modes, rendezvous point discovery and IGMP snooping on switches. The closing items cover Unicast Reverse Path Forwarding checks and Control Plane Policing, which rate-limits traffic aimed at the router itself. Revisit any block you missed by returning to the matching concept lesson, then re-attempt the same items a day later from memory.",
           "est_minutes": 45,
           "tasks": [
-            "Attempt each question, then verify against the explanation",
-            "For a wrong answer, state why each distractor is wrong"
+            "Attempt each question without looking, then check the explanation and state why each wrong option fails",
+            "Re-answer the items you missed after reviewing the matching concept in the module lessons above"
           ],
           "questions": [
             {
@@ -546,12 +546,12 @@
       "lessons": [
         {
           "title": "CCIE Segment Routing (Depth 2)",
-          "overview": "Eight original items on SR-MPLS, SRv6, TI-LFA, PCE, and SIDs.",
-          "content": "Each item tests a segment-routing concept. Choose the most accurate statement.",
+          "overview": "Eight original items on SR-MPLS, SRv6, TI-LFA, PCE-driven policies and the difference between prefix, adjacency and binding SIDs.",
+          "content": "## What this set drills\nThese eight items drill the vocabulary and data-plane facts that every later Segment Routing topic depends on: what a SID binds to, how far its significance reaches, and how the packet actually carries the instruction. If an item feels like a coin toss, return to the definitions below and re-answer from them before reading the explanation.\n\n**Prefix-SID** - a globally significant SID bound to a node prefix such as a loopback, realised as an MPLS label in SR-MPLS or an IPv6 address in SRv6.\n**Adjacency-SID** - a locally significant SID bound to one neighbour link, used when the exact outgoing interface matters.\n**BSID** - Binding SID, a local SID that represents an entire SR policy segment list.\n\n## Data planes and repair\nSR-MPLS carries the segment list as a stack of 20-bit labels. SRv6 carries 128-bit SIDs in the Segment Routing Header, where the active segment is the destination address and the header pointer moves as segments are consumed. **TI-LFA** - Topology-Independent Loop-Free Alternate, pre-computed local repair that encodes the post-convergence path as a segment list for fast failover. **PCE** - Path Computation Element, the entity that computes a constrained path and returns it to the ingress router over PCEP.\n\n## Steering into a policy\nAn SR-TE policy is named by its endpoint and colour. BGP advertises routes carrying a colour extended community, and the ingress PE steers matching traffic onto the policy headend or its BSID. The key contrast running through the items is scope: prefix SIDs follow the IGP, adjacency SIDs pin a link, and a BSID replaces a whole list with one instruction. Keep that three-way contrast in mind and most distractors remove themselves.",
           "est_minutes": 20,
           "tasks": [
-            "Distinguish prefix and adjacency SIDs",
-            "Apply TI-LFA and PCE"
+            "State, from memory, which SID type is global, which is local to a link, and which stands for a whole policy",
+            "Draw an SR-MPLS label stack and an SRv6 segment list for the same three-node path and label each entry"
           ],
           "questions": [
             {
@@ -702,12 +702,12 @@
         },
         {
           "title": "CCIE MPLS and Core (Depth 2)",
-          "overview": "Eight original items on LDP vs RSVP, OSPF LSAs, IS-IS levels, RD/RT, and route reflectors.",
-          "content": "Each item tests an MPLS/core concept. Choose the most accurate statement.",
+          "overview": "Eight original items on LDP against RSVP-TE, OSPF and IS-IS area structure, and RD, RT, route reflector and confederation design.",
+          "content": "## The core underneath the services\nProvider services are only as sound as the IGP and label plane beneath them. This set starts with that foundation: how labels are distributed for plain shortest-path forwarding, and how the two link-state IGPs organise areas. Only then does it move to the BGP machinery that keeps a large AS scalable and keeps customer address spaces separate.\n\n**LDP** - Label Distribution Protocol, hop-by-hop distribution of labels bound to IGP destinations, with no explicit path or bandwidth reservation.\n**RSVP-TE** - a reservation signalling protocol that builds explicit paths with optional bandwidth guarantees.\n**ABR** - Area Border Router, an OSPF router attached to multiple areas that originates summary LSAs between them.\n\n## Areas, levels and identity\nAn OSPF ABR advertises inter-area routes with Type 3 Summary LSAs; Type 1 and Type 2 stay inside one area, and external routes use Type 5 or Type 7. IS-IS mirrors the idea with levels: Level 1 is intra-area, Level 2 forms the backbone between areas, and a Level 1-2 router runs both. **RD** - Route Distinguisher, the value prepended to a customer prefix to make overlapping address spaces unique in the provider. **RT** - Route Target, the extended community governing VRF import and export.\n\n## Keeping BGP itself scalable\n**Cluster ID** - the identifier a route reflector adds to routes it reflects, used to detect and drop routes that have looped back into the same cluster. **Confederation** - a design that splits one AS into member sub-ASes with a full mesh inside each sub-AS while presenting a single AS externally. **NO_EXPORT** - a well-known community (0xFFFFFF01) that allows advertisement inside the AS but prohibits advertisement to eBGP peers outside it. The recurring exam skill here is matching each mechanism to its layer: RD for uniqueness, RT for policy, cluster ID for reflection loops, and confederation for mesh reduction.",
           "est_minutes": 20,
           "tasks": [
-            "Distinguish LDP from RSVP",
-            "Apply RD/RT and RR"
+            "Explain in one sentence each how LDP, an OSPF Type 3 LSA and a BGP cluster ID solve a different problem",
+            "Sketch a route reflector cluster and a confederation on paper and mark where the cluster list is checked"
           ],
           "questions": [
             {
@@ -858,12 +858,12 @@
         },
         {
           "title": "CCIE EVPN and Services (Depth 2)",
-          "overview": "Eight original items on EVPN, VPLS, shared risk link groups, and L2VPN.",
-          "content": "Each item tests an EVPN/service concept. Choose the most accurate statement.",
+          "overview": "Eight original items comparing EVPN with VPLS, covering VPWS circuits, Ethernet Segments, all-active multi-homing and SRLG-aware design.",
+          "content": "## From flooding to advertised reachability\nLegacy VPLS emulates a LAN by flooding: switches learn MAC addresses from arriving frames and unknown unicast is flooded across the pseudowire mesh. EVPN moves that learning into the control plane. A PE advertises the MAC and IP addresses it has learned in BGP EVPN Type-2 routes, so a remote PE can forward known unicast directly to the right PE instead of flooding.\n\n**EVPN** - a BGP control plane for Layer 2 and Layer 3 services that advertises MAC, IP and segment reachability.\n**VPLS** - Virtual Private LAN Service, a Layer 2 service emulating a shared LAN across provider pseudowires.\n**ESI** - Ethernet Segment Identifier, the value naming a multi-homed segment attached through two or more PEs.\n\n## Circuits, segments and elections\n**EVPN-VPWS** - a point-to-point EVPN circuit service using BGP signalling instead of targeted LDP sessions. All-active multi-homing needs more than a shared ESI: the PEs elect a Designated Forwarder per segment and VLAN to own broadcast, unknown unicast and multicast forwarding, while known unicast can be load-balanced across PEs through aliasing. **DF** - Designated Forwarder, the one PE per Ethernet Segment and VLAN responsible for flooding-type traffic. **SRLG** - Shared Risk Link Group, links sharing a physical conduit or duct, so a protected path can be kept off the same risk as its working path.\n\n## Why this matters operationally\nControl-plane learning also speeds convergence: when a PE fails, BGP withdraws its routes and remote PEs stop sending traffic there, rather than waiting for MAC ageing in the data plane. The items in this set test exactly those contrasts, so for each one ask whether the statement describes flooding, targeted LDP signalling, or BGP-advertised reachability. That single question separates the VPLS-era answers from the EVPN-era ones.",
           "est_minutes": 20,
           "tasks": [
-            "Distinguish EVPN from VPLS",
-            "Apply SRLG"
+            "List the EVPN route types you would expect to see for a dual-homed segment and what each one advertises",
+            "Contrast data-plane MAC learning in VPLS with control-plane MAC advertisement in EVPN in a short table"
           ],
           "questions": [
             {
@@ -1014,12 +1014,12 @@
         },
         {
           "title": "CCIE QoS (Depth 2)",
-          "overview": "Eight original items on MQC, H-QoS, WRED, shaping vs policing.",
-          "content": "Each item tests a QoS concept. Choose the most accurate statement.",
+          "overview": "Eight original items on Modular QoS CLI structure, hierarchical QoS, WRED thresholds, shaping against policing and priority queueing.",
+          "content": "## Classify first, act second\nCisco Modular QoS CLI separates two jobs that candidates often merge. A class-map only recognises traffic; a policy-map decides what happens to each class, and a service-policy attaches that decision to an interface. **Class-map** - a named set of match criteria that places packets into a traffic class. **Policy-map** - a named set of actions, such as policing, shaping, marking or queueing, applied per class.\n\n## Holding a rate versus enforcing a rate\n**Shaping** - a policy that buffers excess packets and releases them at a configured rate, smoothing bursts at the cost of delay.\n**Policing** - a policy that forwards conforming packets and drops or re-marks excess packets immediately, with no buffering.\n\nChoosing between them is choosing delay against loss. Shaping suits an egress bottleneck where buffering is acceptable; policing suits ingress enforcement of a committed rate where queuing excess would only build a persistent backlog. **H-QoS** - Hierarchical QoS, policies nested so a parent shaper limits the aggregate rate while child policies divide that allowance among classes. **Priority queue** - a queue served ahead of others, reserved for low-latency traffic such as voice, and normally rate-limited so it cannot starve every other class.\n\n## Dropping early on purpose\n**WRED** - Weighted Random Early Detection, which monitors average queue depth and drops packets with a probability that rises between the minimum and maximum thresholds. Below the minimum nothing drops; between the thresholds drops are probabilistic and spread across flows; at the maximum the queue tail-drops. That early, gradual dropping is what prevents the global synchronisation that tail-drop queues cause in TCP-heavy traffic. The items here reward keeping classify, act, shape, police and drop-threshold in separate mental boxes.",
           "est_minutes": 20,
           "tasks": [
-            "Distinguish shaping from policing",
-            "Apply MQC and WRED"
+            "Write a matching class-map and policy-map pair from memory and label which statements classify and which act",
+            "Explain the three WRED regions using threshold values from a lab queue and predict the drop behaviour in each"
           ],
           "questions": [
             {
@@ -1170,12 +1170,12 @@
         },
         {
           "title": "CCIE Multicast and Security (Depth 2)",
-          "overview": "Eight original items on PIM modes, IGMP snooping, uRPF, and CoPP.",
-          "content": "Each item tests a multicast or SP-security concept. Choose the most accurate statement.",
+          "overview": "Eight original items on PIM shared and source trees, rendezvous point discovery, IGMP snooping, uRPF anti-spoofing and CoPP.",
+          "content": "## Trees, rendezvous points and discovery\nMulticast exists to copy a stream only where receivers asked for it. PIM-SM starts from a shared tree rooted at a rendezvous point and may switch to a source tree; PIM-BIDIR stays on a bidirectional shared tree; PIM-SSM builds source trees directly and needs receivers to name the source. **RP** - Rendezvous Point, the router where shared-tree joins meet for a group. **BSR** - Bootstrap Router, the router that floods rendezvous-point-to-group mappings in standards-based PIM-SM discovery. **Auto-RP** - a Cisco discovery method using candidate RP announcements and mapping agents.\n\n## Keeping the copies contained\n**IGMP snooping** - a switch feature that listens to membership reports and forwards multicast only to ports with interested receivers, instead of flooding the VLAN. **PIM-SM** - Protocol Independent Multicast in sparse mode, shared-tree first with optional switch to a shortest-path tree. **PIM-BIDIR** - bidirectional PIM, shared tree only, with traffic flowing from the RP toward receivers in both directions. **PIM-SSM** - source-specific multicast using (S,G) joins, normally backed by IGMPv3 source filtering.\n\n## Protecting the router itself\n**uRPF** - Unicast Reverse Path Forwarding, a check that a packet source address is reachable as expected, used to drop spoofed-source traffic. Strict mode requires the return route to use the arriving interface; loose mode accepts any valid route to the source, including a default route. **CoPP** - Control Plane Policing, MQC-based rate limiting of traffic destined to the router CPU, protecting routing protocols and management sessions. The items pair each tree or check with the condition that makes it the right tool, so watch for symmetric-routing assumptions before choosing strict uRPF.",
           "est_minutes": 20,
           "tasks": [
-            "Match the PIM mode to its tree",
-            "Apply uRPF and CoPP"
+            "Draw the three PIM tree shapes and mark where the rendezvous point sits in each design",
+            "Configure strict and loose uRPF on lab interfaces and predict which legitimate asymmetric flow each mode drops"
           ],
           "questions": [
             {
@@ -1332,13 +1332,12 @@
       "lessons": [
         {
           "title": "Segment Routing (Depth 3)",
-          "overview": "Segment routing.",
-          "content": "Seven original CCIE segment routing items.",
+          "overview": "Seven original items mapping each SID type to its binding, distinguishing SR-MPLS labels from SRv6 addresses, and placing policies and BSIDs.",
+          "content": "## One binding per SID type\nEvery Segment Routing question in this set reduces to a single mapping: what does this SID point at, and how far does that meaning travel? A prefix SID points at a node, an adjacency SID points at one link, and a service SID points at a service instance. Mixing those bindings up is the fault the distractors are built on.\n\n**Prefix-SID** - a globally significant SID bound to a node prefix, normally a loopback, used with IGP shortest-path forwarding.\n**Adjacency-SID** - a locally significant SID bound to a single link between two neighbours.\n**Service SID** - a SID bound to a service, such as a VPN service at the egress PE.\n**Node-SID** - another name for the prefix SID assigned to a node in many implementations.\n\n## Two data planes, one control idea\n**SR-MPLS** - Segment Routing over an MPLS data plane, where SIDs are 20-bit labels in a label stack.\n**SRv6** - Segment Routing over IPv6, where SIDs are 128-bit IPv6 addresses carried in the Segment Routing Header.\n**Candidate path** - one computed option inside an SR policy, identified by preference and originator, from which the policy selects an active path.\n**BSID** - Binding SID, a local SID that represents a whole policy or segment list so other policies can reference it.\n\nBoth data planes distribute SIDs through IS-IS or OSPF extensions and neither needs RSVP-TE midpoint state. The breadth of each SID is the exam point: prefix and node SIDs are meaningful domain-wide inside the SRGB, adjacency SIDs only on the advertising router, and a BSID only where that policy is instantiated. Answer each item by naming the binding first, then the scope, and the correct option follows.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the SID",
-            "Apply the label",
-            "State the answer"
+            "Create a three-column table for prefix, adjacency and service SIDs with scope and example use for each",
+            "Walk one packet through an SR-MPLS stack and an SRv6 segment list and note when each entry is consumed"
           ],
           "questions": [
             {
@@ -1471,13 +1470,12 @@
         },
         {
           "title": "MPLS (Depth 3)",
-          "overview": "MPLS and core.",
-          "content": "Seven original CCIE MPLS items.",
+          "overview": "Seven original items on the 20-bit label, LDP and RSVP-TE label roles, Layer 2 and Layer 3 VPN families and provider router roles.",
+          "content": "## The label and who hands it out\nAn MPLS packet carries forwarding instructions in a fixed shim header between the Layer 2 header and the payload. **Label** - a 20-bit field in that shim header used for the forwarding lookup at each hop. **LDP** - Label Distribution Protocol, which binds labels to IGP destinations hop by hop. **RSVP-TE** - a signalling protocol that establishes explicit label-switched paths, optionally reserving bandwidth.\n\nLDP follows the IGP, so it needs no notion of an explicit path. RSVP-TE exists precisely to build paths the IGP shortest path would not choose. That division of labour also explains fast reroute: RSVP-TE and Segment Routing both pre-compute a repair path, whereas plain LDP forwarding simply reconverges.\n\n## Layer 2 services against Layer 3 services\n**L2VPN** - the generic family of MPLS Layer 2 services that carry customer frames across the core, including VPWS circuits and VPLS LAN emulation.\n**VPLS** - a multipoint Layer 2 service emulating a LAN, and therefore a member of the L2VPN family rather than the whole family.\n**EVPN** - a BGP-based Layer 2 service family in the provider core and data centre.\n**L3VPN** - a routed MPLS VPN service joining customer sites at Layer 3 through VRFs on provider edge routers.\n\n## Roles in the core\n**P router** - Provider router in the core that switches labelled packets without holding customer routes. **PE router** - Provider Edge router that attaches customer sites and imposes or removes labels. **CE router** - Customer Edge router owned by the customer. **Fast reroute** - pre-computed local repair of a failed link or node, bringing failover down to tens of milliseconds. The items reward placing each protocol at the right layer: label distribution, service family, or forwarding role.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the label",
-            "Apply the protocol",
-            "State the answer"
+            "Sketch the MPLS shim header and label which field carries the forwarding label and how many bits it holds",
+            "Build a small table separating LDP, RSVP-TE, L2VPN, VPLS, EVPN and L3VPN by layer and signalling used"
           ],
           "questions": [
             {
@@ -1610,13 +1608,12 @@
         },
         {
           "title": "EVPN (Depth 3)",
-          "overview": "EVPN and services.",
-          "content": "Seven original CCIE EVPN items.",
+          "overview": "Seven original items matching EVPN route types 1 to 5 to what each advertises, plus the split between VLAN services and VXLAN transport.",
+          "content": "## Five route types, five jobs\nEVPN encodes different kinds of reachability as different BGP route types, and the type number is the first thing to lock down. Each type answers a different question: who serves this segment, where is this MAC, which PEs send this multicast, and which IP prefixes sit behind which PE.\n\n**Type-1 route** - Ethernet Auto-Discovery route, advertising Ethernet Segment membership and per-segment label information.\n**Type-2 route** - MAC/IP Advertisement route, advertising a learned MAC address, and optionally its IP address, reachable behind a PE.\n**Type-3 route** - Inclusive Multicast Ethernet Tag route, announcing that a PE will receive broadcast, unknown unicast and multicast traffic for an Ethernet Tag.\n\n## Segments, prefixes and elections\n**Type-4 route** - Ethernet Segment route, advertising an Ethernet Segment Identifier and how traffic to that segment is load-balanced.\n**Type-5 route** - IP Prefix route, advertising an IP prefix reachable behind a PE for routed EVPN services.\n**ESI** - Ethernet Segment Identifier, the value naming a multi-homed segment. **DF** - Designated Forwarder, the PE elected per segment and VLAN to forward flooding-type traffic.\n\n## VLAN service against VXLAN transport\n**VLAN-based service** - an EVPN service keyed by VLAN, the classic service model in provider and data-centre EVPN deployments. **VXLAN** - VXLAN tunnelling, a Layer 2 overlay transport that carries Ethernet frames inside UDP and IPv6 or IPv4 packets, often paired with EVPN as its control plane. EVPN supplies the control plane either way; what changes is the data-plane encapsulation underneath it. Answer each item by recalling the question the route type answers, and the distractors, which simply permute the types, fall away.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the route",
-            "Apply the service",
-            "State the answer"
+            "Write out EVPN route types 1 to 5 from memory with one advertised attribute and one use case for each",
+            "Capture the BGP table on a lab PE and identify one route of each type that your topology produces"
           ],
           "questions": [
             {
@@ -1749,13 +1746,12 @@
         },
         {
           "title": "QoS (Depth 3)",
-          "overview": "QoS.",
-          "content": "Seven original CCIE QoS items.",
+          "overview": "Seven original items on queueing disciplines, WRED as the dropping mechanism, shaping against policing and the DSCP marking used for voice.",
+          "content": "## How a queue decides\nA queueing discipline is a rule for which packet leaves next, and these items test whether you can name the rule from its behaviour. **FIFO** - First-In, First-Out queueing, where packets are served strictly in arrival order. **Priority queue** - a queue served before all others, normally policed so it cannot consume the whole link. **LIFO** - Last-In, First-Out order, where the most recently arrived packet is served first.\n\nFIFO is fair only in arrival terms and gives no protection to latency-sensitive traffic, which is why provider edges classify and place voice in a priority queue. LIFO appears mainly as a distractor in ordered-service designs, because serving the newest packet first can starve anything that arrived earlier.\n\n## Dropping, shaping and policing\n**WRED** - Weighted Random Early Detection, which drops packets with rising probability as average queue depth crosses configured thresholds, per precedence or DSCP profile. **Shaping** - buffering excess traffic and releasing it at a configured rate, trading delay for loss. **Policing** - dropping or re-marking excess traffic immediately at a configured rate, with no buffer.\n\n## Markings that express intent\n**DSCP** - Differentiated Services Code Point, the six-bit field in the IP header carrying the per-hop behaviour marking. **EF** - Expedited Forwarding, the DSCP 46 (101110) behaviour intended for low-loss, low-delay voice traffic. **AF** - Assured Forwarding classes, a family of DSCP values with bandwidth and drop-preference subdivisions used mainly for data services. **Best-effort** - traffic with no marking or guarantee, served from whatever capacity remains. The items are short, so anchor each answer in the service rule: order of departure, moment of dropping, or marking carried in the header.",
           "est_minutes": 21,
           "tasks": [
-            "Identify the queue",
-            "Apply the policy",
-            "State the answer"
+            "Describe FIFO, priority and WRED queues in one sentence each, including order of service and drop behaviour",
+            "Mark a lab voice flow with EF and a bulk-data flow with a lower class, then verify the marking and queue counts"
           ],
           "questions": [
             {
@@ -1888,13 +1884,12 @@
         },
         {
           "title": "Multicast (Depth 3)",
-          "overview": "Multicast and security.",
-          "content": "Six original CCIE multicast items.",
+          "overview": "Original items on PIM as the routing protocol, the Class D multicast range, ASM, SSM and MSDP between rendezvous points in different domains.",
+          "content": "## Addresses built for groups\nMulticast uses a dedicated address range because the destination is a group of receivers, not one host. **Class D** - the IPv4 range 224.0.0.0/4 (224.0.0.0 to 239.255.255.255) reserved for multicast group addresses. **PIM** - Protocol Independent Multicast, the routing protocol that builds distribution trees through the provider core. PIM is protocol-independent because it reuses the unicast routing table for reverse-path checks rather than maintaining its own topology.\n\n## Who may send, and how trees form\n**ASM** - Any-Source Multicast, where any host may send to a group and receivers join a shared tree through a rendezvous point. **SSM** - Source-Specific Multicast, where receivers subscribe to one named source, written as (S,G), and traffic follows a source tree. **RP** - Rendezvous Point, the meeting router for shared-tree (ASM and bidirectional) groups. **IGMPv3** - a receiver membership protocol that lets a host request traffic from a specific source, which SSM depends on.\n\n## Between domains\n**MSDP** - Multicast Source Discovery Protocol, used between rendezvous points in different domains so a source active in one domain is known in another. OSPF, IS-IS and BGP carry unicast reachability and are inputs to PIM reverse-path checks, but they do not build multicast trees themselves. The items test that boundary: PIM and MSDP operate on groups and sources, while the unicast protocols only tell them how to get there. Name whether the question asks about a protocol, an address range, or a tree model before choosing.",
           "est_minutes": 18,
           "tasks": [
-            "Identify the protocol",
-            "Apply the group",
-            "State the answer"
+            "State the Class D range and explain why a receiver joins a group rather than a host address",
+            "Compare ASM and SSM joins on a lab router and note which join syntax names a source"
           ],
           "questions": [
             {
@@ -1997,13 +1992,12 @@
       "lessons": [
         {
           "title": "Final (Depth 4)",
-          "overview": "Final item.",
-          "content": "One original final item.",
+          "overview": "A closing original item set on core IGP choice for service provider networks, contrasting IS-IS with OSPF, RIP and EIGRP in backbone roles.",
+          "content": "## The final distinction\nThis closing set returns to the foundation everything else stands on: how the provider core learns reachability at scale. The contrast is between link-state protocols that flood topology and distance-vector protocols that exchange computed distances, and between the two link-state choices a provider actually makes.\n\n**IS-IS** - Intermediate System to Intermediate System, a link-state IGP (ISO 10589) widely used as the provider-core IGP. **OSPF** - Open Shortest Path First, a link-state IGP that also runs provider cores and enterprise networks. **RIP** - Routing Information Protocol, a distance-vector protocol limited by hop count and slow convergence. **EIGRP** - Enhanced Interior Gateway Routing Protocol, a Cisco-developed advanced distance-vector protocol common in enterprise networks.\n\n## Why scale decides the answer\nLink-state protocols such as IS-IS flood a topology database, so every router computes the same shortest paths and Segment Routing or MPLS extensions attach cleanly to the flooded information. IS-IS earns its backbone reputation from decades of large-network deployment, clean multi-topology support and a protocol design that carries little beyond routing itself. OSPF reaches the same link-state result and is the right answer wherever the surrounding design, tooling or team expertise is OSPF-based. RIP and EIGRP fail the backbone-scale test for different reasons: RIP on hop-count limits and convergence, EIGRP on its distance-vector model and single-vendor origin.\n\n## Carrying the set forward\nOriginal items written for this course close the lesson, and the honest expectation is simple: a provider-core question that names a backbone IGP is asking you to separate link-state scale from distance-vector simplicity. If you can state what each protocol floods, what it computes, and where it breaks, you can answer the closing items and, more importantly, defend the choice in a design review.",
           "est_minutes": 3,
           "tasks": [
-            "Identify the concept",
-            "Apply the knowledge",
-            "State the answer"
+            "Summarise why a large provider core normally runs IS-IS or OSPF rather than a distance-vector protocol",
+            "State one backbone-scale advantage of IS-IS and one practical reason a provider still chooses OSPF"
           ],
           "questions": [
             {
