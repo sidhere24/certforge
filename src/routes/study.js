@@ -7,7 +7,7 @@ import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
   generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo, referralPercent,
 } from '../queries.js';
-import { accents, avatars, avatarHtml, designs, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
+import { accents, avatars, avatarHtml, designs, normalizeDensity, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
 import { listEntitlements, bandForRequest } from '../pricing.js';
 import { getStudent, isEduEmail, verifyStudent } from '../student.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -243,6 +243,20 @@ export function registerStudyRoutes(router) {
           <h2 style="margin-top:1.2rem">Accent</h2>
           <p class="muted small">The highlight colour: buttons, links, the active state.</p>
           <div class="skin-grid">${accentCards}</div>
+          <h2 style="margin-top:1.2rem">Density</h2>
+          <p class="muted small">How much room lists and cards take up. Compact fits more exams on screen; comfortable is the roomier default.</p>
+          <div class="skin-grid">
+            <label class="skin-option${prefs.density !== 'compact' ? ' is-selected' : ''}">
+              <input type="radio" name="density" value="comfortable" ${prefs.density !== 'compact' ? 'checked' : ''}>
+              <span class="skin-name">Comfortable</span>
+              <span class="muted small">Generous spacing. The default.</span>
+            </label>
+            <label class="skin-option${prefs.density === 'compact' ? ' is-selected' : ''}">
+              <input type="radio" name="density" value="compact" ${prefs.density === 'compact' ? 'checked' : ''}>
+              <span class="skin-name">Compact</span>
+              <span class="muted small">Tighter lists and cards, so more fits at once.</span>
+            </label>
+          </div>
         </section>
 
         <section class="panel">
@@ -474,6 +488,7 @@ export function registerStudyRoutes(router) {
       exam_date: examDate,
       auto_complete: body.auto_complete ? 1 : 0,
       time_accommodation: validAccommodation,
+      ...(body.density !== undefined ? { density: normalizeDensity(body.density) } : {}),
     });
     redirect(res, safeSettingsNext(body.next) + '?ok=' + encodeURIComponent('Settings saved.'));
   });

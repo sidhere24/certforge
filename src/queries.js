@@ -433,6 +433,7 @@ const PREF_DEFAULTS = {
   plan_started_at: null,
   auto_complete: 0,
   time_accommodation: 'none',
+  density: 'comfortable',
 };
 
 export function getPrefs(userId) {
@@ -445,18 +446,18 @@ export function savePrefs(userId, patch = {}) {
   const current = getPrefs(userId);
   const next = { ...current, ...patch };
   run(
-    `INSERT INTO user_prefs(user_id, theme, accent, avatar_id, design, target_days, exam_date, plan_started_at, auto_complete, time_accommodation, updated_at)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO user_prefs(user_id, theme, accent, avatar_id, design, target_days, exam_date, plan_started_at, auto_complete, time_accommodation, density, updated_at)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(user_id) DO UPDATE SET
        theme = excluded.theme, accent = excluded.accent, avatar_id = excluded.avatar_id,
        design = excluded.design,
        target_days = excluded.target_days, exam_date = excluded.exam_date,
        plan_started_at = excluded.plan_started_at, auto_complete = excluded.auto_complete,
-       time_accommodation = excluded.time_accommodation,
+       time_accommodation = excluded.time_accommodation, density = excluded.density,
        updated_at = datetime('now')`,
     userId, next.theme, next.accent, next.avatar_id, next.design, next.target_days,
     next.exam_date, next.plan_started_at, next.auto_complete ? 1 : 0,
-    next.time_accommodation,
+    next.time_accommodation, next.density,
   );
   return getPrefs(userId);
 }

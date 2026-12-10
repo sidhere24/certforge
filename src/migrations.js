@@ -212,4 +212,13 @@ export const MIGRATIONS = [
     );
     },
   },
+  {
+    id: '002-density-pref',
+    up(database, { addColumnIfMissing }) {
+      // Density (comfortable/compact) is a reading-comfort preference saved with
+      // the other appearance choices in user_prefs, so it follows the account
+      // across devices like theme and design do.
+      addColumnIfMissing(database, 'user_prefs', 'density', "density TEXT NOT NULL DEFAULT 'comfortable'");
+    },
+  },
 ];

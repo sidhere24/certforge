@@ -129,6 +129,10 @@ export function normalizeTheme(id) { return THEME_IDS.has(id) ? id : DEFAULT_THE
 export function normalizeAccent(id) { return ACCENT_IDS.has(id) ? id : DEFAULT_ACCENT; }
 export function normalizeAvatar(id) { return AVATAR_IDS.has(id) ? id : DEFAULT_AVATAR; }
 
+export const DENSITY_IDS = new Set(['comfortable', 'compact']);
+export const DEFAULT_DENSITY = 'comfortable';
+export function normalizeDensity(id) { return DENSITY_IDS.has(id) ? id : DEFAULT_DENSITY; }
+
 export function initials(nameOrEmail) {
   const value = String(nameOrEmail || '').trim();
   if (!value) return '?';
