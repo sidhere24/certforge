@@ -119,7 +119,7 @@ export function registerQuizRoutes(router) {
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option">
-                  <input type="${multi ? 'checkbox' : 'radio'}" name="q${q.id}${multi ? '[]' : ''}" value="${oi}" ${multi ? '' : 'required'} aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <input type="${multi ? 'checkbox' : 'radio'}" name="q${q.id}${multi ? '[]' : ''}" value="${oi}" ${multi ? '' : 'required'}>
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span>${escapeHtml(opt)}</span>
                 </label>`).join('\n')}

@@ -265,7 +265,7 @@ export function singleQuizForm({ action, questions, hidden = '', submitLabel = '
             <div class="options">
               ${q.options.map((opt, oi) => `
                 <label class="option" data-opt-idx="${oi}">
-                  <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} ${chosen.includes(oi) ? 'checked' : ''} aria-label="Option ${String.fromCharCode(65 + oi)}">
+                  <input type="${multi ? 'checkbox' : 'radio'}" name="${name}${multi ? `[]` : ''}" value="${oi}" ${multi ? '' : 'required'} ${chosen.includes(oi) ? 'checked' : ''}>
                   <span class="option-key">${String.fromCharCode(65 + oi)}</span>
                   <span class="option-text">${escapeHtml(opt)}</span>
                   <button type="button" class="opt-strike-btn" title="Eliminate option (Strikethrough)" aria-label="Eliminate option ${String.fromCharCode(65 + oi)}">✕</button>

@@ -21,6 +21,7 @@ const ICON = {
   console: '<path d="M10 5H3M21 5h-7M10 19H3M21 19h-7"/><circle cx="12" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M14 12H3M21 12h-3"/><circle cx="17" cy="12" r="2"/>',
   security: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21c1.4-3.6 4.2-5.5 7.5-5.5s6.1 1.9 7.5 5.5"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
   tag: '<path d="M12.6 2.6a2 2 0 0 0-1.4-.6H5a2 2 0 0 0-2 2v6.2a2 2 0 0 0 .6 1.4l8.5 8.5a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
@@ -195,28 +196,28 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
            <div class="flyout-divider"></div>
            <div class="flyout-links">
               <a href="/explore" class="flyout-item">
-                <span class="flyout-icon">📚</span>
+                <span class="flyout-icon">${icon('book', 18)}</span>
                 <div class="flyout-text">
                   <strong>The Open Library</strong>
                   <small class="muted">Learn anything, free</small>
                 </div>
               </a>
              <a href="/settings#avatars" class="flyout-item">
-               <span class="flyout-icon">🎨</span>
+               <span class="flyout-icon">${icon('user', 18)}</span>
                <div class="flyout-text">
                  <strong>Avatar & Profile Studio</strong>
                  <small class="muted">Customize your avatar archetype</small>
                </div>
              </a>
              <a href="/settings" class="flyout-item">
-               <span class="flyout-icon">⚙️</span>
+               <span class="flyout-icon">${icon('settings', 18)}</span>
                <div class="flyout-text">
                  <strong>Workspace Settings</strong>
                  <small class="muted">Theme, accent & study plan</small>
                </div>
              </a>
              <a href="/referral" class="flyout-item">
-               <span class="flyout-icon">🎁</span>
+               <span class="flyout-icon">${icon('gift', 18)}</span>
                <div class="flyout-text">
                  <strong>Refer a Colleague</strong>
                  <small class="muted">Earn mock credits</small>
@@ -224,7 +225,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
              </a>
              ${user.role === 'admin' ? `
              <a href="/admin/security" class="flyout-item">
-               <span class="flyout-icon">🛡️</span>
+               <span class="flyout-icon">${icon('security', 18)}</span>
                <div class="flyout-text">
                  <strong>Security Log</strong>
                  <small class="muted">Audit trail & sign-in events</small>
