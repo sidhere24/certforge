@@ -645,3 +645,54 @@ function setupAvatarStudioPreview() {
     }
   });
 }
+
+// ---- page transitions: cross-fade between pages like a native app ----
+// Progressive enhancement only: browsers without the View Transitions API
+// (and reduced-motion readers) navigate the ordinary way. Timed/quiz pages
+// are excluded, so their state is never wrapped in a transition.
+function setupPageTransitions() {
+  if (!document.startViewTransition) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.querySelector('[data-timed], #quizForm')) return;
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+    let url;
+    try { url = new URL(link.href, location.href); } catch { return; }
+    if (url.origin !== location.origin) return;
+    // Same page (including in-page anchors): keep the native smooth scroll.
+    if (url.pathname === location.pathname && url.search === location.search) return;
+    event.preventDefault();
+    try {
+      document.startViewTransition(() => { location.href = url.href; });
+    } catch {
+      location.href = url.href;
+    }
+  });
+}
+
+// ---- scroll reveal: sections and cards ease in as they enter the viewport ----
+// .reveal is added here, never in server markup, so content is fully visible
+// without JS and under reduced motion. The stagger delay is cleared after the
+// entrance, so hover states are never delayed afterwards.
+function setupScrollReveal() {
+  if (!('IntersectionObserver' in window)) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const targets = document.querySelectorAll('.panel, .course-card, .crow, .promise-card, .vendor-pill');
+  if (!targets.length) return;
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add('is-visible');
+      io.unobserve(entry.target);
+    }
+  }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+  targets.forEach((el, i) => {
+    el.classList.add('reveal');
+    el.style.transitionDelay = `${(i % 6) * 45}ms`;
+    el.addEventListener('transitionend', () => { el.style.transitionDelay = ''; }, { once: true });
+    io.observe(el);
+  });
+}

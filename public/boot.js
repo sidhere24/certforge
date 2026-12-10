@@ -76,6 +76,8 @@ document.addEventListener('DOMContentLoaded', () => {
   runFeature('setupCommandPalette', setupCommandPalette);
   runFeature('setupOptionSelectionHighlight', setupOptionSelectionHighlight);
   runFeature('setupUserFlyoutMenu', setupUserFlyoutMenu);
+  runFeature('setupPageTransitions', setupPageTransitions);
+  runFeature('setupScrollReveal', setupScrollReveal);
   runFeature('setupAvatarStudioPreview', setupAvatarStudioPreview);
 });
 
