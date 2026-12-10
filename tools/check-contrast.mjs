@@ -39,7 +39,7 @@ while ((m = BLOCK.exec(css)) !== null) {
   const selector = m[1];
   if (selector.includes('@')) continue;
   const named = [...selector.matchAll(/\[data-theme="([^"]+)"\]/g)].map((x) => x[1]);
-  const isRoot = /(^|,)\s*:root\b/.test(selector);
+  const isRoot = /(^|[\s,]):root(?![\w-])/.test(selector);
   const targets = isRoot ? [...new Set(['studio-light', 'studio-dark', 'firefox-dark', 'firefox-light', 'firefox-alpenglow', 'ms-learn-slate', 'linear-carbon', 'nordic-paper', 'pro', 'campus', 'arcade', 'balance', 'zen'])] : named;
   if (!targets.length) continue;
   const decls = [...m[2].matchAll(DECL)].map((d) => [d[1], d[2].trim()]);
