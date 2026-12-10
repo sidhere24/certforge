@@ -133,6 +133,10 @@ export const DENSITY_IDS = new Set(['comfortable', 'compact']);
 export const DEFAULT_DENSITY = 'comfortable';
 export function normalizeDensity(id) { return DENSITY_IDS.has(id) ? id : DEFAULT_DENSITY; }
 
+export const FONT_IDS = new Set(['sans', 'serif', 'readable']);
+export const DEFAULT_FONT = 'sans';
+export function normalizeFont(id) { return FONT_IDS.has(id) ? id : DEFAULT_FONT; }
+
 export function initials(nameOrEmail) {
   const value = String(nameOrEmail || '').trim();
   if (!value) return '?';

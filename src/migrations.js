@@ -221,4 +221,13 @@ export const MIGRATIONS = [
       addColumnIfMissing(database, 'user_prefs', 'density', "density TEXT NOT NULL DEFAULT 'comfortable'");
     },
   },
+  {
+    id: '003-font-pref',
+    up(database, { addColumnIfMissing }) {
+      // Reading voice (sans / serif / readable), saved with the other
+      // appearance choices so it follows the account. System font stacks
+      // only: no webfont to download, license, or wait for.
+      addColumnIfMissing(database, 'user_prefs', 'font', "font TEXT NOT NULL DEFAULT 'sans'");
+    },
+  },
 ];

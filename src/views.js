@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { avatarHtml, normalizeAccent, normalizeDensity, normalizeDesign, resolveTheme, themeColor } from './appearance.js';
+import { avatarHtml, normalizeAccent, normalizeDensity, normalizeDesign, normalizeFont, resolveTheme, themeColor } from './appearance.js';
 
 // --- icons ------------------------------------------------------------------
 // Inline lucide-style paths, no icon font and no CDN. One stroke weight (1.7)
@@ -170,6 +170,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   // its visual language.
   const design = normalizeDesign(user?.design);
   const density = normalizeDensity(user?.density);
+  const font = normalizeFont(user?.font);
 
   const account = user
     ? `<div class="nav-account" id="userNavAccount">
@@ -294,7 +295,7 @@ export function layout({ title, user, active = '', content, flash = '', breadcru
   </nav>` : '';
 
   return `<!DOCTYPE html>
-<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}" data-design="${escapeHtml(design)}" data-density="${escapeHtml(density)}">
+<html lang="en" data-theme="${escapeHtml(theme)}" data-accent="${escapeHtml(accent)}" data-design="${escapeHtml(design)}" data-density="${escapeHtml(density)}" data-font="${escapeHtml(font)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

@@ -110,7 +110,8 @@ export function currentUser(req) {
             COALESCE(p.avatar_id, 'initials')   AS avatar_id,
             COALESCE(p.design, 'studio')        AS design,
             COALESCE(p.time_accommodation, 'none') AS time_accommodation,
-            COALESCE(p.density, 'comfortable') AS density
+            COALESCE(p.density, 'comfortable') AS density,
+            COALESCE(p.font, 'sans')               AS font
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN user_prefs p ON p.user_id = u.id
       WHERE s.id = ?`,
@@ -145,7 +146,7 @@ export function currentUser(req) {
   return (req._user = {
     id: row.id, email: row.email, name: row.name, role: row.role, status: row.status,
     avatar_url: row.avatar_url, theme: row.theme, accent: row.accent, avatar_id: row.avatar_id,
-    design: row.design, density: row.density,
+    design: row.design, density: row.density, font: row.font,
     email_verified_at: row.email_verified_at, locked_until: row.locked_until,
   });
 }

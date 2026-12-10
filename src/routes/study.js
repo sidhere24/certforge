@@ -7,7 +7,7 @@ import {
   getPrefs, savePrefs, setHabit, saveWidgetPrefs,
   generateReferralCode, applyDiscount, BAND_PRICES_MINOR, getReferralInfo, referralPercent,
 } from '../queries.js';
-import { accents, avatars, avatarHtml, designs, normalizeDensity, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
+import { accents, avatars, avatarHtml, designs, normalizeDensity, normalizeFont, themes, DEFAULT_THEME, DEFAULT_DESIGN } from '../appearance.js';
 import { listEntitlements, bandForRequest } from '../pricing.js';
 import { getStudent, isEduEmail, verifyStudent } from '../student.js';
 import { escapeHtml, redirect, sendHtml } from '../util.js';
@@ -257,6 +257,25 @@ export function registerStudyRoutes(router) {
               <span class="muted small">Tighter lists and cards, so more fits at once.</span>
             </label>
           </div>
+          <h2 style="margin-top:1.2rem">Font</h2>
+          <p class="muted small">The reading voice across the whole site. Serif suits long lessons; Readable widens letterforms and spacing for tired eyes.</p>
+          <div class="skin-grid">
+            <label class="skin-option${prefs.font !== 'serif' && prefs.font !== 'readable' ? ' is-selected' : ''}">
+              <input type="radio" name="font" value="sans" ${prefs.font !== 'serif' && prefs.font !== 'readable' ? 'checked' : ''}>
+              <span class="skin-name">Sans</span>
+              <span class="muted small">Clean system sans. The default.</span>
+            </label>
+            <label class="skin-option${prefs.font === 'serif' ? ' is-selected' : ''}">
+              <input type="radio" name="font" value="serif" ${prefs.font === 'serif' ? 'checked' : ''}>
+              <span class="skin-name">Serif</span>
+              <span class="muted small">A serif reading voice for lessons.</span>
+            </label>
+            <label class="skin-option${prefs.font === 'readable' ? ' is-selected' : ''}">
+              <input type="radio" name="font" value="readable" ${prefs.font === 'readable' ? 'checked' : ''}>
+              <span class="skin-name">Readable</span>
+              <span class="muted small">Wide letterforms, extra spacing.</span>
+            </label>
+          </div>
         </section>
 
         <section class="panel">
@@ -489,6 +508,7 @@ export function registerStudyRoutes(router) {
       auto_complete: body.auto_complete ? 1 : 0,
       time_accommodation: validAccommodation,
       ...(body.density !== undefined ? { density: normalizeDensity(body.density) } : {}),
+      ...(body.font !== undefined ? { font: normalizeFont(body.font) } : {}),
     });
     redirect(res, safeSettingsNext(body.next) + '?ok=' + encodeURIComponent('Settings saved.'));
   });
