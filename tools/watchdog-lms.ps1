@@ -20,6 +20,10 @@ $task = 'CertForgeLMS'
 $url  = 'http://127.0.0.1:3000/healthz'
 $log  = Join-Path $proj 'logs\watchdog.log'
 
+# Manual pause (e.g. during a proctored session): while data\.watchdog-paused
+# exists every run exits immediately. Delete the file to resume.
+if (Test-Path (Join-Path $proj 'data\.watchdog-paused')) { exit 0 }
+
 if (-not (Test-Path (Split-Path -Parent $log))) { New-Item -ItemType Directory -Path (Split-Path -Parent $log) -Force | Out-Null }
 
 function Write-WatchdogLog([string]$message) {

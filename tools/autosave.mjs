@@ -26,6 +26,7 @@ import { DatabaseSync } from 'node:sqlite';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOG = path.join(ROOT, 'logs', 'autosave.log');
 const STATE = path.join(ROOT, 'data', '.autosave-state.json');
+const PAUSE_FILE = path.join(ROOT, 'data', '.autosave-paused');
 const DB = process.env.LMS_DB_PATH || path.join(ROOT, 'data', 'lms.db');
 const DB_MINUTES = Number(process.env.LMS_AUTOSAVE_DB_MINUTES || 10);
 const KEEP_SNAPSHOTS = Number(process.env.LMS_AUTOSAVE_KEEP || 30);
@@ -186,10 +187,17 @@ function saveDatabase() {
 
 // ---------------------------------------------------------------- main
 try {
-  const code = saveCode();
-  const data = saveDatabase();
-  if (!/^(nothing to commit|database unchanged)/.test(code) || !/^database unchanged/.test(data)) {
-    log(`code: ${code} | db: ${data}`);
+  // Manual pause (e.g. during a proctored session): while data/.autosave-paused
+  // exists, every scheduled run exits at once without spawning git. Delete the
+  // file to resume.
+  if (fs.existsSync(PAUSE_FILE)) {
+    process.stdout.write('autosave paused (data/.autosave-paused present)\n');
+  } else {
+    const code = saveCode();
+    const data = saveDatabase();
+    if (!/^(nothing to commit|database unchanged)/.test(code) || !/^database unchanged/.test(data)) {
+      log(`code: ${code} | db: ${data}`);
+    }
   }
 } catch (err) {
   log(`UNEXPECTED ERROR: ${err && err.stack ? err.stack.split('\n')[0] : err}`);
