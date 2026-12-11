@@ -1,7 +1,9 @@
 # Market waves plan — certification demand vs our catalogue (11 Dec 2026)
 
-Status: **PLAN ONLY.** No waves have been launched. Awaiting owner go-ahead
-on sequencing and scope decisions at the end.
+Status: **Wave A built 11 Dec 2026** (SOC Analyst, Azure Administrator,
+AWS Architect, Data Engineer, ServiceNow, Network Engineer, Salesforce
+Administrator — all verified per track and committed). Waves B, C and D
+below remain **awaiting owner go-ahead** on the decisions at the end.
 
 ## Method (read this before trusting any number below)
 
