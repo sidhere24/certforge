@@ -24,6 +24,16 @@
             "In IAM Identity Center, create an account assignment with ReadOnlyAccess for one selected group and require MFA.",
             "In CloudTrail > Event history, run one S3 read and confirm the expected event appears."
           ],
+          "interview": [
+            {
+              "q": "How do you size a least-privilege policy without breaking the workload on Monday?",
+              "a": "From evidence: the role's CloudTrail call history over a representative window gives the real action-and-resource list. I write the policy to exactly that list, attach it on staging, prove the job calls succeed and an out-of-scope call is denied, then apply it to production with the diff in the ticket. Guessing from memory is how policies get widened back in panic."
+            },
+            {
+              "q": "The app uses access keys in a config file today. Why is the instance role better, and in what order do you remove the keys?",
+              "a": "Role credentials are short-lived and delivered by the metadata service — nothing stealable sits on disk and nothing expires in a file. Order: attach the instance profile role and prove the app runs on it, then deactivate the keys, watch one cycle, then delete them. Removing keys first breaks the app; leaving them after proof keeps a second badge alive."
+            }
+          ],
           "questions": [
             {
               "prompt": "A retail group has a strict security requirement: one AWS account principal must be reserved for first-day setup and for emergency access. Everyday administration runs through IAM principals with MFA and least-privilege policies. Which principal fills the break-glass role?",
@@ -574,6 +584,16 @@
             "In the AWS WAF Developer Guide, find the section on managed rule groups and record two attack types it can inspect.",
             "In the vendor documentation, write a policy that allows the application role to retrieve its database secret from AWS Secrets Manager.",
             "In the Amazon GuardDuty User Guide, locate the steps for enabling GuardDuty in a free trial account and note the findings screen."
+          ],
+          "interview": [
+            {
+              "q": "The instance is running and the SG allows 443, yet targets are unhealthy. What are your first two checks, in order?",
+              "a": "Placement and route table: which subnet and AZ the instance sits in, and where that subnet's 0.0.0.0/0 route points. A stranded subnet drops packets before any door lock matters, and instance metrics stay green while the path is broken — that is why placement and route come before the security group."
+            },
+            {
+              "q": "A colleague proposes attaching a public IP and opening the port to the internet. How do you respond?",
+              "a": "That converts a private design into an exposed server to hide a missing route. The smallest correct fix is restoring the intended route (internet gateway for public, NAT for private) and keeping inbound scoped to the load balancer's security group. If the design truly needs public reachability, that is a deliberate redesign through change control, not a ticket-time shortcut."
+            }
           ],
           "questions": [
             {
@@ -1480,6 +1500,16 @@
             "In the Amazon CloudFront Developer Guide, open \"How CloudFront works\" and list the two roles described for cache misses.",
             "In the Amazon VPC User Guide, open \"Availability Zones\" and describe how using more than one AZ reduces a single-location failure risk."
           ],
+          "interview": [
+            {
+              "q": "Why SQS plus Lambda for thumbnails, but containers for the API core? What decides each placement?",
+              "a": "Workload shape decides. Thumbnails are event-shaped bursts: upload triggers work, duplicates are expected, and per-request scaling fits — Lambda behind SQS with idempotent workers. The API core is steady, long-lived and connection-holding; containers on Fargate give a stable runtime without server care. Choosing by shape rather than fashion is the replatform skill: Lambda for events, containers for steady services, EC2 only where control demands it."
+            },
+            {
+              "q": "The queue delivers at-least-once. A worker processes the same order twice — walk me through your protection.",
+              "a": "Every consumer is idempotent by design: the handler derives its effect from a stable key (order ID plus effect type), checks or writes with conditional logic so a repeat delivery is a no-op or a safe overwrite, and only deletes the message after the effect commits. Failures route to a dead-letter queue for inspection instead of infinite retry loops. At-least-once delivery is the queue's contract; exactly-once effect is the consumer's job, engineered with dedupe keys."
+            }
+          ],
           "questions": [
             {
               "prompt": "A team is splitting a monolith into services and needs one component to hand work to another without either of them knowing about the other's internals or availability. Which AWS service provides that managed message queue for the design?",
@@ -2157,6 +2187,16 @@
             "In the Amazon RDS User Guide, compare Amazon RDS Multi-AZ deployments with Replication with Amazon RDS and write one sentence on each purpose.",
             "In the Amazon S3 User Guide, find Replication of objects with S3 Replication and record the source and destination bucket requirements.",
             "In the AWS Builders' Library, read Timeouts, retries and backoff with jitter and summarize when retries should stop."
+          ],
+          "interview": [
+            {
+              "q": "The shop calls the database \"backed up\" because Multi-AZ is on. Correct them precisely.",
+              "a": "Multi-AZ synchronously replicates to a standby in another Availability Zone and promotes it on failure — that protects availability within the Region. It does not keep history: a bad deploy or deleted table replicates to the standby too. Backups (automated snapshots plus transaction logs, retained for a set number of days) enable point-in-time restore, which is the recovery layer. Both are needed; neither substitutes for the other."
+            },
+            {
+              "q": "Retention is zero and a bad deploy happened yesterday. What are your first moves, in order?",
+              "a": "Say plainly that no PITR target exists for yesterday — do not promise a restore that cannot happen. Then: check manual snapshots, check read replicas or downstream copies for the affected data, and take a manual snapshot now before further writes compound the damage. Finally enable automated backups with deliberate retention and prove a restore on a scratch instance."
+            }
           ],
           "questions": [
             {
@@ -3960,6 +4000,16 @@
             "Use the AWS Auto Scaling documentation to find the setting that adds instances when a defined condition is met.",
             "In the API Gateway documentation, locate the request throttling setting and record the rate and burst values shown there."
           ],
+          "interview": [
+            {
+              "q": "Why does CloudFront return 403 when the bucket and site both look healthy?",
+              "a": "Because the fault is at the origin door on a cache miss: CloudFront fetches unsigned (or as the wrong principal), Block Public Access refuses public reads, and S3 answers 403 which the edge relays. The distribution and bucket are each healthy pieces of an incomplete design — signing via OAC plus a SourceArn-scoped bucket policy completes it."
+            },
+            {
+              "q": "A stakeholder asks you to switch Block Public Access off until Monday. What do you offer instead?",
+              "a": "A same-day completion of the intended design: enable OAC signing, scope the policy to the distribution, invalidate the image paths. The bucket stays private throughout, which is what the hardening was for — switching Block Public Access off trades broken images for world-readable objects."
+            }
+          ],
           "questions": [
             {
               "prompt": "A media business serves a large library of files to a worldwide audience and wants copies kept close to each visitor rather than a single origin serving everyone. Which service does that for the media business?",
@@ -4354,6 +4404,16 @@
             "In the Amazon S3 User Guide, find the server-side encryption section and record how SSE-S3 differs from SSE-KMS.",
             "In the AWS DataSync documentation, review the supported source and destination types and choose one for a scheduled transfer.",
             "In the Amazon S3 console documentation, find the destination settings for Kinesis Data Firehose and record the S3 prefix, format, and error-handling options."
+          ],
+          "interview": [
+            {
+              "q": "Finance sees duplicate orders. Why is deleting the duplicate rows in the table the wrong first move?",
+              "a": "Duplicates are a symptom with a stage address: source retries re-emitted events, ingestion landed both copies, and the load had no dedupe key. Deleting rows in the table hides the evidence, leaves the schema drift and partition gap untouched, and the next retry batch re-duplicates the report. Fix by stage — dedupe keyed on the natural event key at load, contract updated, counts reconciled — and the table becomes correct because the pipeline is."
+            },
+            {
+              "q": "Athena scans miss an hour that exists in S3. What are your checks, in order?",
+              "a": "First confirm files exist under the expected partition prefix (landing truth), then check partition registration/projection for the table, then the query's execution details for scanned versus available data. Files-present-plus-partitions-absent is catalogue lag, fixed by automated registration and a freshness alarm — not by re-ingesting data that already landed safely."
+            }
           ],
           "questions": [
             {
