@@ -517,6 +517,14 @@
             {
               "q": "What does cloud-first design approach mean?",
               "a": "It means designing solutions to leverage cloud-native services and capabilities rather than replicating on-premises patterns."
+            },
+            {
+              "q": "Follow-up: a presales lead wants your Migration Center estimate issued as a firm quote this week. What do you hand over instead?",
+              "a": "A ranged model, not a single number: reconcile assessment output against utilisation and current bills, then price low, expected, and high scenarios with egress, licence, support, and commitment assumptions printed beside each. The wave plan carries risks and rollback points, so finance signs the assumptions as well as the total."
+            },
+            {
+              "q": "Follow-up: the customer demands Anthos/GKE Enterprise for every workload. When do you push back, and with what alternative?",
+              "a": "When there is no multi-cluster or hybrid fleet for fleet tooling to govern. A single spiky stateless service belongs on Cloud Run, a plain GKE cluster covers ordinary Kubernetes needs, and GKE Enterprise under a Distributed Cloud design earns its cost only across real clusters and sites - confirmed under current product names before pricing."
             }
           ],
           "screenshotPlan": [
@@ -1571,6 +1579,14 @@
             {
               "q": "What is container orchestration?",
               "a": "Managing container deployment, scaling, and networking, typically with Kubernetes/GKE."
+            },
+            {
+              "q": "Follow-up: a team proposes BigQuery for per-request order lookups because it already stores order history. What do you advise?",
+              "a": "Split by access pattern: keep point lookups and writes in the transactional store (Cloud SQL regionally, Spanner for global consistency) and flow a governed copy into BigQuery for history scans. Per-request analytical scans are slow and priced by bytes read, and history scans beside live writes contend with transactions."
+            },
+            {
+              "q": "Follow-up: a streaming feed is replayed after an outage and revenue double-counts in the warehouse. What design element was missing?",
+              "a": "An idempotent merge: a deterministic event key with merge-or-update semantics so a replayed load lands the same rows once. I would reconcile source counts to warehouse counts for the affected windows, re-run them, and add a duplicate-detection quality check in Dataplex so promotion fails before finance sees wrong totals."
             }
           ],
           "screenshotPlan": [
@@ -1892,6 +1908,14 @@
             {
               "q": "What does Model Garden provide?",
               "a": "A catalog of first-party, open-source, and third-party models that can be integrated into solutions."
+            },
+            {
+              "q": "Follow-up: your RAG copilot passes its golden set, then policy wording changes weekly. How does the design absorb that without retraining?",
+              "a": "Through the corpus, not the weights: re-index changed chunks with effective-date metadata, expire superseded versions from retrieval, and re-run the groundedness scorecard on the new index. I version corpus, prompt, and model separately so a bad week can roll back to the last combination that passed evaluation."
+            },
+            {
+              "q": "Follow-up: an auditor asks why the agent may call the ticket API but nothing else. What evidence do you show?",
+              "a": "The runtime identity's IAM policy scoped to that one published API, the tool table listing each approved tool and its confirmation rule, and tool-call audit logs showing scope held in practice. Prompt wording is not evidence; the identity binding and logs are."
             }
           ],
           "screenshotPlan": [
@@ -5541,6 +5565,298 @@
             "duration": 1475,
             "url": "https://www.youtube.com/watch?v=jo6uU-oaP8Y"
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: GCP architecture in production",
+      "summary": "Production architecture from the December 2026 job market: Vertex AI and RAG agent patterns, BigQuery and Dataplex data platforms with streaming trade-offs, and migration modernisation with presales cost modelling. Three lessons, from “AI architecture on Vertex AI: RAG and agent patterns for architects” to “Migration and modernisation: GKE/Anthos paths, presales discovery and cost modelling”, with 9 practice questions, one set per lesson.",
+      "lessons": [
+        {
+          "title": "AI architecture on Vertex AI: RAG and agent patterns for architects",
+          "overview": "Architect a Vertex AI solution that grounds Gemini answers in private data with RAG, gives agents only the tools and permissions they need, and proves quality with evaluation before anyone trusts it.",
+          "content": "## What this is\nRecall **2.4-2.5 Gemini Enterprise Agent Platform and prebuilt APIs**: the platform is the workshop, the APIs are specialist tools. In production the architect owns the plumbing - private data in, retrieved evidence next, a grounded answer out, and an agent that acts within its brief. December 2026 GCP lead and director postings ask for that governed stack, not a demo prompt.\n\n## What you will be able to do\n- Choose retrieval-augmented generation (RAG), fine-tuning, or a plain prompt for a stated requirement\n- Design a managed or DIY RAG pipeline with chunking, embeddings, metadata, and access filtering\n- Bound an agent with least-privilege tools, validated inputs, and confirmation before write actions\n- Specify an evaluation set that measures groundedness, retrieval quality, latency, and cost\n\n## The key ideas\n**RAG supplies evidence at question time.** Documents are parsed, split into chunks, and converted to an **embedding** - numbers placing similar meaning close together - then indexed in a corpus a retriever searches per question. The model answers from retrieved chunks, ideally citing them. Refreshing the corpus updates facts without retraining, suiting private, changing data. By contrast, **fine-tuning** retrains a model on examples to change behaviour or style; it is a poor store for this week's policy wording. That distinction is drawn in **2.4-2.5 Gemini Enterprise Agent Platform and prebuilt APIs**.\n\n**Managed RAG trades control for operations.** Vertex AI Search or RAG Engine handles ingestion, chunking, embedding, and indexing; a DIY path assembles Cloud Storage sources, your own jobs, and Vertex AI Vector Search, served from Cloud Run as in **1.3 Designing network, storage, and compute resources**. Choose DIY only when churn, metadata, or latency needs outweigh the operational load. Check current region and deployment-mode controls in the documentation, and place the corpus inside **3.1 Designing for security**: IAM group filtering, VPC Service Controls, and customer-managed keys where required.\n\n**Agents add tool calls, so the permission boundary moves.** An Agent Development Kit (ADK) agent from **2.4-2.5** plans steps and calls tools - retriever lookup, an Apigee-published API from **5.1 Advising development and operations teams**, or a backend service. Every tool is an API (application programming interface) operation under some identity. Give the runtime a dedicated managed identity scoped to those tools, validate inputs and outputs, require confirmation before write actions, and log each call. Agent Builder suits a bounded assistant; custom ADK on Cloud Run suits deeper control.\n\n**Evaluation is an architecture component.** Build a golden set of real questions with expected evidence. Score retrieval recall, groundedness, refusal when evidence is missing, latency, and cost per query. Repeat the scorecard whenever model, prompt, or corpus changes, per **2.4-2.5** and SLO thinking in **6.1-6.6 Solution and operations excellence**. Version corpus, prompt, and model separately so a bad answer rolls back to the exact producing combination.\n\n## Key terms\n- **RAG (retrieval-augmented generation)** - a pattern that retrieves private chunks for a question and grounds the model answer in that evidence, so facts can be updated by re-indexing rather than retraining.\n- **embedding** - a numeric representation of meaning, used to find chunks whose meaning is close to a question even when the wording differs.\n- **fine-tuning** - continued training on selected examples to adapt a model's behaviour, style, or output format for a task.\n- **grounding** - tying an answer to retrieved evidence with citations, so a reader can check the claim against its source chunk.\n- **least privilege** - the principle of granting an identity only the minimum permissions its job needs, nothing broader.\n- **managed identity** - an identity Google Cloud attaches to a workload so code authenticates without storing a long-lived key in the application.\n- **API (application programming interface)** - a defined contract by which one program requests an operation from a service.\n\n## In practice\n**A retailer support copilot.** Store help articles and policy PDFs in Cloud Storage with owner, effective-date, and access-group metadata per chunk. Retrieve only chunks the user's group may read; Gemini cites them or refuses when weak. The agent creates a ticket via an Apigee API only after user confirmation. Score 100 golden questions, deploy on Cloud Run inside a VPC Service Controls perimeter, and re-score on every corpus refresh.\n\n## Common mistakes\n- **Using fine-tuning to inject fresh facts.** Training runs lag document changes; retrieval updates facts at index time.\n- **Skipping access filtering at retrieval.** A model that can retrieve every chunk can disclose a document the user was never authorised to open.\n- **Handing the agent a broad runtime identity.** Tool calls inherit that identity, so one over-broad grant becomes the agent's blast radius.\n- **Judging answers by fluency alone.** A smooth answer citing a superseded policy is a production defect, measurable only with a groundedness scorecard.\n\n## Study notes\n- RAG updates facts by re-indexing; fine-tuning changes behaviour through training.\n- An embedding captures meaning so retrieval matches intent, not only keywords.\n- Managed RAG reduces operations; DIY RAG buys control over chunking and metadata.\n- Agent tools run under the runtime identity, so scope that identity narrowly.\n- Score groundedness, retrieval recall, latency, and cost before rollout.\n\n## Where to read more\n- Google Cloud, \"RAG Engine on Gemini Enterprise Agent Platform overview\" - ingestion, chunking, embedding, indexing, retrieval, and generation steps.\n",
+          "doc_url": "https://cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/rag-overview",
+          "doc_label": "Google Cloud: RAG Engine overview",
+          "est_minutes": 20,
+          "tasks": [
+            "Read the RAG Engine overview page and list its six steps from ingestion to generation",
+            "Write a one-page choice memo: RAG, fine-tuning, or plain prompt for one stated need",
+            "Draft a golden evaluation set of 20 questions with expected evidence for each",
+            "Sketch an agent tool table with the identity and confirmation each tool needs",
+            "List corpus metadata fields (owner, date, access group) needed to filter retrieval safely"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through designing a Vertex AI assistant that answers from our private policies and takes one action for users.",
+              "a": "I start with evidence, not the model: inventory sources with owner, effective date, and access-group metadata, chunk and index them, and retrieve only what the signed-in user's group may read. Gemini answers from cited chunks or refuses when evidence is weak. The one action goes through a published API with a dedicated least-privilege runtime identity and human confirmation, and I gate launch on a golden-set scorecard covering groundedness, retrieval recall, latency, and cost per query."
+            },
+            {
+              "q": "Answers are fluent but cite a superseded policy version. Is that a model problem or a data problem, and what do you check first?",
+              "a": "Treat it as a retrieval and metadata problem first. Check chunk effective dates, whether the old version is still indexed, and whether the retriever ranks by recency for that source. Re-index with version metadata enforced, re-run the golden set, and only consider model changes if correct evidence was retrieved but misused."
+            },
+            {
+              "q": "A stakeholder wants the agent to grow from read-only answers to issuing refunds end to end. What changes in your design?",
+              "a": "The permission boundary changes, not the chat surface. Refunds become write tools behind a published API, scoped to a dedicated identity with per-call limits, input validation, idempotency keys, an audit trail, and human approval above a threshold. I would also add abuse and failure tests, rollback of the tool policy, and a cost and groundedness scorecard before any autonomous limit rises."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A support copilot gives fluent answers but cites a superseded policy version. What is the best first architect response?",
+              "options": [
+                "Fine-tune the model on the policy PDFs so the weights encode the latest wording",
+                "Tighten retrieval and citations, fix chunk version metadata, then re-evaluate groundedness",
+                "Increase the prompt size and paste the full policy set into every request",
+                "Remove citations from answers to cut response length and latency spikes"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Stale citations point at retrieval and corpus metadata: ensure the current version is indexed and ranked, cited, and scored. Fine-tuning stores facts poorly, and larger prompts do not fix ranking.",
+              "optionReasons": [
+                "Wrong: fine-tuning changes behaviour slowly and is a fragile store for changing policy facts.",
+                "Correct: fix version metadata and retrieval, then prove groundedness on a golden set.",
+                "Wrong: pasting full documents raises cost and latency without fixing chunk ranking.",
+                "Wrong: removing citations hides the defect instead of preventing stale evidence."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "An agent may create support tickets, but its runtime identity can also read billing buckets. What design fix is appropriate?",
+              "options": [
+                "Grant the runtime broader storage-admin rights so tool calls finish faster",
+                "Let the model decide tool access from the wording of each user prompt",
+                "Give the agent a dedicated least-privilege identity scoped to the ticket API",
+                "Share a support lead's credentials with the agent for convenience"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Tool calls inherit the runtime identity, so scope a dedicated identity to the ticket API only. Prompt wording is not an authorisation control, and shared human credentials destroy accountability.",
+              "optionReasons": [
+                "Wrong: broader storage rights widen the blast radius of every tool call.",
+                "Wrong: prompt text can be manipulated, so it cannot decide authorisation.",
+                "Correct: a dedicated least-privilege identity bounds what agent tools can reach.",
+                "Wrong: shared credentials remove attribution and cannot be scoped per tool."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "Private facts change daily while answer style is already correct. Which approach fits best?",
+              "options": [
+                "Fine-tune weekly on each day's documents to refresh the model's facts",
+                "Train a larger model so it memorises the whole document set internally",
+                "Pass the entire document set in every prompt regardless of question type",
+                "Refresh the RAG corpus and index daily, keeping model behaviour unchanged"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Daily-changing facts belong in the retrieval corpus, where re-indexing updates them without retraining. Fine-tuning suits behaviour and format, and full-document prompts raise cost and latency.",
+              "optionReasons": [
+                "Wrong: weekly training is slow and costly for facts that change daily.",
+                "Wrong: memorisation in weights is unreliable and hard to update or audit.",
+                "Wrong: stuffing every document into each prompt wastes tokens and context.",
+                "Correct: re-indexing fresh chunks updates facts while behaviour stays stable."
+              ],
+              "source": "Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "GCP-PCA-gapfill-vertex-ai-rag-agents",
+          "video": {
+            "id": "v4s5eU2tfd4",
+            "title": "Grounding for Gemini with Vertex AI Search and DIY RAG",
+            "channel": "Google Cloud Tech",
+            "duration": 2131,
+            "url": "https://www.youtube.com/watch?v=v4s5eU2tfd4"
+          }
+        },
+        {
+          "title": "Data platform design: BigQuery, Dataplex and streaming ingestion trade-offs",
+          "overview": "Design a BigQuery-centred data platform that governs streaming and batch ingestion with Dataplex, separates transactional Spanner or Cloud SQL stores from analytics, and keeps query and pipeline cost predictable.",
+          "content": "## What this is\n**Data and storage: Cloud Storage, BigQuery, Cloud SQL, Firestore** teaches matching a store to its access pattern. December 2026 production roles add the platform around those stores: streams arrive continuously, batch lands nightly, and one catalogue must say what exists, who owns it, and whether it can be trusted - including data that later feeds a RAG corpus.\n\n![Diagram: Data and AI platform flow from sources through Pub/Sub and Dataflow into BigQuery and Spanner, governed by Dataplex, feeding Vertex AI RAG and agents served through Apigee on Cloud Run or GKE.](/assets/packs/gcp-pca-gapfill/data-ai-platform-flow.png)\n\n## What you will be able to do\n- Split streaming, batch, and transactional paths instead of forcing one store to do every job\n- Route a minutes-fresh event stream through Pub/Sub and Dataflow into a partitioned BigQuery table\n- Use Dataplex catalogue, lineage, and quality checks as production controls, not afterthoughts\n- Bound BigQuery cost with partitioning, dry runs, and budgets before queries reach production\n\n## The key ideas\n**BigQuery is the analytics system of record.** BigQuery is a serverless warehouse - Google operates and scales it for large SQL scans - so you design tables, partitions, and access. Partition by event date so filtered queries read only matching partitions, and dry-run to estimate bytes scanned before expensive queries, extending **2.2-2.3 Storage and compute systems**. Single-row transactional lookups belong in Cloud SQL, or Cloud Spanner for global strong consistency, with a governed copy flowing to BigQuery.\n\n**Streaming is a pipeline, not a fire hose into a table.** Pub/Sub buffers events between producers and consumers. Dataflow (Apache Beam) windows streams, handles late and duplicate events, and loads cleaned rows into BigQuery. Design the merge key so replays converge to one row: an **idempotent** write has the same effect once or twice. Direct inserts suit already-clean feeds; choose Dataflow when windowing, schema fixes, or deduplication are needed. Batch remains right for nightly extracts where minute freshness buys nothing.\n\n**Dataplex makes the platform governable.** Dataplex records catalogue entries, lineage, ownership, and scheduled data-quality scans. Register each dataset with an owner, classify sensitive columns, and fail promotion when checks fail. This operationalises **3.2 Designing for compliance** with access policy from **3.1 Designing for security**, and lineage that proves which source version fed an AI corpus.\n\n**Cost and freshness trade-offs must be explicit.** On-demand pricing charges mainly for data scanned, so partition and column pruning are budget controls; flat-rate capacity suits steady heavy use. Streaming costs around the clock - ask whether decisions need minute freshness or hourly batches suffice, per **4.2 Analyzing and defining business processes**. Publish freshness, quality, and cost per dataset.\n\n## Key terms\n- **BigQuery** - a serverless analytics warehouse for large SQL scans over huge tables, operated by Google rather than managed as your own cluster.\n- **Dataplex** - the catalogue and governance layer recording inventory, lineage, ownership, and data-quality results across data stores.\n- **Pub/Sub** - managed messaging that buffers events between producers and consumers so neither side must be available at the same moment.\n- **Dataflow** - a managed Apache Beam service that transforms streaming and batch data, including BigQuery loads.\n- **streaming ingestion** - continuous loading of events as they occur, used when decisions need minute-level freshness.\n- **partitioned table** - a table physically divided by a column such as event date so queries read only the partitions they filter on.\n- **idempotent** - describing a write whose repeated execution leaves the same result as a single execution.\n- **serverless** - a model where the provider runs and scales the service, so you manage no servers.\n\n## In practice\n**Retail clickstream plus nightly orders.** Click events publish to Pub/Sub; Dataflow windows them by five minutes, deduplicates on event ID, merges late arrivals, and loads a date-partitioned BigQuery table. Nightly orders land in Cloud Storage and load by batch. Dataplex registers both datasets with owners, quality scans, and lineage; cost alerts fire on oversized dashboard scans. Orders keep their transactional store, with a governed BigQuery copy for analysis and AI.\n\n## Common mistakes\n- **Streaming raw events straight into the warehouse.** Without windowing and deduplication, duplicates and late rows corrupt the aggregates everyone quotes.\n- **Partitioning by a high-cardinality key such as user ID.** Thousands of tiny partitions destroy scan efficiency; partition by the filtered date instead.\n- **Serving app point-lookups from BigQuery scans.** Per-request analytical scans are slow and costly beside a transactional store.\n- **Treating the catalogue as documentation written later.** Unowned datasets with no quality checks become untrusted, and AI grounded on them inherits the doubt.\n\n## Study notes\n- BigQuery serves analysis; Cloud SQL or Spanner serves transactional point work.\n- Pub/Sub buffers events; Dataflow transforms windows and loads BigQuery.\n- Idempotent merge keys make replays and duplicates safe.\n- Dataplex records ownership, lineage, classification, and quality results.\n- Partition by the date queries filter on; dry-run before expensive scans.\n\n## Where to read more\n- Google Cloud, \"BigQuery documentation\" - loading, partitioning, and cost behaviour for analytical tables.\n",
+          "doc_url": "https://cloud.google.com/bigquery/docs",
+          "doc_label": "Google Cloud: BigQuery documentation",
+          "est_minutes": 20,
+          "tasks": [
+            "Read the BigQuery documentation index and note partitioning, clustering, and dry-run pages",
+            "Draw one stream path: Pub/Sub topic, Dataflow transform, partitioned BigQuery table",
+            "Pick a merge key that makes a replayed Dataflow load idempotent, and justify it",
+            "List Dataplex catalogue fields (owner, lineage, quality) for one dataset you design",
+            "Compare on-demand scan cost versus flat-rate capacity for a stated query pattern"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through designing a data platform where marketing needs minute-fresh events and finance needs nightly reconciled totals.",
+              "a": "I split the paths. Click events flow Pub/Sub to a Dataflow streaming pipeline that windows, deduplicates on event ID, and loads a BigQuery table partitioned by event date, giving minute freshness. Finance extracts land nightly in Cloud Storage and load by batch with reconciliation checks before promotion. Dataplex registers both datasets with owners, lineage, and quality scans, while transactional systems keep their own Cloud SQL or Spanner stores and BigQuery holds the analytical copy."
+            },
+            {
+              "q": "A Dataflow replay double-counts revenue in BigQuery. What failed in the design, and how do you prevent it?",
+              "a": "The load was not idempotent: retried or replayed rows landed twice because there was no merge key. I fix it upstream with a deterministic event key, merge-or-update semantics into the target table, and a reconciliation query comparing source counts to warehouse counts. Then I re-run the affected windows and add a duplicate-detection quality check so the failure pages before finance closes."
+            },
+            {
+              "q": "Query spend tripled after a dashboard release. Where do you look first, in order?",
+              "a": "First the query text against its table design: missing partition filter, SELECT star over wide tables, and repeated full scans. I verify with a dry run's bytes-scanned estimate, then check clustering and column pruning, then dataset-level cost guardrails and alerts. Only after scan shape is fixed do I discuss capacity pricing, because flat-rate capacity hides rather than fixes waste."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Events need windowed aggregates within minutes, with transforms and duplicate handling before analysis. Which path fits?",
+              "options": [
+                "Publish to Pub/Sub, transform with Dataflow, then load a partitioned BigQuery table",
+                "Run a nightly batch dump from each producer into Cloud Storage buckets",
+                "Have every app query its Cloud SQL store per event for dashboards",
+                "Render Pub/Sub messages directly as the marketing dashboard source"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Minute freshness with windowing and deduplication is the streaming pipeline shape: Pub/Sub buffers, Dataflow transforms, BigQuery serves analysis. Batch is too slow and per-event database queries do not aggregate a stream.",
+              "optionReasons": [
+                "Correct: Dataflow windows and deduplicates the stream before the BigQuery load.",
+                "Wrong: a nightly dump misses the minutes-fresh requirement entirely.",
+                "Wrong: per-event transactional queries are costly and lack stream transforms.",
+                "Wrong: raw messages are untransformed events, not an analysis-ready table."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "BigQuery spend spiked after a dashboard release. What is the most direct first control?",
+              "options": [
+                "Add read replicas to the transactional Cloud SQL database",
+                "Require partition filters, dry-run new queries, and alert on scanned bytes",
+                "Move every dashboard onto flat-rate capacity for a year",
+                "Rebuild all tables partitioned by individual user identifiers"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "On-demand cost follows bytes scanned, so enforce partition pruning and dry runs, and alert on scan size. Replicas serve another system, capacity pricing hides waste, and user-ID partitions fragment tables.",
+              "optionReasons": [
+                "Wrong: Cloud SQL replicas do not change BigQuery bytes scanned per query.",
+                "Correct: partition filters plus dry runs cut scanned bytes before spend grows.",
+                "Wrong: flat-rate capacity masks waste instead of reducing scanned data.",
+                "Wrong: high-cardinality partitions create tiny fragments and slow scans."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "An app needs relational point lookups with cross-region consistency; analysts scan history separately. Which split is right?",
+              "options": [
+                "Serve app lookups from BigQuery with per-request analytical scans",
+                "Put analytical history scans onto the transactional store",
+                "Keep transactions in Spanner or Cloud SQL, with a governed BigQuery copy",
+                "Store orders only as documents and join them in the app tier"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Match store to access pattern: Spanner or Cloud SQL for transactional point work, BigQuery for historical scans fed by a governed copy. Reversing the roles makes lookups slow or scans clash with transactions.",
+              "optionReasons": [
+                "Wrong: per-request warehouse scans are slow and charged by bytes read.",
+                "Wrong: history scans on a transactional store contend with live writes.",
+                "Correct: each store serves the pattern it is built for, linked by governed flow.",
+                "Wrong: app-tier joins over documents lose relational consistency guarantees."
+              ],
+              "source": "Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "GCP-PCA-gapfill-data-platform",
+          "lab": {
+            "title": "Lab: Verify a streaming-ready BigQuery dataset layout (read-mostly)",
+            "shell_type": "gcloud CLI · project: prod-analytics-42",
+            "arch_flow": [
+              "Pub/Sub events",
+              "Dataflow streaming load",
+              "Partitioned BigQuery table",
+              "Dataplex quality scan"
+            ],
+            "code": "# 1. Confirm the target project and dataset exist\ngcloud config set project prod-analytics-42\nbq ls prod-analytics-42:retail_streaming\n# 2. Inspect the partitioned target table layout\nbq show --schema prod-analytics-42:retail_streaming.click_events\n# 3. Estimate scan cost of the dashboard query before running it\nbq query --dry_run --use_legacy_sql=false \"SELECT event_date, COUNT(*) AS events FROM retail_streaming.click_events WHERE event_date = DATE '2026-12-01' GROUP BY event_date\"",
+            "output": "click_events (partitioned by event_date)\n\nQuery yielded an estimated 0 B bytes scanned in dry run (partition filter applied).\nNext step: register retail_streaming in Dataplex with owner and quality scan."
+          }
+        },
+        {
+          "title": "Migration and modernisation: GKE/Anthos paths, presales discovery and cost modelling",
+          "overview": "Turn a migration brief into a defensible Google Cloud design: disposition each workload, choose GKE, Anthos-era, or Cloud Run paths, automate with Terraform and CI/CD, and price the plan for a presales decision.",
+          "content": "## What this is\n**1.4-1.5 Migration plan and future improvements** covers disposition and sequencing. Senior December 2026 integrator and presales postings add the commercial layer: discovery, a priced target design, and a wave plan finance can sign - connecting exam foundations to GKE, its Anthos-era successors, and Cloud Run choices.\n\n## What you will be able to do\n- Run discovery that produces workload dispositions, dependencies, and success measures\n- Choose Cloud Run, GKE, or Compute Engine per workload instead of per fashion\n- Automate the landing zone with Terraform, Config Connector, Cloud Build, and GitOps review\n- Build a ranged cost model with assumptions stated, for a presales or RFP decision\n\n## The key ideas\n**Discovery decides disposition, not containers.** Use Migration Center evidence from **1.4-1.5** plus owner interviews to record size, utilisation, licences, data gravity, and dependencies, mapped to business processes as in **4.2 Analyzing and defining business processes**. Each workload earns a disposition - **rehost** (move as-is), **replatform** (adjust platform, such as containers), **repurchase** (replace with a service), or **retire** - judged by **1.1-1.2 Business and technical requirements**. Anthos-era proposals largely map to GKE Enterprise and Google Distributed Cloud today; confirm current names and support terms before quoting.\n\n**Platform follows workload shape.** Per **Compute platforms: Compute Engine, GKE, Cloud Run, App Engine**, Cloud Run suits stateless spiky services with a small team; GKE suits Kubernetes control or stateful services; Compute Engine suits first-wave rehost. GKE Enterprise earns its place only with a multi-cluster or hybrid fleet. Front services with Apigee from **5.1 Advising development and operations teams**, landed in the folder, IAM, and Shared VPC design from **1.3** and **3.1**.\n\n**Infrastructure as code makes waves repeatable.** Model projects, networks, and clusters in Terraform modules in Git; use Config Connector where Kubernetes-native reconciliation fits the platform team. A Cloud Build pipeline plans each pull request, a human approves, apply runs with drift detection - the CI/CD (continuous integration and continuous delivery) pattern in **4.1 Analyzing and defining technical processes**. Console changes during migration weekends are the drift this prevents.\n\n**A presales cost model is a ranged argument, not a quote.** Treat a Migration Center estimate as a hypothesis. Reconcile utilisation and bills, then model always-on versus scale-to-zero, **egress** (paid data leaving Google Cloud), services, licences, support, and commitment discounts as low, expected, and high scenarios with assumptions printed. Present the RFP (request for proposal) response as options with wave risks and rollback points tied to **1.1-1.2** KPIs - the trade-off writing senior postings reward.\n\n## Key terms\n- **rehost** - moving a workload to Google Cloud largely unchanged; fastest wave, least redesign.\n- **replatform** - adjusting the workload for a cloud service during the move, such as containerising onto Cloud Run or GKE.\n- **Terraform** - an infrastructure-as-code tool that declares Google Cloud resources in versioned files applied through a pipeline.\n- **Config Connector** - a Kubernetes operator that reconciles Google Cloud resources from declarative Kubernetes-style configuration.\n- **GitOps** - operating infrastructure by reviewing changes in Git, with automated reconciliation toward the declared state.\n- **CI/CD (continuous integration and continuous delivery)** - automated build, test, and delivery pipelines that promote reviewed changes safely.\n- **egress** - data transferred out of Google Cloud, charged separately and a common surprise in first cloud bills.\n- **RFP** - a request for proposal: the customer's tender document a presales design must answer point by point.\n\n## In practice\n**A manufacturer's three-wave plan.** Discovery inventories 120 servers and two on-premises Kubernetes clusters. Wave one rehosts quiet back-office servers while the landing zone is proven. Wave two containerises stateless customer services onto Cloud Run behind Apigee - spiky traffic, small team. Plant-facing services stay on GKE Enterprise with Google Distributed Cloud where factory latency rules out a central region. Terraform and Cloud Build pipelines build every wave, priced as three scenarios with assumptions in writing.\n\n## Common mistakes\n- **Presenting a Migration Center estimate as a firm quote.** Estimates need utilisation, egress, licence, and commitment assumptions reconciled before finance signs.\n- **Containerising every workload by default.** Rehosting a stable system first often beats a risky rewrite before value is proven.\n- **Buying fleet management for one cluster.** GKE Enterprise answers multi-cluster governance needs; a single cluster rarely justifies it.\n- **Letting console clicks build the landing zone.** Unreviewed manual changes drift from code and fail the next pipeline run.\n\n## Study notes\n- Disposition each workload from assessment evidence and owner interviews.\n- Cloud Run for stateless spiky services; GKE where Kubernetes control is needed.\n- Terraform plus pull-request pipelines keep migration waves repeatable.\n- Confirm current GKE Enterprise and Distributed Cloud names against Anthos-era bids.\n- Price ranged scenarios with egress, licence, and commitment assumptions printed.\n\n## Where to read more\n- Google Cloud, \"Migration Center documentation\" - discovery, assessment, and migration planning for existing estates.\n",
+          "doc_url": "https://cloud.google.com/migration-center",
+          "doc_label": "Google Cloud: Migration Center documentation",
+          "est_minutes": 19,
+          "tasks": [
+            "Read the Migration Center documentation and list its discovery and assessment sources",
+            "Write a disposition table for five sample workloads with a one-line reason each",
+            "Compare Cloud Run, GKE Autopilot, and Compute Engine for one stateless service",
+            "Draft a three-scenario cost table with egress and licence assumptions stated",
+            "Sketch a Terraform plus Cloud Build pull-request flow for one landing-zone change"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you would answer an RFP to move a customer's mixed estate to Google Cloud.",
+              "a": "I run discovery before design: inventory and assessment evidence for size, utilisation, licences, dependencies, and data gravity, plus owner interviews mapped to business processes and KPIs. Each workload gets a disposition - rehost, replatform, repurchase, or retire - and a platform from its shape: Cloud Run for stateless spiky services, GKE where Kubernetes control is needed, Compute Engine for a first-wave rehost. I land it in Terraform modules behind pull-request pipelines, and I answer the RFP with ranged cost scenarios, printed assumptions, wave risks, and rollback points."
+            },
+            {
+              "q": "The customer insists everything must be on Anthos/GKE Enterprise because a competitor proposed it. How do you respond?",
+              "a": "I ask what fleet problem Anthos-era tooling was meant to solve: multiple clusters, on-premises sites, or central policy? If there is one cluster in one region, Cloud Run or plain GKE answers the need for less money and fewer moving parts. If a hybrid fleet is real, GKE Enterprise with Google Distributed Cloud fits, and I confirm current product names and support terms in writing before pricing."
+            },
+            {
+              "q": "Finance rejects your target estimate because it exceeds the current on-premises bill. What do you do next?",
+              "a": "Reconcile the model line by line against current utilisation and bills: always-on sizing, egress, licences, support, and commitment discounts. Offer ranged scenarios - rehost first wave, replatform the spiky services to scale-to-zero, retire the idle estate - with the KPI each scenario buys. A single corrected quote without assumptions just starts the next argument."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A stateless container service has spiky traffic and a tiny operations team. Which target platform fits first?",
+              "options": [
+                "Compute Engine virtual machines patched and scaled by hand",
+                "A multi-cluster GKE Enterprise fleet across several regions",
+                "BigQuery tables queried directly by the customer-facing app",
+                "Cloud Run behind an Apigee front door, scaling with demand"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Stateless spiky services with a small team point at Cloud Run, presented through Apigee. Hand-managed VMs burden the team, fleet tooling solves a problem the workload does not have, and BigQuery is not an app platform.",
+              "optionReasons": [
+                "Wrong: hand-patched VMs shift scaling and operations onto a tiny team.",
+                "Wrong: fleet governance pays off across clusters, not one spiky service.",
+                "Wrong: BigQuery is an analytical store, not a container application platform.",
+                "Correct: Cloud Run scales the stateless service with demand and minimal ops."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "A presales estimate from assessment tooling conflicts with the customer's current bill. What is the best next step?",
+              "options": [
+                "Reconcile utilisation, egress, and licence assumptions into ranged scenarios",
+                "Present the assessment estimate unchanged as a firm fixed quote to finance",
+                "Cut workload scope until the headline number matches the budget",
+                "Move every workload to containers to close the gap by assumption"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "An assessment estimate is a hypothesis to reconcile: utilisation, egress, licences, support, and discounts change the modelled bill. Presenting it as a firm quote or cutting scope silently both destroy presales credibility.",
+              "optionReasons": [
+                "Correct: reconcile the assumptions and present scenarios a finance lead can test.",
+                "Wrong: tooling estimates omit customer-specific cost drivers and assumptions.",
+                "Wrong: silent scope cuts reappear later as missing workloads and disputes.",
+                "Wrong: containerising everything changes risk and cost without evidence."
+              ],
+              "source": "Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "Landing-zone changes are made in the console and keep drifting from the pipeline. What fixes the process?",
+              "options": [
+                "Store Terraform state in a personal bucket and share access widely",
+                "Hold modules in Git, plan on pull request via Cloud Build, then approve apply",
+                "Let Config Connector replace code review for network changes",
+                "Make console changes first and backfill the files afterwards"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Terraform in Git with a Cloud Build plan on each pull request, human approval, then apply, makes changes reviewable and repeatable. Personal state, unreviewed reconciliation, and backfilled files all recreate drift.",
+              "optionReasons": [
+                "Wrong: personal state concentrates risk and breaks team collaboration.",
+                "Correct: reviewed pull-request plans plus approved applies prevent drift.",
+                "Wrong: reconciliation executes declared state; it does not replace review.",
+                "Wrong: console-first changes guarantee the files trail reality."
+              ],
+              "source": "Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "GCP-PCA-gapfill-migration-modernisation"
         }
       ]
     }
