@@ -995,6 +995,16 @@
             "In the AWS Backup documentation, read \"Backup vault lock\" and write down which deletion it prevents",
             "In the CloudTrail documentation, open Event history and identify the event source name for AWS KMS API activity"
           ],
+          "interview": [
+            {
+              "q": "A Bedrock knowledge base answers from a private S3 bucket in another account. Walk me through the identity, encryption, and network checks before you call it production-ready.",
+              "a": "Four checks in order. Identity: the knowledge base role reads exactly one source prefix, and the runtime role can invoke the models and query the index but cannot read the raw bucket. Encryption: a customer-managed KMS key covers the bucket and the index, with the key policy granting those same two roles and nobody else. Network: the bucket stays private with Block Public Access on, reached through the planned private path rather than public endpoints. Evidence: CloudTrail shows the invoked models per principal, so a suspicious caller is visible in the log rather than discovered in the bill."
+            },
+            {
+              "q": "Users paste personal data into the assistant prompt. Which controls address that, and which of them belong to the model layer at all?",
+              "a": "Only part of the answer lives in the model layer. A guardrail sensitive-information filter detects and redacts personal data in prompts and responses, and denied topics stop whole classes of misuse — that is the model layer. The rest is ordinary data-security design from this lesson: minimise what is logged, encrypt prompt logs with a scoped KMS key, set a short retention, and tell users in the interface what not to paste. Promising that a prompt instruction alone protects personal data is how a demo becomes a finding."
+            }
+          ],
           "questions": [
             {
               "prompt": "A company must encrypt data at rest, keep an audit trail of every use of the key, and have the key material rotated for it without managing any hardware at all. Which AWS service provides all three of those things?",
@@ -3522,6 +3532,16 @@
             "In the Amazon RDS Proxy console, open Create proxy and record the database engine, database, and proxy endpoint fields shown.",
             "Read the AWS DMS “Choosing source and target engine” documentation and record one listed source-to-target migration combination."
           ],
+          "interview": [
+            {
+              "q": "A database migration uses continuous replication, and cutover is booked for Sunday. What replication evidence do you demand before the window opens?",
+              "a": "The lag curve, not a single reading: lag sampled across a representative load period, inside the RPO budget and flat or falling, plus a completed initial load reconciled by row counts and checksums per table. I also want the rehearsal result — a timed test cutover with the rollback decision rehearsed — because a healthy graph the night before has ended more programmes than any outage. If lag is growing into the window, the gate fails and we fix throughput rather than watching the clock."
+            },
+            {
+              "q": "The target database is a different dialect from the source. Which three compatibility checks come before you promise a replatform date?",
+              "a": "First, semantics: run the top stored procedures and queries against the target and diff results, because syntax translation hides behaviour changes. Second, types and transactions: precision, timestamp, and isolation differences that silently alter totals. Third, the operational envelope: connection limits, parameter groups, and extension availability on the target engine. A schema-convertible estate can still be behaviourally incompatible, and the date is honest only after all three checks pass on the queries of the workload itself."
+            }
+          ],
           "questions": [
             {
               "prompt": "A social platform stores user profiles and activity feeds that must be read and written at massive scale with single-digit millisecond latency, and the schema keeps changing. Which database fits that workload best?",
@@ -5383,6 +5403,16 @@
             "In the Amazon EC2 Spot Instances documentation, find interruption handling and note the behavior for a Spot workload with an S3 checkpoint",
             "In the AWS Lambda documentation, read the execution environment and pricing sections and list the resources for which Lambda charges"
           ],
+          "interview": [
+            {
+              "q": "Finance proposes sizing a three-year Savings Plan to peak-month compute. What does that mistake cost, and how do you size the commitment correctly?",
+              "a": "A commitment sized to peak bills you for the peaks during every trough: the discount is taken against committed baseline usage whether the capacity runs or not. Size it from the demand curve instead — the steady floor observed across representative months, with growth headroom agreed explicitly. Burst and seasonal capacity stays on demand or spot-eligible, and the commitment is revisited when the floor moves. Peak-sized commitments convert a pricing instrument into prepaid idle capacity."
+            },
+            {
+              "q": "Your three-year cost model assumes 2 million orders a month. The customer now forecasts 1.2 million. How do you present the revised model?",
+              "a": "I re-run the same option table at 1.2 million, in the room, and name the crossover: which option wins at each volume and why. The unit cost per order is usually the decision-grade figure, because the per-order price exposes whether fixed commitments still earn their discount at the lower volume. I record the customer figure as the governed assumption, note the sensitivity, and set a revisit trigger tied to actual volume. The model survives the correction because the assumption was labelled from the start."
+            }
+          ],
           "questions": [
             {
               "prompt": "A team runs work that can be interrupted and restarted without loss, and it wants the largest discount available for that compute. Which EC2 purchasing option fits for that restartable batch work best?",
@@ -6723,6 +6753,299 @@
             "topic": "cost-optimized network architectures"
           },
           "notes": "- Network cost depends on the traffic path, including direction, peak rate, latency, privacy, and services crossed.\n- NAT gateways charge for gateway use and processed data; one gateway per AZ improves availability but increases cost.\n- Interface VPC endpoints provide private paths to supported AWS services and can avoid NAT processing for that traffic.\n- S3 gateway endpoints provide a private route to S3, but endpoint and data-processing charges may still apply.\n- Site-to-site VPNs encrypt traffic over the internet and incur connection-time and data-processing charges.\n- AWS Direct Connect provides dedicated connectivity with predictable capacity, but port and connection charges apply.\n- Same-Region VPC peering provides private routing without VPC peering data-transfer charges.\n- A full mesh of 10 VPCs requires 45 pairwise peering connections.\n- AWS Transit Gateway uses hub-and-spoke routing, with each VPC normally attached once instead of peering every pair.\n- Amazon CloudFront caches content at edge locations, reducing origin requests and improving delivery performance for internet users.\n- ALB distributes HTTP and HTTPS traffic, while NLB distributes network-layer traffic such as TCP, UDP, and TLS.\n- AWS Cost Explorer, Budgets, and CUR help analyze, monitor, and attribute network spending; cost allocation tags identify ownership."
+        }
+      ]
+    },
+    {
+      "title": "On the job: architecture in production",
+      "summary": "Three exam-anchored production lessons beyond the four domains: migration strategy and cutover governance, Well-Architected trade-off reviews with cost modelling, and Bedrock/RAG/GenAI foundations. Nine new practice questions continue the answer rotation.",
+      "lessons": [
+        {
+          "title": "Migration strategy in practice: R-patterns, waves and cutover governance",
+          "overview": "How to choose an R-pattern per application, sequence dependency-ordered migration waves, and govern cutover with replication-health gates, rehearsed rollback, and repeatable IaC.",
+          "content": "## Migration is a portfolio decision before it is a server move\n\nThe earlier lessons design the target: \"Design secure workloads and applications\" gives the landing zone, \"Determine high-performing database solutions\" the data tier, and the cost-optimized lessons the run-cost models. Migration strategy gets a real estate to that target without betting the business on one weekend. December 2026 India postings repeatedly ask for migration and modernisation strategy: an indicative signal from sampled postings, not a census.\n\n- **R-pattern** — the chosen move for one application: rehost, replatform, refactor, repurchase, retire, retain, or relocate, selected from its constraints.\n- **Migration wave** — a dependency-ordered group of applications moved together, normally the smallest group that can be cut over and verified as a working slice.\n- **Cutover** — the planned switch of production traffic or data writing from the source to the AWS target, with a rehearsed start, checks, and abort point.\n- **Rollback** — returning production to the source system under pre-agreed triggers, before post-cutover writes make the return unsafe.\n- **Replication lag** — the delay between a write on the source and the same write appearing on the AWS target; growing lag is a no-go signal, not a detail.\n- **Recovery point objective (RPO)** — the maximum acceptable age of the data that may be lost in a failure.\n- **Recovery time objective (RTO)** — the maximum acceptable time to restore service after a failure.\n- **Least privilege** — granting each identity only the permissions its task needs, on the exact resources it needs.\n\n## R-patterns: pick by constraint, not by fashion\n\n- **Rehost** — lift-and-shift with the behaviour, licences, and operating system intact; fastest exit from a data centre, least new capability.\n- **Replatform** — move with small managed substitutions, such as a self-managed database becomes Amazon RDS, while behaviour stays equivalent.\n- **Refactor** — re-architect for cloud-native services and loose coupling, as in \"Design scalable and loosely coupled architectures\"; longest lead time, largest long-term gain.\n- **Repurchase** — replace the application with a SaaS product; the constraint trigger is a licence or vendor that blocks the current form on AWS.\n- **Retire** — switch the capability off and repoint its users; every retired application is a wave slot and a bill line removed.\n- **Retain** — keep the application where it is for now, with a dated revisit trigger such as a contract end or an end-of-support date.\n- **Relocate** — a hypervisor-level server move without changing guest software, when estate and target platform already match.\n\nExam cue: match the pattern to the binding constraint. Hard exit date plus stable app points to rehost first, optimise later. Licence forbidding the current form points to repurchase. Change-every-week points to refactor. One pattern applied to forty unlike applications is the classic wrong answer.\n\n## Waves, gates and cutover governance\n\nSequence by dependency, in this order. First, inventory applications, data stores, integrations, and licence terms, and classify each with an R-pattern. Second, order waves so shared pieces move early or are decoupled deliberately: a database shared by three applications must be migrated with a replication path, split, or retired before the three cutovers fight over it. Third, run a pilot wave that is low-risk but representative — real replication, real cutover mechanics, small blast radius — before committing the calendar. Fourth, rehearse each cutover end-to-end in a non-production copy and time it against the window.\n\nGovernance is a set of gates with named owners, not a date on a wall:\n\n1. **Target-ready gate** — landing-zone VPC, subnets, route tables, and endpoints exist; replication staging traffic reaches AWS over the planned private path.\n2. **Identity gate** — replication and migration roles follow least privilege, scoped to the source servers, target buckets or databases, and one wave at a time.\n3. **Security group** — a traffic filter attached to a resource that allows only the listed source, port, and protocol combinations for replication and administration.\n4. **Replication-health gate** — initial sync complete and lag inside the RPO budget for a sustained window; growing lag stops the cutover regardless of the clock.\n5. **Go / no-go gate** — runbook rehearsed, rollback triggers and decision owner written down, freeze on source changes in force, support staffed for hypercare.\n6. **Rollback gate** — the abort point is explicit: the moment after which AWS-side writes make rollback lossy, so the decision must happen before it.\n\n![Diagram: five migration stages from classify and pilot through dependency-ordered waves to rehearsed cutover, each with a gate badge.](/assets/packs/aws-saa-gapfill/migration-waves.png)\n\nRepeatability makes waves affordable. **Infrastructure as code (IaC)** — provisioning from versioned templates (CloudFormation stacks, CDK constructs, or Terraform modules), so wave N is built like wave 1. **CI/CD** — continuous integration and delivery: automated build, test, and deployment through a pipeline with approval gates. A console-clicked wave cannot be rehearsed, audited, or rolled back cleanly.\n\n## Exam traps in migration questions\n\n- Calendar-driven waves (\"ten apps a month, alphabetical\") ignore dependencies and shared data; the exam rewards dependency order and a pilot.\n- Proceeding at cutover while replication lag grows trades a schedule problem for a data-loss problem against the stated RPO.\n- Retire and retain are legitimate patterns, not failure: forcing every application into rehost inflates cost and licence risk.\n- Rollback must be decided, owned, and rehearsed before cutover; after AWS production writes accumulate, rollback becomes a data reconciliation project.\n",
+          "doc_url": "https://docs.aws.amazon.com/mgn/latest/ug/what-is-mgn.html",
+          "doc_label": "AWS docs: Application Migration Service (MGN)",
+          "est_minutes": 45,
+          "tasks": [
+            "Classify five sample applications with an R-pattern each and name the binding constraint behind every choice.",
+            "Draw the wave order for a shared-database estate so the shared store moves or decouples before its dependent apps.",
+            "Write a cutover gate checklist: replication-lag threshold, go/no-go owner, rollback trigger, and abort point.",
+            "Specify the least-privilege replication role, staging subnet, and private endpoint path for one pilot wave.",
+            "List which wave resources become IaC templates (CloudFormation, CDK, or Terraform) so wave two is built, not clicked."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you would sequence the migration of a 60-application estate.",
+              "a": "I start with the inventory, not the calendar: every application gets an R-pattern chosen by its binding constraint — licence, deadline, change rate, or dependency. I order waves by dependency groups, because a shared database or a nightly batch that touches a third of the estate dictates the sequence more than any date. The pilot wave is low-risk but representative, so replication, cutover timing, and rollback are all rehearsed on real mechanics before the committed waves. Each wave then passes the same gates: target ready, replication lag inside the RPO budget, go/no-go with a named owner, and hypercare staffed."
+            },
+            {
+              "q": "Cutover night: replication lag has been growing for an hour and the window closes in two. What do you check, and what do you refuse to do?",
+              "a": "First I separate throughput from correctness: is the source generating change faster than the link and target can apply it, and was the rehearsal lag curve already bending this way? I chase the bottleneck — link capacity, batch size, long-running transactions on the target — and I re-measure against the RPO threshold. What I refuse is to proceed on hope: cutting over with growing lag converts a schedule slip into silent data loss, and once AWS takes writes the rollback point passes. The honest call is a documented no-go with the fix and a new rehearsed window."
+            },
+            {
+              "q": "A stakeholder wants every application rehosted because it is fastest. When is that the wrong portfolio answer?",
+              "a": "Rehost is fastest to land and slowest to pay back for applications whose licence forbids the cloud form, whose support ends soon, or that nobody actually uses. Those belong in repurchase, retire, or retain with a revisit date, and forcing them through rehost buys a second migration later. Rehost earns its place as a first step for stable applications under a hard exit deadline, with the optimisation wave funded and scheduled — not as a permanent answer to a portfolio question."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A company must exit its data centre within nine months. One business-critical application runs under a licence that permits use only on the vendor-hosted edition, and the business needs the function rather than the custom code. The vendor sells a SaaS edition. Which migration pattern fits this application?",
+              "options": [
+                "Rehost the virtual machines unchanged and renegotiate the licence terms later",
+                "Repurchase the function as the vendor SaaS edition and retire the licensed copy",
+                "Retain the application on premises until the licence is renegotiated next year",
+                "Refactor the application into container services before the exit deadline"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "The binding constraint is the licence form, so the function moves to the permitted SaaS edition: that is repurchase. Rehost keeps the forbidden form, retaining misses the exit deadline, and a refactor rebuilds code the business does not value.",
+              "optionReasons": [
+                "Wrong: rehosting preserves the licence problem in a new location and solves only the hosting.",
+                "Correct: repurchase replaces the application with a SaaS product when the current form cannot move.",
+                "Wrong: retaining keeps a non-compliant deployment and breaks the nine-month exit commitment.",
+                "Wrong: refactoring rebuilds custom code, which contradicts the stated need for the function only."
+              ],
+              "source": "AWS docs - migration strategies and R-patterns"
+            },
+            {
+              "prompt": "Three applications share one database, and a nightly batch job reads from all three. A programme plan schedules cutovers alphabetically by hostname. What should the architect change first?",
+              "options": [
+                "Keep alphabetical order, but shorten each cutover window to reduce the blast radius",
+                "Move the revenue application first so the programme demonstrates value early",
+                "Sequence by dependency, migrating or decoupling the shared database before its dependents",
+                "Move all three applications and the batch job in a single weekend cutover"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Shared data dictates wave order. The database needs a replication path, a split, or retirement before the dependent applications cut over, otherwise each alphabetical cutover inherits the same unresolved dependency.",
+              "optionReasons": [
+                "Wrong: a shorter window does not remove the shared-database dependency between the applications.",
+                "Wrong: revenue-first ordering surfaces the shared store mid-programme, when replanning is dearest.",
+                "Correct: dependency-ordered waves move or decouple the shared store before its dependents.",
+                "Wrong: one weekend for three coupled systems concentrates every failure into a single window."
+              ],
+              "source": "AWS docs - AWS Transform MGN waves and applications"
+            },
+            {
+              "prompt": "A database cutover has a two-hour window and an RPO of five minutes. Ninety minutes before the planned switch, replication lag is 45 minutes and still growing, although the rehearsal passed last week. What is the correct action?",
+              "options": [
+                "Proceed with the switch, because lag usually drains once production traffic moves",
+                "Take a fresh full backup now and proceed, treating the backup as the recovery point",
+                "Extend the window informally and switch whenever the team feels ready on the night",
+                "Hold the cutover, fix the replication throughput, and re-test until lag sits inside the RPO"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Growing lag against a five-minute RPO is a no-go gate. The throughput fault must be found, fixed, and re-tested so lag is sustainably inside the RPO before any production switch is attempted.",
+              "optionReasons": [
+                "Wrong: switching under growing lag accepts data loss beyond the stated RPO and passes the rollback point.",
+                "Wrong: a backup taken during divergence does not reconcile writes still missing from the target.",
+                "Wrong: an informal extension removes the rehearsed timing and the agreed abort discipline.",
+                "Correct: hold, repair throughput, and prove lag inside the RPO before a rehearsed cutover."
+              ],
+              "source": "AWS docs - data replication status and cutover readiness"
+            }
+          ],
+          "source_key": "SAA-C03-gap-migration"
+        },
+        {
+          "title": "Well-Architected trade-off reviews: cost, reliability and security decisions",
+          "overview": "How to run a pillar-by-pillar trade-off review that prices cost, reliability, and security in one decision record, with a worked three-option cost model and break-even arithmetic.",
+          "content": "## A review prices decisions; it does not collect pillars\n\nSAA-C03 examines each pillar separately — security in \"Design secure access to AWS resources\", resilience in \"Design highly available and/or fault-tolerant architectures\", and cost in the four cost-optimized lessons. Production architecture refuses that separation: a second Availability Zone is simultaneously a reliability purchase, a cost line, and a new replication path to secure. A Well-Architected trade-off review is where the pillars are argued in one room, with numbers. Senior postings sampled in December 2026 ask for exactly this: Well-Architected trade-off reviews, cost modelling, and customer-facing explanation of the result.\n\n- **Well-Architected review** — a structured examination of a workload against the six pillars, ending in dated, owned improvement items rather than opinions.\n- **Decision record** — a short written artefact stating the options priced, the assumptions used, the choice made, and the trigger that would reopen it.\n- **Recovery time objective (RTO)** — the maximum acceptable time to restore service after a failure.\n- **Recovery point objective (RPO)** — the maximum acceptable age of data that may be lost in a failure.\n- **Availability Zone** — one isolated data-centre location within a Region, with independent power, cooling, and networking.\n- **Savings Plan** — a commitment to a steady hourly usage level in exchange for lower prices on eligible services, applied to baseline capacity only.\n- **Least privilege** — granting each identity only the permissions its task needs, on the exact resources it needs.\n\n## The worked example: pay a little more for a survivable failure\n\nState the assumptions before the arithmetic, because the arithmetic is only as honest as they are. Illustrative monthly run prices for one order workload, baseline steady usage: eligible EC2 $2,400, relational database $900, data transfer $150, automated backups $90. A three-year Savings Plan discounts the steady EC2 baseline by 30%. One hour of outage costs the business $600 (assumption stated, not measured). Horizon: 36 months.\n\n| Option | Monthly run | 36-month run | Failure behaviour |\n| --- | --- | --- | --- |\n| A Single AZ, on-demand | $3,540 | $127,440 | AZ loss is an outage of hours while capacity is rebuilt and data restored; RPO depends on backup age |\n| B Multi-AZ plus Savings Plan | $3,720 | $133,920 | AZ loss fails over in minutes; synchronous replication keeps RPO near zero, backups still cover logical corruption |\n| C Active-active, two Regions | $7,100 | $255,600 | Region loss fails over by traffic shift; highest run cost and the largest operational surface |\n\nThe arithmetic: option A's $2,400 + $900 + $150 + $90 = $3,540 a month. Option B discounts EC2 to $1,680, doubles the database instance to $1,800 for the standby, and keeps transfer and backups: $3,720 a month. The resilience premium is $180 a month, $2,160 a year. At the stated $600 per outage hour, avoiding roughly four outage hours a year pays for option B — and an AZ rebuild avoided is measured in hours, not minutes. Option C costs about double option B; it earns that premium only when a stated RTO or RPO, a regulator, or a measured loss rate demands Region-level survival. \"Active-active everywhere\" because it sounds modern is how the $255,600 column gets bought without a requirement.\n\nHold three cautions alongside the table. First, Multi-AZ is availability, not backup: a deleted table replicates faithfully, so point-in-time backups stay in every option, as \"Design highly available and/or fault-tolerant architectures\" teaches. Second, a Savings Plan discounts the steady baseline only; burst capacity stays on-demand, and a commitment sized to peak wastes money in quiet months — size it from the trough of the demand curve. Third, re-price when volume moves: run the same table at 30% lower volume and the recommendation can flip, which is why the decision record carries a revisit trigger.\n\n## Security and operability are priced inputs, not free extras\n\nPrivate subnets protect workloads, but egress through a NAT gateway in each Availability Zone costs per gateway-hour and per processed gigabyte; interface VPC endpoints for services such as S3 can remove traffic from NAT entirely, which is the cost lesson's \"Design cost-optimized network architectures\" applied inside a security decision. Centralised logging, KMS encryption, and SCP guardrails each carry a line item too. Price them openly, then defend them as risk reduction with a number attached — an unpriced security control is cut in the first budget round, and an unpriced risk is accepted by accident.\n\nClose the review like a presales architect: one recommendation sentence the customer can repeat internally, the unit cost behind it (cost per order, per member, per 1,000 requests), the assumptions register, and the revisit trigger. Customer-facing communication is the deliverable; the spreadsheet is its evidence.\n\n## Exam traps in trade-off questions\n\n- Multi-AZ presented as a backup substitute: failover protects availability within a Region, backups with retention protect history.\n- Savings Plan sized to peak utilisation: the discount applies to committed baseline usage, and oversizing converts saving into shelf-ware.\n- The cheapest monthly run presented without its RTO and RPO: an option that misses the stated objectives is non-compliant, not economical.\n- Active-active chosen by aspiration: Region-level survival must be bought against a stated loss figure or requirement.\n",
+          "doc_url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/cost-optimization.html",
+          "doc_label": "AWS docs: Well-Architected cost optimization",
+          "est_minutes": 50,
+          "tasks": [
+            "Reproduce the 36-month A/B/C table from the stated unit prices and check every monthly total by hand.",
+            "Write the break-even sentence for option B using your own outage-cost assumption and hours avoided.",
+            "Build an assumptions register for the model: prices, discount rate, volume, duties, and revisit trigger.",
+            "Price one security control properly (per-AZ NAT, VPC endpoints, or central logging) as a monthly line item.",
+            "Draft the one-sentence recommendation and unit cost you would say to the customer CFO."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you run a Well-Architected trade-off review when cost, reliability, and security pull in different directions.",
+              "a": "I open with the objectives that are not negotiable — the stated RTO and RPO, any regulatory control, the hard budget ceiling — because options that miss them are out before pricing starts. For the survivors I build one table: monthly run cost, 36-month total, and failure behaviour in plain words, with every assumption written beside the price it supports. Security controls enter as priced line items, not adjectives. We close with a decision record: the choice, the unit cost, the assumptions register, and the trigger that reopens the decision when volume or risk moves."
+            },
+            {
+              "q": "The CFO asks why the Multi-AZ option costs more than the single-AZ option if both \"run the same workload\". What do you say?",
+              "a": "The workloads match; the failure behaviour does not. Option B spends $180 a month more after the Savings Plan discount to turn an Availability Zone loss from a multi-hour rebuild-and-restore into a minutes-long failover. At the agreed $600 an outage hour, avoiding about four hours a year covers the premium, and AZ rebuilds are measured in hours. I also show the third column, active-active, and explain what extra failure it buys, so the CFO sees B as the middle priced choice rather than the dear one."
+            },
+            {
+              "q": "A customer challenges your cost model: your volume assumption is 30% high. How do you respond without starting over?",
+              "a": "I thank them for the correction and re-run the same table at their volume, in the room. The unit prices and structure were never the argument — the assumption was, and it is labelled as one. If the recommendation flips, I say so and show the crossover point, then record their volume figure as the governed assumption with a revisit trigger. A model that cannot absorb a corrected input was never a model; it was a sales number."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A team proposes Multi-AZ database deployment with automated backups disabled, arguing that the standby makes backups unnecessary. The workload also faces accidental-deletion risk. What is the correct correction?",
+              "options": [
+                "Keep Multi-AZ for failover and enable point-in-time backups, because replication copies deletions too",
+                "Drop Multi-AZ and rely on backups alone, since restore replaces failover entirely",
+                "Keep backups disabled and shorten the failover window to limit any deletion damage",
+                "Replace both with read replicas, because replicas hold independent transaction history"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Multi-AZ protects availability inside the Region, but a deletion or bad write replicates to the standby. Backups with retention are the recovery layer for logical damage; the two mechanisms answer different failures.",
+              "optionReasons": [
+                "Correct: failover handles infrastructure loss while backups handle logical damage such as deletions.",
+                "Wrong: backups alone give hour-scale restores, missing the availability objective Multi-AZ provides.",
+                "Wrong: a shorter failover window does nothing for deleted data reproduced on both copies.",
+                "Wrong: read replicas also replicate deletions and hold no independent point-in-time history."
+              ],
+              "source": "AWS docs - reliability pillar and Multi-AZ deployment"
+            },
+            {
+              "prompt": "Baseline eligible compute runs at $2,000 per month on demand. A three-year Savings Plan discounts that steady baseline by 30%, and burst capacity stays on demand. What is the steady monthly compute charge under the plan?",
+              "options": [
+                "$2,000 per month, because the discount applies only above the baseline",
+                "$1,400 per month, because 30% off the $2,000 steady baseline is $600",
+                "$1,860 per month, because the discount applies to half the commitment",
+                "$600 per month, because the saving becomes the whole monthly charge"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Thirty percent of the $2,000 steady baseline is $600 saved, leaving $1,400 per month for the committed portion. Burst usage above baseline remains on demand and is not part of this figure.",
+              "optionReasons": [
+                "Wrong: the discount applies to the committed steady baseline, which is exactly the $2,000 figure.",
+                "Correct: $2,000 minus the $600 baseline saving gives the $1,400 steady monthly charge.",
+                "Wrong: no half-commitment term enters the stated plan, so the arithmetic stays at the full baseline.",
+                "Wrong: $600 is the saving amount, not the remaining charge after the discount."
+              ],
+              "source": "AWS docs - Well-Architected cost optimization, pricing models"
+            },
+            {
+              "prompt": "Private application servers egress through a NAT gateway in every Availability Zone, and the monthly gateway plus processing bill is rising. S3 traffic makes up most of the processed volume. Which change cuts cost while keeping the private design?",
+              "options": [
+                "Share one NAT gateway across all zones, accepting single-zone egress loss",
+                "Move the servers to public subnets so egress needs no gateway at all",
+                "Attach an S3 gateway VPC endpoint so S3 traffic bypasses NAT processing charges",
+                "Replace the NAT gateways with a single NAT instance on the cheapest instance size"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "A gateway VPC endpoint for S3 routes that traffic privately without NAT processing charges, preserving the private-subnet design. Sharing one NAT gateway trades the saving for an Availability Zone failure mode.",
+              "optionReasons": [
+                "Wrong: one shared gateway removes per-zone egress resilience, converting a cost saving into an outage path.",
+                "Wrong: public subnets expose the servers directly and abandon the private design the question keeps.",
+                "Correct: the S3 gateway endpoint removes the dominant NAT-processed traffic while subnets stay private.",
+                "Wrong: a single NAT instance is a bottleneck single point of failure with its own throughput ceiling."
+              ],
+              "source": "AWS docs - cost-optimized network architectures, NAT and endpoints"
+            }
+          ],
+          "source_key": "SAA-C03-gap-wellarch",
+          "lab": {
+            "title": "Lab: Read the cost model back from Cost Explorer (read-only)",
+            "shell_type": "AWS CLI v2 · us-east-1",
+            "arch_flow": [
+              "Group monthly cost by service",
+              "Split EC2, RDS and transfer",
+              "Compare against the option table",
+              "Quote the variance line"
+            ],
+            "code": "# Read-only: monthly blended cost by service, last closed month\naws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 --granularity MONTHLY --metrics BlendedCost UnblendedCost --group-by Type=DIMENSION,Key=SERVICE --query \"ResultsByTime[0].Groups[].[Keys[0],Metrics.BlendedCost.Amount]\" --output table\n# Read-only: EC2 alone, to check the Savings Plan baseline line\naws ce get-cost-and-usage --time-period Start=2026-11-01,End=2026-12-01 --granularity MONTHLY --metrics BlendedCost --filter '{\"Dimensions\":{\"Key\":\"SERVICE\",\"Values\":[\"Amazon Elastic Compute Cloud - Compute\"]}}'",
+            "output": "Amazon Elastic Compute Cloud - Compute   1680.00\nAmazon Relational Database Service        1800.00\nAmazon RDS (backups/snapshots)               90.00\nEC2 - Data Transfer                          150.00\nVerdict: read-back matches option B at $3,720/mo - variance is in transfer volume, not in the commitment"
+          }
+        },
+        {
+          "title": "GenAI foundations on AWS: Bedrock, RAG patterns and guardrails for architects",
+          "overview": "How a solutions architect composes Amazon Bedrock foundation models: retrieval-augmented generation over private documents, model and cost trade-offs, and guardrails with IAM and evaluation controls.",
+          "content": "## Bedrock moves the architect from hosting models to composing them\n\nUntil now this course chose between managed services by responsibility: Kinesis for streams, RDS or Aurora for relational data, S3 for objects. Amazon Bedrock fits the same pattern. Bedrock is a managed API surface over foundation models — you select a model, send a prompt, and pay per token — so the architect's questions change from \"which instance runs the model\" to \"which model, grounded in which of my data, under which policy, at what unit cost\". That is the Exam-day vocabulary gap this lesson closes: no earlier SAA lesson mentions Bedrock, yet December 2026 postings increasingly ask architects to design the pattern around it.\n\n- **Foundation model** — a large pre-trained model invoked through an API, such as through Amazon Bedrock, rather than one your team hosts or trains.\n- **Prompt** — the input text sent to a model, combining instructions, retrieved context, and the user request.\n- **Retrieval-augmented generation (RAG)** — answering by first retrieving relevant private documents, then generating the reply from that retrieved context.\n- **Embedding** — a numeric vector representing the meaning of a text chunk, stored so questions can find semantically similar chunks.\n- **Vector store** — a database indexed for similarity search over embeddings, such as Amazon OpenSearch Service or a PostgreSQL vector extension.\n- **Fine-tuning** — adjusting a model on your examples so its behaviour or style changes; it teaches habits, it does not memorise tomorrow's facts.\n- **Guardrail** — a configurable policy applied to Bedrock prompts and responses, filtering content, topics, and sensitive data before anything reaches a user.\n- **TLS (Transport Layer Security)** — encryption for data in transit between clients and services.\n- **Least privilege** — granting each identity only the permissions its task needs, on the exact resources it needs.\n\n## RAG: grounding an answer in data you already own\n\nThe pattern has five moves, and each maps to a service the architect already knows from \"Determine high-performing data ingestion and transformation solutions\" and \"Determine high-performing database solutions\". First, ingest the documents into S3 and split them into chunks that each carry one idea, keeping each chunk's source and metadata. Second, embed every chunk with an embedding model. Third, index the vectors plus metadata in a vector store — Bedrock Knowledge Bases manages this for standard document sources, while a custom pipeline earns its place when filtering or metadata logic is bespoke. Fourth, at question time, embed the question, retrieve the nearest chunks under the caller's permissions, and compose a prompt that instructs the model to answer from those chunks and cite them. Fifth, generate with a foundation model chosen for the latency, context, and price the use case can bear.\n\nThe exam decision is RAG versus fine-tuning. Facts that change weekly — manuals, prices, policies — belong in retrieval, because updating the corpus updates the answers. Behaviour that must be uniform — a house tone, a strict output format — is a fine-tuning or prompt-engineering candidate. Fine-tuning to store facts is the expensive wrong answer: the facts age, the training set becomes a second document estate to govern, and nothing in the tuned weights carries a citation. Chunk quality is the quiet determinant: chunks split mid-procedure retrieve badly no matter which model generates the reply.\n\n## Guardrails, identity and evidence are production requirements\n\nA demo answers; a production system refuses, redacts, and proves. Guardrails give the refusal layer: content filters with thresholds per harm category, denied topics the application must never discuss, filters that detect and redact sensitive personal data, word filters, and contextual grounding checks that flag answers unsupported by the retrieved text. \"Determine appropriate data security controls\" supplies the surrounding controls: KMS encryption on the source bucket and the vector index, TLS on every hop, and CloudTrail records of who invoked which model.\n\nIdentity is scoped per role, the \"Design secure access to AWS resources\" lesson applied twice. The ingestion role may read the source prefix, invoke only the embedding model, and write only its collection. The runtime role may invoke only the generation model and query only its index — and a runtime compromise must reach neither the raw documents nor the embedding endpoint. Model access itself is an IAM decision per model, so a cheaper model for drafts and a stronger model for final answers can be priced separately.\n\nClose with evaluation, because \"the demo worked\" is not evidence. Keep a golden set of real questions with known-correct source passages; measure whether answers stay grounded, whether refusals fire on policy topics, and the cost per 1,000 requests from prompt tokens, retrieved-context tokens, and completion tokens. A model swap, a chunking change, or a threshold tweak is re-scored against that set before it ships. That loop — retrieve, guard, evaluate, price — is the Bedrock architecture the postings describe.\n\n## Exam traps in GenAI architecture questions\n\n- Fine-tuning chosen to inject changing facts: retrieval carries facts, fine-tuning carries behaviour, and the facts age out of tuned weights.\n- A single all-powerful role for ingestion and runtime: compromised runtime paths must not reach raw documents or embedding writes.\n- Prompt-only safety (\"we told the model to be careful\"): guardrails, IAM scoping, and grounding checks are the enforceable controls.\n- Model chosen by benchmark headline: context size, latency, region availability, and cost per 1,000 requests decide production fitness.\n",
+          "doc_url": "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html",
+          "doc_label": "AWS docs: Amazon Bedrock Guardrails",
+          "est_minutes": 50,
+          "tasks": [
+            "Map the five RAG moves to services: S3 source, embedding model, vector store, retrieval, and generation model.",
+            "Write the chunking rule for one document type, including the chunk metadata each piece must carry.",
+            "List your guardrail policies: denied topics, content thresholds, and sensitive-data filters for the use case.",
+            "Scope two IAM roles separately — ingestion and runtime — with exact models, buckets, and collections each may touch.",
+            "Build a 20-question golden set with known source passages and compute cost per 1,000 requests from token counts."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through designing a Bedrock-backed assistant that answers from our private documents.",
+              "a": "Documents land in a private S3 prefix and are chunked so each chunk carries one idea plus source metadata. An ingestion role embeds the chunks and indexes them in the vector store; at question time the runtime role embeds the question, retrieves the nearest chunks under the caller permissions, and composes a prompt that requires answers from those chunks with citations. A Bedrock guardrail filters harmful content, denied topics, and sensitive data on the way in and out, with contextual grounding checks on the reply. I evaluate against a golden set of real questions before launch and price the whole flow per 1,000 requests in input, context, and completion tokens."
+            },
+            {
+              "q": "The assistant answers confidently, but the answer is not in the retrieved documents. Where do you look first?",
+              "a": "At retrieval, not at the model. I pull the exact chunks the prompt contained for that answer: if the right passage never arrived, the fault is chunking, embedding, or the similarity threshold, and no model upgrade fixes an empty context. If the right passage did arrive and the model still invented beyond it, then the grounding check and the prompt instruction are the controls to tighten, and I score both cases against the golden set rather than tuning on one anecdote."
+            },
+            {
+              "q": "Legal wants a guarantee that the model was not trained on customer prompts. What can the architecture actually promise?",
+              "a": "A precise, bounded promise: Bedrock foundation models are invoked through the API and customer prompts are not used to train the foundation models, which is a service property I can state from the documentation. What architecture adds is minimisation and evidence: sensitive-data filters redact before logging, prompt and completion logging is scoped and retained deliberately, and CloudTrail shows which principals invoked which model. I would not promise more than the service terms plus our controls actually deliver."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A support organisation must answer product questions from manuals that are revised weekly, and every answer must cite the current manual section. The team proposes fine-tuning to teach the model the manuals. Which design meets the requirement?",
+              "options": [
+                "Fine-tune the model on the manuals and refresh the training set every week",
+                "Place the manuals in prompts verbatim, ahead of every user question",
+                "Embed the whole manual collection into a single very large prompt",
+                "Retrieve relevant manual chunks per question and generate an answer that cites them"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Weekly-changing facts with citations are the textbook RAG case: retrieve the current chunks per question, then generate from them so each answer can cite its source section.",
+              "optionReasons": [
+                "Wrong: tuned weights age between monthly retrains and cannot cite the section behind an answer.",
+                "Wrong: verbatim manuals overflow context limits and still give no retrieval precision per question.",
+                "Wrong: one giant prompt exceeds practical context sizes and loses for every customer and section.",
+                "Correct: per-question retrieval grounds the answer in current chunks that can be cited directly."
+              ],
+              "source": "AWS docs - Amazon Bedrock Knowledge Bases and RAG"
+            },
+            {
+              "prompt": "A banking assistant must never provide investment advice, and account numbers must never appear in replies. Which Bedrock configuration pair addresses both requirements?",
+              "options": [
+                "A denied topic for investment advice plus a sensitive-data filter for account numbers",
+                "A longer system prompt plus a higher temperature setting on the model",
+                "A larger context window plus a second general-purpose model as reviewer",
+                "A word filter for the bank name plus disabling prompt logging entirely"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Denied topics refuse the investment-advice class of request outright, and sensitive-information filters detect and redact account numbers in prompts and responses. Both are guardrail policies, not prompt hopes.",
+              "optionReasons": [
+                "Correct: denied topics block the advice class while the sensitive-data filter redacts account numbers.",
+                "Wrong: prompt wording and temperature do not enforce a refusal class or redact identifiers.",
+                "Wrong: context size and a reviewer model add cost without a policy that blocks either harm.",
+                "Wrong: filtering the bank name misses the advice ban, and blind logging policy is not a control."
+              ],
+              "source": "AWS docs - Amazon Bedrock Guardrails policies"
+            },
+            {
+              "prompt": "An ingestion pipeline embeds documents into a search collection, and a separate runtime service answers questions from that collection. How should IAM be scoped?",
+              "options": [
+                "Use one shared administrator role for both pipeline stages, covering the whole account for simplicity",
+                "Scope ingestion to the source prefix, embedding model, and collection writes; scope runtime to generation and reads",
+                "Give the runtime role collection write access as well, so answered questions can be cached as new chunks",
+                "Use no roles at all, storing long-term access keys in the application configuration files instead"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Splitting the roles by stage is least privilege applied to the pipeline: ingestion touches sources and writes, runtime touches only generation and reads, and neither role carries the other stage permissions.",
+              "optionReasons": [
+                "Wrong: one shared administrator role makes any runtime compromise a document-write compromise.",
+                "Correct: stage-scoped roles limit ingestion to embedding writes and runtime to generation reads.",
+                "Wrong: giving the runtime write access breaks the separation for no answering benefit.",
+                "Wrong: stored access keys are long-lived credentials where short-lived scoped roles are available."
+              ],
+              "source": "AWS docs - IAM least privilege for Bedrock workloads"
+            }
+          ],
+          "source_key": "SAA-C03-gap-bedrock",
+          "video": {
+            "id": "srQxO_o9KgM",
+            "title": "NEW DEMO - Amazon Bedrock Guardrails | Amazon Web Services",
+            "channel": "Amazon Web Services",
+            "duration": 574,
+            "url": "https://www.youtube.com/watch?v=srQxO_o9KgM",
+            "topic": "Bedrock guardrails and RAG patterns"
+          }
         }
       ]
     }
