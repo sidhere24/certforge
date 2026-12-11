@@ -1206,6 +1206,14 @@
             {
               "q": "Why can a Deployment's label selector not be changed after creation?",
               "a": "The selector decides which Pods the Deployment manages, so changing it would orphan the Pods that already exist. The documented route is to delete and recreate the Deployment, optionally with --cascade=orphan so the running Pods keep serving while the new object is created."
+            },
+            {
+              "q": "In an Argo CD fleet a developer runs kubectl rollout undo during an incident and declares the release fixed. What happens next, and what is the correct rollback path?",
+              "a": "Argo CD compares the live Deployment with the Git desired state on its next refresh and, with automated sync or self-heal enabled, reapplies the bad revision, so the undo lasts minutes at most. The durable rollback is to sync the Application back to the previous recorded revision and commit the matching revert to Git, then confirm Synced and Healthy in every cluster."
+            },
+            {
+              "q": "How do you prove a GitOps rollback completed across ten clusters rather than merely being submitted?",
+              "a": "Check each Application reports Synced at the target Git revision and Healthy, with its Deployments showing the rolled-back image and available replicas. Lagging clusters still show OutOfSync or a lower revision, which separates a submitted sync from a finished fleet-wide rollback."
             }
           ],
           "screenshotPlan": [
@@ -2555,6 +2563,14 @@
             {
               "q": "What makes a Pod Guaranteed, Burstable or BestEffort?",
               "a": "A Pod is Guaranteed when every container sets equal CPU and memory requests and limits. It is Burstable when some of those values are set, and BestEffort when no container sets any request or limit. Eviction under pressure removes the less reliable classes first."
+            },
+            {
+              "q": "A team claims its debug Pod needs hostNetwork access in a namespace the golden path labels restricted. How does a platform team handle that request?",
+              "a": "Refuse the standing exception in the restricted namespace and offer the designed alternatives: a time-boxed break-glass namespace labelled privileged with audit logging, or an ephemeral debug container attached to the target Pod. Pod Security Admission then stays predictable for every team that builds on the golden path."
+            },
+            {
+              "q": "Golden-path charts set default requests and limits through a LimitRange. How does that interact with rightsizing workloads for cost?",
+              "a": "The LimitRange guarantees no Pod lands BestEffort, but defaults that are too generous hide waste. Platform teams review actual usage against requests per workload, tighten the chart defaults for proven patterns, and let teams opt into larger requests with a stated reason. Cost awareness then lives in the default values, not in after-the-fact audits."
             }
           ],
           "screenshotPlan": [
@@ -5132,6 +5148,14 @@
             {
               "q": "How do you back up etcd?",
               "a": "Use etcdctl snapshot save to create a snapshot of the etcd keyspace. Verify with etcdutl snapshot status. Encrypt snapshot files for security."
+            },
+            {
+              "q": "metrics-server shows node CPU at 40 percent, yet Prometheus-based alerts keep firing for a service. Which signal is wrong?",
+              "a": "Neither: metrics-server feeds the resource-metrics pipeline that kubectl top and autoscaling read, while Prometheus scrapes application and custom metrics for SLO alerting. A service can breach its error-ratio SLO while its nodes look cool, so each signal drives the decision it was built for."
+            },
+            {
+              "q": "An alert pages the team nightly for Pod restarts that self-heal before users notice. How do you redesign it?",
+              "a": "Move restart counts to a ticket-severity backlog signal and page instead on the user-facing symptom: a multi-window burn-rate alert on the service error ratio tied to its SLO. Pages then mean users are burning error budget, and self-healing churn becomes trend work."
             }
           ],
           "screenshotPlan": [
@@ -5953,6 +5977,338 @@
             "url": "https://www.youtube.com/watch?v=cOIFXP2y3t8",
             "topic": "Container Output Streams and Troubleshoot Services and Networking"
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: platform engineering",
+      "summary": "Platform-engineering gap-fill evidenced by December 2026 job postings (managed Kubernetes on EKS/GKE/AKS, GitOps with Argo CD, Helm packaging, Prometheus SLO alerting): three lessons, from “GitOps in production: ArgoCD sync waves, rollback and drift reconciliation” to “Observability that pages correctly: Prometheus/Grafana patterns linked to SLOs”, with 9 practice questions, one set per lesson.",
+      "lessons": [
+        {
+          "title": "GitOps in production: ArgoCD sync waves, rollback and drift reconciliation",
+          "overview": "How Argo CD reconciles Git desired state into managed clusters: sync waves for ordering, drift detection for manual edits, and rollback by revision plus a Git revert instead of a lone kubectl undo.",
+          "content": "## Git holds the desired state; the cluster holds the actual state\n\nDecember 2026 platform postings in Bengaluru and Hyderabad (Palo Alto Networks, Arm, McAfee, Target India, BusPatrol, Motorola) keep naming the same operating model: a managed Kubernetes service such as EKS, GKE or AKS, infrastructure from Terraform modules, applications delivered by GitOps with Argo CD or Flux, and Helm charts underneath. This lesson covers the Argo CD side of that model. The exam side already lives in \"2.1 Deployments, Rolling Updates, and Rollbacks\", where `kubectl rollout undo` restores a previous ReplicaSet; GitOps adds a second source of truth above it, the Git repository, and a controller that keeps the cluster reconciled to that repository.\n\nAn Argo CD **Application** is a CustomResource in the argocd namespace. It points at a repository path (raw manifests, a Helm chart, or a Kustomize tree) and a destination cluster and namespace. The controller renders the manifests, compares them with live objects, and reports Synced or OutOfSync. Merge the pull request and the next sync applies it: review, audit trail and deployment become one act, which is why platform teams standardise on it for fleets.\n\n## Command sequence: Application, sync waves, and drift check\n\n```\n# One Application per workload per cluster; the destination picks the cluster\nargocd app create web-prod \\\n  --repo https://git.example/team/web.git --path k8s/app \\\n  --dest-server https://kubernetes.default.svc --dest-namespace prod\n\n# Sync waves order the apply: namespaces and RBAC first, config next, workloads last\nkubectl -n argocd annotate application web-prod argocd.argoproj.io/sync-wave=\"1\"\n\nargocd app sync web-prod\nargocd app get web-prod                 # Synced / Healthy, with the Git revision\nargocd app diff web-prod                # live state versus rendered Git manifests\nkubectl -n prod rollout status deployment/web\n```\n\nA **sync wave** is an integer annotation, `argocd.argoproj.io/sync-wave`, on each resource. Negative waves run first: namespaces, CustomResourceDefinitions and RBAC at -1, ConfigMaps and Secrets at 0, Deployments and Services at 1. Waves stop being enough when work must wait for readiness rather than creation, such as a database migration Job; then a PreSync or PostSync resource hook expresses the ordering instead. Wave values are a contract between platform and app teams, so teams publish their scheme and keep it stable across the fleet.\n\n## Drift: the manual edit that reconciliation undoes\n\n**Drift** is any difference between the live cluster and the Git desired state: a hotfix patched with `kubectl`, a scale-up during an incident, a console edit in the managed-service dashboard. Reading drift is a daily command, and acting on it is the discipline:\n\n```\nkubectl -n prod scale deployment/web --replicas=9   # emergency capacity, live only\nargocd app diff web-prod                            # shows replicas 9 live vs 3 in Git\nargocd app refresh web-prod                         # re-compare without a full resync\n```\n\nWith automated sync and self-heal enabled, Argo CD reapplies the Git state and the hotfix disappears within one reconciliation cycle — the classic \"my fix vanished\" incident. The production rule is therefore two-step: patch live to restore service, then immediately commit the identical change to Git and let the sync confirm it. Emergency access still uses the RBAC from \"1.1 Manage Role-Based Access Control (RBAC)\", granted narrowly to the platform group's service accounts, and the Git commit is the audit record an auditor re-performs later.\n\n## Rollback the GitOps way\n\n`kubectl rollout undo` from lesson 2.1 fights the reconciler: it changes live state that the next sync overwrites. The GitOps rollback has two halves. First, sync back: `argocd app history web-prod` lists deployed revisions, and `argocd app rollback web-prod 3` syncs the Application to revision 3. Second, record it: commit the revert to Git (a `git revert` of the release commit, or an image-tag change in the values file) so repository, Application status and cluster all agree. When the next developer syncs, the bad version stays gone instead of returning.\n\n```\nargocd app history web-prod\nargocd app rollback web-prod 3\ngit revert 9f31ac2 --no-edit && git push\nargocd app sync web-prod\nkubectl -n argocd get application web-prod -o wide   # revision and health, per cluster\n```\n\nAcross a fleet the same Application pattern repeats per cluster, so \"rolled back\" means every cluster reports Synced at the target revision and Healthy, not merely that one sync was submitted.\n\n## Key terms\n\n- **GitOps** - an operating model where Git is the desired state for the cluster and an automated controller reconciles live state toward it.\n- **Application** - the Argo CD CustomResource that binds a Git path to a destination cluster and namespace and reports sync health.\n- **Sync wave** - an integer annotation ordering resource application within one sync, negative waves first.\n- **Drift** - a difference between live cluster state and the rendered Git manifests shown by the diff command.\n- **CI/CD** - continuous integration and delivery: building, testing and releasing changes through an automated pipeline.\n- **Role-based access control (RBAC)** - permissions granted to subjects (users, groups, service accounts) through roles and bindings.\n- **Least privilege** - granting each identity only the permissions its job needs, nothing broader.",
+          "doc_url": "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/",
+          "doc_label": "Kubernetes Docs: Declarative Application Management",
+          "est_minutes": 25,
+          "tasks": [
+            "Create an Argo CD Application for one workload and confirm Synced and Healthy",
+            "Set sync-wave annotations so namespace and RBAC land before the Deployment",
+            "Patch replicas live with kubectl, then read the drift with argocd app diff",
+            "Commit the same change to Git and watch the Application return to Synced",
+            "Roll back with argocd app rollback plus a Git revert commit, then verify health"
+          ],
+          "interview": [
+            {
+              "q": "A hotfix applied with kubectl during an incident vanished ten minutes later. Why, and how do you run hotfixes under GitOps?",
+              "a": "Automated sync with self-heal reconciled the live cluster back to the Git desired state, erasing the manual patch. The working pattern is patch live to restore service, then commit the identical change to Git immediately and confirm the Application is Synced, so the fix survives the next reconciliation."
+            },
+            {
+              "q": "Where do sync waves stop being enough, and what replaces them?",
+              "a": "Waves order creation, not readiness. When a step must wait for a migration Job to finish or a database to accept connections, use PreSync and PostSync resource hooks instead of pushing an ever-larger wave gap. The hook carries its own success condition, which a wave number cannot express."
+            },
+            {
+              "q": "How do you design Argo CD RBAC so teams sync their own apps but not the platform?",
+              "a": "Grant each team a scoped role limited to its projects, repositories and destination namespaces, with sync rights on its Applications only and no cluster-level admin. Platform Applications (RBAC, controllers, policies) stay in a role only the platform group holds, following least privilege."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "GitOps flow diagram",
+              "whatToShow": "The pack diagram gitops-flow.png: Git desired state through Argo CD sync waves into the cluster, with drift and rollback arrows.",
+              "source": "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/"
+            },
+            {
+              "caption": "Application status and diff",
+              "whatToShow": "argocd app get showing Synced and Healthy with a Git revision, beside argocd app diff output for a manually patched Deployment.",
+              "source": "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/declarative-config/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "During an incident an operator scales a Deployment live with kubectl. The Argo CD Application has automated sync with self-heal enabled. What does the controller do at the next reconciliation?",
+              "options": [
+                "It keeps the manual scale-up and treats the live cluster as the new desired state for the Application in Git",
+                "It marks the Application OutOfSync and reapplies the Git state, removing the manual scale-up from the live Deployment",
+                "It opens a pull request restoring the deleted scaling line from Git and waits for a reviewer to merge it",
+                "It pauses reconciliation for that namespace and pages the team that owns the Application for a decision"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Self-heal makes the controller enforce the Git desired state: the live scale-up is drift, the Application turns OutOfSync, and reconciliation reapplies the rendered manifests. The durable fix is to commit the higher replica count to Git so desired and live state agree.",
+              "optionReasons": [
+                "Wrong: Git remains the desired state, so the controller treats live-only changes as drift to remove.",
+                "Correct: Self-heal reapplies the Git manifests and erases the live-only patch at reconciliation.",
+                "Wrong: Nothing opens a pull request; operators commit the emergency change themselves after patching.",
+                "Wrong: Reconciliation continues and enforces Git; paging is an alerting choice, not controller behaviour."
+              ],
+              "source": "Kubernetes Docs: Declarative Application Management"
+            },
+            {
+              "prompt": "A platform team standardises sync ordering. Namespaces with RBAC must exist first, then configuration, then workloads. Which annotation scheme encodes that order in one Argo CD sync?",
+              "options": [
+                "Sync-wave -1 on the Deployments, 0 on the ConfigMaps, and 1 on the namespace and RBAC objects",
+                "Sync-wave 5 on the namespace object, 3 on the RBAC objects, and 1 on the ConfigMaps and Deployments",
+                "Sync-wave -1 on the namespace and RBAC, 0 on the ConfigMaps and Secrets, and 1 on the Deployments",
+                "Sync-wave 1 on the namespace and RBAC, 0 on the Deployments, and -1 on the ConfigMaps and Secrets"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Argo CD applies lower sync waves first within a sync. Negative waves carry foundations such as namespaces, CRDs and RBAC, zero carries configuration, and positive waves carry workloads, so dependencies exist before the Pods that need them.",
+              "optionReasons": [
+                "Wrong: That order applies workloads first, before the namespace and RBAC they depend on exist.",
+                "Wrong: Higher numbers apply later, so 5 and 3 would run after the workloads at 1, reversing the intent.",
+                "Correct: Waves -1, 0 and 1 apply foundations, then configuration, then workloads in sequence.",
+                "Wrong: That order applies Deployments and namespaces before the ConfigMaps, reversing the intended sequence."
+              ],
+              "source": "Kubernetes Docs: Declarative Application Management"
+            },
+            {
+              "prompt": "A release at revision 9 misbehaves in production. The team wants the previous good behaviour restored in a way that stays restored across every cluster. Which pair of actions achieves that?",
+              "options": [
+                "Run kubectl rollout undo once in the busiest cluster and watch that Deployment settle on the old image",
+                "Delete the production namespace and recreate it from the latest manifests stored in the Git repository",
+                "Edit the container image in the live Deployment back to the old tag and annotate it with the rollback reason",
+                "Sync the Application back to the previous revision, then commit the revert to Git and confirm every cluster"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "A lone kubectl undo is overwritten by the next reconciliation. Syncing to the previous recorded revision restores behaviour now, and the Git revert makes the repository agree, so later syncs in every cluster keep the rolled-back state.",
+              "optionReasons": [
+                "Wrong: The undo changes live state only, and Argo CD reconciliation reapplies the bad Git revision.",
+                "Wrong: Recreating from latest Git manifests redeploys the same bad revision into an empty namespace.",
+                "Wrong: The live image edit is drift and disappears at the next sync, leaving Git pointing at the bad release.",
+                "Correct: Revision sync restores service and the Git revert records it, so all clusters converge and stay there."
+              ],
+              "source": "Kubernetes Docs: Declarative Application Management"
+            }
+          ],
+          "source_key": "CKA-d6s1",
+          "notes": "- An Argo CD Application binds a Git path to a destination cluster and namespace and reports Synced or OutOfSync.\n- Sync waves apply foundations first: namespaces, CRDs and RBAC at negative waves, configuration at 0, workloads at positive waves.\n- Drift is live state diverging from Git; argocd app diff shows it and self-heal removes live-only changes.\n- Emergency kubectl patches must be committed to Git immediately or reconciliation erases them.\n- GitOps rollback is sync to the previous revision plus a Git revert commit, verified Synced and Healthy in every cluster.\n- PreSync and PostSync hooks replace waves when ordering must wait for readiness, not just creation.",
+          "video": {
+            "id": "6G2Rr2rQ2RI",
+            "title": "ArgoCon l Sponsored Keynote: Argo CD vs the World - Steve Fenton, Octopus Deploy",
+            "channel": "CNCF [Cloud Native Computing Foundation]",
+            "duration": 353,
+            "url": "https://www.youtube.com/watch?v=6G2Rr2rQ2RI",
+            "topic": "GitOps in production: ArgoCD sync waves, rollback and drift reconciliation"
+          },
+          "lab": {
+            "title": "Lab 6.1: Sync waves, drift, and a GitOps rollback with Argo CD and kubectl",
+            "shell_type": "bash • kubectl",
+            "arch_flow": [
+              "Create the Application for web-prod",
+              "Sync by waves and read status",
+              "Patch live state and diff the drift",
+              "Roll back by revision and verify"
+            ],
+            "code": "\n# 1. Create the Application; automated sync stays off for this drill\nargocd app create web-prod --repo https://git.example/team/web.git --path k8s/app --dest-server https://kubernetes.default.svc --dest-namespace prod --sync-policy none\n# 2. Sync once and read the wave-ordered result\nargocd app sync web-prod\n# 3. Confirm health and the deployed Git revision\nargocd app get web-prod\n# 4. Emergency scale-up applied live only, the classic drift source\nkubectl -n prod scale deployment/web --replicas=9\n# 5. Diff rendered Git manifests against the live cluster\nargocd app diff web-prod\n# 6. Review recorded revisions before choosing a rollback target\nargocd app history web-prod\n# 7. Roll the Application back to revision 3\nargocd app rollback web-prod 3\n# 8. Verify the Application and workload from the API server side\nkubectl -n argocd get application web-prod\n",
+            "output": "application 'web-prod' created\n\noperation started\noperation completed successfully with waves -1, 0 and 1 applied in order\n\nName:               web-prod\nSync Status:        Synced\nHealth Status:      Healthy\nRevision:           9f31ac2\n\ndeployment.apps/web scaled\n\ndiff:\n  deployment/web spec.replicas: live 9, desired 3\n\nREVISION  DEPLOYED  IMAGE\n1         10:02     web:1.3.0\n2         10:20     web:1.4.0\n3         10:41     web:1.4.1\n\noperation started\noperation completed successfully, synced to revision 3\nSync Status:         Synced\nHealth Status:       Healthy\nRevision:            41be077\n\nNAME       SYNCED   HEALTHY   REVISION\nweb-prod   Synced   Healthy   41be077"
+          }
+        },
+        {
+          "title": "Helm at fleet scale: library charts, values governance and promotion",
+          "overview": "Running Helm across dozens of services: a library chart holds shared templates once, per-environment values files carry the differences, and promotion moves one chart version between environments unchanged.",
+          "content": "## A chart is a package; the values file is the contract\n\nPlatform postings at firms such as Target India and Palo Alto Networks name Helm packaging for fleets, not one-off installs: dozens of services on managed clusters, shared security and resource standards, and releases a reviewer can audit. A **Helm chart** packages Kubernetes manifests with Go templates, and a **values file** supplies the parameters those templates render. The chart holds structure; values hold the per-service and per-environment facts. Lesson \"2.2 ConfigMaps and Secrets for Application Configuration\" covers where configuration ends up at runtime; this lesson covers how that configuration is authored, governed and promoted before it ever reaches a cluster.\n\nThe copy-paste failure mode comes first: forty charts each carrying their own Deployment, Service and Ingress templates drift apart within a quarter, and a security fix must be applied forty times. The fleet answer is a **library chart**: a chart of type library that holds shared templates (labels, probes, Pod Security-compatible container settings, resource defaults) and is consumed as a dependency by thin per-service charts. Library charts are templates only; they install nothing on their own.\n\n## Command sequence: library chart, wrapper chart, rendered output\n\n```\n# Shared templates live once, in a library chart the services depend on\nhelm create platform-lib\n# templates/_pod.tpl carries labels, probes, resources and security contexts\n\nhelm create web                     # thin service chart, depends on platform-lib\nhelm dependency update ./web        # pulls platform-lib at the pinned version\n\n# Render for an environment without touching a cluster\nhelm template web ./web --namespace prod --values values-prod.yaml\nhelm lint ./web --values values-prod.yaml\nhelm diff upgrade web ./web --namespace prod --values values-prod.yaml\n```\n\nRendering locally is the hands-on habit the CKA exam rewards in its own domain: examine the manifests before applying them, the same discipline as `kubectl apply --dry-run=server` in lesson 2.1. `helm diff` shows exactly what a release will change in the live cluster, which is the review surface a pull request needs.\n\n## Values governance: schema, overlays, and secrets kept out\n\nGovernance is three rules. First, a **values schema** (`values.schema.json` in the chart) declares types and required keys, so a mistyped `replicaCount: \"three\"` fails in CI instead of rendering a surprise. Second, keep a small `values.yaml` of safe defaults in the chart and one values file per environment (`values-staging.yaml`, `values-prod.yaml`) in Git. A reviewer reads the diff between environments at a glance, and the values file is the whole promotion decision. Third, secrets stay out of committed values: reference a Secret managed by your external-secrets flow or mounted as in lesson 2.2, and store only the name or key reference in values.\n\n```\n# values-prod.yaml: the environment overlay a reviewer actually reads\nreplicaCount: 6\nimage:\n  tag: \"1.4.1\"\nresources:\n  requests: { cpu: \"250m\", memory: \"256Mi\" }\ningress:\n  host: shop.example.com\n```\n\nDefaults with teeth come from the platform chart: request and limit defaults that keep Pods Burstable-or-better, `runAsNonRoot` and dropped capabilities matching the restricted Pod Security profile from \"2.5 Pod Admission, Resources, and Scheduling\", and readiness probes wired to the app health endpoint tested in \"2.3 Self-Healing Workload Primitives and Probes\". A service inherits the standard by depending on the library, then overrides only what its workload truly needs.\n\n## Promotion: same chart, new values, recorded version\n\nPromotion is deliberately boring: build and package the chart once (`helm package`), publish that exact version to an OCI registry, then change only the environment values file in Git and let Argo CD or a CI/CD pipeline roll it out. Staging tests chart 1.4.1; production receives the identical package with prod values. Evidence that staging and prod ran the same thing is the chart version plus the values commit, not a rebuild with possibly different templates.\n\n```\nhelm package ./web --version 1.4.1\nhelm push web-1.4.1.tgz oci://registry.example/team\n# prod promotion = values-prod.yaml commit bumping the chart version reference\nhelm show values oci://registry.example/team/web --version 1.4.1\n```\n\nCost awareness also sits in values: right-sized requests, a replica floor for quiet hours only where the SLO allows, and autoscaling bounds from lesson \"2.4 Autoscaling Workloads\" declared in the chart rather than patched per cluster. When a cost review asks why prod requests are what they are, the answer is a reviewed values commit, not tribal memory.\n\n## Key terms\n\n- **Helm chart** - a packaged set of Kubernetes templates plus default values that renders into manifests for one workload.\n- **Library chart** - a non-installable chart holding shared templates that service charts consume as a dependency.\n- **Values file** - the YAML overlay supplying parameters for one environment, kept separate from chart structure.\n- **Values schema** - a JSON schema shipped with the chart that rejects mistyped or missing values at render time.\n- **CI/CD** - continuous integration and delivery: building, testing and releasing changes through an automated pipeline.\n- **Autoscaling** - automatically adjusting replica counts from load signals such as the resource metrics behind an HPA.",
+          "doc_url": "https://kubernetes.io/docs/concepts/configuration/",
+          "doc_label": "Kubernetes Docs: Configuration",
+          "est_minutes": 25,
+          "tasks": [
+            "Extract one shared Deployment template into a pinned library chart dependency",
+            "Add a values schema and prove a mistyped value fails helm template in CI",
+            "Render staging and prod from one chart and diff the two values files only",
+            "Package chart version 1.4.1 once and push it to the team OCI registry",
+            "Promote by changing only values-prod.yaml, then inspect the rendered diff"
+          ],
+          "interview": [
+            {
+              "q": "Your fleet has forty services on copy-pasted charts. What do you extract into a library chart first?",
+              "a": "The templates that must never drift: labels and selectors, the container security context matching the Pod Security profile, resource defaults and probe wiring, and the Service and Ingress skeletons. Per-service charts then keep only their image, ports and values, so one library release patches the whole fleet."
+            },
+            {
+              "q": "A team wants production secrets added to values-prod.yaml in Git. Your answer and the alternative?",
+              "a": "Refuse committed secrets: Git history is forever and broadly readable. Put only references in values (secret name and key), and deliver the real values through the Secret management flow with mounts as in the ConfigMaps and Secrets lesson, encrypted at rest and scoped by RBAC."
+            },
+            {
+              "q": "How do you prove the chart promoted to prod is identical to the one tested in staging?",
+              "a": "Promote the packaged, versioned chart artifact from the registry and change only the environment values file in Git. The chart version plus the values commits are the evidence; rebuilding per environment would let templates differ silently between test and prod."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Rendered manifests before apply",
+              "whatToShow": "helm template output for the prod values file beside the staging render, showing only values-driven differences.",
+              "source": "https://kubernetes.io/docs/concepts/configuration/"
+            },
+            {
+              "caption": "Chart dependency on the library",
+              "whatToShow": "The Chart.yaml dependency pinning platform-lib, with the shared templates directory holding the Pod template.",
+              "source": "https://kubernetes.io/docs/concepts/configuration/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Forty service charts each carry their own Deployment template, and a Pod Security fix must now reach all forty. Which structure lets the fix land once and reach every service?",
+              "options": [
+                "A library chart holding the shared Deployment and security templates, consumed as a pinned dependency",
+                "A single values file at the repository root that every service chart reads during its own rendering step",
+                "A post-install Job in each chart that patches every Deployment to add the new security settings afterwards",
+                "Forty-one copied template files kept in sync by a scheduled bot opening pull requests on drift"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A library chart centralises shared templates such as the Deployment skeleton and security context. Service charts depend on a pinned library version, so one library release carries the fix everywhere it is adopted, with each service keeping only its own values.",
+              "optionReasons": [
+                "Correct: Shared templates live once in the library chart and services consume them as a dependency.",
+                "Wrong: A shared values file shares parameters, not templates, so each chart still drifts on its own.",
+                "Wrong: Patching after install fights reconciliation and leaves the templates themselves inconsistent.",
+                "Wrong: Copied templates plus a drift bot preserve the duplication that caused the problem."
+              ],
+              "source": "Kubernetes Docs: Configuration"
+            },
+            {
+              "prompt": "A values file reaches CI with replicaCount written as the word three instead of a number. The weakest outcome is a surprise render in prod. Which chart feature rejects the value at lint time?",
+              "options": [
+                "A README note in the chart telling developers to double-check types before opening a pull request",
+                "A values schema shipped with the chart declaring replicaCount as an integer and rendering failing early",
+                "A CI step that greps the values file for the word three and posts a comment on the pull request",
+                "A post-render hook that counts Deployment replicas in staging and warns when the count looks unusual"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "values.schema.json declares the type contract for chart values. Rendering and linting validate against it, so a string where an integer belongs fails validation in CI, before any cluster sees the release.",
+              "optionReasons": [
+                "Wrong: Documentation advises humans but enforces nothing, and the bad render still reaches prod.",
+                "Correct: The schema declares replicaCount an integer, so validation rejects the mistyped value at lint time.",
+                "Wrong: Grepping one bad word catches one typo and misses every other mistyped value in the file.",
+                "Wrong: Staging counts observe the damage after rendering; the schema prevents the invalid render itself."
+              ],
+              "source": "Kubernetes Docs: Configuration"
+            },
+            {
+              "prompt": "Chart 1.4.1 passed staging tests. The team now promotes it to production. Which change set represents a clean, auditable promotion?",
+              "options": [
+                "Rebuild the chart from the staging branch with prod templates edited by hand, then package it as 1.4.1 again",
+                "Copy the staging values file into prod unchanged and raise replicas live with kubectl after the sync lands",
+                "Publish the same packaged 1.4.1 artifact and commit only the prod values changes in Git for review",
+                "Bump every service to the newest library chart version and retest fleet-wide before touching prod values"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Promotion moves the identical packaged chart between environments and changes only the environment values, committed to Git for review. Chart version plus values commits prove prod runs what staging tested, and the values diff is the whole decision to audit.",
+              "optionReasons": [
+                "Wrong: Hand-edited prod templates packaged under the same version destroy the proof staging tested this artifact.",
+                "Wrong: Staging values in prod misconfigure ingress and resources, and live kubectl edits drift from Git.",
+                "Correct: Same packaged chart, values-only Git change: the auditable promotion pattern for a fleet.",
+                "Wrong: A library upgrade is a separate change to test on its own, not part of this promotion."
+              ],
+              "source": "Kubernetes Docs: Configuration"
+            }
+          ],
+          "source_key": "CKA-d6s2",
+          "notes": "- A library chart holds shared templates once; thin service charts consume it as a pinned dependency.\n- values.schema.json enforces types in CI so mistyped values fail at lint time, not in prod.\n- One values file per environment in Git; the values diff between staging and prod is the review surface.\n- Secrets are referenced by name in values and delivered as mounted Secrets, as in lesson 2.2.\n- Platform defaults for resources, probes and Pod Security come from the library chart, not per-service memory.\n- Promotion publishes one packaged chart version and changes only environment values."
+        },
+        {
+          "title": "Observability that pages correctly: Prometheus/Grafana patterns linked to SLOs",
+          "overview": "Prometheus and Grafana run on the signals metrics-server does not carry: scrape-based symptom metrics become multi-window burn-rate alerts tied to an SLO, so pages mean users are hurting.",
+          "content": "## metrics-server tells the scheduler; Prometheus tells the operator\n\nPlatform roles in the December 2026 postings ask for Prometheus and Grafana operation beside managed Kubernetes, and the first interview trap is confusing two pipelines. Lesson \"5.2 Troubleshoot Cluster Components and Monitor Resource Usage\" covers metrics-server: kubelets expose resource metrics through the metrics.k8s.io API, `kubectl top` reads them, and lesson \"2.4 Autoscaling Workloads\" consumes them for CPU and memory autoscaling. Prometheus is a different system: it scrapes metrics endpoints on an interval, stores time series, and answers PromQL queries. Autoscaling decisions read resource metrics; paging decisions read service symptom metrics. Both matter, and neither substitutes for the other.\n\nAn **SLO** (service-level objective) states the target, for example 99.9 percent of requests succeeding over 30 days. The gap between 100 percent and the target is the **error budget**: spend it on releases and experiments, and the budget is the team's permission slip for change. A **SLA** (service-level agreement) is the contractual version with penalties; SLOs are the engineering targets that keep you comfortably inside it.\n\n## Link alerts to SLOs, not to CPU lines\n\nCPU at 85 percent pages nobody well: a batch job saturates CPU happily, and a memory leak can hurt users while CPU looks calm. Symptom-based alerting instead watches the user-visible error ratio and burns the page when the burn rate threatens the SLO. The multi-window, multi-burn-rate pattern from the Google SRE workbook pages fast burns (a large share of the monthly budget gone within an hour) and opens tickets for slow burns (the same budget spread over days).\n\n```\n# Error ratio for one service, 5-minute window\nsum(rate(http_requests_total{service=\"web\", status=~\"5..\"}[5m]))\n  / sum(rate(http_requests_total{service=\"web\"}[5m]))\n\n# Page: 14.4x burn over 1h confirmed over 5m (2 percent of monthly budget in the hour)\n(\n  job:slo_errors_per_request:ratio_rate5m{service=\"web\"} > 0.0144\n)\nand\n(\n  job:slo_errors_per_request:ratio_rate1h{service=\"web\"} > 0.0144\n)\n```\n\nA **recording rule** precomputes the ratio so dashboards and alerts share one definition; PromQL recorded once, evaluated many times, keeps the 3 a.m. page and the morning graph telling the same story. **Burn rate** is simply observed error ratio divided by budgeted ratio: 14.4 means the budget for roughly ninety days is being spent in six.\n\n## Command sequence: scrape, record, alert, verify\n\n```\n# Confirm the target is scraped and healthy before trusting any alert on it\ncurl -s localhost:9090/api/v1/targets | head -20\n\n# Validate rule files offline, the way CI should\npromtool check rules prometheus-rules.yaml\npromtool test rules prometheus-alerts-test.yaml\n\n# The exam-domain cross-check: resource metrics still come from metrics-server\nkubectl top pods -n prod\nkubectl get hpa -n prod\n```\n\nAlert routing follows severity, not habit: page-worthy burns go to Alertmanager with an escalation path to a human; slow burns and infrastructure trends open tickets. Logs from lesson \"5.3 Manage Container Output Streams and Troubleshoot Services and Networking\" explain a firing alert but cannot replace the metric that fired it, because nobody can PromQL a log stream at 3 a.m. under pressure.\n\n## Grafana patterns that survive a 3 a.m. page\n\nDashboards earn their keep during incidents, so the platform pattern is a small set of linked views: a service overview with RED signals (rate, errors, duration) for request-driven services; a saturation view pairing requests against limits from lesson \"2.5 Pod Admission, Resources, and Scheduling\"; and an SLO panel showing remaining error budget, current burn windows and recent deploys annotated from GitOps history. Resource panels stay secondary and labelled as capacity signals, so nobody pages on a pretty CPU graph while the error ratio burns.\n\nRightsizing closes the loop back to cost: Prometheus retention over weeks shows which Deployments habitually use a fifth of their requests, and the platform team lowers the defaults in the Helm values from \"Helm at fleet scale\" in this module, with usage evidence attached to the pull request. Observability then pays for the fleet twice: fewer false pages and smaller requests.\n\n```\n# Saturation check behind one dashboard panel: usage versus request\nsum(container_cpu_usage_seconds_total{namespace=\"prod\", pod=~\"web-.*\"})\n  / sum(kube_pod_container_resource_requests{namespace=\"prod\", resource=\"cpu\"})\n```\n\n## Key terms\n\n- **SLO** - service-level objective: a quantified reliability target, such as 99.9 percent successful requests over 30 days.\n- **SLA** - service-level agreement: the contractual commitment, with remedies, that SLOs are set to protect.\n- **Error budget** - the allowed failure amount implied by an SLO, spendable on change and experiments.\n- **Burn rate** - observed error ratio divided by the budgeted ratio; 14.4 spends a 90-day budget in about six days.\n- **Recording rule** - a Prometheus rule that precomputes a query result into a new time series for alerts and dashboards.\n- **Autoscaling** - automatically adjusting replica counts from load signals such as the resource metrics behind an HPA.",
+          "doc_url": "https://kubernetes.io/docs/tasks/debug/monitoring/",
+          "doc_label": "Kubernetes Docs: Monitoring",
+          "est_minutes": 25,
+          "tasks": [
+            "Write the PromQL error ratio for one service and confirm it renders in Grafana",
+            "Add a recording rule so the dashboard and the alert share one definition",
+            "Define a multi-window burn-rate page for a fast burn and a ticket for a slow burn",
+            "Route page severity to a human escalation and slow burns to the ticket queue",
+            "Validate rules with promtool check and test firing with promtool test rules"
+          ],
+          "interview": [
+            {
+              "q": "CPU alerts page the team nightly, yet users report no problems, and twice SLO breaches went unpaged. Redesign the alerting.",
+              "a": "Replace utilization thresholds with symptom-based, multi-window burn-rate alerts on the service error ratio: page fast burns that threaten the SLO within hours, open tickets for slow burns, and demote CPU and memory saturation to capacity tickets. Pages then track user impact instead of machine busyness."
+            },
+            {
+              "q": "When does an alert deserve a page versus a ticket?",
+              "a": "A page when users are being hurt now and a human must act within the hour, such as a fast SLO burn. A ticket when action is needed within days, such as a slow burn, rising saturation, or a certificate approaching expiry. Anything that routinely wakes people for self-healing noise gets demoted or deleted."
+            },
+            {
+              "q": "HPA scales on metrics-server CPU while Prometheus shows saturation. Which signal drives which decision?",
+              "a": "The HPA keeps consuming resource metrics from metrics-server, its designed pipeline, for replica decisions. Prometheus drives SLO alerts, dashboards and rightsizing analysis. Confusing the two either starves autoscaling of its input or pages humans for scheduler arithmetic."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "SLO burn-rate alert in Prometheus",
+              "whatToShow": "The Prometheus alerts page showing a firing multi-window burn-rate alert with its severity label and linked runbook.",
+              "source": "https://kubernetes.io/docs/tasks/debug/monitoring/"
+            },
+            {
+              "caption": "Grafana service dashboard",
+              "whatToShow": "A Grafana service overview with rate, errors and duration panels plus remaining error budget, annotated with deploys.",
+              "source": "https://kubernetes.io/docs/tasks/debug/monitoring/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A service holds a 99.9 percent SLO over 30 days. Its error ratio spikes to fourteen times the budgeted ratio for an hour, confirmed across two windows. Which alerting response fits that signal?",
+              "options": [
+                "Open a ticket for next sprint, since monthly budgets absorb short spikes without involving anyone",
+                "Record the spike on the capacity dashboard and review it at the weekly operations meeting",
+                "Scale the Deployment up two replicas and wait for the ratio to settle before telling anyone",
+                "Page the owning team now, because at that burn rate the monthly error budget is nearly spent"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "A 14.4x burn rate spends about two percent of the monthly budget per hour and, sustained, exhausts the SLO in roughly two days. Multi-window confirmation makes it a fast burn, which is exactly the page-worthy case in SLO alerting.",
+              "optionReasons": [
+                "Wrong: Ticketing a fast burn lets the budget drain for days before anyone looks at the service.",
+                "Wrong: A weekly review records the incident after the budget is gone instead of interrupting the burn.",
+                "Wrong: Scaling may mask saturation but does not address an error-ratio SLO burn already in progress.",
+                "Correct: Two-window confirmation at 14.4x burn is a fast burn, so the owning team gets paged now."
+              ],
+              "source": "Kubernetes Docs: Monitoring"
+            },
+            {
+              "prompt": "An operator notices kubectl top shows a node at 40 percent CPU, yet the web service has paged twice this week. Which explanation reconciles both observations?",
+              "options": [
+                "The node metric proves the pages were false, and the alert rules should simply be deleted from Prometheus",
+                "metrics-server is stale, so the operator should restart it and wait for CPU readings to match the alerts",
+                "Resource metrics and symptom metrics measure different things, so a cool node can still burn its error budget",
+                "Prometheus scrapes the kubelet directly, so its CPU series and kubectl top values should agree closely"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "kubectl top reads the metrics.k8s.io resource pipeline from kubelets, while Prometheus scrapes service metrics such as request errors. A service can return errors against healthy nodes, so low CPU and genuine SLO pages coexist without either signal being broken.",
+              "optionReasons": [
+                "Wrong: Node CPU says nothing about request errors, so calm nodes do not make symptom pages false.",
+                "Wrong: Restarting metrics-server changes nothing about application error ratios Prometheus recorded.",
+                "Correct: Resource metrics feed scheduling and autoscaling, symptom metrics feed SLO alerts; both can be right.",
+                "Wrong: Prometheus scrapes application and exporters endpoints, and the two pipelines are independent."
+              ],
+              "source": "Kubernetes Docs: Monitoring"
+            },
+            {
+              "prompt": "Pods restart several times nightly but self-heal, users notice nothing, and the on-call team is exhausted by pages. Which redesign matches SLO-based alerting practice?",
+              "options": [
+                "Page on the symptom that users feel, such as error-ratio burn, and track restart churn as a ticket-level trend instead",
+                "Raise the restart threshold until pages stop entirely and log each restart into a weekly summary spreadsheet",
+                "Lower the restart threshold so the team investigates sooner and the churn gets fixed under pager pressure",
+                "Mute restart alerts for a month, watch dashboards passively, and restore whichever alerts people missed"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Pages are reserved for user-facing symptoms burning error budget. Self-healing restart churn is real reliability work, but as a ticket-level trend with an owner and a deadline, not as a nightly interruption for noise users never felt.",
+              "optionReasons": [
+                "Correct: Burn-rate pages track user impact, while restart churn becomes owned trend work during business hours.",
+                "Wrong: Raising thresholds until silence hides a genuine reliability trend instead of routing it as a ticket.",
+                "Wrong: Paging faster on self-healing noise accelerates burnout without connecting alerts to user impact.",
+                "Wrong: Muting then restoring alerts blindly reinstates the same noisy rules that exhausted the team."
+              ],
+              "source": "Kubernetes Docs: Monitoring"
+            }
+          ],
+          "source_key": "CKA-d6s3",
+          "notes": "- metrics-server feeds kubectl top and HPA autoscaling; Prometheus scrapes service metrics for SLO alerting.\n- Page on multi-window burn rate against the SLO; ticket slow burns and saturation trends.\n- Recording rules give dashboards and alerts one shared PromQL definition.\n- Error budget is the spendable gap between 100 percent and the SLO target.\n- Logs explain a firing alert; metrics are what fire it and what pages a human.\n- Long Prometheus retention feeds rightsizing: shrink requests with usage evidence in the values PR."
         }
       ]
     }
