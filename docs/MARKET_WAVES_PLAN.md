@@ -18,8 +18,10 @@ on sequencing and scope decisions at the end.
   (1,160 postings read in full, Nov 2026).
 - Board-size numbers (Naukri/Glassdoor keyword totals) are volume
   context only — never counted as postings reviewed.
-- Catalogue state measured locally: 232 course files = 223 exam courses
-  + 9 interview tracks (Entra pilot completed; IGEL in flight at writing).
+- Catalogue state measured locally: 223 exam courses + 10 interview
+  tracks (Entra IAM, MD-102, MS-102, Intune, Exchange, SharePoint, SCCM,
+  Okta, Desktop+Jamf, IGEL — all built and verified 11 Dec 2026; IGEL
+  landed last, from its method-style pack with pack L3 as the Expert band).
 
 ## What the market is asking for (evidence-tiered)
 

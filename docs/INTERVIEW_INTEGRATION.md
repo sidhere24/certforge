@@ -221,3 +221,15 @@ Gaps filled in the pilot course from this evidence:
 2. Should the other agent's builders emit a JSON sidecar for the next
    roles (cleaner than AST extraction), and can their format freeze?
 3. Host remaining packs' GIFs (~5 MB more) the same way, or stills only?
+
+## Roll-out completed (11 Dec 2026)
+
+All nine tracks built, verified per-file (both gates strict), harvested,
+and committed: Entra IAM (pilot + market gap-fill), MD-102, MS-102,
+Intune, Exchange, SharePoint, SCCM, Okta, Desktop+Jamf, IGEL. Combined
+harvests in md-102.json (MD-102 20 + Jamf 7 + SCCM 10 + Intune 18
+items) and ms-102.json (Exchange 12 + SharePoint 10 + MS-102-role 20 +
+Intune 2) were verified arithmetically per lesson against baseline with
+zero duplicates and zero deletions. Remaining roles beyond the packs
+need authored-from-evidence tracks (see `docs/MARKET_WAVES_PLAN.md`,
+Wave A) — awaiting owner go-ahead.
