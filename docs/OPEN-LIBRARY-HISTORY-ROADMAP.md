@@ -1,6 +1,6 @@
 # The Open Library — History expansion: plan to complete World History and every country's history
 
-Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — full top-interest crop, including the three previously held countries) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
+Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — full top-interest crop, including the three previously held countries) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering) · Phase C wave 1 shipped 2026-12-11 (10 country histories, the Europe spine, 4 subject articles)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
 
 ## What is live today (the honest count)
 
@@ -104,6 +104,28 @@ Per country, the same unit pattern (verify video → verify figure → author �
 Suggested figures (Commons, all with license metadata confirmed before use):
 - Portland world map (PD), Lascaux (CC BY-SA), Taj Mahal (CC BY-SA 4.0), Great Wall (CC BY-SA 3.0), Cristo Redentor (CC BY-SA 4.0), Durandelle Eiffel (PD Getty), Hokusai (PD), Brandenburg Quadriga (CC BY-SA 2.5), Westminster (CC BY-SA 2.5) — already used in Phase A.
 - Next candidates: Great Mosque of Djenné (CC BY-SA), Chichén Itzá (CC BY-SA), Machu Picchu (PD), Angkor Wat (CC BY-SA), Hagia Sophia (CC BY-SA), Christ the Redeemer (used), Table Mountain (CC BY-SA), Sydney Opera House (CC BY-SA).
+
+### Phase C wave 1 — shipped 2026-12-11 (15 articles)
+
+| Article | source_key |
+|---|---|
+| A Brief History of Greece | `explore:history-of-greece` |
+| A Brief History of Switzerland | `explore:history-of-switzerland` |
+| A Brief History of Norway | `explore:history-of-norway` |
+| A Brief History of Ireland | `explore:history-of-ireland` |
+| A Brief History of New Zealand | `explore:history-of-new-zealand` |
+| A Brief History of Peru | `explore:history-of-peru` |
+| A Brief History of Chile | `explore:history-of-chile` |
+| A Brief History of Malaysia | `explore:history-of-malaysia` |
+| A Brief History of Singapore | `explore:history-of-singapore` |
+| A Brief History of Tanzania | `explore:history-of-tanzania` |
+| A Brief History of Europe (regional spine) | `explore:history-of-europe` |
+| How Language Works | `explore:how-language-works` |
+| How Medicine Works | `explore:how-medicine-works` |
+| How Cities Work | `explore:how-cities-work` |
+| How Agriculture Works | `explore:how-agriculture-works` |
+
+Batch sources: `seed/batches/open-library-phasec-1..5.json`. All figures Commons-verified with author/license credit, all videos oEmbed-verified. Library now 89 articles and 712 questions, `validate-content --strict` green and 89/89 lessons passing the teaching gate.
 
 ## Phase C — remaining ~160 countries
 Delivered in waves of ~10, same pattern, grouped by region:
