@@ -34,6 +34,22 @@
             {
               "q": "Why would you enable privilegedMode in a CodeBuild buildspec?",
               "a": "CodeBuild builds run inside a managed container that is not a Docker daemon by default, so Docker-in-Docker builds fail. Setting privilegedMode to true grants the container elevated permissions, which is required when the build itself creates container images."
+            },
+            {
+              "q": "Probing follow-up from the broken-pipeline scenario: the same stage fails on three different revisions with the identical error. What does that pattern tell you, and where do you look next?",
+              "a": "Identical failure across revisions points away from code and toward shared stage inputs: build environment, credentials, artifact bucket permissions, or a broken base image or dependency cache. I stop diffing commits and inspect stage configuration and service health, because three innocent revisions cannot all author the same defect."
+            },
+            {
+              "q": "Probing follow-up from the broken-pipeline scenario: a stage passes in CI but fails when the developer runs the same commands locally. What single principle explains the gap?",
+              "a": "Environment parity: CI and laptops differ in tool versions, environment variables, secrets and filesystem layout. The fix is to make the pipeline the documented way to run the build - the same buildspec or container locally - not to teach developers to replicate a hidden environment by hand."
+            },
+            {
+              "q": "Probing follow-up from the GitOps promotion scenario: Argo CD reports Synced, yet users still see the old release. What do you compare to prove where promotion stopped?",
+              "a": "Digests at four addresses: the registry image, each environment's Git values file, the Argo CD target revision, and the live pods. Synced only proves live equals Git; the first address where the new digest is missing names the broken handoff."
+            },
+            {
+              "q": "Probing follow-up from the GitOps promotion scenario: why is a hand-applied kubectl patch in production guaranteed to lose eventually?",
+              "a": "Because the controller reconciles live state back to Git on its next sync or self-heal pass. Uncommitted edits are drift with a countdown; the patch survives only if it is committed to Git or the application is deliberately unmanaged - both conscious decisions, recorded."
             }
           ],
           "screenshotPlan": [
@@ -989,6 +1005,14 @@
             {
               "q": "Why store artifacts in a repository rather than rebuilding in each environment?",
               "a": "Building once and promoting the same immutable artefact removes the risk that a rebuild in another environment produces different output, and it makes the deployed version traceable to a commit. It also shortens promotion time, since the expensive build happens once rather than per environment."
+            },
+            {
+              "q": "Probing follow-up from the failed-deploy scenario: the pipeline is green but checkout errors doubled. Why is green the wrong signal to quote in the incident channel?",
+              "a": "Green means the artifact shipped and its stages completed; it measures delivery mechanics, not user outcomes. The incident signal is the symptom graph against the traffic-shift minute - error rate, latency and conversion returning to baseline is the all-clear, not a stage turning green."
+            },
+            {
+              "q": "Probing follow-up from the failed-deploy scenario: when is rolling back the wrong first move despite rising errors?",
+              "a": "When the release carried an irreversible data migration or the previous release cannot read the new schema: traffic rollback alone then strands data. The team must pair traffic reversal with the data owner's plan - expand-contract discipline exists to keep this case rare."
             }
           ],
           "screenshotPlan": [
@@ -1449,6 +1473,22 @@
             {
               "q": "Why publish a component through Service Catalog rather than sharing a template directly?",
               "a": "Service Catalog gives the administrator control over what a consumer can launch and with which parameters, and it records who launched what and when. Sharing a raw template gives the consumer the full template including every capability, which defeats the point of providing a hardened, limited pattern."
+            },
+            {
+              "q": "Probing follow-up from the IaC drift scenario: the plan is empty again, but a security group still admits 0.0.0.0/0. How can both be true?",
+              "a": "Someone adopted the open rule into code, so code and live agree - on an insecure configuration. An empty plan proves consistency, not correctness; the verdict step must judge the content of what was adopted, not only the disappearance of the diff."
+            },
+            {
+              "q": "Probing follow-up from the IaC drift scenario: two tools manage the same resource and drift returns weekly. What is the structural fix?",
+              "a": "Assign single ownership: one tool manages the resource and the other is removed from it, through state imports, moved blocks, or splitting the resource. Two managers guarantee perpetual drift because each apply is the other's vandalism."
+            },
+            {
+              "q": "Probing follow-up from the Terraform module refactor: a consumer's plan wants to recreate subnets after a version bump. What mapping is usually missing?",
+              "a": "Identity mapping - moved blocks or import statements linking the new module's resources to the live objects recorded in that consumer's state. Without it the tool sees strangers where it should see the same subnets, so it plans replacement instead of update."
+            },
+            {
+              "q": "Probing follow-up from the Terraform module refactor: why keep per-consumer remote state instead of one platform state for all forty teams?",
+              "a": "Isolation and blast radius: one shared state serialises locks across teams, couples their failure domains, and turns one team's bad apply into forty teams' incident. Per-consumer locked state lets migration waves proceed independently, each behind its own plan gate."
             }
           ],
           "screenshotPlan": [
@@ -1927,6 +1967,22 @@
             {
               "q": "What does a delegated administrator actually change in a multi-account setup?",
               "a": "It designates a member account to administer a service for the whole organization, for example GuardDuty, Security Hub, IAM Identity Center, Config or Amazon Inspector, so findings, members and settings are managed from one place rather than in every account. It does not grant that account access to the other accounts' workloads."
+            },
+            {
+              "q": "Probing follow-up from the platform-engineering lesson: teams fork the golden-path template within weeks. What does the fork behaviour tell you?",
+              "a": "The paved road is slower or rougher than hand-rolling for their work - forks are product telemetry. Measure lead time and failure rate against the baseline, fix the named friction in the template, and only then tighten adoption expectations."
+            },
+            {
+              "q": "Probing follow-up from the platform-engineering lesson: which gates belong on every golden-path service, and which prescriptions should you avoid?",
+              "a": "Gate outcomes: signed images, symptom alarms, secret scanning and a tested rollback path. Avoid prescribing tool brands, universal manual approvals or uniform instance sizes; inputs age and queue, while outcomes endure tool migrations."
+            },
+            {
+              "q": "Probing follow-up from the landing-zone pipelines lesson: a workload deploy role escalates beyond its account. Which layers should have made that impossible?",
+              "a": "SCP ceilings at the OU, the role's permission boundary, and its identity policy intersect - effective permission is the narrowest of the three. Escalation means a layer is missing or self-modifiable; fix the ceiling the role could edit, not only the offending policy line."
+            },
+            {
+              "q": "Probing follow-up from the landing-zone pipelines lesson: why must the artifact be built once centrally instead of rebuilt per account?",
+              "a": "Promotion semantics: staging evidence is valid only for the exact bytes production receives. Per-account rebuilds re-roll compilers, caches and luck forty times, so production becomes an untested artifact wrapped in a confident pipeline."
             }
           ],
           "screenshotPlan": [
@@ -2364,6 +2420,22 @@
             {
               "q": "How do you decide between a warm standby and a full active-active pattern?",
               "a": "The deciding factors are the RTO and RPO, the cost of standing up a full copy, and the data consistency the business can tolerate. A warm standby keeps a scaled-down copy running and is far cheaper but its recovery takes longer, while active-active serves from both Regions and recovers in seconds but doubles the cost and complicates conflict resolution."
+            },
+            {
+              "q": "Probing follow-up from the EKS upgrade scenario: a node drain stalls for an hour. What do you read before touching the pod?",
+              "a": "The PodDisruptionBudget and the workload it protects. A budget requiring all replicas present makes voluntary eviction impossible by design; the fix is a deliberate exception or replica bump, not a force-delete that converts a paced upgrade into an outage gamble."
+            },
+            {
+              "q": "Probing follow-up from the EKS upgrade scenario: what is the honest rollback plan for a control-plane upgrade?",
+              "a": "There is no downgrade path, so safety is purchased before the move: staging rehearsal with timings, one minor version at a time, addon order proven, health gates between steps. Rollback effort goes into forward-fixing from a rehearsed state, not into a fictional undo."
+            },
+            {
+              "q": "Probing follow-up from the SLO operating-model lesson: fast-burn alerts page while slow burns ticket. What does burn rate add over a monthly percentage?",
+              "a": "Trajectory: burn rate says how quickly the error budget dies inside its window. A monthly percentage reports damage after the fact; a fast burn (the budget dying in days) pages now, while a slow burn leaves time to schedule reliability work before exhaustion."
+            },
+            {
+              "q": "Probing follow-up from the SLO operating-model lesson: a launch is demanded the week the budget exhausts. What is the senior move?",
+              "a": "Price the trade-off visibly: an executive-owned, dated exception with compensating reliability work scheduled immediately after. Silent overspend destroys the budget as a spending rule; the policy exists precisely so this decision is explicit rather than smuggled."
             }
           ],
           "screenshotPlan": [
@@ -3263,6 +3335,14 @@
             {
               "q": "What is the risk of leaving a log group at its default retention setting?",
               "a": "The default is to retain events indefinitely, so a group that is never cleaned up grows without bound, costs more every month, and holds data in the account longer than many policies permit. Setting a deliberate retention period on each group is a simple control for both cost and data lifecycle."
+            },
+            {
+              "q": "Probing follow-up from the blind-deploy scenario: dashboards are flat since a namespace refactor. Which layer do you check before rewriting any query?",
+              "a": "Emission: whether log and metrics agents actually run in the new namespace. Dashboards cannot display uncollected data, and per-namespace agents are exactly what refactors strand; queries are repaired only after data demonstrably flows."
+            },
+            {
+              "q": "Probing follow-up from the blind-deploy scenario: logs flow under new labels but the team dashboard stays flat. Diagnosis and fix?",
+              "a": "Label mismatch between emitted data and viewer queries: the dashboards dimension by the old namespace or service. Fix the queries and alarm dimensions to the current labels, and gate future promotions on a synthetic transaction appearing in logs, metrics and traces."
             }
           ],
           "screenshotPlan": [
@@ -3699,6 +3779,22 @@
             {
               "q": "When should Amazon Athena be used rather than CloudWatch Logs Insights?",
               "a": "Logs Insights is the right tool for a focused question against recent events in CloudWatch Logs, with a fast indexed query. Athena is the right tool once the data is in Amazon S3, because it runs SQL over large historical volumes with no retention limit, which suits trend analysis and reporting over months of exported logs."
+            },
+            {
+              "q": "Probing follow-up from the crying-wolf alarm scenario: CPU pages weekly while users are fine, and latency once hurt users with no page. How do you re-aim paging in one design sentence?",
+              "a": "Page on symptoms with burn-rate thresholds - error rate and latency against budget - and demote cause-side signals like CPU to tickets. The alarm should summon humans for user pain, not for scheduled work that crosses a static line."
+            },
+            {
+              "q": "Probing follow-up from the crying-wolf alarm scenario: how long should a console mute be allowed to live, and what must replace it?",
+              "a": "Minutes to a single incident window, owned and dated - then it expires automatically. Anything longer needs a ticketed tuning change with before-and-after false-page rates; permanent silence converts the detector into decor and guarantees a missed real incident."
+            },
+            {
+              "q": "Probing follow-up from the cost-anomaly scenario: the total bill tripled but the largest service line looks normal. Where do you cut first?",
+              "a": "By identity, not by service size: linked account, usage type and tags for the spike days. A mid-size line tripling inside one forgotten account hides inside a normal-looking total until cost is grouped by who and what, not only by which service."
+            },
+            {
+              "q": "Probing follow-up from the cost-anomaly scenario: anomaly alerts existed but nobody acted on Saturday. Is the fix a lower threshold?",
+              "a": "No - routing and ownership failed, not detection sensitivity. An unseen alert at any threshold is decoration; the fix is budgeted tripwires subscribed to the on-call owner, with tags assigning accountability, tested with a deliberate staging anomaly."
             }
           ],
           "screenshotPlan": [
@@ -5916,6 +6012,22 @@
             {
               "q": "Why does a KMS key policy matter as much as the IAM policy?",
               "a": "A customer managed key is controlled by its key policy, and a principal that is not named in that policy has no access to the key even if an IAM policy grants the action. The key policy is therefore the final authority on who can use the key, which is why a correctly written IAM policy still fails without the matching key policy grant."
+            },
+            {
+              "q": "Probing follow-up from the secret-in-code scenario: the file is cleaned and history rewritten, but the key still works. What did the team misunderstand?",
+              "a": "Storage is not exposure: clones, logs, artifacts and caches carry live copies that history rewrites never reach. The credential dies only in IAM - disable and rotate first, then clean storage, or every surviving copy remains a working key."
+            },
+            {
+              "q": "Probing follow-up from the secret-in-code scenario: CloudTrail shows the leaked key read far beyond the job's bucket. How does that change the ticket?",
+              "a": "It stops being hygiene and becomes a security investigation: out-of-scope reads suggest third-party use. Containment and rotation proceed immediately in parallel, but security owns scoping, notification duties and evidence preservation from that point."
+            },
+            {
+              "q": "Probing follow-up from the security-by-default lesson: CI signs images but admission still trusts mutable tags. What mechanism is missing?",
+              "a": "Deploy-time verification: admission must check the signature and digest of the exact artifact being run and refuse unsigned or mismatched pulls. Build-time signing without admission checks proves intent, not what production accepted."
+            },
+            {
+              "q": "Probing follow-up from the security-by-default lesson: a team requests a permanent bypass on one policy gate. What is the governance answer?",
+              "a": "A dated exception with an owner, a compensating control and automatic expiry - or a policy change through a reviewed, tested pull request. Permanent bypasses convert gates into suggestions and accumulate into unaudited holes."
             }
           ],
           "screenshotPlan": [
