@@ -3326,6 +3326,14 @@
             {
               "q": "How do you decide between sanitising and destroying a drive?",
               "a": "Sanitisation overwrites the data so it cannot be recovered, which is normally sufficient when the drive stays in your own controlled space. Destruction is required when the media leaves the organisation, when the data is highly sensitive, or when the drive is faulty and cannot be reliably overwritten."
+            },
+            {
+              "q": "A hardening scanner reports a server compliant, yet an analyst finds remote access exposed with a default account still enabled. What failed first: the baseline or the verification?",
+              "a": "Verification. The baseline may be sound while the check was point-in-time, sampled the wrong scope, or trusted an agent report nobody sampled live. I re-check the live settings against the named baseline version, find why the drifted items escaped the sweep, and file the verification gap - not just the settings - as the fix."
+            },
+            {
+              "q": "How do you prove hardening stayed applied after a rushed patch weekend, rather than only on the Tuesday baseline was deployed?",
+              "a": "With a post-change validation sweep: rerun the same baseline-version checks after the weekend change, diff the exceptions, and spot-check a live sample by hand. Evidence is dated and tied to the change ticket, so compliance is a repeated measurement, not a deployment-day memory."
             }
           ],
           "screenshotPlan": [
@@ -3732,6 +3740,14 @@
             {
               "q": "When is suppressing a pattern the right answer, and when is it just hiding?",
               "a": "When the benign cause is named, owned, time-boxed and counted: a suppression with an owner, a reason and an expiry is a managed risk with a shadow count watching what it eats. It becomes hiding when it is permanent, ownerless, or used to quiet a cause nobody bothered to enrich away."
+            },
+            {
+              "q": "You raise a brute-force rule threshold from 5 failures to 50 and the queue goes quiet. What did you trade away, and how would you prove the trade was worth it?",
+              "a": "Detection speed and low-volume attacks: a slower spray now passes under the bar. The proof is a replay - the known-true slow attack must still fire or be caught by a companion rule - plus the attempt-to-detection delay measured before and after. Quiet is not evidence; delay and replay results are."
+            },
+            {
+              "q": "A tuned rule now fires rarely and its precision looks excellent. How do you check it has not gone silently blind to a slower, spread-out attack?",
+              "a": "Three checks: replay a low-and-slow known-true sample against the tuned logic, confirm the telemetry feed itself is healthy and complete for the window, and review coverage by behaviour rather than by firing count. Rare and precise is only good news if a deliberate slow test still trips it."
             }
           ],
           "screenshotPlan": [
@@ -4434,6 +4450,14 @@
             {
               "q": "What makes a threat hunt different from monitoring?",
               "a": "Monitoring waits for a rule to match and raise an alert. A threat hunt starts from a hypothesis about how an adversary would operate and searches the telemetry for that behaviour, which is why it finds activity no rule was written for."
+            },
+            {
+              "q": "Isolating a compromised host protects the estate but destroys volatile memory evidence. How do you sequence containment and preservation when both matter?",
+              "a": "Volatility order decides: capture live connections, sessions and memory first if capture is quicker than spread, then isolate with a reversible step. If spread is faster than capture, isolate now and record precisely what was lost and why. Either way the sequence, owner and clock time are written in the ticket before the next phase starts."
+            },
+            {
+              "q": "The business asks to restore a cleaned server today, but the entry flaw behind the incident is still unpatched. What do you require before signing recovery?",
+              "a": "The flaw closed or compensated, every touched credential rotated, persistence checks clean, and a fresh hunt for the same indicator returning nothing new outside scope. Recovery goes ahead only on a watchlist with heightened logging, a named owner and a rollback trigger - and the incident lead signs against that checklist, not against the business deadline."
             }
           ],
           "screenshotPlan": [
@@ -8159,6 +8183,323 @@
             "url": "https://www.youtube.com/watch?v=X2UiMLxRdhE",
             "channel": "Professor Messer",
             "duration": 553
+          }
+        }
+      ]
+    },
+    {
+      "title": "On the job: SOC operations",
+      "summary": "December 2026 fresher SOC postings (India and global) ask for SIEM triage (Splunk/QRadar/Sentinel), EDR/XDR, MITRE ATT&CK mapping, phishing analysis, vulnerability follow-up and scripting basics, with Security+ named as an entry differentiator. These exam-anchored lessons go one level below the interview scenarios: how a detection rule is built and tuned, how incident phases become containment decisions, and how analysts script safe read-only helpers.",
+      "lessons": [
+        {
+          "title": "Detection engineering fundamentals: from alert to tuned rule",
+          "overview": "SOC postings ask for SIEM triage and detection tuning, not just alert clearing: turn the monitoring concept in 4.2 into a tested, measured detection rule you can defend in interview.",
+          "content": "## From a Security+ alert to a working detection\n\nDomain 4 teaches alerting as a concept in **4.2 Vulnerability management and security monitoring**: logs are aggregated, rules correlate events, and an analyst receives an alert worth acting on. SOC postings in December 2026 ask what happens next - Splunk, QRadar and Sentinel consoles differ, but the job is the same. You turn one behaviour into a detection rule, prove it on known samples, then tune it without killing the signal. Lesson **2.2 Vulnerability types and indicators of malicious activity** supplies the behaviours to look for, and lesson **1.1 Security controls and fundamental security concepts** supplies the type: a detection rule is a detective control, so its value is measured by how reliably it surfaces real activity, not by how often it fires.\n\nStart from a hypothesis, not from a blank rule editor. A useful hypothesis is one sentence: \"a normal office document should not spawn a shell, so Word creating powershell.exe on a finance workstation needs review.\" That sentence names the behaviour, the telemetry needed (parent, image, command line, user), and the benign cause to enrich away (admin scripts). If the telemetry fields do not exist in your SIEM or EDR feed, the honest first ticket is a logging gap, not a cleverer query.\n\nAnnotate the rule with the adversary behaviour it represents. MITRE ATT&CK gives that shared language - technique IDs such as execution or credential-access behaviours let a handover, a hunt and a coverage discussion point at the same thing. **MITRE ATT&CK** - a public catalogue of adversary tactics and techniques, used to label detections and incidents consistently. **Telemetry** - the log and event fields a sensor actually records, such as process, parent process, user, host and timestamp, that a rule can reason over. **EDR** - endpoint detection and response, the sensor on laptops and servers that records endpoint behaviour and can isolate a host. **SIEM** - security information and event management, the platform that collects, correlates and alerts over logs from many sources. **Threat** - anything that can exploit a weakness to harm an asset; your hypothesis names which threat action the rule is built to see. **Vulnerability** - a weakness that can be exploited; a detection for its exploitation is detective, while fixing it is corrective, a distinction from **2.3 Mitigation techniques used to secure the enterprise**.\n\n## Build, test, then tune - in that order\n\nRule logic takes three common shapes. A threshold counts events in a window (many failures, then a success). A correlation joins different sources (the same user on two devices in one hour). A sequence requires events in order (document, child shell, outbound connection). Sequences match attack paths (lesson **2.1 Threat actors, motivations, vectors, and attack surfaces**) but break easily when a log source goes dark, so each step needs a health check.\n\nTesting comes before production severity. Run the draft in audit or report-only style against two sample sets: a known true case (a replayed attack sample, a purple-team step, or a past incident's records) and a normal business week. Record whether the true case fires, how many benign firings appear, and which benign cause dominates. That record is your baseline. Tuning then attacks causes, one at a time: enrich with context the SIEM lacks (asset role, signer, approved admin tooling), narrow the logic to the harmful shape, and only then suppress a named pattern. Every suppression carries an owner, a reason and a review date, and a shadow count keeps watching what it hides. Lesson **1.2 Change management and cryptographic solutions** applies here exactly as it does to a firewall change: detection changes are versioned, approved and reversible, with a backout if a tuned rule goes blind.\n\nMeasure with a denominator. **Precision** - the share of firings that prove true, true positives divided by all firings in the same defined window. \"Firings fell by half\" proves nothing if volume also fell; \"8 true of 400 firings became 8 true of 61, and the replayed true case still fires\" proves tuning worked. The opposite error is a false negative - a real event the rule missed - which no queue metric shows directly, so scheduled replay of known-true samples is the check that keeps a quiet rule honest. **False positive** - a firing for activity that proves benign; a few are the cost of sight, hundreds are a tuning backlog. **Hardening** - reducing attack surface by removing unneeded services, accounts and exposure, which shrinks the benign noise a rule must tolerate, as covered in **4.1 Secure baselines, hardening, and asset management**.\n\n## Key terms\n\n- **Detection rule** - a defined condition over telemetry that raises an alert when the behaviour it describes appears.\n- **SIEM** - security information and event management, central collection, correlation and alerting over security logs.\n- **EDR** - endpoint detection and response, endpoint behaviour recording with response actions such as host isolation.\n- **MITRE ATT&CK** - the public catalogue of adversary tactics and techniques used to label detections.\n- **Telemetry** - the recorded fields (process, user, host, timestamp) a detection can actually reason over.\n- **Precision** - true positives divided by all firings in a defined window; the honesty metric for tuning.\n- **Threat** - anything that can exploit a weakness to harm an asset.\n- **Vulnerability** - a weakness that can be exploited.\n- **Hardening** - reducing attack surface through configuration, account and service removal.\n- **SOAR** - security orchestration, automation and response, tools that run defined response steps, with human approval for destructive actions.\n- **Firewall** - a control filtering traffic between zones by rules, changed under the same approval discipline.",
+          "doc_url": "https://attack.mitre.org/matrices/enterprise/",
+          "doc_label": "MITRE ATT&CK Enterprise matrix",
+          "est_minutes": 30,
+          "tasks": [
+            "Write a one-sentence hypothesis naming the behaviour, the telemetry needed and the benign cause you expect.",
+            "Map one noisy rule to a MITRE ATT&CK technique and list the fields that must exist for it to fire.",
+            "Replay a known true-positive sample against a draft rule in audit mode and record the result.",
+            "Label one week of firings by benign cause, then enrich the dominant cause instead of raising the threshold.",
+            "Measure precision before and after one tuning change using the same window and denominator."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you would handle this ticket: a SIEM rule fires 300 times a week and analysts have started ignoring it.",
+              "a": "I treat ignored as unproven, not as broken. I sample a defined window, label each firing by cause, and compute precision with its denominator before touching logic. Then I fix the dominant benign cause with enrichment, add only narrow owned suppressions, replay a known true case to prove the signal survived, and version the change through change control with before-and-after numbers in the ticket."
+            },
+            {
+              "q": "You enrich away the dominant benign cause and firings drop 80 percent. What evidence proves you did not also mute the real attack shape?",
+              "a": "The replayed known-true case still firing after tuning, plus the true-positive count staying level while total firings fall in the same window. If true positives fell with the noise, I tuned the attack away and I say so in the ticket rather than reporting the quieter queue as success."
+            },
+            {
+              "q": "A developer says your new sequence rule flags a legitimate admin script. How do you tune it without a permanent blind spot for that host?",
+              "a": "I narrow to the harmful shape - parent, signer, command line, destination - and enrich with the approved-tooling list, or add a scoped suppression for that script on that host class with an owner and review date plus a shadow count. A permanent host-wide exception is a blind spot with a ticket number; a dated, counted exception is a managed risk."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "An analyst wants a new SIEM detection for the rare behaviour in lesson 2.2 where a document spawns a shell. What is the soundest first design step?",
+              "options": [
+                "Deploy the rule at high severity and tune it from live incidents",
+                "State the behaviour hypothesis and check the needed telemetry is collected",
+                "Copy a vendor template rule into production without local testing",
+                "Set a threshold high enough that the alert queue stays quiet"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "A detection is only as good as its telemetry. Naming the behaviour and confirming process, parent and user fields arrive reliably comes before severity, templates or thresholds, otherwise the rule fires randomly or never.",
+              "optionReasons": [
+                "Wrong: Live-first deployment spends analyst trust before the rule is proven on any sample.",
+                "Correct: Hypothesis plus a telemetry check is the design step every later choice depends on.",
+                "Wrong: An untested template may reference fields this estate does not collect at all.",
+                "Wrong: A quiet queue achieved by threshold alone can hide the behaviour entirely."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.2 Vulnerability management and security monitoring, objectives 4.3-4.4; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "A rule fired 200 times in a week with 10 true positives. After enrichment it fires 40 times, still with the same 10 true positives, and the replayed true case still fires. What changed?",
+              "options": [
+                "Precision rose from 5 percent to 2.5 percent overall",
+                "Precision rose from 10 percent to 25 percent overall",
+                "Precision rose from 5 percent to 25 percent overall",
+                "Precision fell from 25 percent to 5 percent overall"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Precision is true positives over all firings in the same window: 10 of 200 is 5 percent, and 10 of 40 is 25 percent. The replayed true case is the evidence the real shape survived the enrichment.",
+              "optionReasons": [
+                "Wrong: 10 of 40 is 25 percent, not 2.5 percent; the numerator did not shrink.",
+                "Wrong: The starting value is 10 of 200, which is 5 percent, not 10 percent.",
+                "Correct: 10/200 becomes 10/40 as enrichment removes benign firings, so 5 percent becomes 25 percent.",
+                "Wrong: The direction is reversed; firings fell while true positives held level."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.2 Vulnerability management and security monitoring, objectives 4.3-4.4; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "A tuned rule needs one recurring benign pattern silenced. Which suppression design is the professional choice?",
+              "options": [
+                "Suppress that alert type for the whole estate from today",
+                "Suppress the pattern for one user with no review date set",
+                "Suppress by host name only, reviewed when somebody notices",
+                "Scope it narrowly with owner, reason, review date and counts"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A suppression is a managed risk: narrow scope, a named owner, a written reason, an expiry or review date, and a count of what it hid. Anything wider or permanent converts tuning into a blind spot.",
+              "optionReasons": [
+                "Wrong: Estate-wide permanent silencing hides both the benign pattern and any real reuse of it.",
+                "Wrong: A single-user hole with no review date is a permanent exception in practice.",
+                "Wrong: Host-only scope with passive review can outlive the benign cause it was built for.",
+                "Correct: Narrow, owned, dated and counted is the suppression that stays defensible."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.2 Vulnerability management and security monitoring, objectives 4.3-4.4; Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "CT-SEC-PLUS-gapfill-soc-detection",
+          "lab": {
+            "title": "Lab: Detection-rule design worksheet (paper)",
+            "shell_type": "hands-on • paper + pencil",
+            "arch_flow": [
+              "State the hypothesis",
+              "Name the telemetry fields",
+              "Test on known samples",
+              "Measure precision with denominator"
+            ],
+            "code": "RULE NAME: __________________  TECHNIQUE (ATT&CK): __________\nHYPOTHESIS (behaviour + why it matters): ________________________\nTELEMETRY NEEDED:  source ____  fields ____  health check ____\nLOGIC SHAPE:  threshold / correlation / sequence  (circle one)\nKNOWN-TRUE REPLAY FIRES?  yes / no   evidence: ________________\nBENIGN SAMPLE (one week):  firings ____  true ____  precision ____\nDOMINANT BENIGN CAUSE: __________________  ENRICH WITH: ________\nAFTER TUNING:  firings ____  true ____  precision ____  replay ____\nSUPPRESSION (if any): scope ______  owner ______  review ______",
+            "output": "Worked example: document spawns shell on finance workstation\nHypothesis: Word creating powershell.exe is rare and reviewable\nTelemetry: process create with parent, image, command line, user\nLogic: sequence (document process -> shell -> network connection)\nKnown-true replay: fires after tuning; benign week 212 -> 34 firings\nPrecision: 6 true / 212 = 2.8% before; 6 / 34 = 17.6% after enrichment"
+          }
+        },
+        {
+          "title": "Incident response mastery: containment decisions and evidence",
+          "overview": "Security+ teaches the incident response phases in 4.4; SOC interviews test the judgement between them - when to isolate, what to preserve first, and how eradication is proved complete.",
+          "content": "## The lifecycle the exam expects, run as decisions\n\nLesson **4.4 Identity and access management, automation, and incident response** teaches the SY0-701 lifecycle: preparation, detection and analysis, containment, eradication, recovery, and lessons learned, with digital forensics alongside. SOC interviews rarely ask you to recite that list. They hand you a live host and ask what you do in the next ten minutes. The exam answers become decisions: contain first to stop loss, preserve evidence before you destroy it, eradicate the cause rather than the symptom, then recover under watch. A Certificate course can list the phases while the job tests the order you apply them under pressure.\n\n![Diagram: incident funnel narrowing from triage through containment and eradication to lessons learned, with evidence preserved at each stage.](/assets/packs/secplus-gapfill/soc-ir-funnel.png)\n\nPreparation is what makes the later phases fast. Contact lists, role cards, known-good images, log access and a tested evidence procedure must exist before the incident, the point lesson **1.2 Change management and cryptographic solutions** makes about approved, documented change in calmer times. Detection and analysis then answer three questions with records, not impressions: what happened, what else is in scope, and what is still running right now. Scope is a search, not a guess - the same indicator pivoted across identity, endpoint and network logs, the data sources objective 4.9 in lesson 4.4 names.\n\n## Containment decisions and evidence that survives review\n\nContainment splits into short-term and long-term, and the interview skill is choosing. Short-term containment stops the bleeding with the smallest reversible step: isolate a host to a quarantine segment, revoke sessions and disable a suspect account (least privilege in reverse - remove rights the moment trust collapses), or block a destination at the edge. Long-term containment keeps a service running safely while eradication is prepared, for example a segmented or read-only mode. Weigh four facts out loud: how fast the attacker is moving, what the business loses if you act, what evidence the action destroys, and whether the step is reversible. **Containment** - limiting an incident's spread and impact while evidence and eradication are prepared. **Eradication** - removing the root cause, such as persistence, a stolen credential or the entry flaw, so recovery does not restore the compromise.\n\nEvidence handling decides whether your good containment becomes a defensible record. Capture volatile evidence before actions that destroy it: live connections, logged-on sessions and memory leave a powered-off or reimaged host empty, so preserve first when you can, and record what you could not preserve and why. **Order of volatility** - the principle that the most transient evidence is collected first: registers and memory, then disk and logs. Hash images and key files on capture so later readers can prove the copy matches the original - **Hashing** - producing a fixed-size fingerprint of data that proves whether it changed, covered in lesson 1.2. **Chain of custody** - the documented who-handled-what-when record that lets evidence survive legal and audit review. **Legal hold** - an instruction to preserve material for legal process, which overrides routine deletion and reimaging until released.\n\nEradication is proved, not declared. Remove persistence mechanisms, rotate or revoke every credential the actor touched, and close the entry point: patch the flaw from lesson **4.2 Vulnerability management and security monitoring** follow-up, or apply the compensating control from **2.3 Mitigation techniques used to secure the enterprise** when patching must wait. Revisit **4.1 Secure baselines, hardening, and asset management** and verify the hardened state is actually present, not merely intended. **Hardening** - reducing attack surface by removing unneeded services, accounts and exposure. Recovery returns systems on a watchlist - heightened logging, a named owner, a rollback trigger - and lessons learned closes the loop with a sourced timeline in one time base, the detection that fired or should have, and owned fixes with dates. **Vulnerability** - a weakness that can be exploited. **Threat** - anything that can exploit such a weakness to harm an asset.\n\n## Key terms\n\n- **Containment** - limiting spread and impact while evidence is preserved and eradication is prepared.\n- **Eradication** - removing the root cause so recovery does not restore the compromise.\n- **Chain of custody** - the documented record of who handled evidence, when, and how it was protected.\n- **Legal hold** - a preservation instruction that suspends routine deletion or reuse of material.\n- **Hashing** - a fixed-size fingerprint proving data is unchanged since it was produced.\n- **Order of volatility** - collect the most transient evidence first, before actions that destroy it.\n- **Hardening** - reducing attack surface through configuration and removal of exposure.\n- **Vulnerability** - a weakness that can be exploited.\n- **Threat** - anything that can exploit a weakness to harm an asset.\n- **Least privilege** - granting only the access a role needs, and removing it when trust collapses.\n- **SIEM** - security information and event management, central collection, correlation and alerting over logs.",
+          "doc_url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final",
+          "doc_label": "NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations",
+          "est_minutes": 35,
+          "tasks": [
+            "Build a containment table for one host: action, business cost, evidence lost, reversibility.",
+            "List the evidence you would capture from a live host before isolation or reimaging, in volatility order.",
+            "Write the eradication checklist for one entry flaw, including credential rotation and patch verification.",
+            "Draft a recovery watchlist: heightened logging, owner, review time and rollback trigger for one system.",
+            "Turn one past incident into a lessons-learned list with an owner and date for every fix."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you would handle this ticket: credential dumping is reported on a finance file server at 09:00.",
+              "a": "I confirm with endpoint and identity records, scope by pivoting the indicator to other hosts and accounts, and contain with the smallest reversible step - revoke the sessions, isolate the server segment - while preserving volatile evidence first. Then eradication: remove persistence, rotate every touched credential, close the entry point, and recover on a watchlist with the timeline and hashes filed for review."
+            },
+            {
+              "q": "Isolating the host stops the loss but kills volatile evidence and a trading application. How do you choose, and what do you record?",
+              "a": "On the four facts: attacker speed, business cost, evidence destroyed, reversibility. If capture takes minutes, I preserve live state first, then isolate; if spread is instant, I isolate now and record exactly what volatile evidence was lost and why. The decision, its owner and its time go in the ticket either way - an unrecorded trade-off reads later as a mistake."
+            },
+            {
+              "q": "Eradication is declared once the malware file is deleted. What proof do you demand before recovery, and who signs it?",
+              "a": "Proof the cause is gone, not the symptom: persistence checks clean, touched credentials rotated, entry flaw patched or compensated, and a fresh hunt for the same indicator returns nothing outside the contained set. The incident lead signs recovery against that checklist, with heightened logging and a rollback trigger - deletion of one file signs nothing."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "EDR confirms credential dumping on a live server and the actor is moving quickly. What is the soundest first containment move?",
+              "options": [
+                "Preserve volatile evidence, then isolate with a reversible step",
+                "Power the server off immediately and reimage it at once",
+                "Watch quietly for a day to map the whole actor network",
+                "Delete the suspicious files and return the server to service"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Containment stops loss with the smallest reversible step, and volatile evidence is captured before actions that destroy it. Preservation and isolation together protect both the estate and the investigation; the slower options lose one or the other.",
+              "optionReasons": [
+                "Correct: Capture transient evidence first, then contain reversibly so scope work can continue.",
+                "Wrong: Powering off destroys memory and live-session evidence the investigation needs.",
+                "Wrong: Uncontained observation trades a full day of spread for completeness the records can supply.",
+                "Wrong: Deleting files removes a symptom while persistence and stolen credentials remain live."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objectives 4.8-4.9; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "An analyst disables a compromised account and segments a host while the entry flaw investigation runs. Which phase pair is this?",
+              "options": [
+                "Recovery and lessons learned, closing the incident",
+                "Containment buying time before eradication of the cause",
+                "Preparation and detection, before any incident exists",
+                "Eradication completed, with recovery already approved"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Disabling an account and segmenting a host limit spread and buy investigation time - containment. Eradication, removing persistence, stolen credentials and the entry flaw, is still ahead, so recovery cannot be approved yet.",
+              "optionReasons": [
+                "Wrong: Nothing is recovered or learned yet; the actor is being held, not closed out.",
+                "Correct: Reversible limiting steps while the cause is hunted is textbook containment.",
+                "Wrong: Preparation precedes incidents; this incident is already detected and live.",
+                "Wrong: The entry flaw is still under investigation, so eradication is by definition unfinished."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objectives 4.8-4.9; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "Why does the analyst hash evidence images at capture and log every handler in a chain of custody?",
+              "options": [
+                "To make the recovered server boot noticeably faster",
+                "To compress the images so tickets accept the files",
+                "So later readers can prove the evidence is unchanged",
+                "To hide the original timestamps from outside reviewers"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Hashing proves a copy still matches its original, and the custody log proves who held it and when. Together they let legal, audit or a second analyst trust the timeline built from that evidence.",
+              "optionReasons": [
+                "Wrong: Hashing verifies integrity; server boot speed is unrelated to evidence handling.",
+                "Wrong: Compression saves space but proves nothing about whether data changed.",
+                "Correct: The hash plus handler log is what makes evidence provably unchanged and accounted for.",
+                "Wrong: Custody records expose handling openly; concealment would undermine the evidence."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objectives 4.8-4.9; Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "CT-SEC-PLUS-gapfill-soc-ir",
+          "video": {
+            "id": "pSHAANTfIm0",
+            "title": "How to manage incidents - Microsoft Defender XDR",
+            "channel": "Microsoft Security",
+            "duration": 326,
+            "url": "https://www.youtube.com/watch?v=pSHAANTfIm0",
+            "topic": "Incident response lifecycle in Microsoft Defender XDR incidents"
+          },
+          "lab": {
+            "title": "Lab: Containment decision and evidence worksheet (paper)",
+            "shell_type": "hands-on • paper + pencil",
+            "arch_flow": [
+              "Scope with records",
+              "Choose reversible containment",
+              "Capture volatile evidence first",
+              "Prove eradication before recovery"
+            ],
+            "code": "INCIDENT: ______________  ANCHOR TIME (UTC): __________\nSCOPE SEARCHES DONE:  identity ____  endpoint ____  network ____\nCONTAINMENT OPTIONS:  isolate / revoke sessions / block / watch\n  chosen: __________  business cost: __________  reversible? __\nEVIDENCE CAPTURED (volatility order):  memory ____  sessions ____\n  disk image hash __________  logs exported __________\nERADICATION PROOF:  persistence clean __  credentials rotated __\n  entry flaw patched/compensated __  re-hunt result __________\nRECOVERY WATCHLIST:  logging ______  owner ______  rollback ______",
+            "output": "Worked example: credential dumping on a file server, 09:00 UTC\nScoped: 1 server, 1 service account, no lateral sign-ins found\nContained: sessions revoked, host segmented; trading app paused 20 min\nPreserved: memory capture + disk image, SHA-256 logged, custody opened\nEradication: persistence removed, 3 credentials rotated, flaw patched\nRecovery: 7-day watchlist, heightened logging, rollback owner named"
+          }
+        },
+        {
+          "title": "Scripting for analysts: logs, automation and safe triage helpers (Python/PowerShell)",
+          "overview": "Postings list Python and PowerShell basics alongside SIEM skills: write read-only triage helpers that count, parse and hash logs safely - and know where automation must stop for a human.",
+          "content": "## What analysts actually script first\n\nDecember 2026 fresher SOC postings repeatedly pair SIEM triage with \"Python/PowerShell basics\", and lesson **4.4 Identity and access management, automation, and incident response** explains why: objective 4.7 covers automation and orchestration, but the first scripts an analyst writes are far smaller than an orchestration platform. They parse logs, count and group events, extract indicators, draft ticket text, and verify file hashes. That is the whole skill target here - small, read-only helpers you can explain line by line, built on the data sources lesson **4.2 Vulnerability management and security monitoring** and objective 4.9 describe: authentication logs, web logs, endpoint records and network flows.\n\nTwo tools cover most estates. Python reads text files, CSV and JSON the same way everywhere, which makes it the portable choice for log parsing and scheduled counts. PowerShell returns objects instead of text lines, which makes Windows event logs, local files and directory queries structured from the first command. Bash pipelines with grep and awk do the same counting job on Linux logs in one line - the lab below practises exactly that. **Indicator of compromise (IOC)** - an observable artefact such as an IP address, file hash or URL tied to suspicious activity, extracted so it can be searched estate-wide. **Hashing** - producing a fixed-size fingerprint proving data is unchanged, from lesson **1.2 Change management and cryptographic solutions**. **SIEM** - security information and event management, the platform these helpers feed or summarise. **API** - application programming interface, the structured endpoint a script calls instead of screen-scraping a console.\n\n```text\ngrep '\" 404 ' access.log | awk '{print $1}' | sort | uniq -c | sort -nr | head\n```\n\nThat pipeline counts requests by source in a web log - the same thinking, in Python, is a loop over lines, a counter keyed by source IP, and a sorted print. You do not need clever libraries for interview-grade work; you need files opened safely, fields split predictably, and counts you can re-run.\n\n## Safe helpers: read-only, tested, reversible\n\nThe safe-helper ladder mirrors the automation judgement in lesson 4.4. Step one is read-only: count, list, extract, draft. Step two is a draft action a human approves, with the evidence on screen. Step three, unattended state-changing automation - disabling accounts, blocking addresses, deleting files - is earned later, behind approvals, logging and a kill switch, through a **SOAR** platform rather than a personal script. A helper that only reads can be wrong at the cost of a bad ticket draft; a helper that writes can be wrong at the cost of the estate, and interviewers probe whether you know the difference.\n\nFour habits keep helpers safe. Test on a sample file first, including a malformed line, and make failures loud: an empty report that looks successful is worse than a crash, because the next analyst trusts it. Keep secrets out of the script - use a vault, environment credential or managed identity with **least privilege**, the minimum rights the job needs, and rotate anything that ever touched it. Timestamp every output in one time base (UTC) and save the script plus its output into the ticket, so the finding is re-performable by the next analyst. And version the helper like the change process in lesson 1.2: who changed it, what sample proved it, and how to roll back to the printed report if it misbehaves. **Threat** - anything that can exploit a weakness to harm an asset; your counts turn that abstraction into sources, accounts and times you can act on. **Vulnerability** - a weakness that can be exploited; a helper that tallies failed probes against a known flaw supports the follow-up loop in lesson 4.2 without touching production itself.\n\n## Key terms\n\n- **Scripting helper** - a small, tested script that reads data, counts or extracts it, and drafts findings for a human.\n- **IOC** - indicator of compromise, an artefact such as an IP, hash or URL searched estate-wide.\n- **Python** - a portable scripting language widely used for log parsing, CSV and JSON work.\n- **PowerShell** - Microsoft's object-based shell and scripting environment for Windows and cross-platform admin.\n- **Hashing** - a fixed-size fingerprint proving data is unchanged since it was produced.\n- **SIEM** - security information and event management, central collection, correlation and alerting over logs.\n- **SOAR** - security orchestration, automation and response, running defined steps with human approval where needed.\n- **Application programming interface (API)** - a structured endpoint a script calls for data or actions.\n- **Managed identity** - an identity assigned to a workload or script that authenticates without a stored secret.\n- **Least privilege** - granting an identity only the access its task requires.\n- **Threat** - anything that can exploit a weakness to harm an asset.\n- **Vulnerability** - a weakness that can be exploited.",
+          "doc_url": "https://learn.microsoft.com/en-us/powershell/scripting/learn/ps101/00-introduction",
+          "doc_label": "Microsoft Learn: PowerShell documentation - introduction",
+          "est_minutes": 30,
+          "tasks": [
+            "Count status codes by source in a sample web log with grep and awk, and save the output to a ticket.",
+            "Convert one manual lookup into a read-only Python helper and test it on a sample file first.",
+            "Add a malformed-line test to a helper and confirm it fails loudly instead of printing an empty report.",
+            "List the credentials your helper uses and move each one to a vault or managed identity.",
+            "Attach script plus output, in UTC, to one ticket so the next analyst can re-run the finding."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you would handle this ticket: your lead asks you to automate the daily failed-login count for the shift report.",
+              "a": "I start read-only: parse a sample auth log, count failures by source and account, test on clean and malformed samples, and print a dated report a human reads before it goes anywhere. Only after weeks of correct, boring output would we discuss scheduling it, and any account-disabling step stays behind human approval with the evidence on screen."
+            },
+            {
+              "q": "Your helper works on the sample but crashes on a malformed log line at 02:00. What design prevents a silently empty report?",
+              "a": "Loud failure, designed in: per-line parse errors are counted and reported, a zero-line result raises a warning instead of a clean summary, and the run logs input file, window and row counts in UTC. A crash the shift sees is recoverable; an empty report the shift trusts is a blind spot with formatting."
+            },
+            {
+              "q": "An analyst wants the helper to auto-disable accounts after a failure threshold. Where is your line, and what design do you propose instead?",
+              "a": "Counting and drafting are yours to automate; disabling people is estate-changing and stays human-approved. I propose the helper attach the counts, the matching successes and the source history to the ticket, and the analyst clicks disable with that evidence visible - SOAR can then earn trusted auto-action only with logging, expiry and a kill switch."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A new analyst's first triage helper must prove itself before anyone trusts its output. Which design is the soundest start?",
+              "options": [
+                "Schedule it nightly to disable accounts over the threshold",
+                "Connect it to production logs with write access from day one",
+                "Let it delete old log files after each successful run",
+                "Read-only counting on samples, then a dated human-read report"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Read-only helpers fail safely: a bad count costs a corrected draft, while a bad write costs real access or evidence. Samples first, then a dated report a human reads, earns trust for any later scheduling.",
+              "optionReasons": [
+                "Wrong: Unattended disabling is estate-changing and belongs behind approval, not in a first helper.",
+                "Wrong: Production write access on day one gives an untested script live blast radius.",
+                "Wrong: Deleting logs destroys the evidence the helper exists to analyse.",
+                "Correct: Read-only, sample-tested, human-read output is the safe first rung."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objective 4.7; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "An analyst must summarise Windows event-log failures by account each morning. Which tool fit is strongest?",
+              "options": [
+                "PowerShell, piping structured event objects to grouping commands",
+                "A paper tally of screenshots taken from the event viewer",
+                "Manual counting in a spreadsheet copied from raw text dumps",
+                "A database migration project before any counts are produced"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "PowerShell returns objects, so failures can be filtered and grouped by account in the pipeline without fragile text splitting. Python serves text and CSV logs equally well; the Windows-native object pipeline is the strongest fit here.",
+              "optionReasons": [
+                "Correct: Object output filters and groups cleanly by account with no brittle column counting.",
+                "Wrong: Screenshot tallies cannot be re-run, audited or scaled to a morning window.",
+                "Wrong: Manual spreadsheet copying is slow and breaks the moment a field format changes.",
+                "Wrong: A migration delays a simple counting task behind an unjustified project."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objective 4.7; Dec 2026 job-market sample"
+            },
+            {
+              "prompt": "A scheduled helper needs credentials to read security logs unattended. Which arrangement is interview-correct?",
+              "options": [
+                "Hard-code over-privileged admin credentials in the script file",
+                "Use a vault or managed identity scoped to read-only log access",
+                "Borrow the shift lead's password and rotate it monthly",
+                "Disable log authentication so the helper can read freely"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Unattended scripts authenticate as their own least-privilege identity, with secrets held in a vault or issued as a managed identity and scoped to reading logs. Credentials in code, borrowed passwords and open logs each hand the helper someone else's keys.",
+              "optionReasons": [
+                "Wrong: Hard-coded broad credentials leak with the file and exceed what counting needs.",
+                "Correct: Vault or managed identity, read-only scope, is least privilege for an unattended reader.",
+                "Wrong: A borrowed human password blurs accountability and survives its owner leaving.",
+                "Wrong: Removing log authentication weakens the control the helper depends on."
+              ],
+              "source": "CompTIA Security+ (SY0-701) lesson 4.4 Identity and access management, automation, and incident response, objective 4.7; Dec 2026 job-market sample"
+            }
+          ],
+          "source_key": "CT-SEC-PLUS-gapfill-soc-scripting",
+          "lab": {
+            "title": "Lab: Count web-log probes by source (read-only)",
+            "shell_type": "bash · Linux",
+            "arch_flow": [
+              "Count probe responses",
+              "Rank sources by 404 count",
+              "Rank paths by probe count",
+              "Check successes from top source"
+            ],
+            "code": "# Sample log format: IP, date, request, status, size  (practice file access.log)\ngrep -c '\" 404 ' access.log\ngrep '\" 404 ' access.log | awk '{print $1}' | sort | uniq -c | sort -nr | head\ngrep -E '\" (401|404) ' access.log | awk '{print $7}' | sort | uniq -c | sort -nr | head\ngrep '198.51.100.23' access.log | grep '\" 200 ' | head",
+            "output": "1240 probe responses in the sample window\n  812 198.51.100.23\n  301 198.51.100.44\n   127 other sources combined\nTop probed paths: /admin 402, /login 377, /.env 219\nSuccesses from 198.51.100.23: 3 -> check those 3 sessions today"
           }
         }
       ]
