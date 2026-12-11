@@ -703,6 +703,14 @@
             {
               "q": "What problem does AUTO CDC solve that append-only ingestion cannot?",
               "a": "Append-only ingestion assumes rows never change. AUTO CDC applies inserts, updates and deletes from a mutating source to the target, optionally as SCD Type 1 or SCD Type 2, so the target stays in sync with the source instead of accumulating stale rows."
+            },
+            {
+              "q": "Why did the prototype double-count after a restart, and what property prevents it?",
+              "a": "Append-only sinks plus replayed batches write the same events twice. A merge/upsert keyed on the stable event id makes writes idempotent — replay converges to the same table — while checkpoints let the engine resume instead of reprocessing."
+            },
+            {
+              "q": "A truck emerges from a six-minute tunnel delay. How should the pipeline treat its events?",
+              "a": "As late-but-valid event-time data: within the watermark they aggregate into their true hour; beyond it they route to a governed late table and merge by policy with restated outputs. Processing-time windows would silently misplace or drop them."
             }
           ],
           "screenshotPlan": [
@@ -1353,6 +1361,14 @@
             {
               "q": "How do you decide between Auto Loader and COPY INTO for a cloud storage ingest?",
               "a": "Auto Loader is the incremental, continuously running option that tracks files in its checkpoint and supports schema inference and evolution. COPY INTO loads files from a location once and records its state so a later run picks up new files; it suits a simpler, periodic load with a static schema."
+            },
+            {
+              "q": "Why is a silently successful positional load worse than a loud failure?",
+              "a": "A failed load stops the pipeline with evidence; a positional load after a column insert writes discount codes into amount columns and publishes garbage to Silver and Gold. Name-based mapping plus a header contract turns schema drift into a loud, quarantine-shaped failure."
+            },
+            {
+              "q": "How do you handle a valid file that arrives four hours after the window closed?",
+              "a": "Classify it as late-arriving data with its own business date, backfill that supplier-day partition idempotently, and restate affected Gold outputs. Arrival time never overwrites business-date partitioning, and missing slices are marked explicitly rather than silently skipped."
             }
           ],
           "screenshotPlan": [
@@ -2013,6 +2029,14 @@
             {
               "q": "What is the quickest way to improve a slow multi-table join on Databricks?",
               "a": "Check the join order first and join the smallest tables before the larger ones, remove any cross joins from the workload, and consider saving out intermediate results when the query has many joins and aggregations. A recent Databricks Runtime with Photon enabled also helps, because it always selects the best join type."
+            },
+            {
+              "q": "Why dedupe on order_id and never on amount or total?",
+              "a": "Amount is an attribute, not identity: two different orders can legitimately share a total, and one order's total can change between versions. The business key is the grain contract — one row per order_id — so dedupe and uniqueness tests key on it."
+            },
+            {
+              "q": "Duplicates of the same order carry different totals. What do you do before removing any row?",
+              "a": "Agree and write a survivor rule with the data owner — typically latest updated_at wins, deterministic tie-break — and keep an audit of discarded rows. Deleting conflicting versions without a rule silently chooses revenue numbers."
             }
           ],
           "screenshotPlan": [
@@ -3665,6 +3689,14 @@
             {
               "q": "Why is liquid clustering usually better than partitioning for a table whose queries change?",
               "a": "Partitioning is rigid and hard to alter, so a new access pattern usually means a rewrite, and over-partitioning hurts performance. Liquid clustering lets you redefine clustering keys without rewriting the data and improves tables that suffer from poor data skipping."
+            },
+            {
+              "q": "Why does doubling the cluster fail against data skew?",
+              "a": "Skew concentrates rows for a few keys into a few tasks; extra executors idle while straggler partitions crawl. The fix is key-level (pre-aggregation, salting/splitting hot keys), not more machines waiting on the same six tasks."
+            },
+            {
+              "q": "When is a broadcast join the right answer versus a shuffle join?",
+              "a": "When one side is genuinely small — especially after pre-aggregation to the join grain — broadcasting avoids shuffling the large side. Broadcasting a large table replicates the problem to every executor, so the profile's bytes decide, not habit."
             }
           ],
           "screenshotPlan": [
@@ -5421,6 +5453,14 @@
             {
               "q": "What problem does a Unity Catalog metric view solve for a reporting team?",
               "a": "It defines what to measure, how to aggregate it and how to segment it once, so every user across the organisation reports the same value for the same key performance indicator. That removes the inconsistent definitions that appear when each dashboard computes the metric with slightly different SQL."
+            },
+            {
+              "q": "Why do header totals repeated on line rows break dashboard measures?",
+              "a": "Summing the repeated header column counts one order once per line, so totals scale with line count. Header measures belong to an order-grain fact or must be derived from additive line measures; a measure may only be summed at or below the grain it is stored at."
+            },
+            {
+              "q": "What is a conformed dimension and why does marketing care?",
+              "a": "It is one shared, governed definition of a dimension — same keys and attributes — reused by every mart. Without it each mart builds its own customer list, counts disagree between reports, and nobody can tell which number is right."
             }
           ],
           "screenshotPlan": [
