@@ -50,6 +50,14 @@
             {
               "q": "Why forbid direct spoke-to-spoke peering in your design?",
               "a": "VNet peering is non-transitive anyway, and direct mesh peering multiplies paths nobody inspects. Hub-only peering concentrates east-west traffic at the hub firewall where policy, logging and failure behaviour are designed once."
+            },
+            {
+              "q": "ExpressRoute to the hub is up and BGP sessions are established, yet a spoke VM cannot reach an on-premises database. Which three views do you compare before touching BGP?",
+              "a": "Effective routes on the spoke subnet or VM NIC - does the on-premises prefix point at the hub next hop, or at a user-defined route elsewhere? - then hub firewall and NSG flow logs for denied flows on that path, and name resolution by IP versus by name. BGP Established proves prefixes exchanged; the forwarding views prove the packet path. Most hub-spoke faults live in route tables and filters, not in the session, so BGP changes come last with evidence attached."
+            },
+            {
+              "q": "Your on-premises summary prefix reaches the Azure hub, but an application spoke still sends database traffic out its internet default route. Which route source wins on the spoke, and what do you inspect?",
+              "a": "Effective-route precedence on the spoke: a user-defined route or a more specific system route can beat the propagated hub route for that destination. Inspect the spoke subnet route table and the VM effective routes to see the winning next hop, then correct the UDR or the advertisement summarisation at the border (lesson 3.1 filtering and summarisation) under change. Widening BGP at the hub cannot override a winning local route."
             }
           ],
           "screenshotPlan": [
@@ -4568,6 +4576,14 @@
             {
               "q": "An engineer fixes production from the console at 2am. Has the programme failed?",
               "a": "No — the programme failed only if nothing reconciles it by morning. The fix exports back into the repository with its change ticket, reviewed like any merge, and the next drift audit proves code and box agree again."
+            },
+            {
+              "q": "Staging renders the template cleanly, but the production canary rejects it. What environment differences do you compare first?",
+              "a": "Variables and versions, in that order: per-environment values (device groups, server lists, vault references) differ legitimately, then platform and image versions that change which modules or model leaves exist. Diff the staging render against the canary render field by field - the first field whose rendered value differs by environment is your suspect, and the fix belongs in variables or version pins in source control, never in a canary-only hand edit (lesson 6.1 stack layers)."
+            },
+            {
+              "q": "A rollout playbook fails at device 40 of 50 with a 4xx response from the controller API. What do you check first, and what state are devices 1 to 39 in?",
+              "a": "The 4xx body first: 4xx means your request is wrong, so read which field or template value the controller rejected before touching any device. Devices 1-39 already converged, and because the tasks are idempotent the corrected re-run leaves them unchanged while finishing the rest - prove that with a check-mode diff showing only the remaining devices instead of assuming partial state. Pause scope decisions on the change record; production keeps running on converged intent."
             }
           ],
           "screenshotPlan": [
@@ -6430,6 +6446,234 @@
             ],
             "code": "# Lab 7.1 - final review check: verify the device state story\nshow version\nshow clock\n\n# Step 2: routing table sanity — the path a scenario question lives on\nshow ip route\n\n# Step 3: OSPF neighbour adjacency (must be FULL/DR or FULL/BDR)\nshow ip ospf neighbor\n\n# Step 4: ARP table for the segment you're reviewing\nshow ip arp",
             "output": "Cisco IOS XE Software, Version 17.12.03a\n\nOct 12 16:42:11.023 UTC\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\nC    10.0.0.0/24 is directly connected, GigabitEthernet0/0\nS*   0.0.0.0/0 [1/0] via 10.0.0.1\n\nNeighbor ID     Pri  State     Dead Time  Address       Interface\n10.0.0.1          1  FULL/DR   00:00:35    10.0.0.1      GigabitEthernet0/0\n\nProtocol  Address       Age (min)  Hardware Addr   Type   Interface\nARPA      10.0.0.1        63       aabb.ccdd.ee00  ARPA   GigabitEthernet0/0"
+          }
+        }
+      ]
+    },
+    {
+      "title": "On the job: network operations",
+      "summary": "On-the-job operations depth tied to ENCOR Domains 1, 3, 4, 5 and 6: NetDevOps pipelines and SD-WAN/Azure hub-spoke hybrid operations, sampled from December 2026 postings.",
+      "lessons": [
+        {
+          "title": "Enterprise network automation programme: source-controlled configs, NetDevOps pipelines",
+          "overview": "NetDevOps as an operating programme for ENCOR Domain 6: source-controlled intent, review and staging gates, idempotent rollout, drift audits and rehearsed rollback, with the evidence pack a change record needs.",
+          "content": "## From scripts to a programme\nA script that fixes one switch is a tool. A programme is what happens when intent lives in source control, changes pass review and staging gates, rollout converges idempotently, and drift audits compare reality to code on a schedule. Lesson 6.1 \"Network Automation and Programmability\" gives you the ENCOR stack: device-local mechanisms (CLI, guest shell, Embedded Event Manager applets), controllers such as Catalyst Center and SD-WAN Manager exposing structured APIs, orchestration tools such as Ansible applying one change across many devices, and the pipeline layer above all of it. Lesson 6.3 \"Putting Automation and AI Together\" adds the governance split: deterministic workflows carry recognised conditions with known remedies, people keep decisions that are irreversible or political, and every unattended run needs an approved workflow, a scoped account, and a validation step. December 2026 postings sampled for this course (Wipro calling CCNP mandatory, Celestica, Blue Yonder, IT By Design, Vy Systems) ask for exactly that operating shape beside routing depth: source-controlled configuration, ITIL change discipline, SLA awareness, and HLD/LLD documents an auditor can trace to the running estate.\n\n## Source control is the configuration truth\nTemplates and per-device variables live in the repository, rendered per device at deploy time. A pull request is the change record under construction: review catches intent errors, lint and render checks catch syntax and schema errors, and a staging or canary step rehearses the render on representative hardware before production scope widens. Secrets never live in plain templates: vault references provide per-environment credentials at run time, with token handling and TLS validation hardened as lesson 5.2 \"Security Protocols and API Security\" requires for API access. Emergency console fixes stay legal, with one non-negotiable rule: same-morning reconciliation exports the live change back into the repository with its ticket attached, so drift checks compare reality to code instead of memory. Rollback is a previous approved commit re-run, rehearsed in staging before it is needed in anger - a rollback nobody has executed is a hope, not a plan. Configuration touched by the pipeline spans the estate from lesson 3.1 \"Layer 2 and Layer 3 Infrastructure\": VLANs and trunks, STP parameters, OSPF areas and summarisation, BGP policy at borders, HSRP/VRRP priorities, ACLs. Every one of those values belongs in the LLD tables the HLD promises.\n\n## Reading the machines: APIs, models and status codes\nScripts scrape CLI text when they must; programmes prefer structured reads. RESTCONF and NETCONF expose device state shaped by YANG models, and controller northbound APIs expose intent and assurance state as JSON. Lesson 6.1 draws the line you must repeat under pressure: YANG adds a validated schema - data types, ranges, mandatory fields - that a raw JSON payload alone does not carry, so invalid intent fails before it touches a device. Status codes steer the caller: 200 means done, 202 means accepted and still running so the caller polls for completion, 4xx means your request is wrong (fix the field the error body names), and 5xx means the device or controller side is failing. Partial rollout is normal operation, not catastrophe: because tasks converge idempotently, a corrected re-run leaves finished devices unchanged and completes the remainder, which a check-mode diff proves instead of assuming.\n\n## Assurance, drift and the change record\nLesson 4.1 \"Network Monitoring and Troubleshooting Tools\" and the assurance thread in lesson 1.1 \"Enterprise Architecture, Cloud, and Wireless Concepts\" supply the audit habit: continuously compare actual state against design intent and report drift before users notice. Scheduled check-mode audits diff rendered intent against live configuration without touching production. Triage severity by blast radius: time, authentication and logging settings drift first (a rogue NTP source breaks authentication windows and log correlation), then routing policy at borders, then cosmetic settings. Each drift item forces one explicit decision - code wins (revert the box under change) or box wins (approve the edit into the template) - recorded with owner and date. The evidence pack attached to every change, automated or not, stays constant: intent source, blast radius, test output, rollback commit, and proof read back from a device or controller, measured against the SLA the service promises.\n\n## Key terms\n- **NetDevOps** - running network change as a software programme: source-controlled intent, gated review, staged rollout, drift accounting.\n- **CI/CD** - continuous integration and delivery: automated checks and staged deployment that gate changes before production.\n- **idempotent** - safe to re-run: repeated application converges to the same state without stacking duplicate side effects.\n- **API (application programming interface)** - a programmatic interface through which controllers expose structured configuration and state, such as RESTCONF shaped by YANG models.\n- **TLS (Transport Layer Security)** - the protocol that encrypts and authenticates API and application sessions in transit.\n- **SLA** - an agreed service level: the response or resolution time promised for a service or ticket.\n- **drift** - live device configuration differing from the intended source of truth held in source control.",
+          "doc_url": "https://developer.cisco.com/docs/catalyst-center/",
+          "doc_label": "Cisco Developer: Catalyst Center documentation (APIs and automation)",
+          "est_minutes": 45,
+          "tasks": [
+            "Place one recent change on the four stack layers (device-local, controller, orchestration, pipeline) and name the gate at each layer.",
+            "Draft the drift-audit evidence pack for one switch: intent source, rendered diff, severity, owner and due date.",
+            "Interpret one REST exchange from a rollout: status meaning, payload reading, and caller action for 200, 202 and 4xx.",
+            "Write the rollback rehearsal note: previous commit, staging target, expected rendered diff, and device proof command.",
+            "List the change-record evidence for an NTP template change: blast radius, canary scope, test output, rollback commit."
+          ],
+          "interview": [
+            {
+              "q": "Walk me through a configuration change from pull request to production canary. Where do the gates sit, and what evidence survives?",
+              "a": "Intent starts as a pull request against templates and variables: review checks design sense, lint and schema validation check form, and a staging render diff shows exactly what production would receive. The canary device takes the change first inside its window, proof is read back from that device (rendered-config diff clean, service probe green), and only then does scope widen. The surviving evidence is the merged commit, the check-mode diffs, test output and the rollback commit identified before apply - the change record reads like a flight recorder (lessons 6.1 and 6.3)."
+            },
+            {
+              "q": "The drift audit flags the same distribution switch three nights running. What do you decide first: fix the box or fix the template?",
+              "a": "Ownership, not enthusiasm. One device differing from forty matching peers means a device-local edit (emergency fix, vendor visit) that never returned to source control: decide whether the edit deserves approval into the template or reversion on the box, record that decision with its ticket, and reconcile the same morning. If every device drifted identically, the template itself is stale and the fix belongs in code. Three nightly flags mean the decision was deferred, which is the actual defect (lessons 6.1, 4.1)."
+            },
+            {
+              "q": "How do you prove a pipeline rollout actually converged, beyond the pipeline going green?",
+              "a": "Poll the 202 to completion, then read state back independently of the tool that wrote it: rendered-config diff against live running-config on sampled devices, API state reads from the controller, and an application probe from the user side. Green means the run executed; convergence means intent equals reality on the devices plus a working service - the assurance comparison lesson 4.1 drills. Any device unreachable during proof stays an open finding, not a footnote."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Pipeline stages for one change",
+              "whatToShow": "Pull request, lint/render checks, staging diff, canary rollout and drift-audit schedule for a template change.",
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            },
+            {
+              "caption": "REST status handling in a rollout",
+              "whatToShow": "200 completed, 202 accepted-and-running with polling, and a 4xx error body naming the rejected field.",
+              "source": "https://developer.cisco.com/docs/catalyst-center/"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A rollout playbook fails at device 40 of 50, returning a 4xx response body from the controller API. What is the correct first handling?",
+              "options": [
+                "Read the 4xx body for the rejected field; devices 1-39 already converged and stay converged",
+                "Restart the full pipeline from device 1 so every device receives an identical run record",
+                "Fail over to console access on device 40 and finish its configuration by hand tonight",
+                "Declare the rollout failed and revert all fifty devices through emergency console work"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "A 4xx means the request is wrong, and the error body names the offending field (lesson 6.1). Devices already converged stay converged because tasks are idempotent, so the corrected re-run completes only the remainder - verified by check-mode diff, not by restarting or hand-finishing.",
+              "optionReasons": [
+                "Correct: fix the rejected request field; converged devices remain converged on the corrected rerun.",
+                "Wrong: rerunning from device 1 adds no evidence and wastes the window; diff proves what remains.",
+                "Wrong: console finishing bypasses source control and seeds the next drift finding on device 40.",
+                "Wrong: reverting converged devices treats a request error as an estate failure without evidence."
+              ],
+              "source": "Cisco ENCOR Domain 6 (REST response codes, idempotent orchestration); lesson 6.1"
+            },
+            {
+              "prompt": "A team wants rollback for pipeline-pushed configuration. Which rehearsal makes the plan real before production?",
+              "options": [
+                "Document the console commands in the runbook and store a running-config copy on a file share",
+                "Re-run the previous approved commit in staging, capturing render diff and device proof",
+                "Keep a YAML copy of the old template on the duty engineer laptop for the change window",
+                "Snapshot every device configuration the night before and restore the newest file if needed"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Rollback in a source-controlled programme is the previous approved commit applied again (lesson 6.1 pipeline layer). Rehearsing it in staging proves the render, the scope and the device proof before production depends on it; documents and snapshots alone rehearse nothing.",
+              "optionReasons": [
+                "Wrong: an unexecuted runbook entry is intent on paper, not a proven restore path.",
+                "Correct: previous-commit re-run in staging with diff and device proof rehearses the real rollback.",
+                "Wrong: a laptop copy is unreviewed, unscored by gates, and unavailable to the next operator.",
+                "Wrong: snapshot restore bypasses intent rendering and can resurrect drift the pipeline removed."
+              ],
+              "source": "Cisco ENCOR Domain 6 (orchestration pipeline, source control); lesson 6.3 governance"
+            },
+            {
+              "prompt": "Controller APIs accept JSON payloads, yet the team models RESTCONF behind YANG. What does the model add that raw JSON lacks?",
+              "options": [
+                "Faster transport than JSON delivered over HTTPS to network controllers",
+                "Automatic encryption applied to every payload before it leaves the client",
+                "A validated schema of types, ranges and required fields checked before apply",
+                "Automatic translation of payloads into device CLI for older network hardware"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "YANG is the modelling layer (lesson 6.1): it constrains types, ranges and mandatory fields so invalid intent is rejected by validation before anything is applied. Transport, encryption and CLI translation are separate mechanisms and are not what the model contributes.",
+              "optionReasons": [
+                "Wrong: transport speed comes from the protocol stack, not from modelling the payload.",
+                "Wrong: TLS encrypts the session; the data model validates structure, a different job.",
+                "Correct: schema validation of types, ranges and required fields is the model contribution.",
+                "Wrong: devices consume modelled data directly; CLI translation is not the model purpose."
+              ],
+              "source": "Cisco ENCOR Domain 6 (YANG data modelling principles); lesson 6.1"
+            }
+          ],
+          "source_key": "CCNP-ENT-otj-s1",
+          "lab": {
+            "title": "Lab: Read-only pipeline evidence digest",
+            "shell_type": "Cisco IOS-XE • bash",
+            "arch_flow": [
+              "Confirm the rendered hostname",
+              "Check approved time sources",
+              "List routed interfaces",
+              "Verify neighbour health"
+            ],
+            "code": "# Read-only evidence after a pipeline rollout (no changes)\nshow running-config | include hostname\nshow ntp status\nshow ip interface brief\nshow ip ospf neighbor",
+            "output": "hostname R1-Core\n\nClock is synchronized, stratum 3, reference clock 192.0.2.9\nntp server 192.0.2.9\nntp server 192.0.2.10\n\nInterface              IP-Address      OK? Method Status                Protocol\nGigabitEthernet1/0/1   192.0.2.1       YES manual up                    up\nGigabitEthernet1/0/2   unassigned      YES unset  up                    up\n\nNeighbor ID     Pri State           Dead Time Address     Interface\n10.0.0.2        1   FULL/DR         00:00:32  192.0.2.2   Gi1/0/1"
+          }
+        },
+        {
+          "title": "Hybrid cloud interconnect: SD-WAN meets Azure hub-spoke operations",
+          "overview": "Hybrid interconnect operations: SD-WAN branches into an Azure hub-spoke, ExpressRoute with VPN backup over BGP, hub inspection with route tables and default-deny groups, and proof by effective routes and flow logs.",
+          "content": "## The operating picture\nHybrid interviews fail engineers who recite cloud nouns without paths. Operate from one picture instead: branch campuses keep their VLANs and WLANs, SD-WAN edges join an encrypted overlay over broadband or MPLS underlay, headquarters traffic steers through inspected hubs, approved internet categories break out locally (DIA), and the on-premises data centre reaches Azure over a private ExpressRoute circuit with a VPN path held as backup. Lesson 1.1 \"Enterprise Architecture, Cloud, and Wireless Concepts\" already frames hybrid designs extending the enterprise edge over VPNs or dedicated circuits with SD-WAN centralising policy; this lesson teaches you to operate that design hour by hour. December 2026 postings sampled for this course name the same stack together: SD-WAN deployment beside Azure networking crossover (VNet, ExpressRoute, NSG), firewall depth, and HLD/LLD evidence.\n\n![Diagram: two branch campuses connect by SD-WAN overlay tunnels to an Azure hub VNet holding the gateway, firewall and DNS forwarder; app and data spokes peer only to the hub; the on-premises data centre links by ExpressRoute with VPN backup; approved SaaS breaks out locally at the branch.](/assets/packs/ccna-gapfill/sdwan-azure-topology.png)\n\n## Hub-spoke mechanics you must be able to read\nThe hub VNet owns shared services: the gateway subnet terminating ExpressRoute or VPN with BGP exchange, an Azure Firewall or network virtual appliance inspecting east-west flows, and DNS forwarding for hybrid names. Workload spokes (app, data, shared services) peer only to the hub, because VNet peering is non-transitive: spoke-to-spoke traffic therefore transits the hub, which is exactly where inspection and policy attach once instead of per pair. Two control layers decide what actually flows. Route tables, including user-defined routes (UDRs) that force chosen paths through the firewall, decide where packets go; a **security group** at subnet level - the Azure network security group (NSG) pattern - defaults to deny and permits named flows, deciding what passes. DNS deserves separate design: spoke clients must resolve on-premises names through the hub forwarder, tested from both sides, because a perfect route to an unresolvable name still reads as an outage. Ownership mirrors design in the **subscription** and **resource group** layout: hub services sit with the networking owner, spokes with workload owners, so cost and policy attach where responsibility already lives. Keep least privilege measurable: every permit names the flow its job needs.\n\n## Hybrid links: private circuit, VPN backup, one BGP policy\nLesson 3.1 \"Layer 2 and Layer 3 Infrastructure\" supplies the border discipline: BGP carries inter-domain policy with attributes such as LOCAL_PREF and AS_PATH, redistribution needs seed metrics and filtering, and summarisation keeps tables small and changes contained. On the hybrid border that means the on-premises edge advertises summarised CIDR blocks once, owns which prefixes enter the hub, and sets backup behaviour deliberately: the VPN path advertises with lower preference or longer AS path so ExpressRoute carries production while healthy, and failover is a tested BGP outcome, not a discovered one. Two encryption layers stay separate in your explanations (lesson 5.2 \"Security Protocols and API Security\"): IPsec inside the SD-WAN overlay and on VPN backup paths protects site-to-site transport, while TLS protects application sessions end to end; tunnel encryption never replaces session encryption. Device and infrastructure hardening from lesson 5.1 \"Device Access and Infrastructure Security\" - AAA, ACL placement, 802.1X at campus ports - still governs the on-premises side of every hybrid flow.\n\n## Prove paths, not diagrams\nWhen a spoke workload cannot reach an on-premises database, work the layers in order and quote evidence at each. First, effective routes on the spoke subnet or workload NIC: does the on-premises prefix point at the hub next hop, or did a UDR or default route win locally? Second, the hub inspection point: firewall logs and NSG flow logs for the denied or absent flow, with timestamps. Third, names: ping by IP, then by name, then resolve through the hub forwarder from the spoke. BGP Established proves prefixes exchanged; only these views prove the packet path. Close changes the way the assurance thread in lesson 1.1 demands: HLD intent, LLD rows (summarised prefixes, gateway assignments, route-table and NSG rules, rollback), effective-route and flow-log proof attached, and the SLA clock respected throughout.\n\n## Key terms\n- **security group** - a subnet- or NIC-level allow-list of flows (the Azure NSG pattern) that defaults to deny and opens named ports.\n- **CIDR** - Classless Inter-Domain Routing notation stating how many prefix bits a network or route uses, such as /24.\n- **DNS (Domain Name System)** - the phone book that translates names such as a database server name into IP addresses.\n- **firewall** - a boundary service, such as Azure Firewall or a network virtual appliance, that permits or denies flows by policy.\n- **TLS (Transport Layer Security)** - the protocol that encrypts and authenticates application sessions end to end.\n- **virtual machine** - a cloud compute instance running a guest operating system, such as an application server inside a spoke subnet.\n- **virtual private network** - encrypted tunnel reachability over shared transport, used here as the backup hybrid path and inside overlays.\n- **subscription** - an Azure billing and policy boundary that groups resources under one owner and budget.\n- **resource group** - an Azure container that keeps the resources of one workload or service together for lifecycle operations.\n- **least privilege** - giving each identity, rule and account only the access its job needs, and nothing wider.\n- **SLA** - an agreed service level: the response or resolution time promised for a service or ticket.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/architecture/networking/architecture/hub-spoke",
+          "doc_label": "Microsoft Learn: Azure hub-spoke network topology",
+          "est_minutes": 45,
+          "tasks": [
+            "Walk the topology diagram aloud: name the underlay, overlay, hub services, spoke peerings and the DIA point.",
+            "For one spoke-to-database flow, list the route, route-table, NSG and DNS checks in the order you would run them.",
+            "Decide the ExpressRoute versus VPN roles for production and backup, and write the BGP knobs that keep backup idle.",
+            "Name the three path proofs (effective routes, flow logs, hybrid DNS test) and where each is read from for one flow.",
+            "Draft HLD and LLD rows for hybrid interconnect: summarised prefixes, gateway assignments, inspection, rollback."
+          ],
+          "interview": [
+            {
+              "q": "ExpressRoute fails over to the VPN backup at 02:00. What do you verify before declaring service restored?",
+              "a": "That backup prefixes actually carry traffic now: BGP sessions on the VPN path Established, hub route tables showing the on-premises summaries learned via the backup gateway, and effective routes on a spoke pointing through the hub firewall as designed. Then an application probe end to end (spoke to on-premises database over TLS) plus flow-log hits at the inspection point. Circuit state alone - private or backup - never proves the service path (lessons 1.1, 3.1, 5.2)."
+            },
+            {
+              "q": "A new workload spoke is about to join the hub. Which LLD rows and path proofs must exist before workloads move?",
+              "a": "The spoke subnet and CIDR allocation, hub peering with gateway transit intent, route tables (including any UDR forcing through the hub firewall), NSG default-deny rules with named permits, and the DNS forwarder path for hybrid names - each row owned in the LLD. Before move day I want effective-route output for the database prefix, a flow-log sample proving inspection on path, and a name test from the spoke. The HLD shows blocks and flows; those rows are where incidents actually live."
+            },
+            {
+              "q": "Hybrid name resolution works from on-premises but not from the spoke, while IP reachability works both ways. Walk the checks in order.",
+              "a": "Numbered success closes routing, so I stay at the name step. From the spoke: which DNS server did the workload actually receive, and does a query to the hub forwarder answer for the on-premises zone? On the hub: forwarder conditional rules and private-zone links toward on-premises DNS. Fix the forwarder or spoke DNS setting under change, then prove one spoke resolution by name plus the application open - from the spoke seat, not from the portal."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Hub-spoke with hybrid links",
+              "whatToShow": "Azure hub VNet with gateway, firewall and DNS forwarder; spokes peered to hub only; ExpressRoute primary and VPN backup from on-premises.",
+              "source": "https://learn.microsoft.com/en-us/azure/architecture/networking/architecture/hub-spoke"
+            },
+            {
+              "caption": "Effective-routes proof for one flow",
+              "whatToShow": "Spoke effective-route view showing the on-premises prefix via the hub next hop, with winning route source named.",
+              "source": "https://learn.microsoft.com/en-us/azure/architecture/networking/architecture/hub-spoke"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A spoke workload cannot reach an on-premises database, although ExpressRoute and BGP sessions show healthy. Best first evidence set?",
+              "options": [
+                "Higher BGP route counts at the hub gateway for every learned prefix",
+                "A wider ExpressRoute circuit ordered for the production bandwidth profile",
+                "Fresh spoke-to-spoke peerings so the workload bypasses the hub entirely",
+                "Effective routes on the spoke, then hub firewall and NSG flow logs for the flow"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Healthy sessions prove prefixes exchanged, not packet paths (lesson 1.1 assurance). Effective routes show the winning next hop on the spoke, and firewall/NSG flow logs show whether the flow was denied at inspection - the two layers where hub-spoke faults actually live.",
+              "optionReasons": [
+                "Wrong: route counts describe exchange volume and say nothing about this flow path or filters.",
+                "Wrong: bandwidth raises capacity on a path whose forwarding decision may already be wrong.",
+                "Wrong: direct spoke peerings abandon the single inspection point the design exists for.",
+                "Correct: winning route plus inspection logs evidence the real path before any BGP change."
+              ],
+              "source": "Microsoft Learn Azure hub-spoke operations; ENCOR lessons 1.1 and 3.1 (assurance, BGP borders)"
+            },
+            {
+              "prompt": "The VPN backup path must stay idle while ExpressRoute is healthy. Which BGP handling at the on-premises edge achieves that?",
+              "options": [
+                "Advertise backup prefixes with lower local preference or longer AS path than primary",
+                "Raise the VPN gateway size so backup prefixes win whenever both paths exist",
+                "Shut the backup BGP session nightly so only the private circuit can attract routes",
+                "Summarise every on-premises prefix into one announcement on both hybrid paths"
+              ],
+              "correct": 0,
+              "difficulty": 4,
+              "explanation": "Preference lives in BGP attributes (lesson 3.1): lower LOCAL_PREF or a longer AS_PATH on backup advertisements keeps the private circuit preferred while healthy, yet lets the backup attract prefixes immediately on failure - tested, deterministic failover.",
+              "optionReasons": [
+                "Correct: attribute-based preference keeps backup idle today and attracting on failure tomorrow.",
+                "Wrong: gateway size affects capacity behind the path, not which path BGP selects.",
+                "Wrong: nightly session shutdowns break failover readiness and create needless change risk.",
+                "Wrong: summarising identically on both paths leaves selection to chance instead of policy."
+              ],
+              "source": "Cisco ENCOR lesson 3.1 (BGP attributes, summarisation, filtering); Azure hybrid connectivity"
+            },
+            {
+              "prompt": "BGP from the on-premises edge shows Established, yet a new on-premises subnet is missing from the hub route table. First comparison?",
+              "options": [
+                "NSG rules on the spoke subnet governing return traffic toward on-premises",
+                "Advertised prefixes at the on-premises edge versus routes learned at the hub",
+                "ExpressRoute circuit utilisation against the reserved production bandwidth",
+                "DNS forwarder rules mapping the new subnet name to its address record"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Established proves the session, not the prefix flow (lesson 3.1 redistribution and filtering discipline). Comparing what the edge advertises - after summarisation and filters - with what the hub learned locates the gap at the exact border where the prefix was dropped.",
+              "optionReasons": [
+                "Wrong: NSG rules filter traffic after routing exists; they cannot explain a missing route entry.",
+                "Correct: advertised-versus-learned comparison finds the summarisation or filter drop at the border.",
+                "Wrong: utilisation describes load on circuits that already carry routes, not absence of one.",
+                "Wrong: name forwarding acts after IP reachability exists and never installs hub routes."
+              ],
+              "source": "Cisco ENCOR lesson 3.1 (route filtering and summarisation at borders); lesson 1.1 hybrid designs"
+            }
+          ],
+          "source_key": "CCNP-ENT-otj-s2",
+          "video": {
+            "id": "zrN3qVF3814",
+            "title": "Cisco SD-WAN Fundamentals: A Comprehensive Overview | Snack Minute Episode 87",
+            "channel": "Learn with Cisco",
+            "duration": 776,
+            "url": "https://www.youtube.com/watch?v=zrN3qVF3814",
+            "topic": "Hybrid cloud interconnect: SD-WAN meets Azure hub-spoke operations"
           }
         }
       ]

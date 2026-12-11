@@ -338,6 +338,14 @@
             {
               "q": "How do you prove a cabling fault rather than a configuration fault to a site engineer?",
               "a": "Show the interface counters. Rising CRC, input error or runts counters mean the bits arriving are corrupted, which is a physical layer symptom. A configuration fault leaves the counters clean and shows up as traffic that does not arrive or arrives in the wrong place."
+            },
+            {
+              "q": "A branch swaps its MPLS circuit for broadband SD-WAN edges. Access VLANs stay untouched. What changed underneath, and what do you verify first from a branch desk?",
+              "a": "The underlay transport and the overlay path policy changed; campus switching and SVIs did not. From the desk I verify the journey in order: correct VLAN address and gateway, HQ application reachability over the overlay, then the intended internet breakout path by traceroute. Controller Connected proves tunnels, not that the traffic design arrived at this branch."
+            },
+            {
+              "q": "Branch users reach the old on-premises server by name but not the new cloud workload by name, while both applications answer by IP number. Which journey step owns the fault?",
+              "a": "Name resolution. IP success proves addressing and routing, so the resolver setting the branch clients received is the suspect (lesson 4.1). Check the handed-out DNS server and whether the hub forwarder resolves the cloud zone, then fix the scope or forwarder setting under change - applications stay untouched."
             }
           ],
           "screenshotPlan": [
@@ -6646,6 +6654,14 @@
             {
               "q": "An inventoried device is unreachable during the audit and shows as skipped. Why is that a finding?",
               "a": "Because drift you cannot read is drift you cannot govern. Skipped hosts, stale inventory entries and silent exceptions are audit holes; the report lists them with owners, exactly like unreachable backups would be."
+            },
+            {
+              "q": "Your playbook rerun after a VLAN rollout reports changed on two switches only, ok everywhere else. What do you do before calling the rollout done?",
+              "a": "Read the diff on those two first. A rerun should converge with no changes, so changed means live state still differed: wrong variables for those hosts or a hand edit made since. Fix the variables or reconcile the edit under change, rerun to a clean result, and prove one fixed switch with show vlan brief. Declaring done on the first green summary skips exactly the devices the rollout missed."
+            },
+            {
+              "q": "Where do device usernames and passwords live in your Ansible setup, and what must never be committed with the playbook?",
+              "a": "Never in the playbook or inventory in plain text: anyone with repository read gets every device. Credentials come from a vault or environment secrets scoped per device group and privilege level, matching the AAA design (lesson 5.3) - the automation account authenticates narrowly, is authorised only for its tasks, and rotates on staff change. The playbook references the secret; it never contains it."
             }
           ],
           "screenshotPlan": [
@@ -6973,6 +6989,226 @@
             "url": "https://www.youtube.com/watch?v=g-myJ1poR48",
             "topic": "REST-Based APIs, Configuration Management, and JSON"
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: network operations",
+      "summary": "On-the-job operations depth tied to Domains 1, 2, 4, 5 and 6: CCNA-level Python/Ansible automation and SD-WAN/cloud access concepts, sampled from December 2026 postings.",
+      "lessons": [
+        {
+          "title": "Network automation essentials: Python and Ansible for CCNA-level tasks",
+          "overview": "CCNA-level Python and Ansible in practice: inventory as data, idempotent playbooks for VLAN work, check-mode guardrails, and proving every change on the device itself.",
+          "content": "## Why automation is now a CCNA job skill\nDecember 2026 postings sampled for this course - Wipro, Celestica, Blue Yonder, IT By Design, Vy Systems and others - repeatedly name Python and Ansible beside routing and switching depth. At CCNA level nobody expects a platform team. Employers expect you to turn one repeated CLI task into a repeatable, provable script, and that is exactly the promise Domain 6 makes. Lesson 6.1 \"Automation, Controller-Based Networking, Software Defined Architecture, and AI\" explains what automation changes: consistent configuration across the estate, faster rollout at scale, less human error and less drift between devices configured at different times. Lesson 6.2 \"REST-Based APIs, Configuration Management, and JSON\" supplies the CCNA tools: agentless Ansible reaching devices over SSH, playbooks written in YAML, JSON documents as data, and version control holding the configuration of the estate. This lesson joins those two lessons into day-one tasks you can defend in an interview without pretending to be a software engineer.\n\n## The CCNA task shape: inventory, intent, apply, prove\nEvery safe CCNA automation task has the same four steps. First, **inventory** - the list of devices the change touches, held as data (often a JSON document, lesson 6.2) instead of typed commands. Second, **intent** - what the estate should look like, written once as variables and tasks in a playbook: for example \"VLAN 30 named OPS exists on these access switches\" (lesson 2.1 \"VLANs, Access Ports, and Inter-VLAN Connectivity\"). Third, **apply** - Ansible reaches each device over SSH (lesson 4.2 \"SNMP, Syslog, DHCP Relay, QoS, SSH, and TFTP and FTP\") and converges it to the intent. Fourth, **prove** - read the device itself: `show vlan brief` must list the new VLAN and `show interfaces switchport` must show the right access mode. The playbook summary is a claim; the device output is the evidence. Interviewers probe exactly there: a second run that reports no changes proves the tasks repeat safely, and a device still showing `changed` on rerun holds drift you must explain before you call the rollout done.\n\n## Python that earns its keep at CCNA level\nYou do not need frameworks. Three small Python shapes cover most CCNA-level work, and each one feeds the Ansible step. A **reader** loads the JSON inventory and prints device name, management address and role, so humans and playbooks share one source of truth. A **checker** connects read-only, collects facts such as `show version` and `show ip interface brief`, and writes a report - for example every access switch missing the approved NTP server (lesson 4.1 \"Inside Source NAT, NTP, and the Role of DHCP and DNS\"). An unreachable device is a finding, not a silent skip: the audit is only complete when every inventoried device answered or was investigated. A **REST reader** uses the HTTP verbs from lesson 6.2 (GET reads, POST creates, PUT replaces, DELETE removes) to pull structured state from a JSON API instead of scraping CLI text. In all three shapes, plain error handling beats cleverness: log the device, the error words and the timestamp, then stop that branch and report it.\n\n## Guardrails that keep a beginner safe\n- Run check mode first: Ansible `--check --diff` shows what would change without touching production. Read the diff like a change record.\n- Keep playbooks and inventory in version control (lesson 6.2): the history is your rollback, because re-running the previous approved version restores the previous intent.\n- Never commit credentials. Device logins come from a vault reference or environment secrets scoped per device group, matching the AAA split in lesson 5.3 \"Access Control Lists, Layer 2 Security, AAA, and Wireless Security\": the automation account authenticates narrowly and is authorised only for its tasks.\n- Work under a change record with a rollback note, like any CLI change: intent, device list, check-mode evidence, apply window, proof command. Automation changes the typing, not the discipline.\n- Time and logging mismatches are drift with teeth: a wrong NTP server eventually breaks authentication windows and log correlation, so audit NTP, AAA and syslog settings before cosmetic settings.\n\n## Key terms\n- **idempotent** - safe to re-run: repeated application converges to the same state without stacking duplicate changes.\n- **VLAN (virtual LAN)** - a separate broadcast domain on shared switching hardware, with its own subnet and gateway.\n- **subnet** - one IP address block for one network segment, written with its prefix length such as /24.\n- **switching** - Layer 2 frame delivery inside one broadcast domain, forwarding by MAC address learned per port.\n- **DHCP (Dynamic Host Configuration Protocol)** - the service that hands a client its address, mask, gateway and DNS server for a lease period.\n- **DNS (Domain Name System)** - the phone book that translates names such as a file server name into IP addresses.\n- **NAT (Network Address Translation)** - address rewriting at a boundary so private addresses can reach public networks, from lesson 4.1.\n- **API (application programming interface)** - a programmatic interface through which software reads or changes device state instead of typing commands.",
+          "doc_url": "https://docs.ansible.com/projects/ansible/latest/network/getting_started/index.html",
+          "doc_label": "Ansible documentation: network getting started",
+          "est_minutes": 40,
+          "tasks": [
+            "Build a JSON inventory of five fictional access switches and print name, address and role with a short Python script.",
+            "Write an Ansible playbook that creates VLAN 30 named OPS on the inventory switches and run it in check mode with diff.",
+            "Run the playbook twice and capture evidence that the second run makes no changes on any device.",
+            "Prove VLAN 30 on one switch with show vlan brief and show interfaces switchport, quoting the exact output lines.",
+            "Move device credentials out of the playbook into a vault-style secret reference and list the change-record fields."
+          ],
+          "interview": [
+            {
+              "q": "How would you add a new VLAN to twenty access switches with Ansible, end to end?",
+              "a": "The inventory holds the twenty switches as data and the playbook declares VLAN 30 with its name once as variables. I run check mode with diff and read it like a change record, apply inside the window, then rerun: a clean second run shows the tasks converged. Proof is on the devices - show vlan brief lists VLAN 30 and show interfaces switchport shows the right access mode on a sample port (lessons 6.2 and 2.1)."
+            },
+            {
+              "q": "Before your first apply, what do you read in the check-mode diff, and what diff makes you stop the rollout?",
+              "a": "The diff is the change record in advance: which devices change, which lines, and whether the blast radius matches the ticket. I stop if a device outside the inventory appears, if a trunk or uplink line changes that the intent never named, or if one switch renders completely differently from its peers - that pattern means wrong variables for that host group. Fix variables or scope in source control, rerun check mode to a clean reviewed diff, and only then apply inside the window (lessons 6.2, 2.1)."
+            },
+            {
+              "q": "Your checker flags one access switch with an unapproved NTP server while forty others match intent. Box or template - what do you decide?",
+              "a": "One differing device against forty matching peers is a device-local edit until proven otherwise: an incident fix or vendor visit that never returned to source control. Decide explicitly - approve the value into the template through change if it is genuinely better, or revert the box to intent - and record the choice with its ticket. Time drift carries teeth (authentication windows, log correlation, lesson 4.1), so this item is fixed before cosmetic drift. If all forty differed identically, the template itself would be stale instead."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Playbook check-mode diff before apply",
+              "whatToShow": "Ansible --check --diff output showing the intended VLAN creation per switch before anything is applied.",
+              "source": "https://docs.ansible.com/projects/ansible/latest/network/getting_started/index.html"
+            },
+            {
+              "caption": "Device proof after convergence",
+              "whatToShow": "show vlan brief listing VLAN 30 named OPS and show interfaces switchport for a desk port in access mode.",
+              "source": "https://learningcontent.cisco.com/documents/marketing/exam-topics/200-301-CCNA-v1.1.pdf"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A playbook adds VLAN 30 to ten access switches. A second run reports every device ok with no changes, and show vlan brief on two switches lists VLAN 30 named OPS. What is the sound conclusion?",
+              "options": [
+                "The rollout is proved complete because the playbook process exited with success",
+                "The rollout is proved complete because the change ticket was updated to closed",
+                "Idempotent rerun plus device output listing VLAN 30 proves the intended state",
+                "The rollout needs a third run because identical results cannot be trusted"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Idempotence is the proof shape at CCNA level: the rerun converges with no changes, and the device itself lists VLAN 30 named OPS. A process exit code or a closed ticket records activity, not device state.",
+              "optionReasons": [
+                "Wrong: a zero exit code only says the tool ran; the device output is the evidence of state.",
+                "Wrong: ticket status records paperwork progress and proves nothing about switch configuration.",
+                "Correct: no-change rerun plus show vlan brief listing the VLAN proves intent landed on the devices.",
+                "Wrong: a third identical run adds no evidence; convergence plus device reads already prove the state."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objective 6.2 (Ansible idempotency); lesson 2.1 verification commands"
+            },
+            {
+              "prompt": "During review, a learner finds device usernames and enable passwords written plainly inside the playbook committed to the shared repository. What is the correct remediation?",
+              "options": [
+                "Rename the variables in the playbook so the passwords are harder to spot in search",
+                "Move the playbook to a private folder and keep the same embedded credentials",
+                "Split each password across two files so no single file holds a complete secret",
+                "Remove the secrets to a vault reference, scope the account narrowly, and rotate exposed passwords"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Committed plain-text credentials are already exposed to every reader of the history, so removal alone is not enough: vault references stop recurrence, narrow scoping limits blast radius, and rotation closes the exposure window (lesson 5.3 AAA thinking applied to automation).",
+              "optionReasons": [
+                "Wrong: renamed variables still commit the same secrets where any reader can find them.",
+                "Wrong: a private folder does not un-commit history or change who already read the values.",
+                "Wrong: split files still store recoverable secrets in the repository with the same exposure.",
+                "Correct: vault the secrets, scope the automation account, and rotate the exposed passwords."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objectives 6.2 and 5.3 (configuration management and AAA)"
+            },
+            {
+              "prompt": "A Python inventory checker audits NTP settings across switches. One inventoried core switch is unreachable and appears as skipped in the report. How should the audit be treated?",
+              "options": [
+                "As incomplete: investigate that device reachability before the audit counts as done",
+                "As complete for the remaining switches, with the skipped device excluded next cycle",
+                "By rerunning the apply playbook so the device is forced back into the audit scope",
+                "By deleting the unreachable switch from the inventory until it answers again"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "A skipped device is an audit hole, not a footnote: the checker cannot claim the estate matches intent while one inventoried switch never answered. Reachability is investigated as its own finding first (connectivity, management ACL, powered state).",
+              "optionReasons": [
+                "Correct: unreachable means unverified - investigate reachability before the audit can count as done.",
+                "Wrong: excluding the device shrinks the claim to fit the evidence instead of closing the hole.",
+                "Wrong: an apply run cannot fix reachability and risks changing a device nobody can currently read.",
+                "Wrong: deleting the row hides the gap; the inventory must keep demanding an answer from that switch."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objectives 6.1-6.2 (automation auditing); lesson 4.1 NTP role"
+            }
+          ],
+          "source_key": "CCNA-otj-s1",
+          "lab": {
+            "title": "Lab: Prove the automated VLAN landed (read-only)",
+            "shell_type": "Cisco IOS-XE · R1-Core",
+            "arch_flow": [
+              "Read the VLAN list",
+              "Check the desk port mode",
+              "Confirm device identity",
+              "Confirm routed interfaces"
+            ],
+            "code": "# Read-only proof commands (run after the playbook)\nshow vlan brief\nshow interfaces gigabitEthernet1/0/14 switchport\nshow running-config | include hostname\nshow ip interface brief",
+            "output": "VLAN Name                             Status    Ports\n---- -------------------------------- --------- -------------------------------\n1    default                          active    Gi1/0/1, Gi1/0/2\n10   DATA                             active    Gi1/0/3, Gi1/0/4\n30   OPS                              active    Gi1/0/14\n\nOperational Mode: static access\nAdministrative Mode: static access\nAccess Mode VLAN: 30 (OPS)\nVoice Mode VLAN: 110 (VOICE)\n\nR1-Core\n\nInterface              IP-Address      OK? Method Status                Protocol\nGigabitEthernet1/0/14  unassigned      YES unset  up                    up\nVlan30                 192.0.2.1       YES manual up                    up"
+          }
+        },
+        {
+          "title": "SD-WAN and cloud networking concepts for the access layer",
+          "overview": "SD-WAN overlays and Azure-style cloud networking explained at the access layer: what stays unchanged in VLANs and WLANs, what moves to controller policy, and how to prove paths from a branch desk.",
+          "content": "## The access layer does not move when the WAN changes\nDecember 2026 network postings sampled for this course repeatedly pair deep switching and routing knowledge with SD-WAN delivery and Azure networking crossover. The CCNA reading of that evidence is simple: the access layer keeps its job while the WAN contract underneath it changes. VLANs, trunks and SVIs from lesson 2.1 \"VLANs, Access Ports, and Inter-VLAN Connectivity\", wireless from lesson 2.5 \"Wireless Architectures, AP Modes, WLAN Components, and Device Management Access\", and endpoint reachability from lesson 1.1 all stay exactly as designed when a branch swaps an MPLS circuit for broadband. What changes is how the branch reaches headquarters, the data centre and cloud workloads, and which controller policy steers each application. Learn to say that sentence first in an interview; it stops you debugging a healthy access port for a WAN policy fault.\n\n## Underlay, overlay and controller policy\nLesson 1.2 \"Topology Architectures, Cabling Media, and Interface Faults\" teaches today WAN service shapes such as MPLS layer 3 VPN with private carrier routing. SD-WAN keeps an **underlay** of ordinary transports - broadband, LTE, leased line or MPLS - and runs an **overlay** of encrypted tunnels plus central policy on top of it. The controller holds that policy once (lesson 6.1 \"Automation, Controller-Based Networking, Software Defined Architecture, and AI\"): voice prefers the low-loss path, HQ applications take the overlay, approved internet categories may break out locally. The tunnels underneath are still IPsec technology you meet in lesson 5.2 \"Device Access Control, Password Policy, and IPsec VPNs\", but nobody hand-builds tunnel pairs per branch any more; the branch edge joins the overlay and inherits policy. Inside the branch, nothing about forwarding changes: the SVI routing table decision from lesson 3.1 \"Routing Table Components and Forwarding Decisions\" still sends off-subnet traffic to the edge.\n\n## Cloud networking concepts for the access-layer engineer\nA cloud virtual network (VNet in Azure) is the cloud estate analogue of your campus blocks: subnets inside it play the subnet role a VLAN plays on a switch, and a hub network holds shared gateway, inspection and name services while workload spokes attach to the hub. Hybrid reachability comes in two familiar shapes from lesson 1.2: a private circuit such as ExpressRoute, which behaves like a dedicated WAN service with BGP exchange, and an encrypted VPN over the public internet, cheaper to start and commonly kept as backup. At CCNA level you need the concepts and the journey order, not cloud-builder depth: which subnet holds the workload, whether the hub inspects the path, whether routes exist past the gateway, and whether names resolve. Local breakout (often called DIA, direct internet access) is acceptable only when branch security inspection and DNS controls travel with it; otherwise traffic hairpins to the hub by design.\n\n## Proving paths from the branch desk\nWork the journey in order and name the first broken step: address and VLAN, gateway, route, name, application. `show vlan brief` and the client address prove the access step. A traceroute to a public destination proves the breakout path - local exit versus hub hairpin - better than any controller badge. When numbered connections succeed but names fail, addressing and routing are already proved and the resolver setting is the suspect (lesson 4.1 \"Inside Source NAT, NTP, and the Role of DHCP and DNS\"): read the DNS server the client actually received before touching applications. Treat controller Connected as tunnel state, not design arrival, and record the change under the same SLA and change discipline as any campus work: intent, evidence, rollback, user-seat proof.\n\n## Key terms\n- **VLAN (virtual LAN)** - a separate broadcast domain on shared switching hardware, with its own subnet and gateway.\n- **subnet** - one IP address block for one network segment, written with a CIDR prefix such as /24.\n- **CIDR** - Classless Inter-Domain Routing notation stating how many prefix bits a network or route uses, such as /24.\n- **switching** - Layer 2 frame delivery inside one broadcast domain, forwarding by MAC address learned per port.\n- **routing table** - the router list of known prefixes, each with a next hop or exit interface and a preference value.\n- **DHCP (Dynamic Host Configuration Protocol)** - the service that hands a client its address, mask, gateway and DNS server for a lease period.\n- **DNS (Domain Name System)** - the phone book that translates names such as a file server name into IP addresses.\n- **NAT (Network Address Translation)** - address rewriting at a boundary so private addresses can reach public networks.\n- **firewall** - a boundary device or service that permits or denies traffic by policy such as source, destination, application and port.\n- **security group** - a subnet-level allow-list of flows (the Azure NSG pattern) that defaults to deny and opens named ports.\n- **virtual private network** - encrypted tunnel reachability over shared transport, the classic site-to-site shape behind SD-WAN overlays.\n- **BGP (Border Gateway Protocol)** - the path-vector protocol between autonomous systems that exchanges reachability with policy, used here on the private hybrid circuit.\n- **SLA** - an agreed service level: the response or resolution time promised for a service or ticket.",
+          "doc_url": "https://learningcontent.cisco.com/documents/marketing/exam-topics/200-301-CCNA-v1.1.pdf",
+          "doc_label": "Cisco: CCNA 200-301 v1.1 official exam topics (1.2 WAN and cloud architectures; 6.1 controller-based networking)",
+          "est_minutes": 35,
+          "tasks": [
+            "Draw the branch underlay and overlay: label transports, tunnels, controller policy and the unchanged access VLANs.",
+            "Map an Azure-style hub and spokes onto campus terms: which block inspects traffic and which blocks peer only to the hub?",
+            "From a branch desk, trace one internet destination and one HQ application; record local breakout versus hub path for each.",
+            "Write the journey-order checks for cloud name fails while IP works, naming the owning step and owner for each check.",
+            "List what a change record must show before DIA enablement: approved categories, inspection point, and rollback path."
+          ],
+          "interview": [
+            {
+              "q": "After a branch SD-WAN migration, the desk phone works but the PC behind it lost its gateway. How do you prove whether the fault is access or WAN?",
+              "a": "Prove the access layer innocent first, at its own step: port mode and VLANs from show interfaces switchport, the PC address and gateway it actually holds, and a ping to its SVI gateway. The phone passing proves link and voice VLAN (lesson 2.1) while a stranded data path points at the desk template, not the new overlay. Only when gateway reachability itself fails do I move the investigation past the gateway to overlay routes and breakout policy - never reconfigure access for a WAN-side symptom."
+            },
+            {
+              "q": "Users say internet feels slow after the SD-WAN migration while the controller shows Connected everywhere. How do you evidence the gap?",
+              "a": "Connected describes tunnel state, not traffic design. I traceroute a public destination from the branch: hops via HQ prove hairpinning instead of local approved breakout, with the added latency and hub bandwidth cost to quote. I then check the branch policy template against intent and test voice jitter in the busy hour, because queues and breakout templates - not tunnel health - own those two complaints."
+            },
+            {
+              "q": "A cloud workload answers by IP number from the branch but its name never resolves, while on-premises names resolve fine. Who fixes what, and what finally proves it?",
+              "a": "Ownership splits by setting: the network owner fixes whichever name path is wrong - the DNS server handed out by the scope (lesson 4.1) or the hub forwarder rule for the cloud zone - under change, while application owners change nothing. Proof is a fresh client-side test after renewal: nslookup answers for the cloud name from the branch, then the application opens by name. IP success already closed the routing steps, so nobody touches VLANs or gateways for a resolver fault."
+            }
+          ],
+          "screenshotPlan": [
+            {
+              "caption": "Underlay and overlay at one branch",
+              "whatToShow": "Branch edge with broadband/MPLS underlay transports, encrypted overlay tunnels and controller policy paths labelled.",
+              "source": "https://learningcontent.cisco.com/documents/marketing/exam-topics/200-301-CCNA-v1.1.pdf"
+            },
+            {
+              "caption": "Traceroute proof of breakout path",
+              "whatToShow": "Branch traceroute to a public destination exiting locally, contrasted with a hub-hairpinned HQ application path.",
+              "source": "https://learningcontent.cisco.com/documents/marketing/exam-topics/200-301-CCNA-v1.1.pdf"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A 30-user branch replaces its MPLS circuit with two broadband SD-WAN edges. Which statement describes the migration correctly?",
+              "options": [
+                "Access switches were rebuilt with new VLANs and SVIs for every branch user group",
+                "Underlay transports and overlay path policy changed; branch VLANs, SVIs and WLANs stayed",
+                "The branch routers stopped routing and every packet now leaves through the controller",
+                "Wireless clients moved onto the overlay while wired desks kept the old carrier circuit"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "SD-WAN changes the transport contract past the gateway: broadband underlay plus controller-steered overlay. Campus access design inside the branch - VLANs, SVIs and WLANs from lessons 2.1 and 2.5 - is untouched by the WAN swap.",
+              "optionReasons": [
+                "Wrong: rebuilding access VLANs would be a campus redesign, which the WAN migration does not require.",
+                "Correct: transports and overlay policy changed under the same access layer, exactly the lesson point.",
+                "Wrong: the controller steers policy; forwarding still happens on branch edges and core routers.",
+                "Wrong: wired and wireless branch users share the same edge and policy either way behind the gateway."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objectives 1.2 and 6.1 (WAN architectures; controller-based networking)"
+            },
+            {
+              "prompt": "From a branch desk, a cloud file server answers pings by IP number but its name never resolves, while on-premises server names resolve. Best first check?",
+              "options": [
+                "The access switch port VLAN assignment for that desk connection",
+                "The branch SVI address and default gateway on the distribution switch",
+                "The DNS server setting received by the client and the hub name forwarder",
+                "The cloud workload subnet size and its assigned address prefix length"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Numbered traffic proves addressing, gateway and routing already work, and on-premises names prove general resolution. The remaining suspect is the cloud-zone name path: the DNS server handed to the client or the hub forwarder that must resolve private cloud names (lesson 4.1 order).",
+              "optionReasons": [
+                "Wrong: a wrong port VLAN would break numbered reachability too, which already succeeds.",
+                "Wrong: gateway faults stop off-subnet IP traffic, yet the cloud server answers by number.",
+                "Correct: IP works and only cloud names fail, so the resolver or forwarder setting owns the fault.",
+                "Wrong: subnet size does not decide whether a name resolves once the host is reachable by number."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objective 4.1 (DHCP and DNS roles); lesson 1.3 client IP parameters"
+            },
+            {
+              "prompt": "The design enables local internet breakout for approved SaaS categories at every branch. Which paired control must arrive with the change?",
+              "options": [
+                "New access VLANs so breakout users sit apart from wired desk endpoints",
+                "A second default gateway on each branch SVI pointed at the local edge",
+                "Static routes on every access switch summarising the SaaS address ranges",
+                "Branch security inspection and DNS controls matched to the breakout categories"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Local breakout changes where traffic exits, so inspection must move with it: branch firewall policy for the approved categories plus controlled DNS resolution. Routing alone simply exports uninspected traffic to the internet (lessons 5.2 and 5.3).",
+              "optionReasons": [
+                "Wrong: breakout is an edge policy decision, not an access-port segmentation change.",
+                "Wrong: hosts keep one default gateway; the edge steers paths, a second gateway is not the control.",
+                "Wrong: per-switch static summaries do not inspect anything and rot as SaaS ranges change.",
+                "Correct: inspection and DNS controls at the breakout point are the paired requirement."
+              ],
+              "source": "Cisco CCNA 200-301 v1.1 objectives 5.2-5.3 (VPNs, ACLs and Layer 2 security) with 6.1 policy"
+            }
+          ],
+          "source_key": "CCNA-otj-s2"
         }
       ]
     }
