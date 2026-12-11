@@ -1018,6 +1018,16 @@
               "q": "Savings commitments were sized to peak usage. What does the FinOps review change first?",
               "a": "Resize commitments to the proven steady floor that survives trough weeks, and let autoscaling and shutdown schedules absorb variance above it. Peak-shaped commitments pay discounted rates for hours elasticity would have removed entirely.",
               "why": "Tests commitment flooring versus peak-shaped steady state."
+            },
+            {
+              "q": "In a landing zone, how do you run Azure Policy day to day so compliance stays trustworthy rather than green on a dashboard?",
+              "a": "I work the compliance backlog by effect and age: deny effects breaking deployments get design decisions, bulk audit findings like one missing tag become one append policy and one pipeline remediation, and exemptions each carry a named owner and expiry reviewed weekly. Remediation ships through the IaC pipeline so the fix lands in every subscription under the management group, and the weekly rhythm checks new subscriptions, expiring exemptions and the oldest production findings first.",
+              "why": "Tests policy as daily landing-zone operations at estate scale, beyond assigning a definition once."
+            },
+            {
+              "q": "A subscription jumps 35% over forecast mid-month. Walk through your cost investigation before touching any resource.",
+              "a": "First I confirm scope, date range and granularity in Cost Analysis, then group spend by resource group, tag and resource type to find the lines that moved and the exact date the step-change starts. I correlate that date with deployment history, Activity Log entries and the change calendar, and check the usual suspects such as orphaned disks after a VM deletion or a test environment left running. Only then do I propose rightsizing or cleanup, under change, with the owning team.",
+              "why": "Tests FinOps investigation sequencing: attribution and change correlation before resizing, budgets or blame."
             }
           ],
           "screenshotPlan": [
@@ -2780,6 +2790,16 @@
               "q": "How do you make future portal drift visible within a day instead of discovered at the next release?",
               "a": "Schedule a nightly what-if in CI that opens a tracked issue with the diff attached whenever it is non-empty, each line dispositioned adopt, revert, or investigate. The detector creates accountable work; unreviewed auto-deploys would delete urgent live fixes silently.",
               "why": "Tests drift detection as a work queue, not auto-remediation."
+            },
+            {
+              "q": "How do you stop a Bicep change reaching production just because one person ran az deployment group create from a laptop?",
+              "a": "Production deploy rights belong to the pipeline identity, not to people: the change arrives as a pull request, CI posts a what-if for the reviewer, approval gates the merge, and the pipeline applies with a scoped identity. Personal deployment rights are removed or read-only in production subscriptions, and the scheduled drift check catches anything that still bypasses the pipeline. The portal stays a viewing tool for production infrastructure.",
+              "why": "Tests whether template knowledge has become pipeline discipline, the operational layer Azure administrator postings now ask for."
+            },
+            {
+              "q": "What-if in production shows drift after a portal edit, although the last pipeline run was clean. What is your next move?",
+              "a": "Use the Activity Log and deployment history to establish who changed what and when, and find the ticket that justified it. Then decide intent with the resource owner: import the portal edit into the Bicep through a reviewed pull request, or revert it by re-deploying the code. I do not simply apply the template to crush the drift, because the portal edit may have been a legitimate incident fix that now needs recording rather than removal.",
+              "why": "Tests drift handling on Bicep and ARM estates, where what-if against live resources replaces a client state file."
             }
           ],
           "screenshotPlan": [
@@ -5251,6 +5271,16 @@
               "q": "Each landing-zone spoke plans its own Log Analytics workspace for separation. What do you change, and where does separation actually live?",
               "a": "Centralise one workspace fed by every spoke's diagnostic settings, with retention and RBAC separating duties inside it. Separation of access is a permission and retention design; scattering workspaces fragments the single audit query the platform will be judged by.",
               "why": "Tests central evidence versus island logging in landing zones."
+            },
+            {
+              "q": "An Azure Monitor alert is emailed to one person and sits unread over a weekend. How do you turn it into a working incident path?",
+              "a": "Alerts route through an action group to a staffed rota and, where available, an ITSM webhook that creates the incident, instead of a personal inbox. Severity decides paging versus ticket queue, the incident record captures impact-based priority and starts the response SLA clock, and a named runbook with its verification query is linked from the alert description. Someone also owns tuning review for every rule, so noisy alerts get fixed rather than ignored.",
+              "why": "Tests notification engineering and the ServiceNow handoff around an alert, not threshold choice alone."
+            },
+            {
+              "q": "During an incident, which Log Analytics evidence do you preserve in the ticket, and why does re-running it matter?",
+              "a": "I paste the exact KQL query with its time window in UTC, plus the summarised result rows showing counts by path, resource and time bucket, and the deployment it correlates with. A query another analyst can re-run turns my claim into evidence for handover, for the change record, and for the post-incident review if the symptom returns. Screenshots of metrics alone do not prove which paths failed or when the shape changed.",
+              "why": "Tests evidence discipline for handovers, audits and problem records built from repeated incidents."
             }
           ],
           "screenshotPlan": [
@@ -6768,6 +6798,298 @@
             "url": "https://www.youtube.com/watch?v=BaqrTFA1xoM",
             "topic": "Azure Firewall explained for AZ-104"
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: Azure operations",
+      "summary": "The operational layer December 2026 Azure administrator postings ask for on top of AZ-104 theory: IaC pipelines with drift and rollback discipline, landing-zone subscription, policy and cost operations, and ITIL-style incident work with Azure Monitor and Log Analytics.",
+      "lessons": [
+        {
+          "title": "IaC pipelines for Azure operations: Terraform, Bicep and GitOps discipline",
+          "overview": "How Azure administrators run Terraform and Bicep through reviewed pipelines — plan before apply, drift checks, protected state, and a rehearsed rollback — instead of deploying by hand from a laptop.",
+          "content": "Portal clicks got you here; pipelines keep you employed. This lesson is the operational layer above lesson \"3.1 Automate deployment with Azure Resource Manager templates and Bicep\": the same Bicep file you already know, now moved by a team through review, approval and rollback without anyone deploying straight from a laptop.\n\n## The pipeline, step by step\n\n**Infrastructure as code (IaC)** — Azure resources described in files, in Bicep or Terraform, instead of clicked together, so a change can be reviewed like software. **GitOps** — those files in Git are the source of truth, and a pipeline reconciles Azure towards the merged version. **CI/CD** — continuous integration and continuous delivery: automated checks on every pull request, and an automated apply only after merge and approval.\n\n1. A change starts as a branch and a **pull request (PR)** — a proposed change a reviewer can read and reject. Keep it small enough to see the blast radius.\n2. CI lints and validates, then posts the preview: a Bicep **what-if** result, or a Terraform **plan** — resources to create, modify or delete.\n3. The reviewer checks deletes and replacements first, then tags, location and SKU. An unintended delete stops the PR here, cheaply.\n4. On merge, the pipeline applies with its own scoped identity, deploys, then runs a smoke check.\n5. A scheduled job re-runs the preview against live Azure and tickets any disagreement — your drift alarm.\n\n![Diagram: pull request, CI and what-if, approval, pipeline apply, verification, drift check and rollback.](/assets/packs/az104-gapfill/iac-pipeline.png)\n\nChoose one tool per estate: Bicep compiles to ARM and its what-if compares the template with live resources each run. Terraform keeps state mapping configuration to real IDs, with plan and apply as separate steps. Mixing both over the same resources makes them fight.\n\n## Drift, state and rollback — the three adult problems\n\n**Drift** — live resources no longer matching Git, usually a portal edit during an incident. Drift is unrecorded intent: find who changed what and when (Activity Log), decide whether portal or code is right, then reconcile through a reviewed PR. Applying a plan blindly to crush drift can delete a 2am incident fix.\n\n**State file** — Terraform's record of which real resources a configuration manages; lose it and re-applying risks duplicates. Store it remotely, encrypted and locked during apply, with tight access and tested backups. Never commit it to Git. Bicep and ARM have no client state file — deployment history plus what-if is the comparison each run.\n\n**Rollback** — re-deploying the last known-good version, usually by reverting the PR. Write the rollback sentence before the window: which revert, which run, how you verify. From lesson 3.1: incremental deployment leaves unnamed resources alone, so rollback only undoes what the template manages.\n\n## Identity, secrets and guardrails in the pipeline\n\nGive the pipeline its own identity, scoped to what it deploys, with short-lived federated credentials where supported instead of long-lived repository secrets. **Least privilege** — giving an identity only the permissions its job needs — applies to pipelines too: one that deploys an app should not hold subscription Owner.\n\nGuardrails run underneath: Azure Policy assignments from lesson \"1.4 Implement Azure Policy, resource locks, tags and cost management\" still deny untagged resources during apply. A policy failure in preview is a design conversation, not a reason to deploy by hand.\n\n## A messy Monday, handled calmly\n\nScheduled what-if flags one modified storage account — a tag changed at the weekend. The on-call engineer finds the portal edit and its ticket in the Activity Log, the team agrees the tag is right, updates the Bicep in a small PR, and merges. The ticket now links portal edit, code change and verification.\n\n## Say this in an interview (60 seconds)\n\n\"I treat infrastructure as code like software: small pull requests, CI validation, a what-if or plan posted for the reviewer, and apply only from the pipeline with a scoped identity. I check deletes first, tags and cost second, verify with a smoke test and a log query, and I can roll back by reverting the PR and redeploying the last known-good version. A scheduled drift check compares code with reality weekly, and drift is reconciled by decision, not by blindly re-applying.\"\n\n## Terms used in this lesson\n\n- **Infrastructure as code (IaC)** — resources described in versioned files so changes can be reviewed and re-applied safely.\n- **GitOps** — Git holds desired state; a pipeline reconciles Azure towards the merged files.\n- **CI/CD** — continuous integration and delivery: automated checks on change, automated apply after approval.\n- **Pull request (PR)** — a proposed change reviewed and approved before merging.\n- **What-if** — a preview of create, modify and delete effects, changing nothing.\n- **Terraform plan** — Terraform's preview of planned actions, reviewed before apply.\n- **Drift** — live resources differing from the code meant to manage them.\n- **State file** — Terraform's map from configuration to real IDs, stored remotely and locked.\n- **Rollback** — re-deploying the last known-good version, usually by reverting a PR.\n- **Idempotent** — re-applying the same desired state converges instead of duplicating.\n- **Least privilege** — only the permissions a job needs, for pipelines as for people.\n- **Subscription** — Azure's billing, ownership and access boundary.\n- **Resource group** — a lifecycle container, the usual deployment target.\n- **Azure Policy** — governance rules evaluating and enforcing tags, locations and more.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if",
+          "doc_label": "Microsoft Learn: Bicep What-If — preview changes before deployment",
+          "est_minutes": 30,
+          "tasks": [
+            "Open one past deployment and note whether a what-if or plan was saved with the change record",
+            "List who may deploy to production today, and which of those paths bypass a pull request",
+            "Write the rollback sentence for your next change: revert what, redeploy what, verify how",
+            "Check where Terraform state lives for one project, who can read it, and when it was backed up",
+            "Run a read-only what-if or plan against a sandbox group and record every predicted delete"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through taking a Bicep change from pull request to production, including how you would roll it back.",
+              "a": "I branch from main and keep the change small. CI lints and validates, then posts a what-if I read before merging — deletes and replacements first, then tags, location and cost. A second person approves, merge triggers the pipeline, which applies with a scoped identity rather than my personal rights, and I verify with a smoke test plus a log query. If it misbehaves, we revert the pull request and re-deploy the last known-good version through the same pipeline, then confirm with what-if that reality matches code again."
+            },
+            {
+              "q": "A scheduled drift check shows a production tag differs from the code, and nobody admits changing it. What do you do?",
+              "a": "I treat drift as unrecorded intent, not automatic error. First the Activity Log and deployment history tell me who changed what and when, and the linked ticket explains why. Then the owner decides: if the portal edit was right, I import it into code through a reviewed pull request; if it was wrong or unsafe, I revert it by re-deploying the code. What I avoid is blindly applying the plan to crush the drift, because that can undo a legitimate incident fix made inline."
+            },
+            {
+              "q": "Where does Terraform state belong, and what breaks if it is lost or loosely shared?",
+              "a": "State belongs in remote, encrypted storage with locking during apply, access limited to the named platform identity, and backups tested like production data — never committed to Git. State is the map from configuration to real resource IDs: lose it and Terraform cannot tell what it manages, so a fresh apply risks duplicates and failed adoption of existing resources. Share it loosely and two operators can corrupt or read secrets from it, because state can contain sensitive values."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A reviewer opens a Bicep pull request. The pipeline posts a what-if result showing one storage account would be modified and one would be deleted. What should happen before anyone merges?",
+              "options": [
+                "Merge immediately because what-if already ran, so the deletion needs no human review at all",
+                "Pause for a reviewer to confirm the delete is intended, then approve the apply in the pipeline",
+                "Delete the storage account by hand first so the deployment finishes faster next time around",
+                "Re-run what-if until the deleted resource disappears from the preview results completely"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "What-if is evidence for a human decision, not a substitute for one. The reviewer confirms the delete and the modifications are intended, then the pipeline applies after approval.",
+              "optionReasons": [
+                "Incorrect: what-if only previews the change; a deletion still needs explicit reviewer confirmation.",
+                "Correct: the preview is reviewed, intended deletes are approved, and the pipeline then applies.",
+                "Incorrect: hand-deleting first bypasses the review trail and risks removing data before approval.",
+                "Incorrect: re-running what-if does not change the design; the file itself must change if the delete is unwanted."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if"
+            },
+            {
+              "prompt": "Weekly drift checks show a tag on a production resource group differs from the Bicep file, although nobody merged a change. What is the disciplined first move?",
+              "options": [
+                "Edit the Bicep file to match the portal tag without a ticket, review or change record",
+                "Delete the resource group and redeploy it so the template and reality realign by force",
+                "Raise a change, decide whether code or portal is right, and reconcile through a reviewed PR",
+                "Ignore the drift because incremental deployments leave unnamed resources untouched anyway"
+              ],
+              "correct": 2,
+              "difficulty": 3,
+              "explanation": "Drift means reality and code disagree and nobody recorded why. Establish intent from the Activity Log and ticket history, then reconcile through a reviewed change in whichever direction the owner approves.",
+              "optionReasons": [
+                "Incorrect: matching code to the portal silently, without review, just hides how the drift happened.",
+                "Incorrect: deleting the group destroys its resources; drift is reconciled by decision, not demolition.",
+                "Correct: find the source of the edit, decide intent under change control, then reconcile via pull request.",
+                "Incorrect: incremental mode explains missing deletions, but it does not make unrecorded drift acceptable."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/overview"
+            },
+            {
+              "prompt": "A Terraform pipeline needs one shared state for a production subscription used by a small platform team. Which handling fits?",
+              "options": [
+                "Keep the state file in Git beside the code so every reviewer can download and edit it freely",
+                "Run Terraform from one laptop with local state and share the file by email after each apply",
+                "Store state on a public blob and rely on a long name as the only protection for the file",
+                "Store state remotely with locking and tight access, and back it up like production data"
+              ],
+              "correct": 3,
+              "difficulty": 4,
+              "explanation": "State maps configuration to real resource IDs and can contain sensitive values. Remote storage with locking, tight access and tested backups prevents corruption, casual edits and loss of the map.",
+              "optionReasons": [
+                "Incorrect: Git is for code; committing state exposes sensitive values and invites concurrent edits.",
+                "Incorrect: laptop state shared by email has no locking, no audit trail and a single point of loss.",
+                "Incorrect: an obscure name is not access control for a file this sensitive.",
+                "Correct: remote, locked, tightly permissioned and backed-up state is the production handling."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if"
+            }
+          ],
+          "source_key": "AZ-104-gapfill-iac-pipeline",
+          "lab": {
+            "title": "Lab: Preview, apply and drift-check a Bicep change (sandbox subscription)",
+            "shell_type": "Azure CLI • bash",
+            "arch_flow": [
+              "main.bicep compiles to ARM JSON",
+              "Validate, then what-if before any apply",
+              "Deploy once in the sandbox group",
+              "Simulate a portal edit, then what-if shows drift"
+            ],
+            "code": "# Lab - IaC pipeline discipline in one sandbox resource group (example values only)\n# 1. Create the sandbox target and compile the Bicep file\naz group create --name \"rg-iac-ops-demo\" --location \"eastus\" -o none\ncat > main.bicep <<'EOF'\nparam storageName string = 'stiacopsdemo'\nparam location string = resourceGroup().location\nresource st 'Microsoft.Storage/storageAccounts@2023-01-01' = {\n  name: storageName\n  location: location\n  sku: { name: 'Standard_LRS' }\n  kind: 'StorageV2'\n  properties: { minimumTlsVersion: 'TLS1_2' }\n  tags: { env: 'demo', owner: 'platform' }\n}\nEOF\naz bicep build --file main.bicep --outfile main.json\n\n# 2. Validate, then preview - note the create before anything exists\naz deployment group validate --resource-group \"rg-iac-ops-demo\" --template-file main.json -o none\naz deployment group what-if --resource-group \"rg-iac-ops-demo\" --template-file main.json\n\n# 3. Apply in the sandbox, then re-run what-if expecting no changes\naz deployment group create --name \"deploy-iac-ops\" --resource-group \"rg-iac-ops-demo\" --template-file main.json --query \"properties.provisioningState\" -o tsv\naz deployment group what-if --resource-group \"rg-iac-ops-demo\" --template-file main.json\n\n# 4. Simulate the portal edit that causes drift, then preview the reconciliation\naz storage account update --resource-group \"rg-iac-ops-demo\" --name \"stiacopsdemo\" --tags env=manual owner=platform -o none\naz deployment group what-if --resource-group \"rg-iac-ops-demo\" --template-file main.json",
+            "output": "{\n  \"properties\": {\n    \"mode\": \"Incremental\",\n    \"provisioningState\": \"Succeeded\"\n  },\n  \"type\": \"Microsoft.Resources/deployments\"\n}\n\n+ Microsoft.Storage/storageAccounts/stiacopsdemo\n      kind: StorageV2\n      location: eastus\n      sku.name: Standard_LRS\nResource changes: 1 to create, 0 to modify, 0 to delete.\n\nSucceeded\n\nResource changes: No changes.\n\n~ Microsoft.Storage/storageAccounts/stiacopsdemo\n    ~ tags.env: \"manual\" -> \"demo\"\nResource changes: 0 to create, 1 to modify, 0 to delete.\n\nVerdict: the portal edit is visible as drift - reconcile by reviewed PR, not by hand."
+          }
+        },
+        {
+          "title": "Landing-zone operations: subscriptions, policy and cost guardrails day to day",
+          "overview": "Running a landing zone after go-live: vending subscriptions responsibly, operating Azure Policy and tags as daily guardrails, and investigating cost anomalies before the bill becomes the incident.",
+          "content": "Designing a landing zone gets the architecture workshop; operating one gets the tickets. This lesson builds on lesson \"1.3 Manage Azure subscriptions, management groups and resource groups\" and lesson \"1.4 Implement Azure Policy, resource locks, tags and cost management\", and adds the weekly operating rhythm those mechanics need once production workloads move in.\n\n## The day-two picture\n\n**Landing zone** — a governed, multi-subscription Azure environment: a platform landing zone providing shared identity, networking, logging and guardrails, plus one workload landing zone per workload inside those guardrails. Your day job is not building it once; it is keeping that platform honest as subscriptions, people and spend accumulate.\n\nThe hierarchy from lesson 1.3 is your operating map. A **management group** — a governance scope above subscriptions, so assignments inherit to everything below. A **tenant** — one organisation's Microsoft Entra ID boundary; subscriptions live in exactly one. Teams receive subscriptions under the right parent, so policy, tags and **RBAC (role-based access control)** — role assignments at scopes — flow in on day one.\n\n## Subscriptions are handed out, not wandered into\n\nVending is a checklist, not a favour in chat: named owner group, purpose (prod, non-prod, sandbox, connectivity), readable naming, budget actions to a rota, tags by policy. Remember lesson 1.3's trap: parent tags do not appear on children, so stamp costCentre, env and owner with an append or inherit-tag policy effect — otherwise cost-per-team reporting is fiction.\n\n## Policy operations: from assigned to operated\n\n**Azure Policy** — the service that evaluates resources against rules and enforces or audits them, assigned at management group, subscription or resource group scope. Operating it means working the compliance backlog by meaning, not by count:\n\n- Sort by effect. A deny rule breaking deployments is urgent design feedback; hundreds of audit findings for one missing tag are one remediation through the pipeline from lesson \"IaC pipelines for Azure operations: Terraform, Bicep and GitOps discipline\".\n- Triage by subscription and age: prod non-compliant since yesterday outranks a sandbox drifting for a quarter.\n- Govern exemptions like access: named owner, reason, expiry date. Ownerless exemptions are unreviewed bypasses.\n- Remediate through code once, and let the pipeline roll the fix to every subscription.\n\n## Cost operations: investigate before you scold\n\n**FinOps** — day-to-day financial operations for cloud spend: showback by subscription and tag, anomaly investigation, and rightsizing driven by evidence. A budget alert is a smoke alarm, not a sprinkler: as lesson 1.4 showed, budgets notify at thresholds and keep spending unless someone acts, so wire the alert to a rota and a ticket with a response target, not to one person's mailbox.\n\nWhen a subscription jumps: confirm scope, dates and granularity in Cost Analysis; group by resource group, tag and type to find the lines that moved; correlate the start date with deployments, Activity Log and the change calendar; then hunt orphaned disks after a deleted VM, a dev environment left running all weekend, an unticketed SKU upgrade. Present cost per workload with its causing change attached — evidence turns a finance argument into a fix decision.\n\n## The weekly operating rhythm\n\nMonday: new and departing subscriptions, exemptions expiring this week. Midweek: compliance by age, forecasts for the top five subscriptions, untagged spend. Friday: one improvement shipped and recorded — a module fix, a policy tightened in audit first, a runbook edit. If the rhythm slips, the landing zone rots quietly instead of breaking loudly.\n\n## Say this in an interview (60 seconds)\n\n\"I run the landing zone as a weekly operating rhythm. Subscriptions are vended with an owner, naming standard, tags by policy and budget alerts to a rota. I work Azure Policy compliance by effect and age, exemptions have an owner and expiry, and remediation ships through the IaC pipeline so fixes repeat everywhere. On cost, I group spend by subscription, resource group and tag, correlate anomalies with deployments and change dates, and fix the pattern instead of resizing blindly. The dashboard should be evidence, not theatre.\"\n\n## Terms used in this lesson\n\n- **Landing zone** — a governed multi-subscription foundation with shared platform guardrails.\n- **Management group** — a governance scope above subscriptions; assignments inherit downwards.\n- **Subscription** — Azure's billing, ownership and access boundary.\n- **Resource group** — a lifecycle container; deleting it deletes everything inside.\n- **Tenant** — one organisation's directory boundary; a subscription belongs to exactly one.\n- **Microsoft Entra ID** — the cloud directory holding identities, groups and tenant settings.\n- **Azure Policy** — deny, audit, append and modify rules evaluated against resources.\n- **RBAC (role-based access control)** — role assignments at management group, subscription or resource group scope.\n- **Tag** — a label on one resource for ownership and cost reporting; not inherited.\n- **Budget** — a cost threshold with alerts; it notifies, it does not stop spend.\n- **FinOps** — day-to-day cloud cost operations: allocation, anomalies, rightsizing.\n- **Exemption** — a time-boxed, owned exception outside a policy rule.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone",
+          "doc_label": "Microsoft Learn: What is an Azure landing zone?",
+          "est_minutes": 30,
+          "tasks": [
+            "List the last five subscriptions created and check each has an owner, tags and budget actions",
+            "Sort policy compliance by effect and age, and name the oldest prod finding with its owner",
+            "Find every exemption expiring in the next 30 days and confirm a named owner still agrees",
+            "Break last month's top subscription spend down by resource group, tag and resource type",
+            "Correlate one cost anomaly's start date with deployments in the Activity Log and change calendar"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through how you operate an Azure landing zone week to week, in about 60 seconds.",
+              "a": "New subscriptions are vended against a checklist: management group parent, owner group, naming, tags applied by policy and budget alerts to a rota. Weekly I work the Azure Policy compliance backlog by effect and age, chase exemptions towards their expiry dates, and ship remediation through the IaC pipeline so the fix repeats in every subscription. On cost I review forecasts for the biggest subscriptions, investigate anomalies by resource group and tag, and correlate jumps with deployments. One small platform improvement ships each week, recorded for the next operator."
+            },
+            {
+              "q": "A budget alert fires at 120% of forecast and spend keeps rising. What is wrong with relying on the alert?",
+              "a": "A budget notifies; it does not stop spend or assign work. If the action group reaches one mailbox, the alert is a suggestion. I wire alerts to a staffed rota and a ticket with a response target, use forecast and actual thresholds, and then investigate properly: scope and date range in Cost Analysis, group by resource group, tag and resource type, and correlate the jump with deployments and changes. The alert starts the investigation; evidence finishes it."
+            },
+            {
+              "q": "Policy shows hundreds of non-compliant resources in a new subscription. Where do you start?",
+              "a": "By effect and pattern, not by resource count. Deny effects blocking deployments get design decisions first; a single missing tag across hundreds of resources is one append or inherit-tag policy plus one remediation through the pipeline. I check whether the vending checklist was followed, fix the module or template that created the pattern, and set exemption criteria with owners and expiry dates for anything genuinely out of scope. Compliance moves when the pattern is fixed."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A new workload team needs a production subscription. In a landing-zone operating model, what does the platform team hand over?",
+              "options": [
+                "A ready subscription under the right management group parent, inside policy and tagging guardrails",
+                "Owner rights on the root management group so the team can govern its own scope without platform help",
+                "A resource group in the platform subscription so billing, policy and workload risk stay conveniently shared",
+                "A shared subscription with the test team, separated later once the workload proves its monthly cost"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Landing-zone vending hands over a governed subscription: correct management group parent for inherited policy and RBAC, required tags, budget actions and a named owner, before the team deploys anything.",
+              "optionReasons": [
+                "Correct: a ready, parented and guarded subscription lets the workload team build inside the platform rules.",
+                "Incorrect: root-level Owner defeats least privilege and lets one team rewrite guardrails for everyone.",
+                "Incorrect: sharing the platform subscription mixes billing, policy scope and blast radius across workloads.",
+                "Incorrect: sharing subscriptions between environments blurs cost, access and change control from day one."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone"
+            },
+            {
+              "prompt": "Cost Analysis shows a subscription 35% over forecast. The largest jump is one resource type in one resource group, starting mid-month. What investigation fits first?",
+              "options": [
+                "Switch off the budget alert so finance stops seeing variance while the team investigates quietly",
+                "Break the rise down by resource and date, then correlate the start date with deployments and changes",
+                "Resize every resource in the subscription at once to bring next month's forecast back down quickly",
+                "Move the spend to an untagged platform subscription so the workload budget looks clean again here"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Attribute first: group the increase by resource, resource group and date, then match its start date to deployments, Activity Log entries and change records to find the cause before changing anything.",
+              "optionReasons": [
+                "Incorrect: silencing the alert hides variance without reducing spend or finding the cause.",
+                "Correct: resource-and-date breakdown plus change correlation identifies what changed and who owns it.",
+                "Incorrect: blanket resizing before attribution risks performance harm and rarely targets the real line.",
+                "Incorrect: moving spend untagged destroys showback and makes the next investigation harder."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone"
+            },
+            {
+              "prompt": "Policy compliance shows one subscription drifting non-compliant for months, with several exemptions no one owns. What is the sound operating response?",
+              "options": [
+                "Remove every exemption in one bulk change so compliance returns to green before the audit",
+                "Exclude the whole subscription from policy assignment so the dashboard stops reporting the drift",
+                "Review each exemption with a named owner and expiry, remediate real gaps, keep justified exceptions",
+                "Reassign the policies to each resource group by hand so inherited drift becomes harder to trace"
+              ],
+              "correct": 2,
+              "difficulty": 4,
+              "explanation": "Exemptions are owned, dated exceptions. Review each with its owner, remediate genuine gaps through code, and retain only justified exceptions — neither bulk-removing exemptions nor hiding the subscription improves governance.",
+              "optionReasons": [
+                "Incorrect: bulk-removing exemptions can break workloads whose exceptions were legitimate and undiscovered.",
+                "Incorrect: excluding the subscription hides non-compliance instead of governing it.",
+                "Correct: owned, expiring exemptions plus remediation of real gaps is the operating discipline.",
+                "Incorrect: per-group manual reassignment loses inheritance benefits and makes drift harder to trace."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone"
+            }
+          ],
+          "source_key": "AZ-104-gapfill-landing-zone-ops",
+          "video": {
+            "id": "VTnqUDMchXA",
+            "title": "Azure Landing Zones | Architectural Blueprint, Tooling & Best Practices",
+            "channel": "Microsoft Mechanics",
+            "duration": 704,
+            "url": "https://www.youtube.com/watch?v=VTnqUDMchXA"
+          }
+        },
+        {
+          "title": "Incident operations: Monitor, Log Analytics and runbook discipline (ITIL in practice)",
+          "overview": "Working an Azure incident the ServiceNow way: evidence from Azure Monitor and Log Analytics first, a timed incident record, the smallest proven fix under change, and a runbook that gets sharper every time.",
+          "content": "Postings ask for Azure Monitor; incident rotas ask for something stricter — evidence, timestamps and a ticket another engineer can audit. This lesson builds on lesson \"5.1 Monitor resources with Azure Monitor metrics, logs and alerts\" and lesson \"5.2 Monitor virtual machines, storage and networks with Azure Monitor Insights and Network Watcher\", and wraps their telemetry in ITIL-style incident discipline as practised with ServiceNow queues.\n\n## Evidence before opinion\n\n**Azure Monitor** — the platform collecting metrics and logs, routing them to alerts and workspaces. Metrics answer how much and when; logs answer what happened. Keep one central Log Analytics workspace fed from every subscription — the pattern in lesson 5.1 — so one query spans the estate.\n\n**Log Analytics** — where resource logs are queried with **KQL (Kusto Query Language)** — Azure's read-only log language. Survival kit: where filters, summarize-by counts, sort latest first, take bounds output, ago() sets the window. Start from the exact symptom, widen by path or deployment, and preserve query plus results in the ticket — evidence another analyst can re-run.\n\n## The ITIL spine around the ticket\n\n**Incident** — an unplanned interruption or degradation, worked against response and resolution targets. **SLA** — an agreed service level: the promised response or resolution time, by priority. Priority comes from impact (users affected, service) and urgency (how fast pain grows), recorded on the ticket.\n\nServiceNow discipline is boring on purpose: timestamped acceptance so the SLA clock is honest, work-note updates for major incidents, a linked change for every production fix, closure only after a verification query shows the symptom gone. Recurring incidents become a problem record hunting the underlying cause — that escalation separates operators from restart specialists.\n\n## Runbook discipline\n\n**Runbook** — a tested procedure for a known failure: preconditions, checks, fix, rollback, verification query. For an App Service spike: confirm in logs, check the latest deployment and slot swap, query failures by path since that deploy, roll back if it correlates, re-query to baseline. Windows and Linux **virtual machine (VM)** — a guest instance in Azure — incidents need guest checks via the Azure Monitor Agent, because platform metrics from lesson 5.1 cannot see memory pressure inside the guest.\n\nAutomate only safe, reversible runbook steps. Destructive steps stay human-approved changes, rollback written beside them.\n\n## A worked incident, minute by minute\n\n09:02 the alert reaches the rota via the action group pattern from lesson 5.1, severity wired to a staffed queue. 09:04 the incident opens by checkout impact, SLA clock running, alert query pasted to work notes. 09:10 KQL shows failures on two paths since 08:40 — the last deployment. 09:15 the change links, slot-swap-back is approved as rollback. 09:25 the verification query is back at baseline; the incident closes with evidence, and as the third spike this month, a problem record opens.\n\n## Say this in an interview (60 seconds)\n\n\"I work Azure incidents evidence-first inside the ITSM record. The alert opens an incident with impact-based priority and a running SLA clock; I prove the symptom in Azure Monitor metrics, then pin it down in Log Analytics with a preserved KQL query grouped by path, resource and time. I correlate with deployments from the Activity Log, take the smallest fix under its change record — usually a pipeline rollback or slot swap — and verify with the same query before closing. Repeats become a problem record, and every fix leaves the runbook sharper.\"\n\n## Terms used in this lesson\n\n- **Azure Monitor** — Azure's metrics and logs platform: telemetry, alerts and action groups.\n- **Log Analytics** — the workspace for KQL queries over resource logs, ideally one central workspace.\n- **KQL (Kusto Query Language)** — the read-only query language for Log Analytics tables.\n- **Incident** — an unplanned interruption or degradation, worked to its SLA targets.\n- **SLA** — an agreed service level — the promised response or resolution time by priority.\n- **Problem** — the underlying cause behind recurring incidents, fixed permanently.\n- **Change record** — the ITSM record authorising a production change and its rollback.\n- **Runbook** — a tested failure procedure: checks, fix, rollback, verification query.\n- **Action group** — the routing object sending alerts to people or ITSM integrations.\n- **Virtual machine (VM)** — a Windows or Linux guest; guest counters need the Azure Monitor Agent.",
+          "doc_url": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-analytics-tutorial",
+          "doc_label": "Microsoft Learn: Log Analytics tutorial",
+          "est_minutes": 30,
+          "tasks": [
+            "Find one alert whose action group reaches a person instead of a staffed rota and record the fix",
+            "Write one KQL summary: failed requests by path and hour for the last four hours",
+            "Open one closed incident and check it links a change record and a verification query",
+            "List alerts that fired three or more times this month and draft the matching problem record",
+            "Take one runbook and add its rollback step plus the exact verification query it should end with"
+          ],
+          "interview": [
+            {
+              "q": "Walk me through working a production Azure alert from fire to closure, in about 60 seconds.",
+              "a": "The alert routes through an action group to our rota and creates or links an incident with priority from impact and urgency, so the response SLA clock starts honestly. I confirm the symptom in metrics, then pin it in Log Analytics with a KQL query grouped by path, resource and time, and paste the query and results into the ticket. I correlate the start time with deployments in the Activity Log, apply the smallest proven fix under its change record — often a rollback or slot swap — and verify with the same query before closing. If it repeats, it becomes a problem record."
+            },
+            {
+              "q": "Metrics look healthy but users report errors. How do you prove what is actually happening?",
+              "a": "I separate platform metrics from guest and application logs. Platform CPU or availability can look fine while the app returns path-specific failures, so I query the request and exception tables in the central Log Analytics workspace: failures by path and time bucket over the incident window, then widen by resource and deployment. For virtual machines I check whether the Azure Monitor Agent is feeding guest counters at all, because missing guest metrics are a collection gap, not proof of health. The preserved query, not my impression, goes in the ticket."
+            },
+            {
+              "q": "When does an incident stop being handled ticket by ticket and become a problem?",
+              "a": "When the pattern repeats or the cause is structural. The third identical alert in a month, a workaround everyone knows but nobody owns fixing, or incidents clustering on one release path all point past the single ticket. I open or link a problem record, attach the trend evidence from Log Analytics and the linked incidents, and track the permanent fix as a change with its own verification. Closing incidents quickly is good operations; closing the same incident forever is not."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "An alert fires for rising 5xx errors on an App Service app. Following incident discipline, what comes first?",
+              "options": [
+                "Restart the app plan at once because a restart clears most transient faults without a record",
+                "Reply to the alert email asking users whether the errors feel serious enough to act on today",
+                "Raise the alert threshold so the same symptom stops paging people during the investigation",
+                "Open the incident, note impact and start time, then query the logs behind the alert for evidence"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "The incident record starts the SLA clock and fixes impact and start time while it is known. Log evidence then proves the symptom's shape before any restart or change is attempted.",
+              "optionReasons": [
+                "Incorrect: an unrecorded restart destroys evidence, may not fix the cause, and leaves no audit trail.",
+                "Incorrect: user impressions are impact input, but the log query is the evidence the ticket needs first.",
+                "Incorrect: raising the threshold silences the symptom during investigation instead of measuring it.",
+                "Correct: record impact and timing immediately, then query the logs behind the alert for evidence."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-analytics-tutorial"
+            },
+            {
+              "prompt": "You need failed requests by path over the last hour to prove whether one release caused the errors. Which Log Analytics approach fits?",
+              "options": [
+                "Query the request table filtered to failures in the last hour, summarised by path and time bucket",
+                "Read the average response time in Metrics Explorer, because log tables group poorly by path here",
+                "Check deployment history alone, because timestamps there settle which paths failed after release",
+                "Ask the app team to reproduce the error from their browsers and report paths from memory alone"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "KQL over the request table gives failure counts by path and time bucket — exactly the evidence needed to correlate the error shape and start time with the release.",
+              "optionReasons": [
+                "Correct: a filtered, summarised KQL query by path and hour proves where and when failures began.",
+                "Incorrect: average response time hides path-level failure counts that request logs already contain.",
+                "Incorrect: deployment history shows timing only; it says nothing about which paths failed afterwards.",
+                "Incorrect: remembered browser impressions are not re-runnable evidence for the incident record."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-analytics-tutorial"
+            },
+            {
+              "prompt": "The same alert has fired nightly for weeks, each time opened, restarted and closed without a durable fix. What does ITIL discipline point to next?",
+              "options": [
+                "Keep closing each incident after a restart, because repeated restarts are a valid long-term strategy",
+                "Treat the repeats as a problem record, find the underlying cause, and link a permanent change to it",
+                "Delete the alert rule and rely on users reporting outages, which arrives later but annoys nobody",
+                "Raise every incident to the highest priority forever, so the recurring fault receives permanent urgency"
+              ],
+              "correct": 1,
+              "difficulty": 4,
+              "explanation": "Repeated identical incidents signal an underlying cause, which is problem management territory: trend the evidence, find the cause, and fix it permanently under a linked change.",
+              "optionReasons": [
+                "Incorrect: routine restarts without a durable fix institutionalise the fault instead of removing it.",
+                "Correct: a problem record captures the pattern and drives a permanent, linked change.",
+                "Incorrect: removing detection delays discovery and abandons the evidence trail entirely.",
+                "Incorrect: permanent top priority inflates the queue and still treats symptoms one night at a time."
+              ],
+              "source": "https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-analytics-tutorial"
+            }
+          ],
+          "source_key": "AZ-104-gapfill-incident-ops"
         }
       ]
     }
