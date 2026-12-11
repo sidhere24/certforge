@@ -2560,6 +2560,14 @@
             {
               "q": "When would you add an aggregation table?",
               "a": "When most queries ask for summarized values from a very large DirectQuery or Import fact table. A pre-aggregated Import table can answer those queries quickly while the detail table remains available for drillthrough."
+            },
+            {
+              "q": "A report is fast in Power BI Desktop and slow after publishing. What do you compare first?",
+              "a": "Whether the slowness follows the page or the clock. I reproduce the same page in the service and check per-visual timing, then whether it is slow only at peak (capacity or source pressure) or on every load. For DirectQuery I also check the gateway and source side before rewriting DAX that was fast locally."
+            },
+            {
+              "q": "Only the finance page slows down at month-end while other pages stay fast. How do you avoid buying capacity for a one-page problem?",
+              "a": "I capture that page alone, sort visuals by duration, and fix the dominant visual or measure first: usually a heavy DAX pattern, an unneeded column, or a visual-level filter doing row-by-row work. If that page returns to normal, the capacity was being blamed for a page-level fault."
             }
           ],
           "screenshotPlan": [
@@ -5085,6 +5093,14 @@
             {
               "q": "What is the difference between RLS and object-level security?",
               "a": "RLS filters rows a user can see. Object-level security hides entire tables or columns from the model metadata. They solve different problems and can be combined."
+            },
+            {
+              "q": "A promoted semantic model is popular, but finance will not rely on it for external reporting. What governance step is missing?",
+              "a": "Certification. Promotion is the author saying the content is worth reusing; certification is an admin-designated reviewer confirming it meets organisational quality standards, with a named owner, description and support route. I route it through the certification request instead of promoting it harder."
+            },
+            {
+              "q": "A gateway server was patched on Friday and every scheduled refresh fails on Monday, with models unchanged. What evidence do you collect first?",
+              "a": "Gateway cluster and member status, the data-source settings and credential test for each connection, and the refresh history error text per model. Unchanged models plus a patched gateway points at connectivity or credentials, so I repair that layer and prove one refresh succeeds before touching any model definition."
             }
           ],
           "screenshotPlan": [
@@ -6052,6 +6068,202 @@
             "channel": "The BI Man",
             "duration": 1641
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: Fabric operations",
+      "summary": "Job-market gap-fill from December 2026 Fabric and Power BI postings: production dataset performance operations and enterprise governance of workspaces, gateways and certified models, as exam-anchored depth beyond Optimize Model Performance and Secure and Govern Power BI Items.",
+      "lessons": [
+        {
+          "title": "Dataset performance operations: when reports slow down in production",
+          "overview": "Triage a slow production report like an operations incident: capture the dominant visual, split storage-engine from formula-engine time, and fix one measured cause at a time.",
+          "content": "## The report that was fine yesterday\n\nA finance page renders in two seconds in the morning and crawls at month-end. The model has not changed, the publisher is on leave, and three teams want a bigger capacity bought by Friday. Production performance work starts by refusing that shortcut: in PL-300 terms, from **2.3 Optimize Model Performance**, you measure first, locate the engine or layer spending the time, change one thing, and measure again. This lesson turns that exam skill into an incident habit.\n\n## Capture the slow thing, precisely\n\n- **Performance Analyzer** — the Power BI Desktop tool that records each visual load duration and its generated DAX query on a page.\n- **DAX query view** — the Desktop view for running EVALUATE statements against the model and inspecting query plans.\n- **Storage engine** — the part of the model engine that scans compressed column data and aggregates it.\n- **Formula engine** — the part that evaluates complex DAX, joins and callbacks beyond the compressed scan.\n- **Measure** — a DAX calculation computed in filter context as the user interacts, such as total sales under the current slicers.\n- **DAX** — Data Analysis Expressions, the formula language for measures, calculated columns and calculated tables.\n- **Cardinality** — how many distinct values a column holds; high cardinality compresses poorly and costs memory.\n\nSlow checks, in order:\n\n1. **Name the surface.** Which page, which visual, for which users, at which clock time? \"Power BI is slow\" cannot be fixed; \"the finance page margin chart takes 18 seconds at month-end close\" can.\n2. **Reproduce and rank.** Run Performance Analyzer on that page, sort visuals by duration, and expand the slowest. One visual usually owns most of the page time; the rest are scenery.\n3. **Split the engines.** If storage engine time dominates, the model is scanning too much: reduce rows, columns or cardinality. If formula engine time dominates, the DAX is doing expensive work: simplify the measure, remove callbacks, or reshape the model per **2.2 Create Model Calculations by Using DAX**.\n4. **Check the layers below the model.** For DirectQuery, confirm filters fold to the source and that the source itself is indexed and not saturated at that hour. For gateway refreshes, read the refresh history before blaming visuals. A fast desktop test can still be slow in the Power BI service at peak when capacity or the source is busy.\n\n## Fix the cause the evidence names\n\n- **Too much data scanned:** remove unused columns, trim history outside reporting scope, lower timestamp granularity, and use integer surrogate keys per **2.1 Design and Implement a Data Model**.\n- **A wide, tangled model:** return to a **star schema** — a central fact table with narrow measures surrounded by conformed dimension tables — and keep single-direction relationships unless the pattern truly needs more.\n- **Expensive DAX:** prefer measures over calculated columns on large fact tables, reuse variables instead of repeating an expensive expression, and avoid functions that force row-by-row callbacks.\n- **Too much report:** split dense pages, remove visuals nobody reads, and push repeated heavy calculations into the model once instead of every visual.\n- **DirectQuery pain:** add aggregation tables for summary questions while detail stays in the source for drillthrough, and fix non-folding Power Query steps that pull large result sets.\n- **Refresh pain:** use incremental refresh partitioned on date so each **refresh** — an update of imported model data from its source — processes only the new slice.\n\nChange one variable, reload the same page the same way, and record before/after timings. Two fixes at once leave you unable to say which one worked, or which one quietly broke a number.\n\n## Operate after the fix\n\nPublish with a short note: page, dominant visual, engine split, change made, new timing. Watch the first peak window rather than the first quiet hour, because month-end behaviour is the incident. If slowness appears only when the whole office loads reports, take capacity evidence (Fabric capacity metrics for capacity-backed workspaces) to the platform conversation instead of tuning DAX further; if it appears on one page at any hour, keep tuning that page. The operations sentence to reuse: \"Captured on the finance page, storage engine dominated, removed the second-level timestamp column, page went from 18 seconds to 4 at close peak.\"\n\n## Key terms\n\n- **Data model** — the tables, relationships and calculations in a semantic model that reports are built on.\n- **Relationship** — a defined connection between tables letting filters and measures flow from dimensions to facts.\n- **Power BI service** — the cloud service where published reports, semantic models and workspaces live for consumers.\n- **Star schema** — a central fact table of measurements surrounded by dimension tables of descriptive attributes.\n\n## Common mistakes\n\n- Buying capacity for a single slow visual that one measure rewrite would fix.\n- Tuning DAX when the storage engine shows the model simply scans too much data.\n- Testing only at a quiet hour, then declaring month-end fixed.\n- Changing the model, the report and the gateway in one release, with no baseline to compare.",
+          "doc_url": "https://learn.microsoft.com/en-us/power-bi/guidance/power-bi-optimization",
+          "doc_label": "Microsoft Learn: Power BI optimization guidance",
+          "est_minutes": 25,
+          "tasks": [
+            "Pick one slow page and record its slowest visual duration in Performance Analyzer",
+            "Split that visual query time into storage engine and formula engine parts",
+            "List unused or high-cardinality columns in the model and their distinct value counts",
+            "Make one fix, reload the same page the same way, and record the new timing",
+            "Write a five-line incident note: symptom, evidence, fix, before and after timings"
+          ],
+          "interview": [
+            {
+              "q": "A report is slow in production. Walk me through your first ten minutes.",
+              "a": "I name the surface: which page, which visual, which users, which clock time. I reproduce it and rank visuals by duration in Performance Analyzer, then split the dominant query into storage engine and formula engine time. Storage-dominated means reduce scanned data; formula-dominated means simplify DAX. Then I check the layer below for DirectQuery, gateway or capacity pressure at that hour."
+            },
+            {
+              "q": "How do you prove a performance fix worked, rather than just hope?",
+              "a": "Same page, same filters, same peak conditions, one change at a time. I record the visual duration and engine split before, apply a single fix, and record again. If the dominant visual drops from 18 seconds to 4 at month-end load, that is proof; a quiet-hour retest after three simultaneous changes is not."
+            },
+            {
+              "q": "When is slow Power BI not a model problem at all?",
+              "a": "When every page slows together at the office peak, or refreshes fail after a gateway patch, or the DirectQuery source is saturated. Then the evidence is capacity metrics, gateway status, refresh history and source load, and the fix belongs to that layer, not to DAX rewrites."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "Only the finance page slows at month-end while other pages stay fast. What is the correct first diagnostic move?",
+              "options": [
+                "Request a larger Fabric capacity so every page benefits during the close window",
+                "Rewrite all measures on the model, starting with the ones used by the sales pages",
+                "Add a second gateway cluster because month-end traffic must be a gateway limit",
+                "Capture that page, rank visuals by duration, and inspect the dominant visual query"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "A one-page symptom points at that page. Ranking visuals by duration and inspecting the dominant query locates the cause before any capacity or gateway spend.",
+              "optionReasons": [
+                "Wrong: other pages staying fast argues against a capacity-wide limit as the first cause.",
+                "Wrong: rewriting unrelated measures risks numbers across the model for a local fault.",
+                "Wrong: a gateway limit would not spare every other page on the same model so neatly.",
+                "Correct: page-level capture isolates the dominant visual and its query for targeted fixing."
+              ],
+              "source": "Microsoft Learn: Power BI optimization guidance"
+            },
+            {
+              "prompt": "A DirectQuery report is fast in a quiet-hour test but slow in the service only during the office peak, when the source database is also busy. What should you conclude first?",
+              "options": [
+                "Peak-time pressure sits in the shared layers, so check capacity load and source load before DAX",
+                "The measures must contain callbacks, so rewrite them before the next peak window arrives",
+                "The model needs a marked date table, because time-based DAX slows under peak load",
+                "Import mode would fix the peak, so convert the model before investigating anything"
+              ],
+              "correct": 0,
+              "difficulty": 3,
+              "explanation": "Slowness that follows the clock across users points at shared pressure: capacity contention or a busy DirectQuery source. That evidence comes before blaming measure design that tested fast.",
+              "optionReasons": [
+                "Correct: clock-following slowness means check capacity and source load at peak first.",
+                "Wrong: callbacks would also slow the quiet-hour test, not only the peak window.",
+                "Wrong: a missing date table affects time intelligence results, not peak-only latency.",
+                "Wrong: conversion changes architecture; it is not the first conclusion from peak timing."
+              ],
+              "source": "Microsoft Learn: Power BI optimization guidance"
+            },
+            {
+              "prompt": "The dominant visual spends most time in the storage engine after second-level timestamps and transaction IDs were added to a fact table. What addresses that split?",
+              "options": [
+                "Add more visuals to the page so the scan is shared across several shorter queries",
+                "Reduce stored granularity and cardinality, such as storing dates instead of timestamps",
+                "Move the measure into a calculated column so the formula engine runs it per row",
+                "Make every relationship bidirectional so filters reach the fact table both ways"
+              ],
+              "correct": 1,
+              "difficulty": 2,
+              "explanation": "Storage engine dominance with high-cardinality columns means the compressed scan itself is expensive. Lower granularity, narrower keys and fewer stored columns shrink that scan.",
+              "optionReasons": [
+                "Wrong: more visuals multiply queries against the same expensive scan.",
+                "Correct: lower cardinality and granularity improve compression and shrink the scan.",
+                "Wrong: calculated columns on fact tables add stored work and slow refresh further.",
+                "Wrong: bidirectional paths add ambiguity and query work without reducing scanned data."
+              ],
+              "source": "Microsoft Learn: Power BI optimization guidance"
+            }
+          ],
+          "source_key": "PL-300-gapfill/fabric-ops-perf",
+          "lab": {
+            "title": "Lab: Slow-page triage worksheet (paper + pencil)",
+            "shell_type": "hands-on • paper + pencil",
+            "arch_flow": [
+              "Name page, visual and clock time",
+              "Rank visuals, split engines",
+              "Pick one fix",
+              "Retime at peak"
+            ],
+            "code": "PAGE __________  SLOWEST VISUAL __________  USERS __________  TIME __________\nDURATION ______  STORAGE ENGINE ______  FORMULA ENGINE ______  GATEWAY/SOURCE CHECK ______\nONE FIX CHANGED: ________________________________________  (one change only)\nRETEST SAME PAGE/FILTERS AT PEAK: ______  BEFORE ______  AFTER ______  VERDICT: fix / escalate",
+            "output": "Example: finance page, margin chart, month-end 10:00, users Finance team.\nDuration 18s: storage 14s, formula 4s. Fix: dropped second-level timestamp, stored date only.\nRetest at close peak: 4s total. Verdict: fix held; no capacity request raised."
+          }
+        },
+        {
+          "title": "Power BI governance: workspaces, gateways and certified datasets in the enterprise",
+          "overview": "Govern Power BI like a shared enterprise service: structured workspaces, monitored gateways, an honest endorsement process, and promotion that leaves audit evidence.",
+          "content": "## Governance is the operating system, not a settings page\n\nIn a small team, one workspace and direct sharing feel fast. In an enterprise, that pattern produces forty copies of the same sales model, three gateway passwords in spreadsheets, and nobody able to say which number is official. Enterprise PL-300 roles pair modelling with this operational layer from **4.1 Create and Manage Workspaces and Assets** and **4.2 Secure and Govern Power BI Items**. This lesson joins those controls into one working routine.\n\n## Workspaces with owners and stages\n\n- **Workspace** — a Power BI service container for related items, governed by its roles and by who owns its contents.\n- **Least privilege** — giving each person only the access their job needs, such as Viewer for consumers instead of Member for everyone.\n- **Power BI service** — the cloud service where published workspaces, apps, gateways settings and semantic models live.\n- **Data model** — the tables, relationships and calculations in a semantic model that reports are built on; in governance terms, the asset everyone reuses.\n- **Endorsement** — a Promoted or Certified badge marking content quality, with certification reserved to admin-designated reviewers.\n- **Sensitivity label** — a Microsoft Purview classification applied to content that can protect it and travel with exports where policy supports it.\n- **Refresh** — updating imported model data from its source so reports and scheduled loads use current information.\n\nDesign workspaces by lifecycle, not by org chart accidents: a development workspace for authors, a test stage for validation, and a production workspace holding the endorsed semantic models that apps consume. Separate the workspace that stores shared semantic models from the one that stores reports, so consumers build on one governed model instead of inheriting a copy. Every workspace gets a named owner, a description and a contact route; orphan workspaces are how enterprise BI rots.\n\n## Promotion, endorsement and the certified dataset\n\n- **Promoted** means an author with write permission believes the content is valuable and ready to share. It is a useful first signal and nothing more.\n- **Certified** means an authorised reviewer checked the content against organisational standards: validated data quality, documented logic, formal support and change-management rules. Only people designated by the Power BI administrator can certify; owners request certification instead.\n- A **certified dataset** in everyday speech is that endorsed semantic model: discoverable, badged, with owner and description, so report authors build on the trusted source instead of a personal copy.\n\nPromote content through deployment pipelines between development, test and production workspaces, using compare and deployment rules to rebind connections per stage, exactly as in **PL-300 Deploy and Security (Depth 2)**. Direct edits in production break the evidence chain. Before a risky change, open lineage view and run impact analysis: the graph lists reports depending on the model, so owners hear about Friday changes before Monday reports move.\n\n## Gateways and refresh as monitored services\n\n- **On-premises data gateway** — the bridge that lets the Power BI service reach sources that are not directly accessible from the cloud, such as an on-premises SQL Server or file share.\n- Standard mode gateways are shared by many users and support scheduled refresh and DirectQuery; personal mode serves one person and does not belong in enterprise refresh paths.\n- Treat each gateway cluster as a service: named cluster, known member machines, tested data-source credentials, monitored status, and an owner who knows the patch window. Patching a gateway on Friday with refresh as the first casualty on Monday is an operations failure, not a modelling failure.\n- Read refresh history before touching model definitions. Credential expiry, a renamed source, or a member offline explains most \"the model broke\" tickets, and the fix belongs at the connection layer.\n\n## Sharing and access that survive audits\n\nConsumers reach content through apps with audiences, or direct item sharing, rather than workspace membership. Build permission on a certified semantic model lets authors create reports on the trusted data without seeing the whole engineering workspace, and row-level security then filters rows for viewers per **4.2 Secure and Govern Power BI Items**. Apply sensitivity labels at the model so protection inherits to reports and exports where policy supports it. Review workspace roles and RLS membership periodically; governance is a calendar habit, not a launch-day diagram.\n\n## The weekly governance routine\n\n1. Review new workspaces and orphaned content; assign owners or archive.\n2. Check gateway cluster health and upcoming credential expiries.\n3. Process certification requests: review evidence, then certify or explain what is missing.\n4. Run lineage impact analysis for planned model changes and notify downstream owners.\n5. Reconcile who holds Member and Admin roles against who still builds content.\n\n## Common mistakes\n\n- Calling author-promoted content \"certified\" in stakeholder meetings.\n- Giving every consumer a workspace role because sharing the item felt harder.\n- Editing production workspaces directly, then wondering why Test and Prod disagree.\n- Troubleshooting refresh failures by editing measures instead of reading gateway and credential status.",
+          "doc_url": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-endorsement-overview",
+          "doc_label": "Microsoft Learn: Promote and certify Power BI content with endorsement",
+          "est_minutes": 25,
+          "tasks": [
+            "Map your workspaces by stage (dev, test, prod) and name an owner for each",
+            "List semantic models by endorsement state and identify which are only Promoted",
+            "Run lineage impact analysis for one planned model change and list affected reports",
+            "Record gateway clusters, member status and next credential expiry dates",
+            "Move one consumer group from workspace roles to app audience or item sharing"
+          ],
+          "interview": [
+            {
+              "q": "How would you set up Power BI governance for a company moving from shared workspaces to an enterprise model?",
+              "a": "I separate lifecycle stages into dev, test and production workspaces, with a dedicated production workspace for endorsed semantic models that apps consume. Consumers get app audiences or item permissions, not workspace roles. Certified models carry an owner, description and support route, gateways are monitored as services, and changes promote through pipelines with lineage impact checks before release."
+            },
+            {
+              "q": "A model is Promoted and heavily reused, but finance still will not trust it. What do you do?",
+              "a": "Promotion is only the author recommending reuse. I route it through certification: an admin-designated reviewer checks data quality evidence, documentation, support ownership and change rules, then certifies it or lists what is missing. Until then I describe it accurately as promoted, not certified."
+            },
+            {
+              "q": "Scheduled refresh fails everywhere on Monday after a weekend gateway patch. Your first moves?",
+              "a": "I treat it as a gateway incident, not a model incident: check cluster and member status, test each data-source connection and credentials, and read refresh history errors per model. I restore one refresh end to end, then communicate the recovery, before anyone edits model definitions."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "A semantic model is Promoted by its author and widely reused, but finance will not rely on it for external reporting. Which governance step is missing?",
+              "options": [
+                "A second Promotion by a workspace Member to strengthen the authors recommendation",
+                "A sensitivity label applied only to the reports that finance opens each morning",
+                "Certification review by an admin-designated certifier against organisational standards",
+                "A personal mode gateway so the model owner controls its refreshes alone"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Promotion is the author signal. Reliance for external reporting needs certification: review by admin-designated certifiers against organisational quality standards, documented support and change rules.",
+              "optionReasons": [
+                "Wrong: repeated promotion is still an author claim, not an organisational trust review.",
+                "Wrong: a label classifies and protects data; it does not certify quality or trustworthiness.",
+                "Correct: designated-reviewer certification is the missing trust step for reliance.",
+                "Wrong: personal mode gateways serve one user and say nothing about content quality."
+              ],
+              "source": "Microsoft Learn: Promote and certify Power BI content with endorsement"
+            },
+            {
+              "prompt": "A gateway server was patched over the weekend and every scheduled refresh fails on Monday, with models unchanged. What do you check before editing any model?",
+              "options": [
+                "The DAX for every measure, because refresh failures usually hide calculation errors",
+                "Report page layouts, because patched servers often change visual rendering order",
+                "Workspace roles, because patches commonly reset who may publish content",
+                "Gateway cluster and member status, data-source credentials, and refresh history errors"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "Unchanged models plus a patched gateway points at the connection layer. Cluster health, credential tests and refresh-history errors identify the fault before any model work.",
+              "optionReasons": [
+                "Wrong: measures that refreshed on Friday do not break because measures changed.",
+                "Wrong: rendering order is a report concern, unrelated to refresh connectivity failures.",
+                "Wrong: publishing roles do not govern whether scheduled refresh can reach a source.",
+                "Correct: gateway status, credentials and refresh errors are the evidence for this symptom."
+              ],
+              "source": "Microsoft Learn: Administering Power BI in your organization"
+            },
+            {
+              "prompt": "Production reports were edited directly in the Prod workspace and now disagree with the validated Test stage. What restores a governed state?",
+              "options": [
+                "Compare Prod with Test in the deployment pipeline, redeploy promoted content, restrict Prod edits",
+                "Promote Prod back to Test so both stages match the newest numbers straight away",
+                "Certify the Prod workspace contents so the edited reports become the official truth",
+                "Share-item links to the Prod reports so consumers receive the corrected numbers faster"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "Direct Prod edits break the stage evidence chain. Pipeline comparison shows the drift, promoted redeployment restores the validated state, and restricting Prod editing prevents recurrence.",
+              "optionReasons": [
+                "Correct: compare, redeploy through the pipeline, and stop direct Prod editing.",
+                "Wrong: promoting Prod backwards would bless unreviewed edits as the new baseline.",
+                "Wrong: certification reviews content quality; it does not repair stage drift.",
+                "Wrong: wider sharing spreads the drifted numbers further instead of fixing governance."
+              ],
+              "source": "Microsoft Learn: Promote and certify Power BI content with endorsement"
+            }
+          ],
+          "source_key": "PL-300-gapfill/fabric-ops-governance"
         }
       ]
     }

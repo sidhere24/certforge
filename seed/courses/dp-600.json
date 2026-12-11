@@ -145,6 +145,14 @@
             {
               "q": "What is your optimisation order before recommending a larger warehouse?",
               "a": "Kill idle and orphaned compute, shrink bytes scanned/shuffled via layout, pre-aggregation and compaction, then match scale-out/scale-up to measured queueing or single-query pain, then automate maintenance. Bigger compute bought first pays premium prices for waste."
+            },
+            {
+              "q": "Reports throttle at 3 p.m. but the heavy Spark job finished at 9 a.m. How do you prove what is throttling users now?",
+              "a": "I open the Capacity Metrics app and compare smoothed with unsmoothed usage. Background work is smoothed over 24 hours, so its carryforward can still press on the afternoon; the Timepoint drill for a throttled 30-second window names the operation types consuming CU seconds then. I fix that evidence in the ticket before touching any schedule."
+            },
+            {
+              "q": "The Fabric bill jumped but headcount and report traffic did not. What evidence do you bring before recommending a larger SKU?",
+              "a": "Fourteen days of unsmoothed consumption by workspace and item, at-risk and throttled hours from Health, and any billed overage. Usually the jump is one overlapping test job, a retry storm, or an idle development capacity left running; I show the top items and the cheaper fix first, and only then discuss SKU size."
             }
           ],
           "questions": [
@@ -252,6 +260,14 @@
             {
               "q": "How does lineage change your incident communication?",
               "a": "State selection plus downstream traversal lists every model and report the change can touch, including ones nobody remembered. Owners are notified from that graph with expected movement, rather than discovering changed numbers in their Monday reports."
+            },
+            {
+              "q": "A release passes in Test, then someone edits Test directly before promotion to Prod. What has broken and what do you do?",
+              "a": "The artefact that was validated is no longer the artefact being promoted, so the test evidence no longer covers Prod. I stop the promotion, redeploy the reviewed Dev content to Test through the pipeline, re-run the checks, and only then promote that unchanged content."
+            },
+            {
+              "q": "An auditor asks who approved the production semantic model and what data it reads. Which artefacts do you hand over?",
+              "a": "The pull-request approval and merge for the Git change, the deployment-pipeline history showing who promoted which stage and when, and the Purview lineage and catalog entry showing upstream items, owner, endorsement and sensitivity label. Together they prove the change, the promotion and the data path."
             }
           ],
           "questions": [
@@ -3073,6 +3089,208 @@
             "channel": "Learn Microsoft Fabric, Power BI, SQL Amit Chandak",
             "duration": 694
           }
+        }
+      ]
+    },
+    {
+      "title": "On the job: Fabric operations",
+      "summary": "Job-market gap-fill from December 2026 Fabric and data-platform postings: capacity and cost operations, deployment promotion, Purview lineage and audit evidence, as exam-anchored depth beyond Fabric administration and Git integration.",
+      "lessons": [
+        {
+          "title": "Fabric capacity operations: scaling, throttling and cost guardrails",
+          "overview": "Run a shared Fabric capacity like an operations budget: read smoothed CU signals in the Capacity Metrics app, fix the workload causing pressure, and only then scale the SKU.",
+          "content": "## The 3 p.m. phone call\n\nIt is 3 p.m. and finance reports are delayed. The overnight Spark job finished successfully at 9 a.m., the capacity SKU has not changed for months, and the bill rose last month with no new users. This is the classic Fabric operations ticket in December 2026 postings: capacity and cost behaviour, not another modelling trick. The lesson **Fabric administration, security, and capacity management** taught you what a capacity is; this lesson teaches you to operate one when several workloads share it.\n\n![Diagram: workloads feed one shared capacity, the Capacity Metrics app shows smoothed pressure, and fixes loop back before scaling; below, the Dev-Test-Prod governance lane ends in lineage evidence.](/assets/packs/dp600-gapfill/fabric-capacity-governance-flow.png)\n\n## How pressure builds in a shared pool\n\n- **Capacity Unit (CU)** — the unified throughput measure a Fabric capacity provides, consumed by every workload assigned to it, from report queries to Spark jobs.\n- **Interactive operation** — work a person is waiting on, such as opening a report page or running a DAX query; Fabric smooths this consumption over minutes.\n- **Background operation** — scheduled work nobody watches live, such as a pipeline or Spark notebook; Fabric smooths this consumption over 24 hours.\n- **Smoothing** — spreading reported CU use into future timepoints so a short burst does not throttle instantly; it also means pressure can arrive hours after the job that caused it.\n- **Carryforward** — excess smoothed usage carried into later timepoints, which burns down only when later windows run below the limit.\n- **Throttling** — Fabric delaying or rejecting new operations when smoothed usage crosses the delay and rejection thresholds for the capacity.\n- **Capacity Metrics app** — the Fabric report with Health, Compute and Timepoint pages for seeing which capacities throttle, which items consume, and what ran in one 30-second window.\n- **Subscription** — the Azure billing boundary that pays for capacity use and any capacity overage billed beyond the SKU.\n\nRead the two views differently. The **unsmoothed** view shows when work reported its consumption, by workspace and item, so it answers \"who spent the CUs this week?\" The **smoothed** view shows when that use presses on throttling, so it answers \"why are users delayed at 3 p.m.?\" Confusing the two sends you to fix the wrong hour: a job that reported at 9 a.m. can still be the cause at 3 p.m. because background smoothing spreads it across the day.\n\n## The operations order: measure, move, then scale\n\n1. **Prove the window.** Open Health for throttled and at-risk capacities, then Compute in a smoothed view for the incident hours. Drill to the Timepoint page for a delayed window and name the top operation types. Quote that line in the ticket; \"capacity is slow\" changes nothing.\n2. **Fix the workload first.** The usual culprits are already taught here: unoptimized Delta layout from **Delta table optimization: V-Order, liquid clustering, and compaction**, a semantic model in the wrong storage mode from **Semantic model storage modes: Direct Lake vs Import vs DirectQuery**, overlapping retry storms, and test jobs landing on the production peak. Compaction, V-Order, query folding and staggering schedules remove CU demand at source.\n3. **Isolate pressure.** Move development and test workspaces to their own capacity, or at least schedule heavy background jobs away from reporting peaks. One shared pool means one team's experiment can throttle finance; separation turns a tenant incident into a team budget.\n4. **Scale last, with evidence.** If unsmoothed use is sustained near the SKU limit across the window, not just in one burst, scale the capacity SKU up for the peak period or add a capacity and rebalance workspaces. Crossing the F256/F512 boundary is called out in Microsoft Learn guidance as a point where the experience can feel different, so re-measure after any resize rather than assuming the problem is gone.\n\n## Cost guardrails that keep working after the incident\n\n- Give every capacity and workspace a named owner in its naming convention, so the weekly top-items review has a person to call.\n- Alert at **at risk** (approaching the interactive delay threshold), not after rejection starts; capacity overview events in the Real-Time hub can feed alerts before users phone.\n- Pause non-production capacities outside their working window where restart is acceptable; a development capacity left running all weekend is paying for empty compute.\n- Treat capacity overage as a priced guardrail with a threshold, not as free headroom: it prevents throttling by billing excess use, and the Metrics app plus Azure cost views will show exactly what that protection cost.\n- Run a 20-minute weekly ritual: unsmoothed 14-day top items, at-risk hours, idle capacities, and one workload fix carried over. Capacity operations is a habit, not a quarterly SKU purchase.\n\n## Common mistakes\n\n- Buying a bigger SKU during the incident, before naming the item that consumed the window.\n- Blaming report users for a background smoothing debt created by a morning job.\n- Pausing the production capacity to stop the bill, which stops finance reporting as well as the cost.\n- Reading only the smoothed chart and accusing whichever job was running at 3 p.m.\n\n## Key terms\n\n- **Autoscale** — a Fabric capacity setting that scales compute resources for eligible workloads during bursts; it helps peaks but does not remove wasteful sustained load.\n- **Tenant** — the organisation boundary in Microsoft cloud services that owns the Fabric capacities and workspaces described here.\n\nThis lesson builds on **Fabric administration, security, and capacity management** and **Security and Monitoring (Depth 3)**; the next lesson covers promoting the fixes safely through **Version control with Git integration and deployment pipelines**.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/enterprise/throttling",
+          "doc_label": "Microsoft Learn: Understand capacity throttling and smoothing",
+          "est_minutes": 25,
+          "tasks": [
+            "Open the Capacity Metrics app Health page and list capacities that were throttled or at risk this week",
+            "Drill from Compute to a Timepoint page and write down the top operation types for one delayed window",
+            "Compare smoothed and unsmoothed views for the same day and note where the two stories differ",
+            "Name one workload fix (compaction, folding, staggering) that removes CU demand before any SKU change",
+            "Record which non-production capacities could pause out of hours, and who owns each one"
+          ],
+          "interview": [
+            {
+              "q": "Users are throttled at 3 p.m. but the big job ran at 9 a.m. Walk me through your first three checks.",
+              "a": "First I prove the window in the Capacity Metrics app: Health for the throttled capacity, then the smoothed Compute view for the incident hours. Second, I drill to the Timepoint page for a delayed 30-second window and name the operation types consuming CU seconds. Third, I compare the unsmoothed view, because background smoothing spreads a morning job across 24 hours, so its carryforward is often the 3 p.m. cause. Only then do I choose a fix."
+            },
+            {
+              "q": "When do you scale a Fabric capacity up, and when do you refuse to?",
+              "a": "I scale when unsmoothed consumption is sustained near the SKU limit across the window after workload fixes, so the load is real and growing. I refuse when the peak is one fixable job overlapping a peak, idle development capacities, or unoptimised Delta layout, because a bigger SKU then pays premium prices for waste every month."
+            },
+            {
+              "q": "How do you keep Fabric costs under control without slowing month-end reporting?",
+              "a": "Named owners per capacity and workspace, at-risk alerts before throttling starts, pauses for non-production capacities out of hours, and a weekly review of the top unsmoothed CU items. Capacity overage can guard month-end peaks for a stated price threshold, but I report its billed cost separately so protection does not become a silent subscription"
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "At 15:00 interactive reports are delayed, yet the overnight Spark job finished successfully at 09:00. Smoothed usage stays above the line after the job ended. What best explains the delay?",
+              "options": [
+                "The Spark job locked its workspace overnight, so report queries queued until maintenance ended",
+                "A report visual rendered slowly on user laptops, which raised the smoothed usage line",
+                "Background consumption was smoothed over 24 hours, leaving carryforward pressure into the afternoon",
+                "The capacity SKU changed size at midday, so the afternoon limit was lower than the morning limit"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Background operations are smoothed over 24 hours. The job can finish in the morning while its smoothed consumption, and any carryforward above the limit, still presses on later timepoints.",
+              "optionReasons": [
+                "Wrong: a finished job does not hold a workspace lock that queues unrelated report queries.",
+                "Wrong: slow client rendering affects that session, not the capacity-level smoothed usage line.",
+                "Correct: 24-hour background smoothing with carryforward explains delayed pressure after success.",
+                "Wrong: the SKU size sets the limit throughout the day unless an admin rescales the capacity."
+              ],
+              "source": "Microsoft Learn: Understand capacity throttling and smoothing"
+            },
+            {
+              "prompt": "Health shows repeated at-risk periods, while unsmoothed review shows most CU use from two test Spark jobs overlapping the lunch reporting peak. What is the first operations move?",
+              "options": [
+                "Scale the production capacity up one SKU tier now and review the bill at quarter end",
+                "Enable capacity overage so the test jobs can burst without any schedule change at all",
+                "Pause the production capacity during lunch so the test jobs finish without competition",
+                "Move the test jobs to a non-production capacity or schedule them away from the peak"
+              ],
+              "correct": 3,
+              "difficulty": 3,
+              "explanation": "The evidence names the cause: test background work colliding with the interactive peak on a shared pool. Isolating or rescheduling that work removes the pressure before any SKU decision.",
+              "optionReasons": [
+                "Wrong: a larger SKU pays for a scheduling collision that separation removes at source.",
+                "Wrong: overage bills the excess; it does not stop test work pressing on the peak window.",
+                "Wrong: pausing production stops the reports users need at lunch, which is the opposite goal.",
+                "Correct: isolating or rescheduling the test jobs removes peak collision, then you re-measure."
+              ],
+              "source": "Microsoft Learn: Fabric Capacity Metrics app"
+            },
+            {
+              "prompt": "After a throttling event, which view answers which operation types consumed CU seconds in one exact 30-second window?",
+              "options": [
+                "The Timepoint page for that window, with the operation breakdown by type and CU seconds",
+                "The storage page for the capacity, showing bytes held in OneLake by each workspace item",
+                "The Health page cards, showing average utilisation across all capacities for the week",
+                "The unsmoothed monthly cost export, showing billed CU hours by subscription and region"
+              ],
+              "correct": 0,
+              "difficulty": 2,
+              "explanation": "The Timepoint page drills into a specific 30-second window and ranks operation types by CU impact, which is the evidence needed to name what caused that window to throttle.",
+              "optionReasons": [
+                "Correct: the Timepoint drill gives the 30-second operation breakdown behind the event.",
+                "Wrong: storage shows bytes at rest, not compute consumed in a throttling window.",
+                "Wrong: Health cards summarise the week; they cannot name one window or operation.",
+                "Wrong: a cost export is a billing view, useful later, not the incident-window evidence."
+              ],
+              "source": "Microsoft Learn: Fabric Capacity Metrics app"
+            }
+          ],
+          "source_key": "dp-600-gapfill/fabric-ops-capacity",
+          "lab": {
+            "title": "Lab: Weekly capacity review worksheet (paper + pencil)",
+            "shell_type": "hands-on • paper + pencil",
+            "arch_flow": [
+              "Read Health at-risk hours",
+              "Rank unsmoothed top CU items",
+              "Pick one workload fix",
+              "Decide scale or pause"
+            ],
+            "code": "WEEK OF ______  CAPACITY ______  SKU ______  OWNER ______\nTHROTTLED WINDOWS ______  AT-RISK HOURS ______  OVERAGE BILLED CU-H ______\nTOP UNSMOOTHED ITEMS: 1 __________________ ______ CU%   2 __________________ ______ CU%   3 __________________ ______ CU%\nWORKLOAD FIX BEFORE SCALING: __________________  SCHEDULE / CAPACITY MOVE: __________________\nPAUSE WINDOW FOR DEV/TEST: ______  DECISION: fix / stagger / split / scale  BECAUSE: __________________",
+            "output": "Example: F64 prod capacity, 6 at-risk hours, 0 rejected windows.\nTop item: test Spark job at 38% of unsmoothed CU, running 12:00-13:30 = lunch peak.\nDecision: move test jobs to the dev capacity and re-measure for one week; no SKU change. Pause dev capacity 19:00-07:00."
+          },
+          "video": {
+            "title": "Fabric Capacity Planning: Deep Dive | Ep. 27 | PM",
+            "url": "https://www.youtube.com/watch?v=oDsrMeE9VN4",
+            "channel": "Microsoft Fabric",
+            "duration": 906
+          }
+        },
+        {
+          "title": "Deployment pipelines and governance at scale: promotion, lineage and audit evidence",
+          "overview": "Promote Fabric content from Dev to Test to Prod through reviewed stages, then prove to an auditor what was promoted, who approved it, and which data it reads.",
+          "content": "## Beyond connecting Git\n\n**Version control with Git integration and deployment pipelines** taught the mechanics: connect the Dev workspace, commit item definitions, compare stages and promote. Production teams hit a harder problem: a change that everyone can promote is a change nobody can audit. December 2026 Fabric postings ask for promotion discipline and governance evidence together, so this lesson joins the pipeline mechanics to lineage, endorsement and sharing controls.\n\n## The promotion journey, stage by stage\n\n- **Deployment pipeline** — a Fabric feature with stages (typically Development, Test, Production) that promotes paired workspace items from one stage to the next.\n- **Deployment rule** — a per-stage parameter rule that rebinds values such as connection strings when content is promoted, so Prod items point at Prod data.\n- **Item pairing** — the link between the same item in adjacent stages, which decides what is copied, overwritten or created on promotion.\n- **CI/CD** — continuous integration and delivery: automated review, test and promotion steps that carry a change from commit to production with evidence at each gate.\n- **Purview** — Microsoft Purview governance reached through the OneLake catalog, showing lineage, sensitivity and ownership for Fabric items.\n- **Lineage** — the upstream and downstream graph of items: what a model reads, and which reports depend on it.\n- **Endorsement** — a Promoted, Certified or Master data badge on an item signalling trust, with certification done only by admin-designated reviewers.\n\nWork the stages in order. Changes land in **Dev** from Git pull requests. Promotion to **Test** copies paired items across; run checks there with production-like volume and let reviewers look. Promotion to **Prod** applies deployment rules so connections rebind to production sources. The rule that protects you most is boring: **once content is validated in Test, do not edit Test before promoting it** — the artefact you tested must be the artefact users receive.\n\n## Governance evidence an auditor can re-read\n\n- **Who changed it:** the pull request, reviewers and merge commit for the item definition.\n- **Who promoted it:** deployment-pipeline history with stage, item, actor, time and deployment note.\n- **What it reads:** Purview lineage from the catalog, showing upstream lakehouses, warehouses or shortcuts, plus the sensitivity label carried by the item.\n- **Whether it is trusted:** the endorsement badge — Promoted means the author recommends reuse; Certified means an authorised reviewer checked it against organisational standards; Master data marks single-source-of-truth data items.\n- **Who may build on it:** item permissions such as Build on a semantic model, granted without workspace membership, following **Semantic model security: Row-Level Security (RLS) and Object-Level Security (OLS)**.\n\nLineage also changes incident work. Before changing a lakehouse table, traverse downstream in the catalog: every model and report that reads it gets notified from the graph, including the forgotten spreadsheet-adjacent report nobody remembered. That is the operational payoff of **DP-600 Governance (Depth 2)** made concrete.\n\n## Secure sharing without workspace sprawl\n\nGovernance fails when sharing is easier than the approved path. Share the **item**, not the workspace: grant Read or Build on the certified semantic model to report authors, distribute finished reports through an app audience, and keep engineering workspaces limited to builders. Shortcuts in OneLake let consumers reach governed data in place without copies, but the shortcut target still needs its own permissions checked. Endorse the trusted model, make it discoverable where policy allows, and let the badge do the routing — people build on the certified item instead of the newest copy.\n\n## In practice: a promotion with evidence\n\n1. Merge the pull request to the Dev branch; sync the Dev workspace from Git.\n2. Deploy Dev to Test; run data checks, reconciliation counts and report smoke tests.\n3. Freeze Test edits. Compare Dev and Test in the pipeline so the change set is visible.\n4. Promote Test to Prod with a deployment note naming the change ticket; confirm deployment rules rebound connections to Prod sources.\n5. Capture the lineage view and endorsement state for the release record, and notify downstream owners from the lineage graph.\n6. If Prod misbehaves, redeploy the previous validated stage content. A hotfix edited directly in Prod creates drift that the next promotion will overwrite or silently keep.\n\n## Common mistakes\n\n- Editing Prod directly to \"save time\", which breaks pairing and erases the approval trail.\n- Treating a Promoted badge as certification; only designated reviewers can certify.\n- Promoting after unrecorded Test edits, so Prod ships content that was never the tested content.\n- Granting workspace Viewer access to every report author instead of item-level Build on the model.",
+          "doc_url": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines",
+          "doc_label": "Microsoft Learn: Introduction to deployment pipelines in Microsoft Fabric",
+          "est_minutes": 30,
+          "tasks": [
+            "List your pipeline stages, paired workspaces and the owner of each stage",
+            "Write the deployment rules that rebind connections between Test and Prod sources",
+            "Open Purview lineage for one production model and list its upstream items",
+            "Check which production items are Promoted or Certified, and who certified them",
+            "Assemble one release evidence pack: PR link, promotion record, lineage view"
+          ],
+          "interview": [
+            {
+              "q": "How do you promote a semantic model change from Dev to Prod so an auditor can follow it?",
+              "a": "The change is reviewed and merged in Git into Dev, promoted to Test where checks run against production-like data, then promoted unchanged to Prod with deployment rules rebinding connections to production sources. I keep the pull-request approval, the pipeline promotion history with its deployment note, and the Purview lineage and endorsement state as the release evidence."
+            },
+            {
+              "q": "What is the difference between a Promoted and a Certified Fabric item?",
+              "a": "Promoted means someone with write permission thinks the item is good enough to reuse; it is the author claim. Certified means an admin-designated reviewer has checked the item against organisational quality standards, so it can be treated as reliable and authoritative. Only authorised reviewers certify, and owners who are not authorised request it."
+            },
+            {
+              "q": "Test passed, but someone edited Test before the Prod promotion. What do you do?",
+              "a": "I stop. The validated artefact is no longer the artefact being promoted, so the test evidence does not cover Prod. I redeploy the reviewed Dev content to Test through the pipeline, re-run the checks, freeze edits, and promote that unchanged content with a deployment note."
+            }
+          ],
+          "questions": [
+            {
+              "prompt": "After promotion, the Prod semantic model still queries the Test lakehouse. The model worked in Test during validation. What fixes the stage binding properly?",
+              "options": [
+                "Edit the Prod model connection by hand after each promotion to point at Prod data",
+                "Use deployment rules on the pipeline stages so promotion rebinds the connection per stage",
+                "Copy only the report into Prod, leaving the model in Test for users to connect live",
+                "Rename the Prod lakehouse to the Test name so the existing connection string matches"
+              ],
+              "correct": 1,
+              "difficulty": 3,
+              "explanation": "Deployment rules exist for exactly this: stage-specific values such as connection strings are rebound during promotion, so the Prod item reads Prod sources instead of inheriting Test settings.",
+              "optionReasons": [
+                "Wrong: hand edits in Prod create drift that the next promotion overwrites or silently keeps.",
+                "Correct: pipeline deployment rules rebind connections per stage during promotion.",
+                "Wrong: splitting report and model across stages breaks the paired promotion journey.",
+                "Wrong: renaming production data stores to match a test string corrupts naming and ownership."
+              ],
+              "source": "Microsoft Learn: Introduction to deployment pipelines in Microsoft Fabric"
+            },
+            {
+              "prompt": "A change passed all checks in Test, then a hotfix was edited directly in Test. The release manager asks for the safest next step before Prod.",
+              "options": [
+                "Promote only the hotfix item to Prod, since the rest of Test already passed its checks",
+                "Promote Test as-is to Prod because the earlier validation still describes most of it",
+                "Redeploy the validated Dev content to Test, re-run the checks, then promote unchanged",
+                "Skip Test next time and promote Dev straight to Prod to remove the editing risk"
+              ],
+              "correct": 2,
+              "difficulty": 2,
+              "explanation": "Direct Test edits after validation mean the tested artefact and the promoted artefact differ. Restoring the validated content, re-checking it, and promoting that unchanged content restores the evidence chain.",
+              "optionReasons": [
+                "Wrong: the hotfix item was never validated in Test, so promoting it alone ships untested content.",
+                "Wrong: earlier validation describes the pre-hotfix content, not the artefact now in Test.",
+                "Correct: redeploy, re-check and promote unchanged keeps tested and shipped content identical.",
+                "Wrong: removing the Test stage removes the validation gate the release depends on."
+              ],
+              "source": "Microsoft Learn: Introduction to deployment pipelines in Microsoft Fabric"
+            },
+            {
+              "prompt": "An auditor asks for evidence of what a certified Prod semantic model reads and whether it is trusted. Which artefact set answers both parts?",
+              "options": [
+                "A screenshot of the busiest report page plus last month capacity utilisation by workspace",
+                "The Git commit list for the workspace plus a list of everyone holding Viewer access",
+                "A storage report showing OneLake bytes per item plus the list of pipeline schedules",
+                "Purview lineage and catalog entry showing upstream items, owner, endorsement and label"
+              ],
+              "correct": 3,
+              "difficulty": 2,
+              "explanation": "Lineage in the catalog shows upstream sources, while the catalog entry carries owner, endorsement and sensitivity information, answering the data-path and trust questions together.",
+              "optionReasons": [
+                "Wrong: a report screenshot and utilisation totals prove neither the data path nor trust status.",
+                "Wrong: commits and Viewer lists show change history and access, not sources or endorsement.",
+                "Wrong: storage bytes and schedules describe footprint and timing, not lineage or certification.",
+                "Correct: lineage plus the catalog endorsement and label record answer source and trust."
+              ],
+              "source": "Microsoft Learn: Microsoft Purview governance in Fabric"
+            }
+          ],
+          "source_key": "dp-600-gapfill/fabric-ops-pipelines-governance"
         }
       ]
     }
