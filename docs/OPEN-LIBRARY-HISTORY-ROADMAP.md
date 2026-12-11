@@ -1,6 +1,6 @@
 # The Open Library — History expansion: plan to complete World History and every country's history
 
-Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — full top-interest crop, including the three previously held countries) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering) · Phase C wave 1 shipped 2026-12-11 (10 country histories, the Europe spine, 4 subject articles) · Phase C wave 2 shipped 2026-12-11 (10 more country histories)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
+Status: **Phase A shipped 2026-11-13 · Phase B shipped 2026-11-13 (30/30 — full top-interest crop, including the three previously held countries) · STEM wave shipped 2026-11-13 (Mathematics, Physics, Life Sciences, Chemistry, Psychology, Engineering) · Phase C wave 1 shipped 2026-12-11 (10 country histories, the Europe spine, 4 subject articles) · Phase C wave 2 shipped 2026-12-11 (10 more country histories) · Phase C wave 3 shipped 2026-12-11 (10 more country histories)**. This document is the working plan to finish the job — honest about scale, specific about sequencing, and reusable as a checklist for future articles.
 
 ## What is live today (the honest count)
 
@@ -128,6 +128,8 @@ Suggested figures (Commons, all with license metadata confirmed before use):
 Batch sources: `seed/batches/open-library-phasec-1..5.json`. All figures Commons-verified with author/license credit, all videos oEmbed-verified. Library now 89 articles and 712 questions, `validate-content --strict` green and 89/89 lessons passing the teaching gate.
 
 **Phase C wave 2 shipped 2026-12-11:** 10 more country histories - Portugal, Austria, Denmark, Finland, Cuba, Ecuador, Uruguay, Sri Lanka, Nepal, Uganda (`seed/batches/open-library-phasec-6..10.json`). Library now **99 articles and 792 questions**, answer positions rebalanced to 25% per slot, `validate-content --strict` green and 99/99 lessons passing the teaching gate.
+
+**Phase C wave 3 shipped 2026-12-11:** 10 more country histories - Belgium, Hungary, Romania, Iceland, Iraq, Jordan, Senegal, Zimbabwe, Mongolia, Fiji (`seed/batches/open-library-phasec-11..15.json`). Library now **109 articles and 872 questions**, answer positions rebalanced to 25% per slot, `validate-content --strict` green and 109/109 lessons passing the teaching gate.
 
 ## Phase C — remaining ~160 countries
 Delivered in waves of ~10, same pattern, grouped by region:
