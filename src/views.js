@@ -26,6 +26,7 @@ const ICON = {
   tag: '<path d="M12.6 2.6a2 2 0 0 0-1.4-.6H5a2 2 0 0 0-2 2v6.2a2 2 0 0 0 .6 1.4l8.5 8.5a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
 };
 
 
@@ -97,6 +98,7 @@ const NAV_GROUPS = [
   { label: 'More', items: [
     ['/vendors', 'Vendors', 'vendors', 'vendors'],
     ['/explore', 'Open Library', 'explore', 'book'],
+    ['/interview', 'Interview Prep', 'interview', 'mic'],
     ['/book', 'Book the Exam', 'book', 'book'],
     ['/settings', 'Settings', 'settings', 'settings'],
     ['/referral', 'Refer a Friend', 'referral', 'gift'],

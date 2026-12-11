@@ -1,9 +1,10 @@
 # Interview preparation integration — exploration & plan (11 Dec 2026)
 
-Status: exploration only. Nothing here is built yet. The other half of this
-work lives in `C:\Users\HP\Documents\Default Project\` (a parallel agent's
-folder, actively edited on 2026-12-11 — treat it as read-only until a
-snapshot is frozen for import).
+Status: **pilot built 2026-12-11** (Entra IAM, see Pilot outcomes). The
+other half of this work lives in
+`C:\Users\HP\Documents\Default Project\` (a parallel agent's folder,
+actively edited on 2026-12-11 — treated read-only; the pilot extracted
+from it by AST-parsing the builder, writing nothing there).
 
 ## What exists in Default Project
 
@@ -138,10 +139,49 @@ course with no exam code renders in the catalogue.
   on Today, catalogue type filter ("Exams / Role tracks"), dated Jobs
   chapter on each track's overview.
 
-## Decisions needed from the owner
+## Pilot outcomes (Entra IAM, built 2026-12-11)
 
-1. Role tracks (B) as the destination, or enrich-only (A)?
-2. Pilot on Entra IAM → SC-300 first — agreed?
-3. Include IGEL and Desktop+Jamf as standalone tracks, or park them?
-4. Host the GIFs (5.7 MB) in `public/packs/`, embed as still first-frames,
-   or skip images in v1?
+Built as decided with the owner: a separate Interview Prep section
+(`/interview`, sidebar + More menu), experience-banded, Entra IAM first.
+
+- **Course** `seed/courses/entra-iam-interview.json` (exam NONE, slug
+  `entra-iam-interview`): intro lesson (security-office picture, bands,
+  dated Dec 2026 jobs table), Foundation module (Scenarios 1–4, 10),
+  Practitioner module (Scenarios 5–9), Expert module (4 lessons authored
+  from SC-300 theory: CA architecture, privileged access strategy, risk
+  operations, lifecycle governance). 15 lessons, 45 MCQs with per-option
+  reasons, 44 interview items. Both gates pass strict.
+- **Experience bands** map pack levels as: Foundation = L1 + early L2
+  operational tickets; Practitioner = remaining L2 + L3 probing
+  scenarios; Expert = new senior lessons (no pack source — drawn from
+  SC-300 lessons 2.2/2.3/4.1–4.3 theory, cross-linked in content).
+- **Improvements over the pack format found necessary by the gates:**
+  pack `checks` (209–472 chars) exceed the 220-char checklist cap, so
+  tasks are distilled one-line actions while full checks stay in content;
+  key terms must be defined per lesson (bold-definition lines added);
+  MCQ answer positions rebalanced (validator blocks position bias);
+  the pack's 60-second "say this" script became the walkthrough interview
+  item, with two authored probing Q&As added per scenario; one dead
+  Learn URL variant fixed after HTTP verification (all 8 doc links 200).
+- **Videos:** all 5 pack videos re-verified (oEmbed 200 + durations
+  774/423/663/361/2079s), assigned to intro/S1/S3/S9/Expert-risk lessons.
+- **GIFs:** the 4 Entra GIFs hosted at `public/packs/entra/` (550 KB) and
+  embedded in intro/S5/S7/S10 with alt text.
+- **Harvest:** the 20 authored probing questions were also appended to
+  the mapped SC-300 lessons (2.1, 1.2, 1.3, 1.4, 2.2, 4.2, 4.3) under a
+  lab-queue claim, released after validation. The SC-300 file's own
+  access-reviews doc link uses the `identity-governance/` variant that
+  404s — the interview course uses the working `id-governance/` variant;
+  fixing SC-300's link is a one-line follow-up for the content queue.
+- **Separation:** catalogue, vendors page, landing and Today counts
+  exclude `*-interview` courses; the command palette still finds the
+  track (quick-search intentionally unfiltered).
+
+## Decisions still open
+
+1. Roll the same pipeline out to the other 8 roles (Intune, Exchange,
+   SharePoint, SCCM, Okta, MD-102-as-role, MS-102-as-role, Desktop+Jamf),
+   and IGEL as a standalone track?
+2. Should the other agent's builders emit a JSON sidecar for the next
+   roles (cleaner than AST extraction), and can their format freeze?
+3. Host remaining packs' GIFs (~5 MB more) the same way, or stills only?

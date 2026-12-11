@@ -5,7 +5,7 @@ import { feedbackForm } from '../components.js';
 import { logEvent } from '../db.js';
 import {
   courseAnswerSpread, courseIsIndexable, courseOptionNoteCoverage, courseProgress, courseTree, enroll, enrollmentsFor,
-  examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, listCourses, nextLesson, sampleQuestions,
+  examDomains, getCourseByExamId, getCourseBySlug, isEnrolled, isInterviewCourse, listCourses, nextLesson, sampleQuestions,
 } from '../queries.js';
 import { escapeHtml, redirect, safeNext, sendHtml, truncate } from '../util.js';
 import { VENDOR_GROUPS, VENDOR_ORDER, vendorCounts, vendorFamily, vendorName } from '../vendor.js';
@@ -243,7 +243,8 @@ export function registerCatalogRoutes(router) {
     if (/^[a-z0-9 -]{1,40}$/i.test(landingQuery)) {
       logEvent(user?.id ?? null, 'catalog_landing_query', { q: landingQuery.toLowerCase() });
     }
-    const allCourses = listCourses();
+    // Interview role tracks live in their own section (/interview), not here.
+    const allCourses = listCourses().filter((c) => !isInterviewCourse(c));
 
     // Progress is per signed-in learner and only exists for an enrolled exam.
     // The page used to call courseProgress() once per course for every signed-in
@@ -467,7 +468,7 @@ export function registerCatalogRoutes(router) {
   // "Other" bucket in the catalogue filters.
   router.get('/vendors', (req, res) => {
     const user = currentUser(req);
-    const courses = listCourses();
+    const courses = listCourses().filter((c) => !isInterviewCourse(c));
     const enrolledIds = new Set((user ? enrollmentsFor(user.id) : []).map((c) => c.id));
     const progressFor = (c) => (user && enrolledIds.has(c.id) ? courseProgress(user.id, c.id) : null);
     const groups = new Map();

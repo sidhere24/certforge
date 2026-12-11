@@ -75,6 +75,13 @@ export function listCourses({ publishedOnly = true } = {}) {
   return rows.map((r) => ({ ...r }));
 }
 
+// Interview role tracks are courses too (same lessons, videos, progress),
+// but they are not exams: they live in the Interview Prep section and stay
+// out of exam catalogue counts and pickers.
+export function isInterviewCourse(course) {
+  return String(course?.slug || '').endsWith('-interview');
+}
+
 export function getCourseBySlug(slug) {
   return get(
     `SELECT c.*, e.short_code AS exam_code, e.name AS exam_name, e.workload_hours, e.passing_score,

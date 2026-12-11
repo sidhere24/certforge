@@ -5,7 +5,7 @@ import { all, get, logEvent } from '../db.js';
 import {
   activityHeatmapData, activitySeries, courseProgress, courseTree, domainReadiness, earnedBadges, examDomains, listExams,
   enrollmentsFor, flashcardDueCount, getPrefs, getWidgetPrefs, habitMatrix,
-  lessonStats, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
+  lessonStats, isInterviewCourse, listCourses, nextSession, pacing, questionTopics, recentAttempts, recentPracticeResults, scoreTrend, streak,
   dueQuizQueueCount,
   weakestDomains, qodQuestionForDay, qodAnswer, qodStreak, isEnrolled,
 } from '../queries.js';
@@ -157,7 +157,7 @@ function verdictPanel(userId) {
 function primaryCourse(user) {
   const enrolled = enrollmentsFor(user.id);
   if (!enrolled.length) {
-    const all_ = listCourses();
+    const all_ = listCourses().filter((c) => !isInterviewCourse(c));
     return all_.length ? all_[0] : null;
   }
   const activity = new Map();
@@ -277,7 +277,7 @@ function renderLanding(req, res) {
   // listCourses() used to be called five times here and once per vendor
   // inside the map below - thirty-three identical queries on every request.
   // It is called once now.
-  const courses = listCourses();
+  const courses = listCourses().filter((c) => !isInterviewCourse(c));
   const hasUsers = countUsers() > 0;
   const cards = courses.slice(0, 6).map((c) => `
     <a class="course-card" href="/courses/${encodeURIComponent(c.slug)}">
@@ -611,7 +611,7 @@ function renderFirstRun(req, res, user) {
 
   // Retired exams stay out of this count so the "what's in the library"
   // numbers agree with the catalogue, which hides them by default.
-  const courses = listCourses().filter((c) => c.exam_status !== 'retired');
+  const courses = listCourses().filter((c) => c.exam_status !== 'retired' && !isInterviewCourse(c));
   const totalLessons = courses.reduce((a, c) => a + (c.lesson_count || 0), 0);
   const totalQuestions = courses.reduce((a, c) => a + (c.question_count || 0), 0);
 

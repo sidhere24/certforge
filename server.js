@@ -44,6 +44,7 @@ import { registerPricingRoutes } from './src/routes/pricing.js';
 import { registerBookRoutes } from './src/routes/book.js';
 import { registerFeedbackRoutes } from './src/routes/feedback.js';
 import { registerPeopleRoutes } from './src/routes/people.js';
+import { registerInterviewRoutes } from './src/routes/interview.js';
 import { registerReferralRoutes } from './src/routes/referral.js';
 import { registerWebhookRoutes } from './src/routes/webhooks.js';
 
@@ -94,6 +95,7 @@ registerPricingRoutes(router);
 registerBookRoutes(router);
 registerFeedbackRoutes(router);
 registerPeopleRoutes(router);
+registerInterviewRoutes(router);
 registerWebhookRoutes(router);
 
 getDb();
