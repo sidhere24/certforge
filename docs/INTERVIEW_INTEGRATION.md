@@ -177,6 +177,42 @@ Built as decided with the owner: a separate Interview Prep section
   exclude `*-interview` courses; the command palette still finds the
   track (quick-search intentionally unfiltered).
 
+## Market-sample gap fill (11 Dec 2026)
+
+A dedicated search reviewed **~50 Entra/IAM postings** (India + global,
+Dec 2026 indexed pages; 5 read in full — SecurDI Hyderabad, RELEX, ZS
+Pune, Deloitte junior, Intelance London — the rest from detailed
+listings/snippets). A skill was counted only where the posting explicitly
+asked for it. Board-size counts (Naukri/Glassdoor totals) were used as
+volume context only, never as postings reviewed.
+
+Explicit-ask counts (of ~50): Conditional Access ~40 · MFA/passkeys/TAP
+~35 · PIM/privileged/break-glass ~28 · lifecycle/provisioning/hybrid
+identity ~28 · access reviews/governance ~22 · Active Directory depth
+(replication, GPO, DNS, certificates) ~20 · PowerShell + Graph API
+automation ~18 · SSO protocols (SAML/OIDC/SCIM) ~16 · Identity
+Protection / Defender for Identity / Sentinel / KQL ~12. SC-300 named or
+preferred repeatedly.
+
+Gaps filled in the pilot course from this evidence:
+
+- **Foundation:** "Active Directory essentials interviewers still probe"
+  (replication, GPO/DNS/time, AD CS certificates, ADFS positioning).
+- **Practitioner:** "Automate the boring parts with Graph API and
+  PowerShell" (read-only reporting, drift detection, config-as-code,
+  M365 permission evidence); "Enterprise apps — SAML, OIDC, SCIM and app
+  registrations"; "Investigate identity signals with Log Analytics and
+  KQL" (SigninLogs/AuditLogs, Defender for Identity, Sentinel flow).
+- **Expert:** config-as-code section + interview item added to the CA
+  architecture lesson; audit-evidence interview item added to lifecycle
+  governance. Intro lesson's jobs table replaced with this larger sample.
+- Watched but not built as lessons: Entra Permissions Management/CIEM
+  (single strong mention), Snowflake/SQL permission evidence (adjacent
+  data-platform skill, folded into the automation lesson as a mention),
+  ServiceNow/ITSM depth (folded into runbook/change discipline already
+  taught). New lessons carry no videos (no already-verified Graph/KQL
+  video existed in the catalogue to reuse legally).
+
 ## Decisions still open
 
 1. Roll the same pipeline out to the other 8 roles (Intune, Exchange,

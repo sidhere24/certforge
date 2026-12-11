@@ -31,11 +31,11 @@ const BANDS = [
 // The headline of a December 2026 sample of eight Entra IAM postings —
 // indicative interview weight, labelled as a sample wherever it appears.
 const EMPLOYER_TOP = [
-  ['Conditional Access design and report-only rollout', '8 of 8'],
-  ['MFA operations: enrolment, exceptions, adoption', '8 of 8'],
-  ['Hybrid identity: sync choices and authentication migration', '7 of 8'],
-  ['Passwordless: Windows Hello, FIDO2/passkey, TAP', '6 of 8'],
-  ['PIM, access reviews and lifecycle automation', '6 of 8'],
+  ['Conditional Access design, tuning and safe rollout', '~40 of ~50'],
+  ['MFA, passkeys/FIDO2, TAP and authentication methods', '~35'],
+  ['PIM, privileged access and break-glass thinking', '~28'],
+  ['Lifecycle, provisioning and hybrid identity', '~28'],
+  ['PowerShell and Microsoft Graph automation', '~18'],
 ];
 
 export function registerInterviewRoutes(router) {
@@ -80,7 +80,7 @@ export function registerInterviewRoutes(router) {
       ${tracks.length ? trackCards : emptyState('First track in preparation', 'Role tracks are being prepared from scenario packs. The first one arrives here shortly.')}
       <section class="panel">
         <h2>What employers ask for most</h2>
-        <p class="muted small">From a December 2026 sample of eight Entra IAM postings (Wipro, EY, Kroll, HCLTech, StoneX, Deloitte; Accenture as a sanity check). Frequencies count explicit asks in those postings — an indicative interview map, not a census of the whole market.</p>
+        <p class="muted small">From a December 2026 review of around fifty Entra ID and IAM postings across India (Bengaluru, Hyderabad, Pune, Chennai, Noida, Kochi, remote-India) and global boards (US, UK/EU, remote). Five postings were read in full; the rest from detailed listings. Counts mean the posting explicitly asked for the skill — an indicative interview map, not a census of the whole market.</p>
         <table class="verdict-table">
           <thead><tr><th>Skill</th><th>Postings</th></tr></thead>
           <tbody>${employerRows}</tbody>
